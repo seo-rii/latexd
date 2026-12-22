@@ -3,6 +3,10 @@
 This document tracks the milestone order for `latexd` and records what each stage is meant to
 prove.
 
+These milestones lead to the internal engine. Previews of real papers use checkpoints of
+installed TeX engines since December 2026; their open work is listed in
+[the decision record](./adr-native-engine-checkpoints.md#what-is-missing).
+
 ## 구현 순서
 
 여기서부터가 핵심이다. **아래 순서를 바꾸지 않는 것**을 권한다.

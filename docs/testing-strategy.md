@@ -47,6 +47,29 @@ asset URL lifetime. Broad arXiv fidelity, arbitrary engine continuation,
 renderer-process crash recovery and edit-to-visible performance remain separate
 gates.
 
+## Native Engine Sessions
+
+[`engines.rs`](../crates/tex-native-session/tests/engines.rs) edits small documents
+with each installed engine and requires the PDF of every incremental build to equal
+that of a clean build byte for byte, apart from the document ID. It also covers
+included files, bibliographies, errors and their repair, endless documents, builds
+without checkpoints, and drafts, whose pages must be the final ones.
+[`native_engine_tests.rs`](../crates/latexd/src/native_engine_tests.rs) checks what the
+daemon publishes from such sessions. Both are ignored by default because they need TeX
+Live, and run in the `native-engine` job of the CI workflow.
+
+Two tools repeat the comparison on real papers, which are not in the repository:
+
+- `cargo run --release -p tex-native-session --example differential` compares
+  incremental and clean PDFs byte for byte.
+- `scripts/check_native_preview.py` edits papers under a running daemon, compares every
+  published page with the complete PDF by pixels, and reports when the edited page became
+  visible and when the build was published.
+
+[`pdf-pages.spec.ts`](../web/apps/viewer/test/pdf-pages.spec.ts) checks in Chromium that an
+edit loads only the changed page, that the page is exchanged without a gap, and that
+links, zoom, and unreadable pages work. It serves its own small PDFs and needs no TeX.
+
 ## Seeded Native Mutation Equivalence
 
 [`mutation_differential_tests.rs`](../crates/latexd/src/mutation_differential_tests.rs)

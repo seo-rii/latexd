@@ -10,14 +10,19 @@ rendering work.
 
 ## Status
 
-`latexd` is usable as a development prototype, not yet as a drop-in LaTeX
-engine. The external-compiler preview path is the most practical path today.
-The internal compiler can process a growing subset of arXiv-like projects, but
-it remains a structured compatibility renderer rather than a complete TeX
-typesetter. Its production path now lowers RenderEvents through Document IR and
-PageDisplayList into PDF, with class-aware page geometry, structured text and
-math layout, graphics, links, tables, and source provenance for the supported
-subset.
+`latexd` is usable as a development prototype. For real papers, run it with an
+installed TeX Live: it keeps the unmodified pdfLaTeX, XeLaTeX, LuaLaTeX, or
+LaTeX and dvips alive between edits, resumes it from a checkpoint before the
+change, and publishes only the pages that look different. The pages are those of
+a full build. Checkpoints need Linux with glibc; elsewhere each edit is a full
+build. See [the decision and its measurements](./docs/adr-native-engine-checkpoints.md).
+
+The internal compiler needs no TeX installation and also runs in the browser.
+It can process a growing subset of arXiv-like projects, but it remains a
+structured compatibility renderer rather than a complete TeX typesetter. Its
+production path now lowers RenderEvents through Document IR and PageDisplayList
+into PDF, with class-aware page geometry, structured text and math layout,
+graphics, links, tables, and source provenance for the supported subset.
 
 Current focus:
 
@@ -39,7 +44,8 @@ tracked in [`docs/math-rendering-plan.md`](./docs/math-rendering-plan.md).
 
 - Rust daemon for watching LaTeX projects and serving preview artifacts.
 - Browser preview shell with WebSocket updates and source-preview bridge flows.
-- External compiler support for realistic `pdflatex`-style workflows.
+- Incremental previews with unmodified TeX engines, including BibTeX and biber,
+  that show finished pages while a slow build is still running.
 - Internal TeX lexer, token model, VM, mini LaTeX bootstrap, semantic aux scan,
   Document IR, page layout, and structured PDF/SVG output.
 - Checkpoint and page-reuse infrastructure for incremental rebuild work.
@@ -49,6 +55,8 @@ tracked in [`docs/math-rendering-plan.md`](./docs/math-rendering-plan.md).
 ## Repository Layout
 
 - [`crates/latexd`](./crates/latexd): daemon, compiler orchestration, tests.
+- [`crates/tex-native-session`](./crates/tex-native-session): resumable sessions
+  of installed TeX engines.
 - [`crates/tex-lexer`](./crates/tex-lexer): TeX tokenization.
 - [`crates/tex-vm`](./crates/tex-vm): macro expansion and execution core.
 - [`crates/tex-bootstrap`](./crates/tex-bootstrap): mini LaTeX bootstrap layer.
@@ -71,6 +79,9 @@ tracked in [`docs/math-rendering-plan.md`](./docs/math-rendering-plan.md).
 
 - Rust toolchain with Cargo.
 - Node.js and `pnpm` for the web preview workspace.
+- TeX Live with the engine and packages of your papers for previews with a native
+  engine, and Ghostscript for papers that use `latex` and dvips. A C compiler
+  builds the checkpoint library.
 - TeX Live with `kpsewhich` and Computer Modern TFM/PFB files for TeX-compatible
   internal text and math metrics. The renderer falls back to standard PDF fonts
   when those files are unavailable, with lower visual fidelity.
@@ -92,7 +103,14 @@ Build the frontend:
 pnpm -C web build
 ```
 
-Run the daemon against the bundled sample project:
+Preview a paper with the installed TeX engine. The engine and the main file come
+from `00README`, or from the sources when there is none:
+
+```bash
+cargo run --release -p latexd -- serve --root path/to/paper
+```
+
+Run the daemon against the bundled sample project with the internal compiler:
 
 ```bash
 cargo run -p latexd -- serve --root fixtures/arxiv-basic --compiler-bin internal
@@ -159,6 +177,7 @@ measurements remain diagnostic consistency data.
 ## Documentation
 
 - Architecture: [`docs/architecture.md`](./docs/architecture.md)
+- Native engine previews: [`docs/adr-native-engine-checkpoints.md`](./docs/adr-native-engine-checkpoints.md)
 - Roadmap: [`docs/roadmap.md`](./docs/roadmap.md)
 - Testing strategy: [`docs/testing-strategy.md`](./docs/testing-strategy.md)
 - Real rendering plan: [`docs/real-rendering-plan.md`](./docs/real-rendering-plan.md)
