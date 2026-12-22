@@ -319,12 +319,13 @@ pub struct Mark {
 }
 
 /// Text that ends a document at any point between two input lines. Pages that
-/// are not full yet are dropped; the others were already shipped out. Packages
-/// then write the objects that those pages refer to. Open groups and boxes have
-/// to be closed first, and unbalanced closing commands are only reported.
+/// are not full yet are dropped; the others were already shipped out. TikZ then
+/// writes the resources that all pages refer to. The other hooks for the end of a
+/// document do not matter here, and some classes read ahead in `\enddocument`
+/// from there. Open groups and boxes have to be closed first, and unbalanced
+/// closing commands are only reported.
 const DRAFT_ENDING: &str = "\\global\\output{\\setbox0\\box255 \\deadcycles0 }\n\
-    \\csname @enddocumenthook\\endcsname\\csname UseOneTimeHook\\endcsname{enddocument}\n\
-    \\csname UseOneTimeHook\\endcsname{enddocument/afterlastpage}\n\
+    \\ifcsname pgfutil@everybye\\endcsname\\the\\csname pgfutil@everybye\\endcsname\\fi\n\
     \\csname @@end\\endcsname\n\
     \\endgroup\\egroup\\csname @@end\\endcsname\n\
     \\endgroup\\egroup\\endgroup\\egroup\\csname @@end\\endcsname\n\
@@ -394,6 +395,7 @@ impl<'a> Drafts<'a> {
                     .iter()
                     .all(|(path, end)| log.reached(path, *end));
                 if reached {
+                    tracing::debug!(pages, ?cost, "read all edits");
                     self.pages = Some(pages);
                 }
                 return false;

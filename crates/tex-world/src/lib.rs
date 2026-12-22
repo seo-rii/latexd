@@ -225,7 +225,10 @@ impl ProjectManifest {
             toplevels.push(detect_toplevel(root)?);
         }
         let compiler = declared_compiler
-            .or_else(|| declared_program(&root.join(&toplevels[0])))
+            .or_else(|| {
+                let source = read_tex_source_lossy(&root.join(&toplevels[0])).ok()?;
+                declared_program(&source).or_else(|| required_engine(&source))
+            })
             .unwrap_or_default();
         let supported_image_exts = raw_manifest
             .as_ref()
@@ -405,8 +408,7 @@ fn strip_comment(line: &str) -> &str {
 }
 
 /// The engine named by a `% !TeX program = xelatex` line near the top.
-fn declared_program(path: &Utf8Path) -> Option<CompilerMode> {
-    let source = read_tex_source_lossy(path).ok()?;
+fn declared_program(source: &str) -> Option<CompilerMode> {
     source.lines().take(20).find_map(|line| {
         let comment = line.trim_start().strip_prefix('%')?;
         let (key, value) = comment.split_once('=')?;
@@ -419,6 +421,49 @@ fn declared_program(path: &Utf8Path) -> Option<CompilerMode> {
             .then(|| CompilerMode::parse(value.trim()))
             .flatten()
     })
+}
+
+/// The engine that a document needs because its preamble loads a package which
+/// stops with an error in pdfLaTeX. Documents that test for the engine themselves
+/// are meant for several, and work with the default.
+fn required_engine(source: &str) -> Option<CompilerMode> {
+    let mut packages = Vec::new();
+    for line in source.lines().map(strip_comment) {
+        let lowercase = line.to_ascii_lowercase();
+        if ["pdftex", "xetex", "luatex", "tutex", "pdf", "engine"]
+            .iter()
+            .any(|engine| lowercase.contains(&format!("\\if{engine}")))
+        {
+            return None;
+        }
+        for command in ["\\usepackage", "\\RequirePackage"] {
+            for (position, _) in line.match_indices(command) {
+                let arguments = line[position + command.len()..].trim_start();
+                let names = match arguments.strip_prefix('[') {
+                    Some(options) => options.split_once(']').map_or("", |(_, names)| names),
+                    None => arguments,
+                };
+                if let Some((names, _)) = names
+                    .trim_start()
+                    .strip_prefix('{')
+                    .and_then(|names| names.split_once('}'))
+                {
+                    packages.extend(names.split(',').map(|name| name.trim().to_owned()));
+                }
+            }
+        }
+        if line.contains("\\begin{document}") {
+            break;
+        }
+    }
+    let loads = |names: &[&str]| packages.iter().any(|name| names.contains(&name.as_str()));
+    if loads(&["luacode", "luatexja", "luatexja-fontspec", "luamplib"]) {
+        Some(CompilerMode::LuaLatex)
+    } else if loads(&["fontspec", "unicode-math", "mathspec", "xltxtra", "xeCJK"]) {
+        Some(CompilerMode::XeLatex)
+    } else {
+        None
+    }
 }
 
 pub fn normalize_relative_path(path: &Utf8Path) -> Result<Utf8PathBuf> {
@@ -656,6 +701,36 @@ toplevel:
             vec![Utf8PathBuf::from("submission.tex")]
         );
         assert!(manifest.compile_from_root);
+    }
+
+    #[test]
+    fn packages_that_pdflatex_rejects_select_another_engine() {
+        let compiler = |preamble: &str| {
+            let source = format!(
+                "\\documentclass{{article}}\n{preamble}\n\\begin{{document}}\n\\usepackage{{fontspec}}"
+            );
+            let (_directory, root) = project(&[("main.tex", &source)]);
+            ProjectManifest::discover(&root).expect("manifest").compiler
+        };
+        for (preamble, expected) in [
+            ("\\usepackage{amsmath}", CompilerMode::PdfLatex),
+            ("% \\usepackage{fontspec}", CompilerMode::PdfLatex),
+            ("\\usepackage{fontspec}", CompilerMode::XeLatex),
+            (
+                "\\usepackage[bold-style=ISO]{amsmath, unicode-math}",
+                CompilerMode::XeLatex,
+            ),
+            (
+                "\\usepackage{fontspec}\\usepackage{luacode}",
+                CompilerMode::LuaLatex,
+            ),
+            (
+                "\\usepackage{iftex}\n\\ifPDFTeX\\else\\usepackage{fontspec}\\fi",
+                CompilerMode::PdfLatex,
+            ),
+        ] {
+            assert_eq!(compiler(preamble), expected, "{preamble}");
+        }
     }
 
     #[test]

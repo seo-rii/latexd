@@ -447,6 +447,26 @@ fn lualatex_drafts_show_finished_pages() {
 
 #[test]
 #[ignore = "requires installed pdflatex"]
+fn drafts_do_not_run_class_code_for_the_end_of_a_document() {
+    if !checkpoints_supported() {
+        return;
+    }
+    let mut project = Project::new("main.tex");
+    // REVTeX and AASTeX read the rest of `\enddocument` from this hook.
+    let source = slow_article(12, false).replace(
+        "\\begin{document}",
+        "\\makeatletter\\def\\ahead#1\\@checkend#2{#1\\@checkend{#2}}\\makeatother\n\
+         \\AddToHook{enddocument}{\\ahead}\n\\begin{document}",
+    );
+    project.write("main.tex", source);
+    let mut builder = project.builder(EngineKind::PdfLatex, |_| {});
+    let (drafts, report) = build_with_drafts(&project, &mut builder);
+    assert!(report.converged);
+    assert!(!drafts.is_empty());
+}
+
+#[test]
+#[ignore = "requires installed pdflatex"]
 fn slow_passes_are_shown_before_references_settle() {
     for use_checkpoints in [true, false] {
         let mut project = Project::new("main.tex");
