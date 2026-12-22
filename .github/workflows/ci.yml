@@ -167,6 +167,35 @@ jobs:
           name: snapshot-release-contract
           path: target/snapshot-release-contract.json
 
+  native-engine:
+    name: Native TeX Engine Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.94.0
+
+      - name: Restore Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install TeX Live engines
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            texlive-latex-base texlive-latex-recommended texlive-fonts-recommended \
+            texlive-xetex texlive-luatex lmodern ghostscript
+
+      - name: Compare incremental builds with clean builds
+        run: cargo test -p tex-native-session -- --include-ignored
+
+      - name: Test live previews of native engines
+        run: cargo test -p latexd --lib native_ -- --include-ignored
+
   web:
     name: Web Test
     runs-on: ubuntu-latest
