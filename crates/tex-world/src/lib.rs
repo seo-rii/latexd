@@ -25,13 +25,36 @@ pub enum CompilerMode {
     PdfLatex,
     LatexDvipsPs2Pdf,
     XeLatex,
+    LuaLatex,
+}
+
+impl CompilerMode {
+    /// Accepts latexd's own names, arXiv's `process.compiler` values, and the
+    /// program names used by editor magic comments.
+    fn parse(name: &str) -> Option<Self> {
+        let normalized = name
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .collect::<String>()
+            .to_ascii_lowercase();
+        match normalized.as_str() {
+            "pdflatex" => Some(Self::PdfLatex),
+            "latex" | "latexdvips" | "latexdvipsps2pdf" => Some(Self::LatexDvipsPs2Pdf),
+            "xelatex" => Some(Self::XeLatex),
+            "lualatex" => Some(Self::LuaLatex),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SourceUsage {
+    #[serde(alias = "append")]
     Include,
     Toplevel,
+    /// Present in the directory, but not part of the document.
+    Ignore,
 }
 
 impl Default for SourceUsage {
@@ -63,10 +86,13 @@ pub struct ProjectWorld {
     pub manifest: ProjectManifest,
 }
 
+/// Both latexd's manifest and the `00README.json` that arXiv writes into source
+/// packages: `{"process": {"compiler": …}, "sources": [{"filename": …}]}`.
 #[derive(Debug, Deserialize)]
 struct RawManifest {
-    compiler: Option<CompilerMode>,
-    texlive_version: Option<TexLiveVersion>,
+    compiler: Option<String>,
+    process: Option<RawProcess>,
+    texlive_version: Option<RawVersion>,
     compile_from_root: Option<bool>,
     allow_shell_escape: Option<bool>,
     supported_image_exts: Option<Vec<String>>,
@@ -77,10 +103,36 @@ struct RawManifest {
 }
 
 #[derive(Debug, Deserialize)]
+struct RawProcess {
+    compiler: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+enum RawVersion {
+    Number(u32),
+    Name(String),
+}
+
+impl RawVersion {
+    fn resolve(&self) -> TexLiveVersion {
+        let year = match self {
+            Self::Number(year) => Some(*year),
+            Self::Name(name) => name.trim_start_matches("tl").parse().ok(),
+        };
+        match year {
+            Some(..=2023) => TexLiveVersion::Tl2023,
+            _ => TexLiveVersion::default(),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
 #[serde(untagged)]
 enum RawSourceEntry {
     Path(String),
     Detailed {
+        #[serde(alias = "filename")]
         path: String,
         #[serde(default)]
         usage: SourceUsage,
@@ -151,15 +203,35 @@ impl ProjectManifest {
             break;
         }
 
-        let compiler = raw_manifest
+        let declared_compiler = raw_manifest
             .as_ref()
-            .and_then(|manifest| manifest.compiler)
+            .and_then(|manifest| {
+                manifest.compiler.as_deref().or(manifest
+                    .process
+                    .as_ref()
+                    .and_then(|process| process.compiler.as_deref()))
+            })
+            .map(|name| {
+                CompilerMode::parse(name)
+                    .ok_or_else(|| anyhow!("unsupported compiler `{name}` in the project manifest"))
+            })
+            .transpose()?;
+        let mut toplevels = match &raw_manifest {
+            Some(raw_manifest) => raw_manifest.toplevels()?,
+            None => Vec::new(),
+        };
+        let detected = toplevels.is_empty();
+        if detected {
+            toplevels.push(detect_toplevel(root)?);
+        }
+        let compiler = declared_compiler
+            .or_else(|| declared_program(&root.join(&toplevels[0])))
             .unwrap_or_default();
         let supported_image_exts = raw_manifest
             .as_ref()
             .and_then(|manifest| manifest.supported_image_exts.clone())
             .unwrap_or_else(|| match compiler {
-                CompilerMode::PdfLatex | CompilerMode::XeLatex => {
+                CompilerMode::PdfLatex | CompilerMode::XeLatex | CompilerMode::LuaLatex => {
                     vec![
                         "pdf".to_string(),
                         "png".to_string(),
@@ -170,75 +242,183 @@ impl ProjectManifest {
                 CompilerMode::LatexDvipsPs2Pdf => vec!["eps".to_string(), "ps".to_string()],
             });
 
-        let mut sources = Vec::new();
-        let mut toplevels = Vec::new();
-        if let Some(raw_manifest) = raw_manifest {
-            for source in raw_manifest.sources {
-                let source = match source {
-                    RawSourceEntry::Path(path) => SourceEntry {
-                        path: normalize_relative_path(Utf8Path::new(&path))
-                            .with_context(|| format!("invalid source path `{path}`"))?,
-                        usage: SourceUsage::Include,
-                    },
-                    RawSourceEntry::Detailed { path, usage } => SourceEntry {
-                        path: normalize_relative_path(Utf8Path::new(&path))
-                            .with_context(|| format!("invalid source path `{path}`"))?,
-                        usage,
-                    },
-                };
-                if source.usage == SourceUsage::Toplevel {
-                    toplevels.push(source.path.clone());
-                }
-                sources.push(source);
-            }
-
-            for toplevel in raw_manifest.toplevel {
-                toplevels.push(
-                    normalize_relative_path(Utf8Path::new(&toplevel))
-                        .with_context(|| format!("invalid toplevel path `{toplevel}`"))?,
-                );
-            }
-
-            if toplevels.is_empty() {
-                let default = root.join("main.tex");
-                if default.exists() {
-                    toplevels.push(Utf8PathBuf::from("main.tex"));
-                }
-            }
-
-            if toplevels.is_empty() {
-                bail!("manifest does not declare a toplevel TeX file");
-            }
-
+        // A document found in a subdirectory resolves its inputs from there.
+        let compile_from_root = !detected
+            || toplevels[0]
+                .parent()
+                .is_none_or(|parent| parent.as_str().is_empty());
+        let Some(raw_manifest) = raw_manifest else {
             return Ok(Self {
                 compiler,
-                texlive_version: raw_manifest.texlive_version.unwrap_or_default(),
-                compile_from_root: raw_manifest.compile_from_root.unwrap_or(true),
-                allow_shell_escape: raw_manifest.allow_shell_escape.unwrap_or(false),
+                texlive_version: TexLiveVersion::default(),
+                compile_from_root,
+                allow_shell_escape: false,
                 supported_image_exts,
-                sources,
+                sources: toplevels
+                    .iter()
+                    .map(|path| SourceEntry {
+                        path: path.clone(),
+                        usage: SourceUsage::Toplevel,
+                    })
+                    .collect(),
                 toplevels,
             });
-        }
-
-        let default_main = root.join("main.tex");
-        if !default_main.exists() {
-            bail!("no manifest file found in {} and main.tex is missing", root);
-        }
-
+        };
         Ok(Self {
             compiler,
-            texlive_version: TexLiveVersion::default(),
-            compile_from_root: true,
-            allow_shell_escape: false,
+            texlive_version: raw_manifest
+                .texlive_version
+                .as_ref()
+                .map(RawVersion::resolve)
+                .unwrap_or_default(),
+            compile_from_root: raw_manifest.compile_from_root.unwrap_or(compile_from_root),
+            allow_shell_escape: raw_manifest.allow_shell_escape.unwrap_or(false),
             supported_image_exts,
-            sources: vec![SourceEntry {
-                path: Utf8PathBuf::from("main.tex"),
-                usage: SourceUsage::Toplevel,
-            }],
-            toplevels: vec![Utf8PathBuf::from("main.tex")],
+            sources: raw_manifest.source_entries()?,
+            toplevels,
         })
     }
+}
+
+impl RawManifest {
+    fn source_entries(&self) -> Result<Vec<SourceEntry>> {
+        self.sources
+            .iter()
+            .map(|source| {
+                let (path, usage) = match source {
+                    RawSourceEntry::Path(path) => (path, SourceUsage::Include),
+                    RawSourceEntry::Detailed { path, usage } => (path, *usage),
+                };
+                Ok(SourceEntry {
+                    path: normalize_relative_path(Utf8Path::new(path))
+                        .with_context(|| format!("invalid source path `{path}`"))?,
+                    usage,
+                })
+            })
+            .collect()
+    }
+
+    fn toplevels(&self) -> Result<Vec<Utf8PathBuf>> {
+        let mut toplevels = self
+            .source_entries()?
+            .into_iter()
+            .filter(|source| source.usage == SourceUsage::Toplevel)
+            .map(|source| source.path)
+            .collect::<Vec<_>>();
+        for toplevel in &self.toplevel {
+            toplevels.push(
+                normalize_relative_path(Utf8Path::new(toplevel))
+                    .with_context(|| format!("invalid toplevel path `{toplevel}`"))?,
+            );
+        }
+        Ok(toplevels)
+    }
+}
+
+/// Directories below the root that are searched for a document.
+const DETECTION_DEPTH: usize = 2;
+
+/// Finds the document of a project without a manifest: `main.tex`, or the file
+/// that looks most like a complete paper.
+fn detect_toplevel(root: &Utf8Path) -> Result<Utf8PathBuf> {
+    if root.join("main.tex").exists() {
+        return Ok(Utf8PathBuf::from("main.tex"));
+    }
+    let mut candidates = Vec::new();
+    let mut directories = vec![(Utf8PathBuf::new(), 0usize)];
+    while let Some((directory, depth)) = directories.pop() {
+        let Ok(entries) = root.join(&directory).read_dir_utf8() else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            if name.starts_with('.') {
+                continue;
+            }
+            let path = directory.join(name);
+            let Ok(metadata) = fs::metadata(entry.path()) else {
+                continue;
+            };
+            if metadata.is_dir() {
+                if depth < DETECTION_DEPTH {
+                    directories.push((path, depth + 1));
+                }
+            } else if path
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("tex"))
+                && let Some(rank) = document_rank(root, &path)
+            {
+                candidates.push((depth, rank, path));
+            }
+        }
+    }
+    candidates.sort();
+    candidates
+        .into_iter()
+        .next()
+        .map(|(_, _, path)| path)
+        .with_context(|| {
+            format!(
+                "no manifest file found in {root}, main.tex is missing, and no other file \
+                 contains a complete LaTeX document"
+            )
+        })
+}
+
+/// Lower ranks are more likely to be the paper itself. `None` for fragments.
+fn document_rank(root: &Utf8Path, path: &Utf8Path) -> Option<[bool; 3]> {
+    let source = read_tex_source_lossy(&root.join(path)).ok()?;
+    let mut class = None;
+    let mut has_body = false;
+    for line in source.lines() {
+        let line = strip_comment(line);
+        if class.is_none()
+            && let Some(position) = line
+                .find("\\documentclass")
+                .or_else(|| line.find("\\documentstyle"))
+        {
+            class = Some(line[position..].to_owned());
+        }
+        has_body |= line.contains("\\begin{document}");
+    }
+    let class = class.filter(|_| has_body)?;
+    // Figures and chapters that can also be compiled on their own.
+    let partial = class.contains("{standalone}") || class.contains("{subfiles}");
+    let has_bibliography = root.join(path.with_extension("bbl")).exists();
+    let conventional = matches!(
+        path.file_stem().map(str::to_ascii_lowercase).as_deref(),
+        Some("main" | "ms" | "paper" | "article" | "manuscript" | "thesis")
+    );
+    Some([partial, !has_bibliography, !conventional])
+}
+
+fn strip_comment(line: &str) -> &str {
+    let mut escaped = false;
+    for (index, character) in line.char_indices() {
+        match character {
+            '%' if !escaped => return &line[..index],
+            '\\' => escaped = !escaped,
+            _ => escaped = false,
+        }
+    }
+    line
+}
+
+/// The engine named by a `% !TeX program = xelatex` line near the top.
+fn declared_program(path: &Utf8Path) -> Option<CompilerMode> {
+    let source = read_tex_source_lossy(path).ok()?;
+    source.lines().take(20).find_map(|line| {
+        let comment = line.trim_start().strip_prefix('%')?;
+        let (key, value) = comment.split_once('=')?;
+        let key = key
+            .chars()
+            .filter(|character| !character.is_whitespace())
+            .collect::<String>()
+            .to_ascii_lowercase();
+        matches!(key.as_str(), "!texprogram" | "!texts-program")
+            .then(|| CompilerMode::parse(value.trim()))
+            .flatten()
+    })
 }
 
 pub fn normalize_relative_path(path: &Utf8Path) -> Result<Utf8PathBuf> {
@@ -416,5 +596,83 @@ toplevel:
         let manifest = ProjectManifest::discover(&root).expect("manifest");
 
         assert_eq!(manifest.toplevels, vec![Utf8PathBuf::from("main.tex")]);
+    }
+
+    fn project(files: &[(&str, &str)]) -> (tempfile::TempDir, Utf8PathBuf) {
+        let directory = tempdir().expect("tempdir");
+        let root = Utf8PathBuf::from_path_buf(directory.path().to_path_buf()).expect("utf8 path");
+        for (path, contents) in files {
+            let path = root.join(path);
+            fs::create_dir_all(path.parent().expect("parent")).expect("directory");
+            fs::write(path, contents).expect("project file");
+        }
+        (directory, root)
+    }
+
+    #[test]
+    fn reads_the_manifest_arxiv_writes_into_source_packages() {
+        let (_directory, root) = project(&[
+            (
+                "00README.json",
+                r#"{"sources":[{"usage":"toplevel","filename":"paper.tex"},
+                    {"usage":"ignore","filename":"refs.bib"}],
+                    "spec_version":1,"texlive_version":"2023","process":{"compiler":"lualatex"}}"#,
+            ),
+            ("paper.tex", ""),
+        ]);
+        let manifest = ProjectManifest::discover(&root).expect("manifest");
+        assert_eq!(manifest.compiler, CompilerMode::LuaLatex);
+        assert_eq!(manifest.texlive_version, TexLiveVersion::Tl2023);
+        assert_eq!(manifest.toplevels, vec![Utf8PathBuf::from("paper.tex")]);
+        assert_eq!(manifest.sources[1].usage, SourceUsage::Ignore);
+        assert!(manifest.compile_from_root);
+
+        fs::write(
+            root.join("00README.json"),
+            r#"{"process":{"compiler":"pdftex"}}"#,
+        )
+        .expect("manifest");
+        let error = ProjectManifest::discover(&root).expect_err("plain TeX is not supported");
+        assert!(error.to_string().contains("pdftex"));
+    }
+
+    #[test]
+    fn finds_the_paper_among_fragments_and_standalone_figures() {
+        let document = "\\documentclass{article}\n\\begin{document}\n\\end{document}\n";
+        let (_directory, root) = project(&[
+            ("intro.tex", "% \\documentclass{article}\n\\begin{document}"),
+            (
+                "figure.tex",
+                "\\documentclass{standalone}\n\\begin{document}\\end{document}",
+            ),
+            ("supplement.tex", document),
+            ("submission.tex", document),
+            ("submission.bbl", ""),
+            ("old/main.tex", document),
+        ]);
+        let manifest = ProjectManifest::discover(&root).expect("manifest");
+        assert_eq!(
+            manifest.toplevels,
+            vec![Utf8PathBuf::from("submission.tex")]
+        );
+        assert!(manifest.compile_from_root);
+    }
+
+    #[test]
+    fn a_detected_nested_document_compiles_from_its_own_directory() {
+        let (_directory, root) = project(&[(
+            "paper/article.tex",
+            "%!TEX TS-program = xelatex\n\\documentclass{article}\\begin{document}",
+        )]);
+        let manifest = ProjectManifest::discover(&root).expect("manifest");
+        assert_eq!(
+            manifest.toplevels,
+            vec![Utf8PathBuf::from("paper/article.tex")]
+        );
+        assert_eq!(manifest.compiler, CompilerMode::XeLatex);
+        assert!(!manifest.compile_from_root);
+
+        fs::remove_file(root.join("paper/article.tex")).expect("remove");
+        assert!(ProjectManifest::discover(&root).is_err());
     }
 }
