@@ -191,6 +191,11 @@ fn build_with_drafts(
         let stopped = &finished;
         let worker = scope.spawn(move || {
             let mut pages = Vec::new();
+            let mut visible = context
+                .previous_pages
+                .iter()
+                .map(|page| page.page_id.clone())
+                .collect::<Vec<_>>();
             while let Ok(mut path) = receiver.recv() {
                 // Only the newest draft matters.
                 while let Ok(newer) = receiver.try_recv() {
@@ -206,8 +211,18 @@ fn build_with_drafts(
                     .context("failed to read a draft")
                     .and_then(|bytes| draft_pages(&bytes, request, context, &mut pages));
                 match shown {
-                    // The receiver is gone if the daemon has moved on.
-                    Ok(shown) => drop(announce.send(shown)),
+                    Ok(shown) => {
+                        let next = shown
+                            .iter()
+                            .map(|page| page.page_id.clone())
+                            .collect::<Vec<_>>();
+                        // The first draft can end before the edited page.
+                        if visible != next {
+                            visible = next;
+                            // The receiver is gone if the daemon has moved on.
+                            let _ = announce.send(shown);
+                        }
+                    }
                     Err(error) => tracing::debug!(rev = request.rev, "skipping a draft: {error:#}"),
                 }
             }

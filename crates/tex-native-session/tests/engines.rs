@@ -414,16 +414,15 @@ fn drafts_show_finished_pages(engine: EngineKind) {
     assert_eq!(last.len(), 12);
     assert!(drafts.len() >= 2, "only {} drafts were made", drafts.len());
     for draft in &drafts {
-        assert!(draft.len() >= 3, "the edit is on the third page");
         assert!(
             draft[..] == last[..draft.len()],
             "a draft page changed later"
         );
     }
+    let edited = drafts.iter().map(Vec::len).find(|pages| *pages >= 3);
     assert!(
-        drafts[0].len() < 8,
-        "{} pages are not early",
-        drafts[0].len()
+        edited.is_some_and(|pages| pages < 8),
+        "the third page, which was edited, is not shown early: {edited:?}"
     );
     // Drafts leave no trace in the document itself.
     project.check(&mut builder);
@@ -463,6 +462,34 @@ fn drafts_do_not_run_class_code_for_the_end_of_a_document() {
     let (drafts, report) = build_with_drafts(&project, &mut builder);
     assert!(report.converged);
     assert!(!drafts.is_empty());
+}
+
+#[test]
+#[ignore = "requires installed pdflatex"]
+fn an_edited_page_is_shown_before_the_next_one_is_finished() {
+    if !checkpoints_supported() {
+        return;
+    }
+    let mut project = Project::new("main.tex");
+    let slow_page = "\\work\n".repeat(30);
+    project.write(
+        "main.tex",
+        slow_article(0, false).replace(
+            "\\end{document}",
+            &format!(
+                "\\work Before.\n\nEdited here.\n\\newpage\n{slow_page}After.\n\\end{{document}}"
+            ),
+        ),
+    );
+    let mut builder = project.builder(EngineKind::PdfLatex, |_| {});
+    build_with_drafts(&project, &mut builder);
+
+    project.replace("main.tex", "Edited here", "Changed here");
+    let (drafts, report) = build_with_drafts(&project, &mut builder);
+    assert!(report.converged && resumed(&report));
+    let last = page_contents(&fs::read(report.pdf.as_ref().unwrap()).unwrap());
+    assert_eq!(last.len(), 2);
+    assert_eq!(drafts, [last[..1].to_vec()]);
 }
 
 #[test]

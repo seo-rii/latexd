@@ -242,6 +242,8 @@ struct Checkpoint {
     stream: UnixStream,
     /// Engine CPU time needed to reach this point from a cold start.
     cost: Duration,
+    /// Pages finished before this point.
+    pages: u64,
     log: ReadLog,
     mismatched: HashSet<Utf8PathBuf>,
     last_used: u64,
@@ -341,8 +343,8 @@ const DRAFT_TIMEOUT: Duration = Duration::from_secs(10);
 pub struct DraftRequest<'a> {
     /// The PDF that the engine writes, relative to the project root.
     pub pdf: Utf8PathBuf,
-    /// Edited files and the ends of their edited ranges. The first draft shows
-    /// all of these edits.
+    /// Edited files and the ends of their edited ranges. No draft is made before
+    /// all of them have been read.
     pub edits: Vec<(Utf8PathBuf, usize)>,
     /// Engine CPU time of a complete run, if known.
     pub expected: Option<Duration>,
@@ -353,7 +355,9 @@ pub struct DraftRequest<'a> {
 /// Decides when a draft is worth its cost, and tracks the one being made.
 struct Drafts<'a> {
     request: DraftRequest<'a>,
-    /// Page count that the next draft has to exceed.
+    /// Pages finished when the run last reported before it had read all edits.
+    before_edits: u64,
+    /// Page count that the next draft has to exceed, once all edits are read.
     pages: Option<u64>,
     /// Engine CPU time before which no draft is made.
     not_before: Duration,
@@ -371,7 +375,7 @@ impl<'a> Drafts<'a> {
     /// Documents that finish sooner are published only once.
     const MIN_DELAY: Duration = Duration::from_millis(400);
 
-    fn new(request: DraftRequest<'a>, resumed_at: Duration) -> Self {
+    fn new(request: DraftRequest<'a>, resumed_at: Duration, resumed_pages: u64) -> Self {
         Self {
             // Later pages of an unknown document may take any amount of time.
             not_before: if request.expected.is_some() {
@@ -380,6 +384,7 @@ impl<'a> Drafts<'a> {
                 resumed_at + Self::MIN_DELAY
             },
             request,
+            before_edits: resumed_pages,
             pages: None,
             active: None,
         }
@@ -390,18 +395,20 @@ impl<'a> Drafts<'a> {
         let shown = match self.pages {
             Some(shown) => shown,
             None => {
-                // The page that is being filled when the last edit has been read
-                // is the last one that can contain it.
+                let before = std::mem::replace(&mut self.before_edits, pages);
                 let reached = self
                     .request
                     .edits
                     .iter()
                     .all(|(path, end)| log.reached(path, *end));
-                if reached {
-                    tracing::debug!(pages, ?cost, "read all edits");
-                    self.pages = Some(pages);
+                if !reached {
+                    return false;
                 }
-                return false;
+                tracing::debug!(before, pages, ?cost, "read all edits");
+                // The page being filled now is the last one that can contain the
+                // edits, but those finished since the last report may do so too.
+                self.pages = Some(pages);
+                before
             }
         };
         pages > shown
@@ -557,12 +564,12 @@ impl EngineSession {
             self.clock += 1;
             let checkpoint = &mut self.checkpoints[index];
             checkpoint.last_used = self.clock;
-            let cost = checkpoint.cost;
+            let (cost, pages) = (checkpoint.cost, checkpoint.pages);
             if resume(&mut checkpoint.stream, run, mark, None).is_err() {
                 self.checkpoints.remove(index);
                 continue;
             }
-            let drafts = drafts.map(|request| Drafts::new(request, cost));
+            let drafts = drafts.map(|request| Drafts::new(request, cost, pages));
             return self.supervise(run, None, cost, start, drafts, cancel);
         }
         self.run_cold(files, start, drafts, cancel)
@@ -645,7 +652,7 @@ impl EngineSession {
         if !self.use_checkpoints {
             return self.wait_plain(child, files, start, cancel);
         }
-        let drafts = drafts.map(|request| Drafts::new(request, Duration::ZERO));
+        let drafts = drafts.map(|request| Drafts::new(request, Duration::ZERO, 0));
         self.supervise(run, Some(child), Duration::ZERO, start, drafts, cancel)
     }
 
@@ -748,7 +755,7 @@ impl EngineSession {
                     stream,
                     fields,
                 } => {
-                    let registered = self.register(source, cost, stream, &fields);
+                    let registered = self.register(source, cost, pages, stream, &fields);
                     if registered
                         && source == run
                         && let Some(drafts) = &mut drafts
@@ -770,9 +777,11 @@ impl EngineSession {
                             .is_ok()
                         {
                             tracing::debug!(pages, ?cost, "started a draft run");
-                            drafts.pages = Some(pages);
-                            // Each draft shows about twice the progress of the last.
-                            drafts.not_before = cost + cost.saturating_sub(resumed_at);
+                            // Each draft shows about twice the progress of the last,
+                            // unless that one may not have shown the edits yet.
+                            if drafts.pages.replace(pages) != Some(pages) {
+                                drafts.not_before = cost + cost.saturating_sub(resumed_at);
+                            }
                             drafts.active = Some(ActiveDraft {
                                 run: draft,
                                 path,
@@ -857,7 +866,14 @@ impl EngineSession {
     }
 
     /// Whether the checkpoint can be used; it is then the last one.
-    fn register(&mut self, run: u64, cost: Duration, stream: UnixStream, bytes: &[u8]) -> bool {
+    fn register(
+        &mut self,
+        run: u64,
+        cost: Duration,
+        pages: u64,
+        stream: UnixStream,
+        bytes: &[u8],
+    ) -> bool {
         let Some(inputs) = self.run_inputs.get(&run).cloned() else {
             return false; // Dropping the connection ends the process.
         };
@@ -875,6 +891,7 @@ impl EngineSession {
                 self.checkpoints.push(Checkpoint {
                     stream,
                     cost,
+                    pages,
                     log,
                     mismatched,
                     last_used: self.clock,
@@ -896,9 +913,9 @@ impl EngineSession {
                     cost,
                     stream,
                     fields,
-                    ..
+                    pages,
                 } => {
-                    self.register(run, cost, stream, &fields);
+                    self.register(run, cost, pages, stream, &fields);
                     if self.checkpoints.len() > self.limits.checkpoints * 2 {
                         self.enforce_limit();
                     }
