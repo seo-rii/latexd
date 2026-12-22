@@ -55,6 +55,19 @@ impl FileVersion {
             }
     }
 
+    /// End of the range in `other` that differs from this version.
+    pub fn last_difference(&self, other: &Self) -> Option<usize> {
+        let (left, right) = (self.bytes.as_ref()?, other.bytes.as_ref()?);
+        let start = self.first_difference(other)?;
+        let shared = left[start..]
+            .iter()
+            .rev()
+            .zip(right[start..].iter().rev())
+            .take_while(|(left, right)| left == right)
+            .count();
+        Some(right.len() - shared)
+    }
+
     /// Offset of the first byte that differs.
     pub fn first_difference(&self, other: &Self) -> Option<usize> {
         let (left, right) = (self.bytes.as_ref()?, other.bytes.as_ref()?);

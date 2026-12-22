@@ -1310,6 +1310,8 @@ impl AppState {
 
             let previous_preview_rev = self.live.read().await.snapshot.last_applied_rev;
             let cancel = BuildCancel::default();
+            let (draft_tx, mut draft_rx) = mpsc::unbounded_channel();
+            let mut draft_shown = false;
             let compile = self.compiler.compile_live_preview(
                 CompileRequest {
                     root: project_revision.root.clone(),
@@ -1326,6 +1328,7 @@ impl AppState {
                 previous_preview_rev,
                 PreviewContext {
                     hashes: Some(project_revision.hashes.clone()),
+                    drafts: Some(draft_tx),
                     cancel: cancel.clone(),
                 },
             );
@@ -1333,6 +1336,16 @@ impl AppState {
             let outcome = loop {
                 tokio::select! {
                     outcome = &mut compile => break outcome,
+                    Some(page_artifacts) = draft_rx.recv() => {
+                        if !cancel.is_cancelled() {
+                            draft_shown = true;
+                            let _ = self.events.send(ServerMsg::PreviewDraft {
+                                base_preview_rev: previous_preview_rev,
+                                rev,
+                                page_artifacts,
+                            });
+                        }
+                    }
                     Some(paths) = rebuild_rx.recv() => {
                         // Only the follow-up revision may publish, so finishing
                         // this one would delay it for nothing.
@@ -1700,6 +1713,12 @@ impl AppState {
                         let mut live = self.live.write().await;
                         live.snapshot
                             .apply_failure(rev, failure.diagnostics.clone());
+                    }
+                    if draft_shown && previous_preview_rev > 0 {
+                        // Viewers return to the last pages that belong together.
+                        let _ = self.events.send(ServerMsg::PreviewResyncRequired {
+                            preview_rev: previous_preview_rev,
+                        });
                     }
                     let _ = self.events.send(ServerMsg::Diagnostics {
                         rev,

@@ -346,3 +346,122 @@ fn builds_without_checkpoints_give_the_same_document() {
     let report = project.check(&mut builder);
     assert!(!resumed(&report));
 }
+
+/// Pages that take a while each, with input lines inside common constructs.
+fn slow_article(pages: usize, references: bool) -> String {
+    let body = (0..pages)
+        .map(|page| {
+            let reference = if references {
+                format!("See \\ref{{item-{}}}. ", (page + 1) % pages)
+            } else {
+                String::new()
+            };
+            format!(
+                "\\work Page {page} begins. {reference}\n\n\\begin{{enumerate}}\n\\item\\label{{item-{page}}} One.\n\
+                 \\item Two:\n\\begin{{minipage}}{{5cm}}\n\\work A box\n\nwith lines.\n\
+                 \\end{{minipage}}\n\\end{{enumerate}}\n\\begin{{figure}}\n\\work\n\\centering\nA figure\n\
+                 \\caption{{Number {page}}}\n\\end{{figure}}\n\\begin{{align}}\na &= {page}\\\\\n b &= 2\n\
+                 \\end{{align}}\n\\begin{{tabular}}{{ll}}\nleft &\n\\work right\\\\\n\\end{{tabular}}\n\\newpage\n"
+            )
+        })
+        .collect::<String>();
+    format!(
+        "\\documentclass{{article}}\n\\usepackage{{amsmath,hyperref}}\n\\newcount\\n\n\
+         \\def\\work{{\\n=0 \\loop\\advance\\n by1 \\ifnum\\n<250000 \\repeat}}\n\
+         \\begin{{document}}\n{body}\\end{{document}}\n"
+    )
+}
+
+fn page_contents(pdf: &[u8]) -> Vec<Vec<u8>> {
+    let document = lopdf::Document::load_mem(pdf).unwrap();
+    document
+        .get_pages()
+        .values()
+        .map(|page| document.get_page_content(*page))
+        .collect()
+}
+
+fn build_with_drafts(
+    project: &Project,
+    builder: &mut DocumentBuilder,
+) -> (Vec<Vec<Vec<u8>>>, BuildReport) {
+    let mut drafts = Vec::new();
+    let mut deliver = |path: Utf8PathBuf| {
+        drafts.push(page_contents(&fs::read(&path).unwrap()));
+        fs::remove_file(path).unwrap();
+    };
+    let report = builder
+        .build_with_drafts(&project.sources(), Some(&mut deliver), &Cancel::default())
+        .unwrap();
+    (drafts, report)
+}
+
+fn drafts_show_finished_pages(engine: EngineKind) {
+    if !checkpoints_supported() {
+        return;
+    }
+    let mut project = Project::new("main.tex");
+    project.write("main.tex", slow_article(12, false));
+    let mut builder = project.builder(engine, |_| {});
+    let (cold, report) = build_with_drafts(&project, &mut builder);
+    assert!(report.converged);
+    assert!(!cold.is_empty(), "a slow first build shows its first pages");
+
+    project.replace("main.tex", "Page 2 begins", "Page two begins");
+    let (drafts, report) = build_with_drafts(&project, &mut builder);
+    assert!(report.converged && resumed(&report));
+    let last = page_contents(&fs::read(report.pdf.as_ref().unwrap()).unwrap());
+    assert_eq!(last.len(), 12);
+    assert!(drafts.len() >= 2, "only {} drafts were made", drafts.len());
+    for draft in &drafts {
+        assert!(draft.len() >= 3, "the edit is on the third page");
+        assert!(
+            draft[..] == last[..draft.len()],
+            "a draft page changed later"
+        );
+    }
+    assert!(
+        drafts[0].len() < 8,
+        "{} pages are not early",
+        drafts[0].len()
+    );
+    // Drafts leave no trace in the document itself.
+    project.check(&mut builder);
+
+    // Without an edit there is nothing to show early.
+    let (drafts, report) = build_with_drafts(&project, &mut builder);
+    assert!(drafts.is_empty() && report.unchanged);
+}
+
+#[test]
+#[ignore = "requires installed pdflatex"]
+fn pdflatex_drafts_show_finished_pages() {
+    drafts_show_finished_pages(EngineKind::PdfLatex);
+}
+
+#[test]
+#[ignore = "requires installed lualatex"]
+fn lualatex_drafts_show_finished_pages() {
+    drafts_show_finished_pages(EngineKind::LuaLatex);
+}
+
+#[test]
+#[ignore = "requires installed pdflatex"]
+fn slow_passes_are_shown_before_references_settle() {
+    for use_checkpoints in [true, false] {
+        let mut project = Project::new("main.tex");
+        project.write("main.tex", slow_article(6, true));
+        let mut builder = project.builder(EngineKind::PdfLatex, |config| {
+            config.limits.use_checkpoints = use_checkpoints;
+        });
+        let (drafts, report) = build_with_drafts(&project, &mut builder);
+        assert!(report.converged && report.passes.len() >= 2);
+        // The complete first pass, in which references are still unknown.
+        let last = page_contents(&fs::read(report.pdf.as_ref().unwrap()).unwrap());
+        assert!(
+            drafts
+                .iter()
+                .any(|draft| draft.len() == last.len() && *draft != last)
+        );
+    }
+}

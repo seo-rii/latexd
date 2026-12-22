@@ -6,7 +6,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 use camino::{Utf8Path, Utf8PathBuf};
 use hmr_protocol::PagePreviewArtifact;
-use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId, dictionary};
+use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId, Stream, dictionary};
 
 use crate::{compiler::PageArtifactMeta, viewer_prefixed_path};
 
@@ -26,6 +26,8 @@ pub(crate) struct ExtractionOptions<'a> {
     /// The PDF came from a TeX engine run by latexd, whose page-level fonts are
     /// subsets of installed fonts under their original glyph names or indices.
     pub engine_fonts: bool,
+    /// The document ends early, so links may lead to pages that are missing.
+    pub partial: bool,
     /// Pages of the published revision that may still be referenced.
     pub previous: &'a [PageArtifactMeta],
 }
@@ -48,6 +50,7 @@ pub(crate) fn extract_page_artifacts(
         &ExtractionOptions {
             links: LinkTarget::Revision(original_pdf_filename),
             engine_fonts: false,
+            partial: false,
             previous: &[],
         },
     )
@@ -88,7 +91,10 @@ pub(crate) fn extract_pages(
         .enumerate()
         .map(|(index, id)| (*id, index))
         .collect::<BTreeMap<_, _>>();
-    let destinations = NamedDestinations::read(&source, &page_indices)?;
+    let mut destinations = NamedDestinations::read(&source, &page_indices)?;
+    if options.partial {
+        destinations.expect_later_pages(&source, pages[&1]);
+    }
     let local_destinations = destinations.page_contexts();
     // These document-level dictionaries influence page painting even though
     // they are not reachable from the Page's Resources dictionary.
@@ -219,7 +225,7 @@ pub(crate) fn extract_pages(
 }
 
 /// `rev-<n>/pages/<id>.pdf` as served by the revision artifact route.
-fn page_artifact_url(relative: &Utf8Path) -> String {
+pub(crate) fn page_artifact_url(relative: &Utf8Path) -> String {
     let path = relative
         .as_str()
         .strip_prefix("rev-")
@@ -329,16 +335,21 @@ fn prepare_page(
         );
     }
     let mut hasher = blake3::Hasher::new();
-    hasher.update(b"latexd-external-page-v2\0");
-    let fonts = if engine_fonts {
-        engine_font_identities(source, &page)
-    } else {
-        BTreeMap::new()
-    };
+    hasher.update(b"latexd-external-page-v3\0");
+    let mut fonts = BTreeMap::new();
+    let mut shared = BTreeSet::new();
+    if engine_fonts && let Some(content) = page_content(source, &page) {
+        fonts = engine_font_identities(source, &page, &content);
+        if let Some((resources, dictionaries)) = own_resources(source, &page, &content) {
+            page.set("Resources", resources);
+            shared = dictionaries;
+        }
+    }
     let view = HashView {
         source,
         overrides: &overrides,
         fonts: &fonts,
+        shared: &shared,
     };
     let mut seen = BTreeMap::from([(id, 0)]);
     hash_dictionary(&view, &page, &mut hasher, &mut seen, 0)?;
@@ -453,9 +464,23 @@ struct NamedDestination {
 struct NamedDestinations {
     names: BTreeMap<Vec<u8>, NamedDestination>,
     legacy: BTreeMap<Vec<u8>, NamedDestination>,
+    /// Unknown names belong to pages that the document does not contain yet.
+    partial: bool,
 }
 
 impl NamedDestinations {
+    /// Treats names without a destination like those on other pages. TeX
+    /// engines make them point to the whole first page.
+    fn expect_later_pages(&mut self, source: &Document, first: ObjectId) {
+        self.partial = true;
+        self.names.retain(|_, destination| {
+            destination.page != first
+                || !destination_array(source, &destination.value).is_ok_and(|values| {
+                    values.len() == 2 && values[1].as_name().is_ok_and(|view| view == b"Fit")
+                })
+        });
+    }
+
     fn read(source: &Document, pages: &BTreeMap<ObjectId, usize>) -> Result<Self> {
         let mut result = Self::default();
         let mut values = BTreeMap::new();
@@ -597,11 +622,13 @@ fn remote_destination(
         _ => None,
     };
     if let Some(destination) = named_value {
-        // Drafts often link to labels that do not exist. Such a link leads
-        // nowhere in the original PDF either, so it can stay as it is.
-        return Ok(destination
-            .filter(|destination| destination.page != page)
-            .map(|_| value.clone()));
+        let is_remote = match destination {
+            Some(destination) => destination.page != page,
+            // A link to a missing name leads nowhere in the original PDF
+            // either, so it can stay as it is.
+            None => named.partial,
+        };
+        return Ok(is_remote.then(|| value.clone()));
     }
     let target = destination_page(source, value, pages)?;
     if target == page {
@@ -844,6 +871,8 @@ struct HashView<'a> {
     overrides: &'a Objects,
     /// Fonts with an identity that survives re-subsetting.
     fonts: &'a BTreeMap<ObjectId, blake3::Hash>,
+    /// Resource dictionaries that every page of the document refers to.
+    shared: &'a BTreeSet<ObjectId>,
 }
 
 /// Hash reachable paint/resource data by traversal identity, not original PDF
@@ -892,7 +921,10 @@ fn hash_object(
             hash.update(b"stream");
             // Preserve filter/decoding metadata with encoded bytes. Different
             // compression can miss, but identical compressed bytes are unambiguous.
-            hash_dictionary(view, &stream.dict, hash, seen, depth)?;
+            match own_form_resources(view, stream) {
+                Some(dictionary) => hash_dictionary(view, &dictionary, hash, seen, depth)?,
+                None => hash_dictionary(view, &stream.dict, hash, seen, depth)?,
+            }
             hash.update(&(stream.content.len() as u64).to_le_bytes());
             hash.update(&stream.content);
         }
@@ -942,6 +974,166 @@ fn hash_dictionary(
     Ok(())
 }
 
+/// The decoded instructions that paint a page.
+fn page_content(source: &Document, page: &Dictionary) -> Option<Vec<u8>> {
+    let contents = page.get(b"Contents").ok()?;
+    let streams = match source.dereference(contents).ok()?.1 {
+        Object::Array(streams) => streams.clone(),
+        stream => vec![stream.clone()],
+    };
+    let mut content = Vec::new();
+    for stream in &streams {
+        content.extend(stream_content(
+            source.dereference(stream).ok()?.1.as_stream().ok()?,
+        )?);
+        content.push(b'\n');
+    }
+    Some(content)
+}
+
+fn stream_content(stream: &Stream) -> Option<Vec<u8>> {
+    match stream.decompressed_content() {
+        Ok(bytes) => Some(bytes),
+        Err(_) if stream.dict.get(b"Filter").is_err() => Some(stream.content.clone()),
+        Err(_) => None,
+    }
+}
+
+/// Resources that packages collect for the whole document and attach to every
+/// page, such as the opacities, patterns and shadings of all TikZ pictures.
+const SHARED_RESOURCES: [&[u8]; 6] = [
+    b"ExtGState",
+    b"Pattern",
+    b"ColorSpace",
+    b"Shading",
+    b"XObject",
+    b"Properties",
+];
+
+/// The page's resources without those its content never names, and the
+/// dictionaries they were taken from. A resource can only be used by name, so
+/// the page paints the same without the others.
+fn own_resources(
+    source: &Document,
+    page: &Dictionary,
+    content: &[u8],
+) -> Option<(Dictionary, BTreeSet<ObjectId>)> {
+    let resources = source.dereference(page.get(b"Resources").ok()?).ok()?.1;
+    let resources = resources.as_dict().ok()?;
+    // A form without resources uses those of the page.
+    if forms_inherit_resources(source, resources, &mut BTreeSet::new())? {
+        return None;
+    }
+    let shared = SHARED_RESOURCES
+        .iter()
+        .filter_map(|category| resources.get(category).ok()?.as_reference().ok())
+        .collect();
+    Some((named_resources(source, resources, content), shared))
+}
+
+/// The same for a form that refers to the document-wide dictionaries itself.
+fn own_form_resources(view: &HashView<'_>, stream: &Stream) -> Option<Dictionary> {
+    if view.shared.is_empty() {
+        return None;
+    }
+    let resources = view.source.dereference(stream.dict.get(b"Resources").ok()?);
+    let resources = resources.ok()?.1.as_dict().ok()?;
+    let refers = SHARED_RESOURCES.iter().any(|category| {
+        resources
+            .get(category)
+            .and_then(Object::as_reference)
+            .is_ok_and(|id| view.shared.contains(&id))
+    });
+    if !refers {
+        return None;
+    }
+    let mut dictionary = stream.dict.clone();
+    dictionary.set(
+        "Resources",
+        named_resources(view.source, resources, &stream_content(stream)?),
+    );
+    Some(dictionary)
+}
+
+fn named_resources(source: &Document, resources: &Dictionary, content: &[u8]) -> Dictionary {
+    let names = names_in(content);
+    let mut result = resources.clone();
+    for category in SHARED_RESOURCES {
+        let Some(entries) = resources
+            .get(category)
+            .and_then(|entries| source.dereference(entries))
+            .and_then(|(_, entries)| entries.as_dict())
+            .ok()
+        else {
+            continue;
+        };
+        let mut used = Dictionary::new();
+        for (name, value) in entries.iter() {
+            // Default color spaces apply without being named.
+            if names.contains(name.as_slice()) || name.starts_with(b"Default") {
+                used.set(name.clone(), value.clone());
+            }
+        }
+        result.set(category, used);
+    }
+    result
+}
+
+/// Everything in `content` that could be a name, wherever it occurs.
+fn names_in(content: &[u8]) -> BTreeSet<Vec<u8>> {
+    let mut names = BTreeSet::new();
+    let mut rest = content;
+    while let Some(start) = rest.iter().position(|byte| *byte == b'/') {
+        rest = &rest[start + 1..];
+        let length = rest
+            .iter()
+            .position(|byte| b"()<>[]{}/% \t\r\n\x0c\0".contains(byte))
+            .unwrap_or(rest.len());
+        let mut name = Vec::with_capacity(length);
+        let mut position = 0;
+        while position < length {
+            let digit = |offset: usize| (*rest[..length].get(offset)? as char).to_digit(16);
+            let escaped = (rest[position] == b'#')
+                .then(|| Some(digit(position + 1)? * 16 + digit(position + 2)?))
+                .flatten();
+            name.push(escaped.map_or(rest[position], |value| value as u8));
+            position += if escaped.is_some() { 3 } else { 1 };
+        }
+        names.insert(name);
+        rest = &rest[length..];
+    }
+    names
+}
+
+/// `None` if the resources are too damaged to tell.
+fn forms_inherit_resources(
+    source: &Document,
+    resources: &Dictionary,
+    visited: &mut BTreeSet<ObjectId>,
+) -> Option<bool> {
+    let Ok(forms) = resources.get(b"XObject") else {
+        return Some(false);
+    };
+    for (_, form) in source.dereference(forms).ok()?.1.as_dict().ok()?.iter() {
+        let (id, form) = source.dereference(form).ok()?;
+        if id.is_some_and(|id| !visited.insert(id)) {
+            continue;
+        }
+        let form = &form.as_stream().ok()?.dict;
+        if form.get(b"Subtype").and_then(Object::as_name).ok() != Some(b"Form") {
+            continue;
+        }
+        let Ok(resources) = form.get(b"Resources") else {
+            return Some(true);
+        };
+        let resources = source.dereference(resources).ok()?.1.as_dict().ok()?;
+        if visited.len() > 10_000 || forms_inherit_resources(source, resources, visited)? {
+            return Some(true);
+        }
+    }
+    Some(false)
+}
+
 /// Engines embed one subset per font and document, so adding a glyph anywhere
 /// rewrites the font object of every page. Identify a page's own fonts by what
 /// this page can paint with them: the installed font's name, and the glyph and
@@ -950,6 +1142,7 @@ fn hash_dictionary(
 fn engine_font_identities(
     source: &Document,
     page: &Dictionary,
+    content: &[u8],
 ) -> BTreeMap<ObjectId, blake3::Hash> {
     let mut identities = BTreeMap::new();
     let Some(fonts) = page
@@ -963,33 +1156,7 @@ fn engine_font_identities(
     else {
         return identities;
     };
-    let mut content = Vec::new();
-    let streams = match page
-        .get(b"Contents")
-        .and_then(|contents| source.dereference(contents))
-    {
-        Ok((_, Object::Array(streams))) => streams.clone(),
-        Ok((_, stream)) => vec![stream.clone()],
-        Err(_) => return identities,
-    };
-    for stream in &streams {
-        let Ok(stream) = source
-            .dereference(stream)
-            .and_then(|(_, stream)| stream.as_stream())
-        else {
-            return identities;
-        };
-        match stream.decompressed_content() {
-            Ok(bytes) => content.extend_from_slice(&bytes),
-            Err(_) if stream.dict.get(b"Filter").is_err() => {
-                content.extend_from_slice(&stream.content);
-            }
-            Err(_) => return identities,
-        }
-        content.push(b'\n');
-    }
-    // Forms can inherit page resources, which would hide uses from this scan.
-    let Some(used) = used_font_codes(&content) else {
+    let Some(used) = used_font_codes(content) else {
         return identities;
     };
     for (name, font) in fonts.iter() {
@@ -1214,7 +1381,6 @@ fn used_font_codes(content: &[u8]) -> Option<BTreeMap<Vec<u8>, [bool; 256]>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lopdf::Stream;
 
     #[test]
     fn external_page_hash_preserves_binary_strings_and_names() {
@@ -1225,6 +1391,7 @@ mod tests {
                 source: &source,
                 overrides: &Objects::new(),
                 fonts: &BTreeMap::new(),
+                shared: &BTreeSet::new(),
             };
             hash_object(&view, &object, &mut hash, &mut BTreeMap::new(), 0).unwrap();
             hash.finalize()
@@ -1583,6 +1750,7 @@ mod tests {
         let options = |previous| ExtractionOptions {
             links: LinkTarget::Latest,
             engine_fonts: false,
+            partial: false,
             previous,
         };
         let mut bytes = Vec::new();
@@ -1610,6 +1778,89 @@ mod tests {
         assert_eq!(second[0].pdf_artifact_path, first[0].pdf_artifact_path);
         assert!(second[1].pdf_artifact_path.starts_with("rev-2/"));
         assert_ne!(second[1].content_hash, first[1].content_hash);
+    }
+
+    #[test]
+    fn external_pages_keep_only_the_shared_resources_they_name() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = Utf8Path::from_path(temp.path()).unwrap();
+        let mut source = fixture();
+        let ids = source.get_pages();
+        let opacities = source.add_object(dictionary! {
+            "half" => dictionary! {"ca" => 0.5}, "a b" => dictionary! {"ca" => 0.25}
+        });
+        let shared = dictionary! {"ExtGState" => opacities};
+        let form = source.add_object(Stream::new(
+            dictionary! {"Subtype" => "Form", "Resources" => shared.clone()},
+            b"/a#20b gs".to_vec(),
+        ));
+        let mut resources = shared;
+        resources.set("XObject", dictionary! {"Fm" => form});
+        for (page, content) in [(1, "/half gs"), (2, "/Fm Do")] {
+            let content =
+                source.add_object(Stream::new(Dictionary::new(), content.as_bytes().to_vec()));
+            let page = source.get_dictionary_mut(ids[&page]).unwrap();
+            page.set("Contents", content);
+            page.set("Resources", resources.clone());
+        }
+        let hashes = |source: &Document, rev| {
+            let mut bytes = Vec::new();
+            source.clone().save_to(&mut bytes).unwrap();
+            let options = ExtractionOptions {
+                links: LinkTarget::Latest,
+                engine_fonts: true,
+                partial: false,
+                previous: &[],
+            };
+            let (pages, _) = extract_pages(&bytes, root, rev, &options).unwrap();
+            pages
+                .into_iter()
+                .map(|page| (page.content_hash, page.pdf_artifact_path))
+                .collect::<Vec<_>>()
+        };
+        let first = hashes(&source, 1);
+        let extracted = Document::load(root.join(&first[0].1)).unwrap();
+        let states = extracted
+            .objects
+            .values()
+            .filter(|object| {
+                object
+                    .as_dict()
+                    .is_ok_and(|dictionary| dictionary.has(b"ca"))
+            })
+            .count();
+        assert!(states <= 1, "unused opacities are not copied");
+
+        // Another picture in the document registers one more opacity.
+        let states = source.get_dictionary_mut(opacities).unwrap();
+        states.set("later", dictionary! {"ca" => 0.75});
+        let second = hashes(&source, 2);
+        assert_eq!(first[0].0, second[0].0);
+        assert_eq!(first[1].0, second[1].0);
+
+        // The one that only the form uses changes only the form's page.
+        let states = source.get_dictionary_mut(opacities).unwrap();
+        states.set("a b", dictionary! {"ca" => 0.1});
+        let third = hashes(&source, 3);
+        assert_eq!(second[0].0, third[0].0);
+        assert_ne!(second[1].0, third[1].0);
+        let states = source.get_dictionary_mut(opacities).unwrap();
+        states.set("half", dictionary! {"ca" => 0.6});
+        let fourth = hashes(&source, 4);
+        assert_ne!(third[0].0, fourth[0].0);
+        assert_eq!(third[1].0, fourth[1].0);
+
+        // A form without resources of its own can name anything of the page.
+        let form = source
+            .get_object_mut(form)
+            .unwrap()
+            .as_stream_mut()
+            .unwrap();
+        form.dict.remove(b"Resources");
+        let inherited = hashes(&source, 5);
+        let states = source.get_dictionary_mut(opacities).unwrap();
+        states.set("a b", dictionary! {"ca" => 0.9});
+        assert_ne!(inherited[1].0, hashes(&source, 6)[1].0);
     }
 
     #[test]

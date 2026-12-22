@@ -109,6 +109,9 @@ struct stream {
   /* overlay backed */
   struct overlay *file;
   uint64_t offset;
+  /* SyncTeX output, which has one closing line for each finished page */
+  FILE *sheets;
+  char last;
 };
 
 static int active;
@@ -127,6 +130,11 @@ static double interval_seconds = 0.03, interval_ratio = 0.04;
 static struct timeval fixed_time, real_start;
 static char *mark_path;
 static uint64_t mark_offset;
+static uint64_t finished_pages;
+
+/* A draft run ends the document where it was resumed. It leaves the project
+ * alone and only stores the job's PDF, at a path chosen by the supervisor. */
+static char *draft_target, *draft_source;
 
 static struct log_entry *log_entries;
 static size_t log_count, log_capacity;
@@ -345,9 +353,8 @@ static int write_all(int fd, const void *bytes, size_t length) {
 }
 
 /* Replace by rename: checkpoints may still hold descriptors of the old inode. */
-static int overlay_store(struct overlay *file) {
+static int overlay_store(struct overlay *file, const char *target) {
   char temporary[PATH_MAX * 2 + 32];
-  const char *target = disk_path(file->path);
   if (!file->exists) return real_unlink(target) && errno != ENOENT ? -1 : 0;
   snprintf(temporary, sizeof temporary, "%s.latexd-%ld", target, (long)getpid());
   int fd = open(temporary, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
@@ -369,7 +376,12 @@ static int overlay_store(struct overlay *file) {
 static int store_outputs(void) {
   int failed = 0;
   fflush(NULL);
-  for (size_t index = 0; index < overlay_count; index++) failed |= overlay_store(overlays[index]);
+  if (draft_target) {
+    struct overlay *file = overlay_find(draft_source);
+    return file && file->exists ? overlay_store(file, draft_target) : -1;
+  }
+  for (size_t index = 0; index < overlay_count; index++)
+    failed |= overlay_store(overlays[index], disk_path(overlays[index]->path));
   return failed;
 }
 
@@ -514,6 +526,14 @@ static int read_exact(int fd, void *bytes, size_t length) {
   return 0;
 }
 
+/* Lets every open input continue with `text` and then end. */
+static void replace_rest(struct stream *stream, const char *text) {
+  size_t length = strlen(text);
+  stream->data = checked(realloc(stream->data, stream->offset + length + 1));
+  memcpy(stream->data + stream->offset, text, length);
+  stream->length = stream->offset + length;
+}
+
 /* Runs in the frozen child. Returns only in a process that resumes execution. */
 static void serve_checkpoint(int fd) {
   struct sigaction ignore = {.sa_handler = SIG_IGN}, previous;
@@ -536,13 +556,25 @@ static void serve_checkpoint(int fd) {
     close(fd);
     char *offset = command + strlen(command) + 1;
     char *path = offset + strlen(offset) + 1;
+    char *target = path + strlen(path) + 1;
+    char *source = target + strlen(target) + 1;
+    char *ending = source + strlen(source) + 1;
     run_id = strtoull(command, NULL, 10);
+    if (*target) {
+      draft_target = checked(strdup(target));
+      draft_source = checked(strdup(source));
+      ending = checked(strdup(ending));
+    }
     free(mark_path);
     mark_offset = strtoull(offset, NULL, 10);
     mark_path = *path ? checked(strdup(path)) : NULL;
     free(command);
     for (struct stream *stream = streams; stream; stream = stream->next) {
       if (!stream->text || stream->writable) continue;
+      if (draft_target) {
+        replace_rest(stream, ending);
+        continue;
+      }
       free(stream->data);
       stream->data = load_file(stream->path, &stream->length);
       if (!stream->data || stream->length < stream->offset) die("latexd shim: resumed input disappeared\n");
@@ -553,6 +585,7 @@ static void serve_checkpoint(int fd) {
 }
 
 static void checkpoint(double now) {
+  if (draft_target) return;
   pid_t child = fork();
   if (child) {
     if (child > 0) snapshot_sequence++;
@@ -564,6 +597,8 @@ static void checkpoint(double now) {
   cpu_base = last_checkpoint = now;
   int fd = connect_supervisor();
   if (fd < 0) _exit(0);
+  for (struct stream *stream = streams; stream; stream = stream->next)
+    if (stream->sheets) fflush(stream->sheets);
   struct message snapshot;
   begin(&snapshot);
   put_field(&snapshot, "C");
@@ -571,6 +606,7 @@ static void checkpoint(double now) {
   put_field(&snapshot, "%llu", (unsigned long long)snapshot_sequence++);
   put_field(&snapshot, "%llu", (unsigned long long)(now * 1e6));
   put_field(&snapshot, "%ld", (long)getpid());
+  put_field(&snapshot, "%llu", (unsigned long long)finished_pages);
   put_log(&snapshot);
   if (finish(&snapshot, fd)) _exit(0);
   serve_checkpoint(fd);
@@ -641,6 +677,13 @@ static ssize_t overlay_stream_read(void *cookie, char *buffer, size_t size) {
 
 static ssize_t overlay_stream_write(void *cookie, const char *buffer, size_t size) {
   struct stream *stream = cookie;
+  if (stream->sheets && size) {
+    for (const char *at = buffer; (at = memchr(at, '}', size - (size_t)(at - buffer))); at++) {
+      finished_pages += (at == buffer ? stream->last : at[-1]) == '\n';
+      if (at == buffer + size - 1) break;
+    }
+    stream->last = buffer[size - 1];
+  }
   overlay_write(stream->file, stream->offset, buffer, size);
   stream->offset += size;
   return (ssize_t)size;
@@ -815,6 +858,7 @@ static FILE *shim_fopen(const char *name, const char *mode) {
     stream->writable = 1;
     if (append) stream->offset = file->size;
     result = open_stream(stream, mode, update ? overlay_stream_read : NULL, overlay_stream_write);
+    if (result && strstr(path, ".synctex")) stream->sheets = result;
   }
   int saved = errno;
   free(path);
@@ -974,6 +1018,7 @@ EXPORT int rename(const char *from, const char *to) {
 
 EXPORT int system(const char *command) {
   resolve();
+  if (draft_target) _exit(95);
   if (active && command) {
     store_outputs();
     subprocesses++;
@@ -983,6 +1028,7 @@ EXPORT int system(const char *command) {
 
 EXPORT FILE *popen(const char *command, const char *mode) {
   resolve();
+  if (draft_target) _exit(95);
   if (active) {
     store_outputs();
     subprocesses++;

@@ -200,6 +200,17 @@ impl ReadLog {
         self.entries.contains_key(path)
     }
 
+    /// Whether the first `end` bytes of `path` were read.
+    fn reached(&self, path: &Utf8Path, end: usize) -> bool {
+        self.entries
+            .get(path)
+            .is_some_and(|dependency| match dependency.observed {
+                Observation::Prefix(consumed) => consumed >= end,
+                Observation::Whole => true,
+                _ => false,
+            })
+    }
+
     /// Files a subprocess created next to the document during this run.
     pub fn unknown_files(&self, files: &FileMap) -> Vec<Utf8PathBuf> {
         self.entries
@@ -242,6 +253,7 @@ enum Event {
     Checkpoint {
         run: u64,
         cost: Duration,
+        pages: u64,
         stream: UnixStream,
         fields: Vec<u8>,
     },
@@ -304,6 +316,107 @@ impl From<anyhow::Error> for RunError {
 pub struct Mark {
     pub path: Utf8PathBuf,
     pub offset: usize,
+}
+
+/// Text that ends a document at any point between two input lines. Pages that
+/// are not full yet are dropped; the others were already shipped out. Packages
+/// then write the objects that those pages refer to. Open groups and boxes have
+/// to be closed first, and unbalanced closing commands are only reported.
+const DRAFT_ENDING: &str = "\\global\\output{\\setbox0\\box255 \\deadcycles0 }\n\
+    \\csname @enddocumenthook\\endcsname\\csname UseOneTimeHook\\endcsname{enddocument}\n\
+    \\csname UseOneTimeHook\\endcsname{enddocument/afterlastpage}\n\
+    \\csname @@end\\endcsname\n\
+    \\endgroup\\egroup\\csname @@end\\endcsname\n\
+    \\endgroup\\egroup\\endgroup\\egroup\\csname @@end\\endcsname\n\
+    \\endgroup\\egroup\\endgroup\\egroup\\endgroup\\egroup\\csname @@end\\endcsname\n";
+
+/// A draft run only writes the pages it inherits.
+const DRAFT_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Asks a run for its first pages while it is still working on later ones.
+pub struct DraftRequest<'a> {
+    /// The PDF that the engine writes, relative to the project root.
+    pub pdf: Utf8PathBuf,
+    /// Edited files and the ends of their edited ranges. The first draft shows
+    /// all of these edits.
+    pub edits: Vec<(Utf8PathBuf, usize)>,
+    /// Engine CPU time of a complete run, if known.
+    pub expected: Option<Duration>,
+    /// Receives the path of each draft, which it owns.
+    pub deliver: &'a mut dyn FnMut(Utf8PathBuf),
+}
+
+/// Decides when a draft is worth its cost, and tracks the one being made.
+struct Drafts<'a> {
+    request: DraftRequest<'a>,
+    /// Page count that the next draft has to exceed.
+    pages: Option<u64>,
+    /// Engine CPU time before which no draft is made.
+    not_before: Duration,
+    active: Option<ActiveDraft>,
+}
+
+struct ActiveDraft {
+    run: u64,
+    path: Utf8PathBuf,
+    deadline: Instant,
+    process: Option<(Pid, UnixStream)>,
+}
+
+impl<'a> Drafts<'a> {
+    /// Documents that finish sooner are published only once.
+    const MIN_DELAY: Duration = Duration::from_millis(400);
+
+    fn new(request: DraftRequest<'a>, resumed_at: Duration) -> Self {
+        Self {
+            // Later pages of an unknown document may take any amount of time.
+            not_before: if request.expected.is_some() {
+                Duration::ZERO
+            } else {
+                resumed_at + Self::MIN_DELAY
+            },
+            request,
+            pages: None,
+            active: None,
+        }
+    }
+
+    /// Whether a run that reached this point should branch off a draft.
+    fn wants(&mut self, cost: Duration, pages: u64, log: &ReadLog) -> bool {
+        let shown = match self.pages {
+            Some(shown) => shown,
+            None => {
+                // The page that is being filled when the last edit has been read
+                // is the last one that can contain it.
+                let reached = self
+                    .request
+                    .edits
+                    .iter()
+                    .all(|(path, end)| log.reached(path, *end));
+                if reached {
+                    self.pages = Some(pages);
+                }
+                return false;
+            }
+        };
+        pages > shown
+            && self.active.is_none()
+            && cost >= self.not_before
+            && self
+                .request
+                .expected
+                .is_none_or(|total| total >= cost + Self::MIN_DELAY)
+    }
+
+    /// Stops a draft that hangs, or that a finished run made pointless.
+    fn stop(&mut self) {
+        if let Some(draft) = self.active.take() {
+            if let Some((pid, _)) = draft.process {
+                let _ = rustix::process::kill_process(pid, Signal::KILL);
+            }
+            let _ = fs::remove_file(&draft.path);
+        }
+    }
 }
 
 pub struct EngineSession {
@@ -425,6 +538,7 @@ impl EngineSession {
         &mut self,
         files: &Arc<FileMap>,
         mark: Option<&Mark>,
+        drafts: Option<DraftRequest<'_>>,
         cancel: &Cancel,
     ) -> Result<FinishedRun, RunError> {
         self.current = files.clone();
@@ -438,13 +552,32 @@ impl EngineSession {
             let checkpoint = &mut self.checkpoints[index];
             checkpoint.last_used = self.clock;
             let cost = checkpoint.cost;
-            if resume(&mut checkpoint.stream, run, mark).is_err() {
+            if resume(&mut checkpoint.stream, run, mark, None).is_err() {
                 self.checkpoints.remove(index);
                 continue;
             }
-            return self.supervise(run, None, cost, start, cancel);
+            let drafts = drafts.map(|request| Drafts::new(request, cost));
+            return self.supervise(run, None, cost, start, drafts, cancel);
         }
-        self.run_cold(files, start, cancel)
+        self.run_cold(files, start, drafts, cancel)
+    }
+
+    /// Keeps the output of a finished pass, which the next one would replace.
+    pub fn keep_draft(&mut self, pdf: &Utf8Path) -> Option<Utf8PathBuf> {
+        let path = self
+            .runtime
+            .path()
+            .join(format!("draft-{}.pdf", self.next_run));
+        self.next_run += 1;
+        let source = self.root.join(pdf);
+        // Checkpointed engines replace outputs by renaming.
+        let kept = if self.use_checkpoints {
+            fs::hard_link(&source, &path).or_else(|_| fs::copy(&source, &path).map(|_| ()))
+        } else {
+            fs::copy(&source, &path).map(|_| ())
+        };
+        kept.ok()?;
+        Utf8PathBuf::from_path_buf(path).ok()
     }
 
     fn deepest_valid(&self) -> Option<usize> {
@@ -470,6 +603,7 @@ impl EngineSession {
         &mut self,
         files: &Arc<FileMap>,
         start: Instant,
+        drafts: Option<DraftRequest<'_>>,
         cancel: &Cancel,
     ) -> Result<FinishedRun, RunError> {
         let run = self.begin_run(files);
@@ -505,7 +639,8 @@ impl EngineSession {
         if !self.use_checkpoints {
             return self.wait_plain(child, files, start, cancel);
         }
-        self.supervise(run, Some(child), Duration::ZERO, start, cancel)
+        let drafts = drafts.map(|request| Drafts::new(request, Duration::ZERO));
+        self.supervise(run, Some(child), Duration::ZERO, start, drafts, cancel)
     }
 
     fn supervise(
@@ -514,6 +649,7 @@ impl EngineSession {
         mut root: Option<Child>,
         resumed_at: Duration,
         start: Instant,
+        mut drafts: Option<Drafts<'_>>,
         cancel: &Cancel,
     ) -> Result<FinishedRun, RunError> {
         let deadline = Instant::now() + self.limits.run_timeout;
@@ -532,6 +668,14 @@ impl EngineSession {
             let event = match self.events.recv_timeout(Duration::from_millis(20)) {
                 Ok(event) => event,
                 Err(RecvTimeoutError::Timeout) => {
+                    if let Some(drafts) = &mut drafts
+                        && drafts
+                            .active
+                            .as_ref()
+                            .is_some_and(|draft| now >= draft.deadline)
+                    {
+                        drafts.stop();
+                    }
                     if engine.is_none() {
                         if let Some(child) = &mut root
                             && let Ok(Some(status)) = child.try_wait()
@@ -551,6 +695,7 @@ impl EngineSession {
                     break Err(RunError::Crashed("the control channel closed".into()));
                 }
             };
+            let draft = drafts.as_mut().and_then(|drafts| drafts.active.as_mut());
             match event {
                 Event::Started {
                     run: started,
@@ -560,6 +705,8 @@ impl EngineSession {
                     if started == run {
                         engine = Pid::from_raw(pid);
                         connection = Some(stream);
+                    } else if let Some(draft) = draft.filter(|draft| draft.run == started) {
+                        draft.process = Pid::from_raw(pid).map(|pid| (pid, stream));
                     } else if let Some(pid) = Pid::from_raw(pid) {
                         // A run that was abandoned before it connected.
                         let _ = rustix::process::kill_process(pid, Signal::KILL);
@@ -576,15 +723,67 @@ impl EngineSession {
                 Event::Closed { run: closed } if closed == run => {
                     break Err(RunError::Crashed("its control connection closed".into()));
                 }
-                Event::Finished { .. } | Event::Closed { .. } => {}
+                Event::Finished { run: ended, .. } | Event::Closed { run: ended } => {
+                    if let Some(drafts) = &mut drafts
+                        && let Some(draft) = drafts.active.take_if(|draft| draft.run == ended)
+                    {
+                        // The engine writes no PDF after a fatal error.
+                        let usable = draft.path.is_file();
+                        tracing::debug!(usable, "a draft run ended");
+                        if usable {
+                            (drafts.request.deliver)(draft.path);
+                        }
+                    }
+                }
                 Event::Checkpoint {
-                    run,
+                    run: source,
                     cost,
+                    pages,
                     stream,
                     fields,
-                } => self.register(run, cost, stream, &fields),
+                } => {
+                    let registered = self.register(source, cost, stream, &fields);
+                    if registered
+                        && source == run
+                        && let Some(drafts) = &mut drafts
+                        && let Some(checkpoint) = self.checkpoints.last_mut()
+                        && drafts.wants(cost, pages, &checkpoint.log)
+                    {
+                        let draft = self.next_run;
+                        self.next_run += 1;
+                        let path = Utf8PathBuf::from_path_buf(
+                            self.runtime.path().join(format!("draft-{draft}.pdf")),
+                        );
+                        if let Ok(path) = path
+                            && resume(
+                                &mut checkpoint.stream,
+                                draft,
+                                None,
+                                Some((&path, &drafts.request.pdf)),
+                            )
+                            .is_ok()
+                        {
+                            tracing::debug!(pages, ?cost, "started a draft run");
+                            drafts.pages = Some(pages);
+                            // Each draft shows about twice the progress of the last.
+                            drafts.not_before = cost + cost.saturating_sub(resumed_at);
+                            drafts.active = Some(ActiveDraft {
+                                run: draft,
+                                path,
+                                deadline: Instant::now() + DRAFT_TIMEOUT,
+                                process: None,
+                            });
+                        }
+                    }
+                    if self.checkpoints.len() > self.limits.checkpoints * 2 {
+                        self.enforce_limit();
+                    }
+                }
             }
         };
+        if let Some(drafts) = &mut drafts {
+            drafts.stop();
+        }
         if result.is_err()
             && let Some(pid) = engine
         {
@@ -651,12 +850,13 @@ impl EngineSession {
         }
     }
 
-    fn register(&mut self, run: u64, cost: Duration, stream: UnixStream, bytes: &[u8]) {
+    /// Whether the checkpoint can be used; it is then the last one.
+    fn register(&mut self, run: u64, cost: Duration, stream: UnixStream, bytes: &[u8]) -> bool {
         let Some(inputs) = self.run_inputs.get(&run).cloned() else {
-            return; // Dropping the connection ends the process.
+            return false; // Dropping the connection ends the process.
         };
         let text = String::from_utf8_lossy(bytes);
-        match ReadLog::parse(text.split('\0').skip(5), &inputs) {
+        match ReadLog::parse(text.split('\0').skip(6), &inputs) {
             Ok(log) => {
                 self.remember_installed_files(&log);
                 self.clock += 1;
@@ -673,11 +873,12 @@ impl EngineSession {
                     mismatched,
                     last_used: self.clock,
                 });
-                if self.checkpoints.len() > self.limits.checkpoints * 2 {
-                    self.enforce_limit();
-                }
+                true
             }
-            Err(error) => tracing::warn!("ignoring malformed engine checkpoint: {error:#}"),
+            Err(error) => {
+                tracing::warn!("ignoring malformed engine checkpoint: {error:#}");
+                false
+            }
         }
     }
 
@@ -689,7 +890,13 @@ impl EngineSession {
                     cost,
                     stream,
                     fields,
-                } => self.register(run, cost, stream, &fields),
+                    ..
+                } => {
+                    self.register(run, cost, stream, &fields);
+                    if self.checkpoints.len() > self.limits.checkpoints * 2 {
+                        self.enforce_limit();
+                    }
+                }
                 Event::Started { pid, .. } => {
                     if let Some(pid) = Pid::from_raw(pid) {
                         let _ = rustix::process::kill_process(pid, Signal::KILL);
@@ -850,9 +1057,19 @@ impl Drop for EngineSession {
     }
 }
 
-fn resume(stream: &mut UnixStream, run: u64, mark: Option<&Mark>) -> io::Result<()> {
+/// Continues from a checkpoint, or ends the document there and stores its PDF
+/// at the first path of `draft`.
+fn resume(
+    stream: &mut UnixStream,
+    run: u64,
+    mark: Option<&Mark>,
+    draft: Option<(&Utf8Path, &Utf8Path)>,
+) -> io::Result<()> {
     let (offset, path) = mark.map_or((0, ""), |mark| (mark.offset, mark.path.as_str()));
-    let command = format!("{run}\0{offset}\0{path}\0");
+    let (target, pdf, ending) = draft.map_or(("", "", ""), |(target, pdf)| {
+        (target.as_str(), pdf.as_str(), DRAFT_ENDING)
+    });
+    let command = format!("{run}\0{offset}\0{path}\0{target}\0{pdf}\0{ending}\0");
     let mut frame = (command.len() as u32).to_ne_bytes().to_vec();
     frame.extend_from_slice(command.as_bytes());
     stream.write_all(&frame)?;
@@ -901,6 +1118,7 @@ fn accept_engines(listener: &UnixListener, events: &Sender<Event>, closing: &Ato
             Event::Checkpoint {
                 run,
                 cost: Duration::from_micros(number(3)),
+                pages: number(5),
                 stream,
                 fields: frame,
             }

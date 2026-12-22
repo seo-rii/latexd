@@ -16,6 +16,7 @@ struct Daemon {
 
 struct Commit {
     rev: u64,
+    drafts: Vec<Vec<hmr_protocol::PagePreviewArtifact>>,
     ops: Vec<hmr_protocol::PagePatchOp>,
     diagnostics: Vec<Diagnostic>,
 }
@@ -71,8 +72,10 @@ impl Daemon {
 
     async fn committed(&mut self) -> Commit {
         let mut diagnostics = Vec::new();
+        let mut drafts = Vec::new();
         loop {
             match self.next().await {
+                ServerMsg::PreviewDraft { page_artifacts, .. } => drafts.push(page_artifacts),
                 ServerMsg::Diagnostics { items, .. } => diagnostics = items,
                 ServerMsg::PreviewCommitted {
                     new_preview_rev,
@@ -81,6 +84,7 @@ impl Daemon {
                 } => {
                     return Commit {
                         rev: new_preview_rev,
+                        drafts,
                         ops,
                         diagnostics,
                     };
@@ -291,4 +295,74 @@ async fn native_previews_keep_up_with_constant_edits() {
     let commit = timeout(Duration::from_secs(40), daemon.committed()).await;
     typing.abort();
     assert!(commit.expect("a preview is published while typing").rev > first.rev);
+}
+
+/// Pages that keep the engine busy for a while each.
+fn slow_pages(count: usize) -> String {
+    linked_pages(count)
+        .replace(
+            "\\begin{document}",
+            "\\newcount\\n \\def\\work{\\n=0 \\loop\\advance\\n by1 \\ifnum\\n<800000 \\repeat}\n\
+             \\begin{document}",
+        )
+        .replace("Body of", "\\work Body of")
+}
+
+#[tokio::test]
+#[ignore = "requires installed pdflatex"]
+async fn native_drafts_show_the_edited_page_before_the_build_ends() {
+    if !tex_native_session::checkpoints_supported() {
+        return;
+    }
+    let source = slow_pages(16)
+        .replace("\\def\\work", "\\def\\later{}\\def\\work")
+        .replace("Body of 14,", "\\later Body of 14,");
+    let mut daemon = Daemon::start(&[("main.tex", &source)]);
+    daemon.save("main.tex", &source);
+    let first = daemon.committed().await;
+    assert!(!first.drafts.is_empty(), "a slow first build shows pages");
+    let before = daemon.state.live.read().await.page_metadata.clone();
+
+    daemon.save("main.tex", &source.replace("Body of 1,", "New text 1,"));
+    let second = daemon.committed().await;
+    let after = daemon.state.live.read().await.page_metadata.clone();
+    let draft = second.drafts.first().expect("a slow edit shows a draft");
+    assert_eq!(draft.len(), before.len());
+    for (index, page) in draft.iter().enumerate() {
+        // Only the edited page is new, and it is already the final one.
+        let expected = if index == 1 { &after } else { &before };
+        assert_eq!(page.page_id, expected[index].page_id, "page {index}");
+        let file = page.pdf_url.strip_prefix("/artifacts/rev/").unwrap();
+        assert!(
+            daemon
+                .state
+                .build_root
+                .join(format!("rev-{file}"))
+                .is_file(),
+            "{file} is served"
+        );
+    }
+    assert_ne!(after[1].page_id, before[1].page_id);
+
+    // A failed build takes its drafts back.
+    let fatal = "\\gdef\\later{\\input missing-file }Lost text 1,";
+    daemon.save("main.tex", &source.replace("Body of 1,", fatal));
+    let mut drafted = false;
+    loop {
+        match daemon.next().await {
+            ServerMsg::PreviewDraft { .. } => drafted = true,
+            ServerMsg::PreviewResyncRequired { preview_rev } => {
+                assert!(drafted);
+                assert_eq!(preview_rev, second.rev);
+                break;
+            }
+            ServerMsg::PreviewCommitted { .. } => panic!("a fatal error was published"),
+            _ => {}
+        }
+    }
+    assert_eq!(
+        daemon.state.live.read().await.page_metadata,
+        after,
+        "the published preview is untouched"
+    );
 }

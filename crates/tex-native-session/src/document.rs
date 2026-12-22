@@ -4,6 +4,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
     process::{Command, Stdio},
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -13,10 +14,16 @@ use camino::{Utf8Path, Utf8PathBuf};
 use crate::{
     diagnostics::{Message, Severity, parse_transcript},
     mirror::{FileMap, Mirror, SourceFile},
-    session::{Cancel, EngineCommand, EngineSession, FinishedRun, Mark, RunError, SessionLimits},
+    session::{
+        Cancel, DraftRequest, EngineCommand, EngineSession, FinishedRun, Mark, ReadLog, RunError,
+        SessionLimits,
+    },
 };
 
 const TOOL_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// A pass shorter than this is not worth publishing before the next one ends.
+const MIN_DRAFT_PASS: Duration = Duration::from_millis(400);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -138,6 +145,8 @@ pub struct DocumentBuilder {
     /// Last bibliography or index run by the file it was requested from.
     tools: BTreeMap<Utf8PathBuf, ToolState>,
     last: Option<(FinishedRun, BuildReport)>,
+    /// What the last finished pass read, and its engine CPU time.
+    finished: Option<(Arc<ReadLog>, Duration)>,
 }
 
 impl DocumentBuilder {
@@ -200,6 +209,7 @@ impl DocumentBuilder {
             session,
             tools: BTreeMap::new(),
             last: None,
+            finished: None,
         })
     }
 
@@ -226,12 +236,32 @@ impl DocumentBuilder {
         sources: &[SourceFile],
         cancel: &Cancel,
     ) -> Result<BuildReport, RunError> {
+        self.build_with_drafts(sources, None, cancel)
+    }
+
+    /// Like [`Self::build`], but also delivers PDFs with the first pages of the
+    /// document while a slow build is running. Every page in them is complete,
+    /// though references may be outdated. The receiver owns the files.
+    pub fn build_with_drafts(
+        &mut self,
+        sources: &[SourceFile],
+        mut deliver: Option<&mut dyn FnMut(Utf8PathBuf)>,
+        cancel: &Cancel,
+    ) -> Result<BuildReport, RunError> {
         let before = self.mirror.files().clone();
         let changed = self.mirror.sync(sources)?;
         self.session.note_changes(&changed, self.mirror.files());
         self.session.check_installed_files();
         let mark = first_edit(&before, self.mirror.files(), &changed);
         let (mut passes, mut tools) = (Vec::new(), Vec::new());
+        let mut edited = changed.clone();
+        // Other engines need another program to turn their output into a PDF.
+        if !matches!(
+            self.config.engine,
+            EngineKind::PdfLatex | EngineKind::LuaLatex
+        ) {
+            deliver = None;
+        }
         if let Some((run, report)) = self.last.take() {
             // The engine never sees a bibliography database, only its result.
             let updated = self.run_tools(&run, &mut tools, cancel);
@@ -243,6 +273,7 @@ impl DocumentBuilder {
                 }
             };
             self.session.note_changes(&updated, self.mirror.files());
+            edited.extend(updated);
             if run.log.mismatches(self.mirror.files()).is_empty() {
                 self.last = Some((run, report.clone()));
                 return Ok(BuildReport {
@@ -254,11 +285,31 @@ impl DocumentBuilder {
             }
         }
 
+        // Drafts wait for edits, but not for files that the engine never reads.
+        let expected = self.finished.as_ref().map(|(_, total)| *total);
+        edited.retain(|path| {
+            self.finished
+                .as_ref()
+                .is_some_and(|(log, _)| log.probed(path))
+        });
         let mut converged = false;
         let mut retried = false;
         let mut last_run = None;
         while passes.len() < self.config.max_passes {
-            let run = match self.session.run(self.mirror.files(), mark.as_ref(), cancel) {
+            // Later passes repeat the same pages with better references.
+            let drafts = deliver
+                .as_deref_mut()
+                .filter(|_| passes.is_empty())
+                .map(|deliver| DraftRequest {
+                    pdf: self.job_file("pdf"),
+                    edits: edit_ends(&before, self.mirror.files(), &edited),
+                    expected,
+                    deliver,
+                });
+            let run = match self
+                .session
+                .run(self.mirror.files(), mark.as_ref(), drafts, cancel)
+            {
                 Ok(run) => run,
                 // A resumed process may have hit a limit of its frozen parent.
                 Err(RunError::Crashed(detail)) if !retried => {
@@ -283,9 +334,18 @@ impl DocumentBuilder {
             let produced = run
                 .written
                 .contains(&self.job_file(self.config.engine.output_extension()));
+            self.finished = Some((run.log.clone(), run.total));
+            let slow = run.total.saturating_sub(run.resumed_at) >= MIN_DRAFT_PASS;
             last_run = Some(run);
             if converged || !produced {
                 break;
+            }
+            if slow
+                && passes.len() < self.config.max_passes
+                && let Some(deliver) = &mut deliver
+                && let Some(draft) = self.session.keep_draft(&self.job_file("pdf"))
+            {
+                deliver(draft);
             }
         }
         let run = last_run.context("the document was never executed")?;
@@ -685,6 +745,26 @@ fn first_edit(before: &FileMap, after: &FileMap, changed: &BTreeSet<Utf8PathBuf>
             offset,
         })
     })
+}
+
+/// Where the edited range of each file ends. A file without comparable content
+/// counts as edited throughout, so that any read of it is enough.
+fn edit_ends(
+    before: &FileMap,
+    after: &FileMap,
+    edited: &BTreeSet<Utf8PathBuf>,
+) -> Vec<(Utf8PathBuf, usize)> {
+    edited
+        .iter()
+        .filter_map(|path| {
+            let new = after.get(path)?;
+            let end = match before.get(path) {
+                Some(old) => old.last_difference(new).unwrap_or(1),
+                None => new.bytes.as_ref().map_or(1, |bytes| bytes.len()),
+            };
+            Some((path.clone(), end))
+        })
+        .collect()
 }
 
 fn run_tool(

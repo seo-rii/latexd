@@ -63,6 +63,8 @@ pub struct CompilerDriver {
 pub(crate) struct PreviewContext {
     /// Content hashes of the files below the request root.
     pub hashes: Option<Arc<BTreeMap<Utf8PathBuf, String>>>,
+    /// Receives page lists to show before the build is finished.
+    pub drafts: Option<tokio::sync::mpsc::UnboundedSender<Vec<PagePreviewArtifact>>>,
     pub cancel: BuildCancel,
 }
 
@@ -3578,6 +3580,7 @@ impl CompilerDriver {
                                 .context("missing original PDF filename")?,
                         ),
                         engine_fonts: false,
+                        partial: false,
                         previous: &[],
                     },
                 )
@@ -3686,6 +3689,7 @@ impl CompilerDriver {
                 .as_ref()
                 .map(|(_, pages)| pages.clone())
                 .unwrap_or_default(),
+            drafts: context.drafts,
             cancel: context.cancel.clone(),
         };
         // The engine thread cannot be aborted, so it has to be told if the

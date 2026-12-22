@@ -1697,6 +1697,7 @@ dependencies = [
  "camino",
  "cc",
  "libc",
+ "lopdf",
  "rustix",
  "serde",
  "serde_json",

@@ -694,6 +694,31 @@ export function reduce(state, message) {
         lastBuildSucceeded: state.currentRev > rev ? state.lastBuildSucceeded : true
       };
     }
+    case "preview_draft": {
+      const artifacts = Array.isArray(message.page_artifacts) ? message.page_artifacts : [];
+      if (artifacts.length === 0
+        || message.rev < state.currentRev
+        || message.base_preview_rev !== state.lastAppliedRev) {
+        return state;
+      }
+      // Only the pages change. Sources, source maps and the applied revision
+      // stay those of the published preview until the build commits.
+      const pages = reconcilePagesAfterPatch(state.pages, artifacts);
+      const pageIds = pages.map((page) => page.pageId);
+      const selectedPageId = state.pageIds[state.currentPage - 1];
+      return {
+        ...state,
+        currentRev: message.rev,
+        pageIds,
+        pages,
+        tileLayers: retainPageEntries(state.pages, pages, state.tileLayers),
+        // A page that was typeset again keeps its place.
+        currentPage: reanchorCurrentPage(
+          state, pageIds,
+          pageIds.includes(selectedPageId) ? null : pageIds[state.currentPage - 1] ?? null
+        )
+      };
+    }
     case "ui_preview_snapshot": {
       const snapshot = message.snapshot;
       if (snapshot.last_applied_rev < state.lastAppliedRev
@@ -704,6 +729,11 @@ export function reduce(state, message) {
         ? snapshot.page_artifacts.map((page) => page.page_id)
         : snapshot.page_ids ?? [];
       const currentBuild = snapshot.current_rev >= state.currentRev;
+      const selectedPageId = state.pageIds[state.currentPage - 1];
+      // Returning from a draft puts the published page back in its place.
+      const samePlace = pageIds.length === state.pageIds.length && !pageIds.includes(selectedPageId)
+        ? pageIds[state.currentPage - 1] ?? null
+        : null;
       return {
         ...state,
         atomicPreview: snapshot.preview_protocol_version >= 1 || state.atomicPreview,
@@ -713,7 +743,7 @@ export function reduce(state, message) {
         pdfUrl: snapshot.pdf_url,
         renderIrArtifacts: snapshot.render_ir_artifacts ?? null,
         pageIds,
-        currentPage: reanchorCurrentPage(state, pageIds),
+        currentPage: reanchorCurrentPage(state, pageIds, samePlace),
         pages: snapshot.page_artifacts?.map((page) => ({
           pageId: page.page_id, pdfUrl: page.pdf_url, svgUrl: page.svg_url ?? null
         })) ?? [],
@@ -1419,7 +1449,8 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
       elements.diagnostics.append(block);
     }
 
-    if (!state.pdfUrl || state.pages.length === 0) {
+    // The first build can show finished pages before it has a whole document.
+    if (state.pages.length === 0) {
       if (!state.pdfUrl) {
         elements.preview.hidden = true;
         elements.previewStack.hidden = true;

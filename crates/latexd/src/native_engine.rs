@@ -3,7 +3,11 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
 };
 
 use anyhow::{Context, Result};
@@ -17,7 +21,7 @@ use tex_world::{CompilerMode, ProjectManifest, SourceUsage};
 
 use crate::{
     compiler::{ArtifactSyncSpan, CompileRequest, PageArtifactMeta, PageSyncMapArtifact},
-    external_pages::{ExtractionOptions, LinkTarget, extract_pages},
+    external_pages::{ExtractionOptions, LinkTarget, extract_pages, page_artifact_url},
 };
 
 const MAX_PDF_BYTES: u64 = 256 * 1024 * 1024;
@@ -71,8 +75,12 @@ pub(crate) struct NativeContext {
     pub hashes: Option<Arc<BTreeMap<Utf8PathBuf, String>>>,
     /// Pages of the published revision, which stays available during the build.
     pub previous_pages: Vec<PageArtifactMeta>,
+    /// Receives page lists to show while the build is still running.
+    pub drafts: Option<DraftSender>,
     pub cancel: Cancel,
 }
+
+pub(crate) type DraftSender = tokio::sync::mpsc::UnboundedSender<Vec<PagePreviewArtifact>>;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct NativeBuildMeta {
@@ -149,7 +157,8 @@ impl NativeEngines {
             *active = Some(ActiveDocument::start(key)?);
         }
         let document = active.as_mut().context("engine session is missing")?;
-        let report = match document.builder.build(&sources, &context.cancel) {
+        let (report, draft_pages) = build_with_drafts(document, request, context, &sources);
+        let report = match report {
             Ok(report) => report,
             Err(RunError::Cancelled) => return Err(NativeFailure::Cancelled),
             Err(error) => {
@@ -160,8 +169,104 @@ impl NativeEngines {
                 });
             }
         };
-        publish(document, request, pdf_path, context, &report)
+        publish(document, request, pdf_path, context, &draft_pages, &report)
     }
+}
+
+/// Runs the build and, next to it, splits and announces the drafts it delivers.
+/// Returns the pages that drafts have added to the revision directory.
+fn build_with_drafts(
+    document: &mut ActiveDocument,
+    request: &CompileRequest,
+    context: &NativeContext,
+    sources: &[SourceFile],
+) -> (Result<BuildReport, RunError>, Vec<PageArtifactMeta>) {
+    let Some(announce) = &context.drafts else {
+        let report = document.builder.build(sources, &context.cancel);
+        return (report, Vec::new());
+    };
+    let (sender, receiver) = mpsc::channel::<Utf8PathBuf>();
+    let finished = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        let stopped = &finished;
+        let worker = scope.spawn(move || {
+            let mut pages = Vec::new();
+            while let Ok(mut path) = receiver.recv() {
+                // Only the newest draft matters.
+                while let Ok(newer) = receiver.try_recv() {
+                    let _ = fs::remove_file(&path);
+                    path = newer;
+                }
+                let bytes = fs::read(&path);
+                let _ = fs::remove_file(&path);
+                if stopped.load(Ordering::Relaxed) || context.cancel.is_cancelled() {
+                    continue;
+                }
+                let shown = bytes
+                    .context("failed to read a draft")
+                    .and_then(|bytes| draft_pages(&bytes, request, context, &mut pages));
+                match shown {
+                    // The receiver is gone if the daemon has moved on.
+                    Ok(shown) => drop(announce.send(shown)),
+                    Err(error) => tracing::debug!(rev = request.rev, "skipping a draft: {error:#}"),
+                }
+            }
+            pages
+        });
+        let mut deliver = |path: Utf8PathBuf| drop(sender.send(path));
+        let report =
+            document
+                .builder
+                .build_with_drafts(sources, Some(&mut deliver), &context.cancel);
+        finished.store(true, Ordering::Relaxed);
+        drop(sender);
+        (report, worker.join().unwrap_or_default())
+    })
+}
+
+/// The first pages from a draft, followed by the published pages after them.
+fn draft_pages(
+    pdf: &[u8],
+    request: &CompileRequest,
+    context: &NativeContext,
+    known: &mut Vec<PageArtifactMeta>,
+) -> Result<Vec<PagePreviewArtifact>> {
+    let previous = [context.previous_pages.as_slice(), known.as_slice()].concat();
+    let (metadata, mut artifacts) = extract_pages(
+        pdf,
+        &request.build_root,
+        request.rev,
+        &ExtractionOptions {
+            links: LinkTarget::Latest,
+            engine_fonts: true,
+            partial: true,
+            previous: &previous,
+        },
+    )?;
+    let own_pages = format!("rev-{}/", request.rev);
+    known.extend(
+        metadata
+            .into_iter()
+            .filter(|page| page.pdf_artifact_path.as_str().starts_with(&own_pages)),
+    );
+    let mut shown = artifacts
+        .iter()
+        .map(|page| page.page_id.clone())
+        .collect::<BTreeSet<_>>();
+    // An edit can move a page across the seam; ids stay unique regardless.
+    artifacts.extend(
+        context
+            .previous_pages
+            .iter()
+            .skip(artifacts.len())
+            .filter(|page| shown.insert(page.page_id.clone()))
+            .map(|page| PagePreviewArtifact {
+                page_id: page.page_id.clone(),
+                pdf_url: page_artifact_url(&page.pdf_artifact_path),
+                svg_url: None,
+            }),
+    );
+    Ok(artifacts)
 }
 
 impl ActiveDocument {
@@ -188,6 +293,7 @@ fn publish(
     request: &CompileRequest,
     pdf_path: &Utf8Path,
     context: &NativeContext,
+    draft_pages: &[PageArtifactMeta],
     report: &BuildReport,
 ) -> Result<NativeOutcome, NativeFailure> {
     let rev_dir = request.build_root.join(format!("rev-{}", request.rev));
@@ -253,7 +359,9 @@ fn publish(
             links: LinkTarget::Latest,
             // Ghostscript renames glyphs, so only direct engine output qualifies.
             engine_fonts: document.key.engine != EngineKind::LatexDvips,
-            previous: &context.previous_pages,
+            partial: false,
+            // Pages that a draft has shown must not be written a second time.
+            previous: &[context.previous_pages.as_slice(), draft_pages].concat(),
         },
     )
     .unwrap_or_else(|error| {
