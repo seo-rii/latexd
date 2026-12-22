@@ -3,6 +3,7 @@ use std::{
     fmt::{Display, Formatter},
     fs,
     process::Output,
+    sync::Arc,
     time::Duration,
 };
 
@@ -53,6 +54,35 @@ pub struct CompilerDriver {
     compiler_bin: Option<String>,
     compiler_args: Vec<String>,
     preview_artifacts: bool,
+    #[cfg(unix)]
+    native: crate::native_engine::NativeEngines,
+}
+
+/// What the daemon knows about a build beyond its compile request.
+#[derive(Clone, Default)]
+pub(crate) struct PreviewContext {
+    /// Content hashes of the files below the request root.
+    pub hashes: Option<Arc<BTreeMap<Utf8PathBuf, String>>>,
+    pub cancel: BuildCancel,
+}
+
+#[cfg(unix)]
+pub(crate) use tex_native_session::Cancel as BuildCancel;
+
+/// Only engine sessions can be stopped early.
+#[cfg(not(unix))]
+#[derive(Clone, Default)]
+pub(crate) struct BuildCancel(Arc<std::sync::atomic::AtomicBool>);
+
+#[cfg(not(unix))]
+impl BuildCancel {
+    pub fn cancel(&self) {
+        self.0.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::Relaxed)
+    }
 }
 
 const EXTERNAL_COMMAND_TIMEOUT: Duration = Duration::from_secs(120);
@@ -1335,6 +1365,9 @@ struct ShipoutReplayPlan {
 struct BuildMeta {
     #[serde(default)]
     trace: crate::compile_trace::CompileTrace,
+    #[cfg(unix)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    native: Option<crate::native_engine::NativeBuildMeta>,
     aux_sensitive: bool,
     dirty_files: Vec<Utf8PathBuf>,
     start_checkpoint_id: Option<String>,
@@ -1457,6 +1490,8 @@ impl CompilerDriver {
             compiler_bin,
             compiler_args,
             preview_artifacts: false,
+            #[cfg(unix)]
+            native: Default::default(),
         }
     }
 
@@ -1470,16 +1505,27 @@ impl CompilerDriver {
     }
 
     pub async fn compile(&self, request: CompileRequest) -> Result<CompileOutcome, CompileFailure> {
-        self.compile_with_previous_revision(request, None, None)
+        self.compile_with_previous_revision(request, None, None, PreviewContext::default())
+            .await
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn compile_for_preview(
+        &self,
+        request: CompileRequest,
+        applied_rev: u64,
+    ) -> Result<CompileOutcome, CompileFailure> {
+        self.compile_live_preview(request, applied_rev, PreviewContext::default())
             .await
     }
 
     /// The daemon's dirty hashes describe its last published revision. Do not
     /// resume an intervening successful-but-unpublished build against that readset.
-    pub(crate) async fn compile_for_preview(
+    pub(crate) async fn compile_live_preview(
         &self,
         request: CompileRequest,
         applied_rev: u64,
+        context: PreviewContext,
     ) -> Result<CompileOutcome, CompileFailure> {
         // Recovery across an unpublished/failed revision is deliberately cold.
         // Replay and scanner lookahead do not yet share a complete rollback
@@ -1489,7 +1535,7 @@ impl CompilerDriver {
         } else {
             0
         };
-        self.compile_with_previous_revision(request, Some(reusable_rev), Some(applied_rev))
+        self.compile_with_previous_revision(request, Some(reusable_rev), Some(applied_rev), context)
             .await
     }
 
@@ -1498,6 +1544,7 @@ impl CompilerDriver {
         request: CompileRequest,
         previous_rev: Option<u64>,
         applied_preview_rev: Option<u64>,
+        #[cfg_attr(not(unix), allow(unused_variables))] context: PreviewContext,
     ) -> Result<CompileOutcome, CompileFailure> {
         let previous_revision_limit = previous_rev.map_or(request.rev, |rev| rev.saturating_add(1));
         let mut trace = crate::compile_trace::TraceClock::new(
@@ -3108,6 +3155,8 @@ impl CompilerDriver {
             let build_meta_path = rev_dir.join("build-meta.json");
             let build_meta = BuildMeta {
                 trace: trace.finish(),
+                #[cfg(unix)]
+                native: None,
                 aux_sensitive,
                 dirty_files: request.changed_files.clone(),
                 start_checkpoint_id: reused_checkpoint_id.clone(),
@@ -3172,6 +3221,22 @@ impl CompilerDriver {
                 unchanged_tail,
                 page_patches,
             });
+        }
+
+        #[cfg(unix)]
+        if self.compiler_bin.is_none()
+            && let Some(engine) = crate::native_engine::installed_engine(request.manifest.compiler)
+        {
+            return self
+                .compile_native(
+                    engine,
+                    request,
+                    pdf_path,
+                    applied_preview_rev,
+                    context,
+                    trace,
+                )
+                .await;
         }
 
         let main_stem = request.toplevel.file_stem().unwrap_or("main");
@@ -3277,6 +3342,17 @@ impl CompilerDriver {
                         });
                     }
                 }
+                CompilerMode::LuaLatex => {
+                    return Err(CompileFailure {
+                        diagnostics: vec![Diagnostic {
+                            level: DiagnosticLevel::Error,
+                            file: Some(request.toplevel.to_string()),
+                            line: None,
+                            message: "lualatex is not installed; pass --compiler-bin to configure a compatible compiler".to_string(),
+                        }],
+                        message: "lualatex is not installed".to_string(),
+                    });
+                }
                 CompilerMode::LatexDvipsPs2Pdf => {
                     let latex_program = which::which("latex").map_err(|_| CompileFailure {
                         diagnostics: vec![Diagnostic {
@@ -3354,6 +3430,7 @@ impl CompilerDriver {
                 execute_external_command(
                     &program,
                     &args,
+                    &[],
                     &request.root,
                     &request.toplevel,
                     &mut diagnostics,
@@ -3369,6 +3446,10 @@ impl CompilerDriver {
                         execute_external_command(
                             &bibliography_program,
                             &bibliography_args,
+                            // The tools run next to the aux file, and still have to
+                            // find databases and styles that belong to the project.
+                            &["BIBINPUTS", "BSTINPUTS"]
+                                .map(|name| (name, format!("{}:", request.root))),
                             &rev_dir,
                             &request.toplevel,
                             &mut diagnostics,
@@ -3482,13 +3563,19 @@ impl CompilerDriver {
         let (renderer_page_metadata, page_artifacts) = match fs::read(&pdf_path)
             .map_err(anyhow::Error::from)
             .and_then(|bytes| {
-                crate::external_pages::extract_page_artifacts(
+                crate::external_pages::extract_pages(
                     &bytes,
                     &request.build_root,
                     request.rev,
-                    pdf_path
-                        .file_name()
-                        .context("missing original PDF filename")?,
+                    &crate::external_pages::ExtractionOptions {
+                        links: crate::external_pages::LinkTarget::Revision(
+                            pdf_path
+                                .file_name()
+                                .context("missing original PDF filename")?,
+                        ),
+                        engine_fonts: false,
+                        previous: &[],
+                    },
                 )
             }) {
             Ok(pages) => pages,
@@ -3509,6 +3596,8 @@ impl CompilerDriver {
         let build_meta_path = rev_dir.join("build-meta.json");
         let build_meta = BuildMeta {
             trace: trace.finish(),
+            #[cfg(unix)]
+            native: None,
             aux_sensitive: false,
             dirty_files: request.changed_files.clone(),
             start_checkpoint_id: None,
@@ -3571,15 +3660,194 @@ impl CompilerDriver {
     }
 }
 
+#[cfg(unix)]
+impl CompilerDriver {
+    async fn compile_native(
+        &self,
+        engine: tex_native_session::EngineKind,
+        request: CompileRequest,
+        pdf_path: Utf8PathBuf,
+        applied_preview_rev: Option<u64>,
+        context: PreviewContext,
+        mut trace: crate::compile_trace::TraceClock,
+    ) -> Result<CompileOutcome, CompileFailure> {
+        use crate::native_engine::{NativeContext, NativeFailure};
+
+        let previous =
+            load_preview_output_baseline(&request.build_root, request.rev, applied_preview_rev)
+                .await;
+        let native_context = NativeContext {
+            hashes: context.hashes,
+            previous_pages: previous
+                .as_ref()
+                .map(|(_, pages)| pages.clone())
+                .unwrap_or_default(),
+            cancel: context.cancel.clone(),
+        };
+        // The engine thread cannot be aborted, so it has to be told if the
+        // caller goes away.
+        struct CancelOnDrop(Option<BuildCancel>);
+        impl Drop for CancelOnDrop {
+            fn drop(&mut self) {
+                if let Some(cancel) = &self.0 {
+                    cancel.cancel();
+                }
+            }
+        }
+        let mut guard = CancelOnDrop(Some(context.cancel));
+        trace.phase("native_setup");
+        let engines = self.native.clone();
+        let (request, pdf_path, outcome) = tokio::task::spawn_blocking(move || {
+            let outcome = engines.compile(engine, &request, &pdf_path, &native_context);
+            (request, pdf_path, outcome)
+        })
+        .await
+        .map_err(|error| CompileFailure {
+            diagnostics: vec![Diagnostic {
+                level: DiagnosticLevel::Error,
+                file: None,
+                line: None,
+                message: format!("the engine session failed: {error}"),
+            }],
+            message: format!("the engine session failed: {error}"),
+        })?;
+        guard.0 = None;
+        let toplevel_failure = |message: String, mut diagnostics: Vec<Diagnostic>| {
+            if !diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.level == DiagnosticLevel::Error)
+            {
+                diagnostics.push(Diagnostic {
+                    level: DiagnosticLevel::Error,
+                    file: Some(request.toplevel.to_string()),
+                    line: None,
+                    message: message.clone(),
+                });
+            }
+            CompileFailure {
+                diagnostics,
+                message,
+            }
+        };
+        let outcome = match outcome {
+            Ok(outcome) => outcome,
+            Err(NativeFailure::Cancelled) => {
+                return Err(CompileFailure {
+                    diagnostics: Vec::new(),
+                    message: "the build was superseded".into(),
+                });
+            }
+            Err(NativeFailure::Failed {
+                message,
+                diagnostics,
+            }) => return Err(toplevel_failure(message, diagnostics)),
+        };
+        trace.phase("native_engine_and_pages");
+
+        let checkpoint_pages = |pages: &[PageArtifactMeta]| {
+            pages
+                .iter()
+                .map(|page| CheckpointPage {
+                    page_id: page.page_id.clone(),
+                    index: page.index,
+                    content_hash: page.content_hash.clone(),
+                    text_start_utf8: page.text_start_utf8,
+                    text_end_utf8: page.text_end_utf8,
+                })
+                .collect::<Vec<_>>()
+        };
+        let current_pages = checkpoint_pages(&outcome.page_metadata);
+        let (unchanged_tail, page_patches) = previous
+            .as_ref()
+            .map(|(previous_rev, pages)| {
+                let previous_pages = checkpoint_pages(pages);
+                let tail = renderer_unchanged_tail(*previous_rev, &previous_pages, &current_pages);
+                let patches = plan_page_patches(
+                    &previous_pages,
+                    &current_pages,
+                    &outcome.page_artifacts,
+                    tail.as_ref(),
+                );
+                (tail, patches)
+            })
+            .unwrap_or_default();
+        let page_count = outcome.page_metadata.len();
+        let own_pages = format!("rev-{}/", request.rev);
+        let rebuilt_page_count = outcome
+            .page_metadata
+            .iter()
+            .filter(|page| page.pdf_artifact_path.as_str().starts_with(&own_pages))
+            .count();
+        trace.trace.output_mode = if page_count == 0 {
+            "pdf_passthrough"
+        } else {
+            "external_native_layout"
+        }
+        .into();
+        trace.trace.output_pages = page_count;
+        trace.trace.reused_output_pages = page_count - rebuilt_page_count;
+        trace.trace.full_pdf_exports = 1;
+        trace.trace.external_processes = outcome.external_processes;
+        let build_meta = BuildMeta {
+            trace: trace.finish(),
+            native: Some(outcome.meta),
+            aux_sensitive: false,
+            dirty_files: request.changed_files.clone(),
+            start_checkpoint_id: None,
+            start_page_index: 0,
+            page_count: 0,
+            execution_page_count: 0,
+            rebuilt_page_count: 0,
+            reused_page_count: 0,
+            renderer_page_count: page_count,
+            renderer_rebuilt_page_count: rebuilt_page_count,
+            renderer_reused_page_count: page_count - rebuilt_page_count,
+            semantic_pass_count: 0,
+            semantic_rerun_count: 0,
+            semantic_fixpoint_reached: false,
+            semantic_aux_backdated: false,
+            checkpoint_writer_policy: SNAPSHOT_WRITE_POLICY.into(),
+            checkpoint_attachment_counts: CheckpointAttachmentCounts::default(),
+            checkpoint_suppression_counts: CheckpointSuppressionCounts::default(),
+            checkpoint_write_outcome: CheckpointWriteOutcome::NotAttempted,
+        };
+        let build_meta_path = request
+            .build_root
+            .join(format!("rev-{}/build-meta.json", request.rev));
+        serde_json::to_vec_pretty(&build_meta)
+            .map_err(anyhow::Error::from)
+            .and_then(|bytes| Ok(fs::write(&build_meta_path, bytes)?))
+            .map_err(|error| {
+                toplevel_failure(
+                    format!("failed to write build metadata {build_meta_path}: {error}"),
+                    Vec::new(),
+                )
+            })?;
+        Ok(CompileOutcome {
+            pdf_path,
+            diagnostics: outcome.diagnostics,
+            dep_trace: DepTrace::from_inputs(outcome.inputs),
+            page_metadata: Vec::new(),
+            renderer_page_metadata: outcome.page_metadata,
+            page_artifacts: outcome.page_artifacts,
+            reused_checkpoint_id: None,
+            unchanged_tail,
+            page_patches,
+        })
+    }
+}
+
 async fn run_external_command(
     program: &str,
     args: &[String],
+    environment: &[(&str, String)],
     current_dir: &Utf8Path,
     timeout: Duration,
 ) -> Result<Output, ExternalCommandError> {
     let mut command = tokio::process::Command::new(program);
     command
         .args(args)
+        .envs(environment.iter().map(|(name, value)| (name, value)))
         .current_dir(current_dir.as_std_path())
         .kill_on_drop(true);
     match tokio::time::timeout(timeout, command.output()).await {
@@ -3592,12 +3860,13 @@ async fn run_external_command(
 async fn execute_external_command(
     program: &str,
     args: &[String],
+    environment: &[(&str, String)],
     current_dir: &Utf8Path,
     toplevel: &Utf8Path,
     diagnostics: &mut Vec<Diagnostic>,
     timeout: Duration,
 ) -> Result<Output, CompileFailure> {
-    let output = run_external_command(program, args, current_dir, timeout)
+    let output = run_external_command(program, args, environment, current_dir, timeout)
         .await
         .map_err(|error| {
             let message = match error {
@@ -5191,6 +5460,7 @@ mod tests {
         let result = run_external_command(
             "/bin/sh",
             &["-c".to_string(), "sleep 5".to_string()],
+            &[],
             &root,
             Duration::from_millis(20),
         )

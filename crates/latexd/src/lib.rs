@@ -5,6 +5,10 @@ pub mod compiler;
 mod external_pages;
 #[cfg(test)]
 mod mutation_differential_tests;
+#[cfg(unix)]
+mod native_engine;
+#[cfg(all(test, unix))]
+mod native_engine_tests;
 mod pdf_export;
 mod prepared_asset_cache;
 mod preview_leases;
@@ -58,8 +62,8 @@ use tower_http::trace::TraceLayer;
 use tracing::{debug, error, info, warn};
 
 use crate::compiler::{
-    CompileFailure, CompileRequest, CompilerDriver, PageArtifactMeta, PageSyncMapArtifact,
-    render_ir_display_list_svg_file_name,
+    BuildCancel, CompileFailure, CompileRequest, CompilerDriver, PageArtifactMeta,
+    PageSyncMapArtifact, PreviewContext, render_ir_display_list_svg_file_name,
 };
 use crate::project_revision::ProjectRevision;
 use crate::raster_spec::RasterSpec;
@@ -1116,12 +1120,36 @@ impl AppState {
         Ok(rev)
     }
 
+    /// Whether `paths` contain a change to an input that `revision` was captured
+    /// with. Editors also touch backup and swap files next to a document.
+    async fn supersedes(&self, paths: &[Utf8PathBuf], revision: &ProjectRevision) -> bool {
+        let tracked = self.build_cache.read().await.tracked_inputs.clone();
+        for path in paths {
+            let known = revision.hashes.get(path);
+            let is_input = if tracked.is_empty() {
+                known.is_some()
+            } else {
+                tracked.contains(path)
+            };
+            if is_input
+                && let Ok(current) = hash_input(&self.root, path).await
+                && current.as_ref() != known
+            {
+                return true;
+            }
+        }
+        false
+    }
+
     async fn run_build_loop(
         self: Arc<Self>,
         mut rebuild_rx: mpsc::UnboundedReceiver<Vec<Utf8PathBuf>>,
     ) {
         let mut pending = BTreeSet::new();
         let mut superseded = false;
+        // Builds in a row that finished after their input had changed again.
+        let mut superseded_builds = 0;
+        let mut previous_revision = None;
         loop {
             if pending.is_empty() {
                 let Some(first_batch) = rebuild_rx.recv().await else {
@@ -1130,7 +1158,7 @@ impl AppState {
                 pending.extend(first_batch);
             }
 
-            let debounce = tokio::time::sleep(Duration::from_millis(150));
+            let debounce = tokio::time::sleep(REBUILD_DEBOUNCE);
             tokio::pin!(debounce);
             loop {
                 tokio::select! {
@@ -1224,32 +1252,37 @@ impl AppState {
                 changed_files: rebuild_plan.changed_inputs.clone(),
             });
 
-            let project_revision =
-                match ProjectRevision::capture(&self.root, &self.build_root).await {
-                    Ok(revision) => revision,
-                    Err(error) => {
-                        let diagnostics = vec![Diagnostic {
-                            level: DiagnosticLevel::Error,
-                            file: None,
-                            line: None,
-                            message: format!("failed to capture project inputs: {error}"),
-                        }];
-                        self.live
-                            .write()
-                            .await
-                            .snapshot
-                            .apply_failure(rev, diagnostics.clone());
-                        let _ = self.events.send(ServerMsg::Diagnostics {
-                            rev,
-                            items: diagnostics,
-                        });
-                        let _ = self.events.send(ServerMsg::BuildFinished {
-                            rev,
-                            success: false,
-                        });
-                        continue;
-                    }
-                };
+            let project_revision = match ProjectRevision::capture_after(
+                &self.root,
+                &self.build_root,
+                previous_revision.take(),
+            )
+            .await
+            {
+                Ok(revision) => Arc::new(revision),
+                Err(error) => {
+                    let diagnostics = vec![Diagnostic {
+                        level: DiagnosticLevel::Error,
+                        file: None,
+                        line: None,
+                        message: format!("failed to capture project inputs: {error}"),
+                    }];
+                    self.live
+                        .write()
+                        .await
+                        .snapshot
+                        .apply_failure(rev, diagnostics.clone());
+                    let _ = self.events.send(ServerMsg::Diagnostics {
+                        rev,
+                        items: diagnostics,
+                    });
+                    let _ = self.events.send(ServerMsg::BuildFinished {
+                        rev,
+                        success: false,
+                    });
+                    continue;
+                }
+            };
             let toplevel = project_revision.manifest.toplevels.first().cloned();
             let Some(toplevel) = toplevel else {
                 let diagnostics = vec![Diagnostic {
@@ -1273,25 +1306,56 @@ impl AppState {
                 continue;
             };
 
+            previous_revision = Some(project_revision.clone());
+
             let previous_preview_rev = self.live.read().await.snapshot.last_applied_rev;
-            let outcome = self
-                .compiler
-                .compile_for_preview(
-                    CompileRequest {
-                        root: project_revision.root.clone(),
-                        manifest: project_revision.manifest.clone(),
-                        toplevel: toplevel.clone(),
-                        rev,
-                        build_root: self.build_root.clone(),
-                        changed_files: rebuild_plan
-                            .changed_inputs
-                            .iter()
-                            .map(Utf8PathBuf::from)
-                            .collect(),
-                    },
-                    previous_preview_rev,
-                )
-                .await;
+            let cancel = BuildCancel::default();
+            let compile = self.compiler.compile_live_preview(
+                CompileRequest {
+                    root: project_revision.root.clone(),
+                    manifest: project_revision.manifest.clone(),
+                    toplevel: toplevel.clone(),
+                    rev,
+                    build_root: self.build_root.clone(),
+                    changed_files: rebuild_plan
+                        .changed_inputs
+                        .iter()
+                        .map(Utf8PathBuf::from)
+                        .collect(),
+                },
+                previous_preview_rev,
+                PreviewContext {
+                    hashes: Some(project_revision.hashes.clone()),
+                    cancel: cancel.clone(),
+                },
+            );
+            tokio::pin!(compile);
+            let outcome = loop {
+                tokio::select! {
+                    outcome = &mut compile => break outcome,
+                    Some(paths) = rebuild_rx.recv() => {
+                        // Only the follow-up revision may publish, so finishing
+                        // this one would delay it for nothing.
+                        if superseded_builds < MAX_SUPERSEDED_BUILDS
+                            && !cancel.is_cancelled()
+                            && self.supersedes(&paths, &project_revision).await
+                        {
+                            cancel.cancel();
+                        }
+                        pending.extend(paths);
+                    }
+                }
+            };
+            if outcome.is_err() && cancel.is_cancelled() {
+                info!(rev, "stopped a build whose input was superseded");
+                superseded = true;
+                superseded_builds += 1;
+                self.live.write().await.snapshot.building = false;
+                let _ = self
+                    .events
+                    .send(ServerMsg::BuildFinished { rev, success: true });
+                continue;
+            }
 
             let outcome = match outcome {
                 Ok(outcome) => match project_revision
@@ -1359,7 +1423,10 @@ impl AppState {
                         }
                         _ => {}
                     }
-                    if superseded {
+                    // Under constant edits an outdated preview beats none.
+                    let publish_outdated = superseded_builds >= MAX_SUPERSEDED_BUILDS;
+                    if superseded && !publish_outdated {
+                        superseded_builds += 1;
                         info!(
                             rev,
                             "compiled input revision was superseded; rebuilding before preview commit"
@@ -1562,7 +1629,8 @@ impl AppState {
                                 }
                             }
                         }
-                        if superseded {
+                        if superseded && !publish_outdated {
+                            superseded_builds += 1;
                             live.snapshot.building = false;
                             drop(live);
                             let _ = self
@@ -1591,6 +1659,7 @@ impl AppState {
                         }
                         *build_cache = consumed_cache;
                         *live = candidate;
+                        superseded_builds = 0;
                     }
                     attach_render_revision(&self, rev, &outcome.renderer_page_metadata).await;
                     let _ = self.events.send(ServerMsg::Diagnostics {
@@ -1645,6 +1714,12 @@ impl AppState {
         }
     }
 }
+
+/// Collects the events of one save, or of a tool that writes several files.
+const REBUILD_DEBOUNCE: Duration = Duration::from_millis(50);
+
+/// Superseded builds that may be skipped before one is published regardless.
+const MAX_SUPERSEDED_BUILDS: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct RebuildPlan {

@@ -10,14 +10,53 @@ use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId, dictionary};
 
 use crate::{compiler::PageArtifactMeta, viewer_prefixed_path};
 
+/// Where cross-page links of an extracted page lead.
+#[derive(Clone, Copy)]
+pub(crate) enum LinkTarget<'a> {
+    /// The immutable full PDF next to the page's owner revision. A page with
+    /// such links can only be reused while that PDF is byte-identical.
+    Revision(&'a str),
+    /// The latest published PDF, by destination name. Links of an unchanged page
+    /// stay correct when other pages change.
+    Latest,
+}
+
+pub(crate) struct ExtractionOptions<'a> {
+    pub links: LinkTarget<'a>,
+    /// The PDF came from a TeX engine run by latexd, whose page-level fonts are
+    /// subsets of installed fonts under their original glyph names or indices.
+    pub engine_fonts: bool,
+    /// Pages of the published revision that may still be referenced.
+    pub previous: &'a [PageArtifactMeta],
+}
+
 /// Retain native painting and annotation appearance. Same-page destinations
 /// remain local; cross-page GoTo links target the immutable original full PDF.
 /// Unresolvable local destinations reject extraction for full-PDF passthrough.
+#[cfg(test)]
 pub(crate) fn extract_page_artifacts(
     pdf: &[u8],
     build_root: &Utf8Path,
     rev: u64,
     original_pdf_filename: &str,
+) -> Result<(Vec<PageArtifactMeta>, Vec<PagePreviewArtifact>)> {
+    extract_pages(
+        pdf,
+        build_root,
+        rev,
+        &ExtractionOptions {
+            links: LinkTarget::Revision(original_pdf_filename),
+            engine_fonts: false,
+            previous: &[],
+        },
+    )
+}
+
+pub(crate) fn extract_pages(
+    pdf: &[u8],
+    build_root: &Utf8Path,
+    rev: u64,
+    options: &ExtractionOptions<'_>,
 ) -> Result<(Vec<PageArtifactMeta>, Vec<PagePreviewArtifact>)> {
     if pdf.len() > 256 * 1024 * 1024 {
         bail!("external PDF exceeds the 256 MiB input budget");
@@ -33,19 +72,21 @@ pub(crate) fn extract_page_artifacts(
     if pages.is_empty() || pages.len() > 4096 {
         bail!("external PDF must have between 1 and 4096 pages");
     }
-    if original_pdf_filename.is_empty()
-        || original_pdf_filename.contains(['/', '\\', '\0'])
-        || matches!(original_pdf_filename, "." | "..")
-    {
-        bail!("original PDF artifact must be a filename in the revision directory");
-    }
-    let original_file = format!("../{original_pdf_filename}");
-    let original_pdf_hash = blake3::hash(pdf);
+    let (original_file, original_pdf_hash) = match options.links {
+        LinkTarget::Revision(name) => {
+            if name.is_empty() || name.contains(['/', '\\', '\0']) || matches!(name, "." | "..") {
+                bail!("original PDF artifact must be a filename in the revision directory");
+            }
+            (format!("../{name}"), Some(blake3::hash(pdf)))
+        }
+        // Page artifacts are served from `/artifacts/rev/<rev>/pages/`.
+        LinkTarget::Latest => ("../../../latest.pdf".to_owned(), None),
+    };
     let page_indices = pages
         .values()
         .enumerate()
         .map(|(index, id)| (*id, index))
-        .collect();
+        .collect::<BTreeMap<_, _>>();
     let destinations = NamedDestinations::read(&source, &page_indices)?;
     let local_destinations = destinations.page_contexts();
     // These document-level dictionaries influence page painting even though
@@ -58,133 +99,82 @@ pub(crate) fn extract_page_artifacts(
     }
     let page_dir = build_root.join(format!("rev-{rev}/pages"));
     fs::create_dir_all(&page_dir)?;
+    let ids = pages.values().copied().collect::<Vec<_>>();
+    // Pages are independent once the document is parsed.
+    let workers = std::thread::available_parallelism().map_or(1, |count| count.get().min(4));
+    let chunk = ids.len().div_ceil(workers);
+    let mut prepared = Vec::with_capacity(ids.len());
+    std::thread::scope(|scope| -> Result<()> {
+        let tasks = ids
+            .chunks(chunk)
+            .map(|ids| {
+                let (source, page_indices, destinations) = (&source, &page_indices, &destinations);
+                let (local_destinations, paint_context) = (&local_destinations, &paint_context);
+                let original_file = &original_file;
+                scope.spawn(move || {
+                    ids.iter()
+                        .map(|&id| {
+                            prepare_page(
+                                source,
+                                id,
+                                page_indices,
+                                destinations,
+                                local_destinations.get(&id),
+                                paint_context,
+                                original_file,
+                                original_pdf_hash.as_ref(),
+                                options.engine_fonts,
+                            )
+                        })
+                        .collect::<Result<Vec<_>>>()
+                })
+            })
+            .collect::<Vec<_>>();
+        for task in tasks {
+            let pages = task
+                .join()
+                .map_err(|_| anyhow::anyhow!("external page extraction panicked"))??;
+            prepared.extend(pages);
+        }
+        Ok(())
+    })?;
+
+    let reusable = options
+        .previous
+        .iter()
+        .filter(|page| build_root.join(&page.pdf_artifact_path).is_file())
+        .map(|page| (page.page_id.as_str(), page))
+        .collect::<BTreeMap<_, _>>();
     let mut occurrences = BTreeMap::<String, usize>::new();
     let mut metadata = Vec::new();
     let mut artifacts = Vec::new();
-    for (index, &id) in pages.values().enumerate() {
-        let mut page = source.get_dictionary(id)?.clone();
-        let mut document = source.clone();
-        for name in [b"MediaBox".as_slice(), b"CropBox", b"Resources", b"Rotate"] {
-            if let Some(value) = inherited(&source, id, name)? {
-                page.set(name, value);
-            }
-        }
-        page.remove(b"Parent");
-        let remote_links = rewrite_annotations(
-            &mut document,
-            &mut page,
-            id,
-            &page_indices,
-            &destinations,
-            &original_file,
-        )?;
-        let mut page_context = paint_context.clone();
-        if let Some(local) = local_destinations.get(&id) {
-            for (key, value) in local.iter() {
-                page_context.set(key.clone(), value.clone());
-            }
-        }
-        let media = rect(&source, page.get(b"MediaBox")?)?;
-        let bounds = if let Ok(crop) = page.get(b"CropBox") {
-            let crop = rect(&source, crop)?;
-            [
-                media[0].max(crop[0]),
-                media[1].max(crop[1]),
-                media[2].min(crop[2]),
-                media[3].min(crop[3]),
-            ]
-        } else {
-            media
-        };
-        let unit = page
-            .get(b"UserUnit")
-            .ok()
-            .map(|value| number(&source, value))
-            .transpose()?
-            .unwrap_or(1.0);
-        let rotate = page
-            .get(b"Rotate")
-            .ok()
-            .map(|value| number(&source, value))
-            .transpose()?
-            .unwrap_or(0.0);
-        if unit <= 0.0 || rotate % 90.0 != 0.0 {
-            bail!("invalid external PDF page units or rotation");
-        }
-        let (mut width, mut height) = (
-            (bounds[2] - bounds[0]) * unit,
-            (bounds[3] - bounds[1]) * unit,
-        );
-        if rotate.rem_euclid(180.0) == 90.0 {
-            std::mem::swap(&mut width, &mut height);
-        }
-        if !width.is_finite()
-            || !height.is_finite()
-            || width <= 0.0
-            || height <= 0.0
-            || width > 32768.0
-            || height > 32768.0
-        {
-            bail!("external PDF page geometry is outside the preview budget");
-        }
-        // A standalone page uses the same visible box for PDF and raster views.
-        // Contents/resources remain the original engine's, without semantic relayout.
-        page.set(
-            "MediaBox",
-            bounds
-                .into_iter()
-                .map(|v| Object::Real(v as f32))
-                .collect::<Vec<_>>(),
-        );
-        page.set(
-            "CropBox",
-            bounds
-                .into_iter()
-                .map(|v| Object::Real(v as f32))
-                .collect::<Vec<_>>(),
-        );
-        let mut hasher = blake3::Hasher::new();
-        hasher.update(b"latexd-external-page-v1\0");
-        let mut seen = BTreeMap::from([(id, 0)]);
-        hash_object(
-            &document,
-            &Object::Dictionary(page.clone()),
-            &mut hasher,
-            &mut seen,
-            0,
-        )?;
-        hash_dictionary(&document, &page_context, &mut hasher, &mut seen, 0)?;
-        if remote_links {
-            // A cached page's relative GoToR file refers to its artifact owner.
-            // Reuse is safe only when that owner's full PDF has identical bytes.
-            hasher.update(b"original-full-pdf\0");
-            hasher.update(original_pdf_hash.as_bytes());
-        }
-        let content_hash = hasher.finalize().to_hex().to_string();
-        let occurrence = occurrences.entry(content_hash.clone()).or_default();
-        let page_id = format!("external-{}-{}", &content_hash[..24], *occurrence);
+    let mut writes = Vec::new();
+    for (index, page) in prepared.into_iter().enumerate() {
+        let occurrence = occurrences.entry(page.content_hash.clone()).or_default();
+        let page_id = format!("external-{}-{}", &page.content_hash[..24], *occurrence);
         *occurrence += 1;
-
-        let pages_id = document.new_object_id();
-        page.set("Parent", pages_id);
-        document.objects.insert(id, Object::Dictionary(page));
-        document.objects.insert(pages_id, Object::Dictionary(dictionary! {"Type" => "Pages", "Kids" => vec![Object::Reference(id)], "Count" => 1}));
-        let mut catalog = page_context;
-        catalog.set("Type", "Catalog");
-        catalog.set("Pages", pages_id);
-        let catalog = document.add_object(catalog);
-        document.trailer = dictionary! {"Root" => catalog};
-        document.prune_objects();
-        document.renumber_objects();
-        let relative = Utf8PathBuf::from(format!("rev-{rev}/pages/{page_id}.pdf"));
-        document
-            .save(build_root.join(&relative))
-            .context("failed to write external page PDF")?;
+        let relative = match reusable.get(page_id.as_str()) {
+            Some(previous) if previous.content_hash == page.content_hash => {
+                previous.pdf_artifact_path.clone()
+            }
+            _ => {
+                let relative = Utf8PathBuf::from(format!("rev-{rev}/pages/{page_id}.pdf"));
+                writes.push((
+                    build_root.join(&relative),
+                    page.id,
+                    page.page,
+                    page.overrides,
+                    page.context,
+                ));
+                relative
+            }
+        };
         artifacts.push(PagePreviewArtifact {
             page_id: page_id.clone(),
-            pdf_url: viewer_prefixed_path(&format!("/artifacts/rev/{rev}/pages/{page_id}.pdf")),
+            pdf_url: page_artifact_url(&relative),
             svg_url: None,
         });
+        let [width, height] = page.size;
         metadata.push(PageArtifactMeta {
             page_id,
             index,
@@ -192,18 +182,265 @@ pub(crate) fn extract_page_artifacts(
             width_pt: width.round().max(1.0) as u32,
             height_pt: height.round().max(1.0) as u32,
             natural_size_pt: Some([width, height]),
-            content_hash,
+            content_hash: page.content_hash,
             text_start_utf8: 0,
             text_end_utf8: 0,
             pdf_artifact_path: relative,
             source_spans: Vec::new(),
         });
     }
+    let chunk = writes.len().div_ceil(workers).max(1);
+    std::thread::scope(|scope| -> Result<()> {
+        let mut tasks = Vec::new();
+        while !writes.is_empty() {
+            let rest = writes.split_off(chunk.min(writes.len()));
+            let batch = std::mem::replace(&mut writes, rest);
+            let source = &source;
+            tasks.push(scope.spawn(move || {
+                batch
+                    .into_iter()
+                    .try_for_each(|(path, id, page, overrides, context)| {
+                        write_page(source, &path, id, page, overrides, context)
+                    })
+            }));
+        }
+        for task in tasks {
+            task.join()
+                .map_err(|_| anyhow::anyhow!("external page export panicked"))??;
+        }
+        Ok(())
+    })?;
     fs::write(
         build_root.join(format!("rev-{rev}/page-metadata.json")),
         serde_json::to_vec_pretty(&metadata)?,
     )?;
     Ok((metadata, artifacts))
+}
+
+/// `rev-<n>/pages/<id>.pdf` as served by the revision artifact route.
+fn page_artifact_url(relative: &Utf8Path) -> String {
+    let path = relative
+        .as_str()
+        .strip_prefix("rev-")
+        .unwrap_or(relative.as_str());
+    viewer_prefixed_path(&format!("/artifacts/rev/{path}"))
+}
+
+type Objects = BTreeMap<ObjectId, Object>;
+
+struct PreparedPage {
+    id: ObjectId,
+    page: Dictionary,
+    /// Rewritten annotations that keep their object identity.
+    overrides: Objects,
+    context: Dictionary,
+    content_hash: String,
+    size: [f64; 2],
+}
+
+#[allow(clippy::too_many_arguments)]
+fn prepare_page(
+    source: &Document,
+    id: ObjectId,
+    page_indices: &BTreeMap<ObjectId, usize>,
+    destinations: &NamedDestinations,
+    local_destinations: Option<&Dictionary>,
+    paint_context: &Dictionary,
+    original_file: &str,
+    original_pdf_hash: Option<&blake3::Hash>,
+    engine_fonts: bool,
+) -> Result<PreparedPage> {
+    let mut page = source.get_dictionary(id)?.clone();
+    for name in [b"MediaBox".as_slice(), b"CropBox", b"Resources", b"Rotate"] {
+        if let Some(value) = inherited(source, id, name)? {
+            page.set(name, value);
+        }
+    }
+    page.remove(b"Parent");
+    let mut overrides = Objects::new();
+    let remote_links = rewrite_annotations(
+        source,
+        &mut overrides,
+        &mut page,
+        id,
+        page_indices,
+        destinations,
+        original_file,
+    )?;
+    let mut context = paint_context.clone();
+    if let Some(local) = local_destinations {
+        for (key, value) in local.iter() {
+            context.set(key.clone(), value.clone());
+        }
+    }
+    let media = rect(source, page.get(b"MediaBox")?)?;
+    let bounds = if let Ok(crop) = page.get(b"CropBox") {
+        let crop = rect(source, crop)?;
+        [
+            media[0].max(crop[0]),
+            media[1].max(crop[1]),
+            media[2].min(crop[2]),
+            media[3].min(crop[3]),
+        ]
+    } else {
+        media
+    };
+    let unit = page
+        .get(b"UserUnit")
+        .ok()
+        .map(|value| number(source, value))
+        .transpose()?
+        .unwrap_or(1.0);
+    let rotate = page
+        .get(b"Rotate")
+        .ok()
+        .map(|value| number(source, value))
+        .transpose()?
+        .unwrap_or(0.0);
+    if unit <= 0.0 || rotate % 90.0 != 0.0 {
+        bail!("invalid external PDF page units or rotation");
+    }
+    let (mut width, mut height) = (
+        (bounds[2] - bounds[0]) * unit,
+        (bounds[3] - bounds[1]) * unit,
+    );
+    if rotate.rem_euclid(180.0) == 90.0 {
+        std::mem::swap(&mut width, &mut height);
+    }
+    if !width.is_finite()
+        || !height.is_finite()
+        || width <= 0.0
+        || height <= 0.0
+        || width > 32768.0
+        || height > 32768.0
+    {
+        bail!("external PDF page geometry is outside the preview budget");
+    }
+    // A standalone page uses the same visible box for PDF and raster views.
+    // Contents/resources remain the original engine's, without semantic relayout.
+    for name in ["MediaBox", "CropBox"] {
+        page.set(
+            name,
+            bounds
+                .into_iter()
+                .map(|v| Object::Real(v as f32))
+                .collect::<Vec<_>>(),
+        );
+    }
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"latexd-external-page-v2\0");
+    let fonts = if engine_fonts {
+        engine_font_identities(source, &page)
+    } else {
+        BTreeMap::new()
+    };
+    let view = HashView {
+        source,
+        overrides: &overrides,
+        fonts: &fonts,
+    };
+    let mut seen = BTreeMap::from([(id, 0)]);
+    hash_dictionary(&view, &page, &mut hasher, &mut seen, 0)?;
+    hash_dictionary(&view, &context, &mut hasher, &mut seen, 0)?;
+    if remote_links && let Some(original_pdf_hash) = original_pdf_hash {
+        // A cached page's relative GoToR file refers to its artifact owner.
+        // Reuse is safe only when that owner's full PDF has identical bytes.
+        hasher.update(b"original-full-pdf\0");
+        hasher.update(original_pdf_hash.as_bytes());
+    }
+    Ok(PreparedPage {
+        id,
+        page,
+        overrides,
+        context,
+        content_hash: hasher.finalize().to_hex().to_string(),
+        size: [width, height],
+    })
+}
+
+/// Writes one page with only the objects it can reach.
+fn write_page(
+    source: &Document,
+    path: &Utf8Path,
+    id: ObjectId,
+    mut page: Dictionary,
+    mut overrides: Objects,
+    context: Dictionary,
+) -> Result<()> {
+    let mut document = Document::with_version(source.version.clone());
+    document.max_id = source.max_id;
+    let mut queue = Vec::new();
+    collect_references(&Object::Dictionary(page.clone()), &mut queue, 0)?;
+    collect_references(&Object::Dictionary(context.clone()), &mut queue, 0)?;
+    while let Some(reference) = queue.pop() {
+        if reference == id || document.objects.contains_key(&reference) {
+            continue;
+        }
+        let object = match overrides.remove(&reference) {
+            Some(object) => object,
+            None => match source.get_object(reference) {
+                Ok(object) => object.clone(),
+                Err(_) => continue, // A dangling reference reads as null.
+            },
+        };
+        // Another page is only reachable through structure or parent links;
+        // its content is not part of this page.
+        let is_other_page = object
+            .as_dict()
+            .and_then(|dictionary| dictionary.get(b"Type"))
+            .and_then(Object::as_name)
+            .is_ok_and(|name| name == b"Page" || name == b"Pages");
+        if is_other_page {
+            continue;
+        }
+        collect_references(&object, &mut queue, 0)?;
+        document.objects.insert(reference, object);
+    }
+    let pages_id = document.new_object_id();
+    page.set("Parent", pages_id);
+    document.objects.insert(id, Object::Dictionary(page));
+    document.objects.insert(
+        pages_id,
+        Object::Dictionary(dictionary! {
+            "Type" => "Pages", "Kids" => vec![Object::Reference(id)], "Count" => 1
+        }),
+    );
+    let mut catalog = context;
+    catalog.set("Type", "Catalog");
+    catalog.set("Pages", pages_id);
+    let catalog = document.add_object(catalog);
+    document.trailer = dictionary! {"Root" => catalog};
+    document.renumber_objects();
+    document
+        .save(path)
+        .map(|_| ())
+        .context("failed to write external page PDF")
+}
+
+fn collect_references(object: &Object, found: &mut Vec<ObjectId>, depth: usize) -> Result<()> {
+    if depth > 256 || found.len() > 1_000_000 {
+        bail!("external PDF resource graph exceeds preview budget");
+    }
+    match object {
+        Object::Reference(id) => found.push(*id),
+        Object::Array(values) => {
+            for value in values {
+                collect_references(value, found, depth + 1)?;
+            }
+        }
+        Object::Dictionary(dictionary) => {
+            for (_, value) in dictionary.iter() {
+                collect_references(value, found, depth + 1)?;
+            }
+        }
+        Object::Stream(stream) => {
+            for (_, value) in stream.dict.iter() {
+                collect_references(value, found, depth + 1)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 struct NamedDestination {
@@ -478,7 +715,8 @@ fn rewrite_additional_actions(
 }
 
 fn rewrite_annotations(
-    source: &mut Document,
+    source: &Document,
+    overrides: &mut Objects,
     page: &mut Dictionary,
     page_id: ObjectId,
     pages: &BTreeMap<ObjectId, usize>,
@@ -544,7 +782,7 @@ fn rewrite_annotations(
         if let Some(id) = annotation_id {
             // AcroForm Fields may reference this same widget. Retain object
             // identity so the field tree and Page Annots observe one action.
-            source.objects.insert(id, Object::Dictionary(annotation));
+            overrides.insert(id, Object::Dictionary(annotation));
             rewritten.push(original);
         } else {
             rewritten.push(Object::Dictionary(annotation));
@@ -597,11 +835,18 @@ fn rect(source: &Document, value: &Object) -> Result<[f64; 4]> {
     ])
 }
 
+struct HashView<'a> {
+    source: &'a Document,
+    overrides: &'a Objects,
+    /// Fonts with an identity that survives re-subsetting.
+    fonts: &'a BTreeMap<ObjectId, blake3::Hash>,
+}
+
 /// Hash reachable paint/resource data by traversal identity, not original PDF
 /// object numbering. Extra annotation/metadata changes can cause conservative
 /// misses; omitted font/image/graphics state must never create a false hit.
 fn hash_object(
-    source: &Document,
+    view: &HashView<'_>,
     object: &Object,
     hash: &mut blake3::Hasher,
     seen: &mut BTreeMap<ObjectId, u64>,
@@ -618,23 +863,32 @@ fn hash_object(
             } else {
                 let index = seen.len() as u64;
                 seen.insert(*id, index);
+                if let Some(identity) = view.fonts.get(id) {
+                    hash.update(b"engine-font");
+                    hash.update(identity.as_bytes());
+                    return Ok(());
+                }
                 hash.update(b"object");
-                hash_object(source, source.get_object(*id)?, hash, seen, depth + 1)?;
+                let object = match view.overrides.get(id) {
+                    Some(object) => object,
+                    None => view.source.get_object(*id)?,
+                };
+                hash_object(view, object, hash, seen, depth + 1)?;
             }
         }
         Object::Array(values) => {
             hash.update(b"array");
             hash.update(&(values.len() as u64).to_le_bytes());
             for value in values {
-                hash_object(source, value, hash, seen, depth + 1)?;
+                hash_object(view, value, hash, seen, depth + 1)?;
             }
         }
-        Object::Dictionary(dict) => hash_dictionary(source, dict, hash, seen, depth)?,
+        Object::Dictionary(dict) => hash_dictionary(view, dict, hash, seen, depth)?,
         Object::Stream(stream) => {
             hash.update(b"stream");
             // Preserve filter/decoding metadata with encoded bytes. Different
             // compression can miss, but identical compressed bytes are unambiguous.
-            hash_dictionary(source, &stream.dict, hash, seen, depth)?;
+            hash_dictionary(view, &stream.dict, hash, seen, depth)?;
             hash.update(&(stream.content.len() as u64).to_le_bytes());
             hash.update(&stream.content);
         }
@@ -667,7 +921,7 @@ fn hash_object(
 }
 
 fn hash_dictionary(
-    source: &Document,
+    view: &HashView<'_>,
     dict: &Dictionary,
     hash: &mut blake3::Hasher,
     seen: &mut BTreeMap<ObjectId, u64>,
@@ -679,9 +933,278 @@ fn hash_dictionary(
     for (key, value) in entries {
         hash.update(&(key.len() as u64).to_le_bytes());
         hash.update(key);
-        hash_object(source, value, hash, seen, depth + 1)?;
+        hash_object(view, value, hash, seen, depth + 1)?;
     }
     Ok(())
+}
+
+/// Engines embed one subset per font and document, so adding a glyph anywhere
+/// rewrites the font object of every page. Identify a page's own fonts by what
+/// this page can paint with them: the installed font's name, and the glyph and
+/// width behind each code the page uses. Fonts this cannot be shown for, and all
+/// fonts inside included figures, keep their exact object hash.
+fn engine_font_identities(
+    source: &Document,
+    page: &Dictionary,
+) -> BTreeMap<ObjectId, blake3::Hash> {
+    let mut identities = BTreeMap::new();
+    let Some(fonts) = page
+        .get(b"Resources")
+        .and_then(|resources| source.dereference(resources))
+        .and_then(|(_, resources)| resources.as_dict())
+        .and_then(|resources| resources.get(b"Font"))
+        .and_then(|fonts| source.dereference(fonts))
+        .and_then(|(_, fonts)| fonts.as_dict())
+        .ok()
+    else {
+        return identities;
+    };
+    let mut content = Vec::new();
+    let streams = match page
+        .get(b"Contents")
+        .and_then(|contents| source.dereference(contents))
+    {
+        Ok((_, Object::Array(streams))) => streams.clone(),
+        Ok((_, stream)) => vec![stream.clone()],
+        Err(_) => return identities,
+    };
+    for stream in &streams {
+        let Ok(stream) = source
+            .dereference(stream)
+            .and_then(|(_, stream)| stream.as_stream())
+        else {
+            return identities;
+        };
+        match stream.decompressed_content() {
+            Ok(bytes) => content.extend_from_slice(&bytes),
+            Err(_) if stream.dict.get(b"Filter").is_err() => {
+                content.extend_from_slice(&stream.content);
+            }
+            Err(_) => return identities,
+        }
+        content.push(b'\n');
+    }
+    // Forms can inherit page resources, which would hide uses from this scan.
+    let Some(used) = used_font_codes(&content) else {
+        return identities;
+    };
+    for (name, font) in fonts.iter() {
+        let Object::Reference(id) = font else {
+            continue;
+        };
+        let codes = used.get(name.as_slice()).copied().unwrap_or([false; 256]);
+        if let Ok(dictionary) = source.get_dictionary(*id)
+            && let Some(identity) = engine_font_identity(source, dictionary, &codes)
+        {
+            identities.insert(*id, identity);
+        }
+    }
+    identities
+}
+
+fn engine_font_identity(
+    source: &Document,
+    font: &Dictionary,
+    codes: &[bool; 256],
+) -> Option<blake3::Hash> {
+    let subtype = font.get(b"Subtype").and_then(Object::as_name).ok()?;
+    let name = font.get(b"BaseFont").and_then(Object::as_name).ok()?;
+    let name = match name {
+        [tag @ .., _] if tag.len() > 6 && name[6] == b'+' => &name[7..],
+        _ => name,
+    };
+    let mut hash = blake3::Hasher::new();
+    hash.update(subtype);
+    hash.update(b"\0");
+    hash.update(name);
+    hash.update(b"\0");
+    match subtype {
+        b"Type1" | b"TrueType" => {
+            let glyphs = match font.get(b"Encoding") {
+                Ok(encoding) => match source.dereference(encoding).ok()?.1 {
+                    Object::Name(encoding) => {
+                        hash.update(encoding);
+                        None
+                    }
+                    Object::Dictionary(encoding) => {
+                        let mut glyphs: [Option<&[u8]>; 256] = [None; 256];
+                        let differences = encoding.get(b"Differences").ok()?;
+                        let mut code = 0usize;
+                        for entry in source.dereference(differences).ok()?.1.as_array().ok()? {
+                            match entry {
+                                Object::Integer(next) => code = usize::try_from(*next).ok()?,
+                                Object::Name(glyph) => {
+                                    *glyphs.get_mut(code)? = Some(glyph);
+                                    code += 1;
+                                }
+                                _ => return None,
+                            }
+                        }
+                        Some(glyphs)
+                    }
+                    _ => return None,
+                },
+                // The installed Type 1 program's own encoding.
+                Err(_) if subtype == b"Type1" => None,
+                Err(_) => return None,
+            };
+            let first = font.get(b"FirstChar").and_then(Object::as_i64).ok()?;
+            let widths = source
+                .dereference(font.get(b"Widths").ok()?)
+                .ok()?
+                .1
+                .as_array()
+                .ok()?;
+            for code in (0..256usize).filter(|code| codes[*code]) {
+                hash.update(&[code as u8]);
+                if let Some(glyphs) = &glyphs {
+                    hash.update(glyphs[code]?);
+                }
+                hash.update(b"\0");
+                let width = usize::try_from(code as i64 - first)
+                    .ok()
+                    .and_then(|index| widths.get(index))?;
+                hash.update(&number(source, width).ok()?.to_bits().to_le_bytes());
+            }
+        }
+        // Codes are glyph indices of the complete installed font.
+        b"Type0" => {
+            let encoding = font.get(b"Encoding").and_then(Object::as_name).ok()?;
+            if !matches!(encoding, b"Identity-H" | b"Identity-V") {
+                return None;
+            }
+            hash.update(encoding);
+        }
+        _ => return None,
+    }
+    Some(hash.finalize())
+}
+
+/// Codes shown with each page font, or `None` when the stream uses constructs
+/// this scan does not follow.
+fn used_font_codes(content: &[u8]) -> Option<BTreeMap<Vec<u8>, [bool; 256]>> {
+    let mut used = BTreeMap::<Vec<u8>, [bool; 256]>::new();
+    let mut font: Option<Vec<u8>> = None;
+    let mut saved = Vec::new();
+    let mut name: Option<&[u8]> = None;
+    let mut position = 0;
+    let is_delimiter =
+        |byte: u8| b"()<>[]{}/%".contains(&byte) || byte.is_ascii_whitespace() || byte == 0;
+    while let Some(&byte) = content.get(position) {
+        position += 1;
+        match byte {
+            b'%' => {
+                while content
+                    .get(position)
+                    .is_some_and(|byte| !b"\r\n".contains(byte))
+                {
+                    position += 1;
+                }
+            }
+            b'(' => {
+                let codes = used.entry(font.clone()?).or_insert([false; 256]);
+                let mut depth = 1;
+                while depth > 0 {
+                    let mut code = *content.get(position)?;
+                    position += 1;
+                    match code {
+                        b'(' => depth += 1,
+                        b')' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                break;
+                            }
+                        }
+                        b'\\' => {
+                            let escaped = *content.get(position)?;
+                            position += 1;
+                            code = match escaped {
+                                b'n' => b'\n',
+                                b'r' => b'\r',
+                                b't' => b'\t',
+                                b'b' => 8,
+                                b'f' => 12,
+                                b'0'..=b'7' => {
+                                    let mut value = u32::from(escaped - b'0');
+                                    for _ in 0..2 {
+                                        match content.get(position) {
+                                            Some(digit @ b'0'..=b'7') => {
+                                                value = value * 8 + u32::from(digit - b'0');
+                                                position += 1;
+                                            }
+                                            _ => break,
+                                        }
+                                    }
+                                    value as u8
+                                }
+                                b'\r' => {
+                                    if content.get(position) == Some(&b'\n') {
+                                        position += 1;
+                                    }
+                                    continue;
+                                }
+                                b'\n' => continue,
+                                other => other,
+                            };
+                        }
+                        _ => {}
+                    }
+                    codes[usize::from(code)] = true;
+                }
+            }
+            b'<' if content.get(position) == Some(&b'<') => position += 1,
+            b'<' => {
+                let codes = used.entry(font.clone()?).or_insert([false; 256]);
+                let mut pending = None;
+                loop {
+                    let digit = *content.get(position)?;
+                    position += 1;
+                    if digit == b'>' {
+                        break;
+                    }
+                    let Some(value) = (digit as char).to_digit(16) else {
+                        continue;
+                    };
+                    match pending.take() {
+                        None => pending = Some(value),
+                        Some(high) => codes[(high * 16 + value) as usize] = true,
+                    }
+                }
+                if let Some(high) = pending {
+                    codes[(high * 16) as usize] = true;
+                }
+            }
+            b'/' => {
+                let start = position;
+                while content
+                    .get(position)
+                    .is_some_and(|byte| !is_delimiter(*byte))
+                {
+                    position += 1;
+                }
+                name = Some(&content[start..position]);
+            }
+            byte if is_delimiter(byte) => {}
+            _ => {
+                let start = position - 1;
+                while content
+                    .get(position)
+                    .is_some_and(|byte| !is_delimiter(*byte))
+                {
+                    position += 1;
+                }
+                match &content[start..position] {
+                    b"Tf" => font = Some(name.take()?.to_vec()),
+                    b"q" => saved.push(font.clone()),
+                    b"Q" => font = saved.pop()?,
+                    // Inline image data and graphics state fonts are not scanned.
+                    b"BI" => return None,
+                    _ => {}
+                }
+            }
+        }
+    }
+    Some(used)
 }
 
 #[cfg(test)]
@@ -694,7 +1217,12 @@ mod tests {
         let source = Document::new();
         let hash = |object| {
             let mut hash = blake3::Hasher::new();
-            hash_object(&source, &object, &mut hash, &mut BTreeMap::new(), 0).unwrap();
+            let view = HashView {
+                source: &source,
+                overrides: &Objects::new(),
+                fonts: &BTreeMap::new(),
+            };
+            hash_object(&view, &object, &mut hash, &mut BTreeMap::new(), 0).unwrap();
             hash.finalize()
         };
         assert_ne!(
