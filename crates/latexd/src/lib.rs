@@ -959,6 +959,7 @@ pub async fn serve(args: ServeArgs) -> Result<()> {
 
     let (events, _) = broadcast::channel(64);
     let editor_bridge_enabled = args.editor_bridge.is_some();
+    let _workspaces = preview_persistence::claim_workspaces(&build_root)?;
     let recovered = preview_persistence::recover(&build_root, editor_bridge_enabled).await?;
     let state = Arc::new(AppState {
         root: root.clone(),

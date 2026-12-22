@@ -184,6 +184,29 @@ pub(crate) async fn prepare(
     .await?
 }
 
+/// Removes the workspaces and input snapshots of a daemon that was killed. They
+/// belong to a running one while it holds the returned lock.
+pub(crate) fn claim_workspaces(build_root: &Utf8Path) -> Result<fs::File> {
+    let lock = fs::File::create(build_root.join("daemon.lock"))?;
+    if lock.try_lock().is_err() {
+        tracing::warn!("another latexd is running on this project");
+        return Ok(lock);
+    }
+    for entry in fs::read_dir(build_root)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir()
+            && entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.starts_with("engine-") || name.starts_with("input-"))
+            && let Err(error) = fs::remove_dir_all(entry.path())
+        {
+            tracing::warn!("failed to remove an old workspace: {error}");
+        }
+    }
+    Ok(lock)
+}
+
 pub(crate) async fn recover(
     build_root: &Utf8Path,
     editor_bridge_enabled: bool,
@@ -234,6 +257,27 @@ pub(crate) async fn recover(
 mod tests {
     use super::*;
     use hmr_protocol::{PagePreviewArtifact, SourceSnapshotFile};
+
+    #[test]
+    fn workspaces_are_removed_unless_their_daemon_is_running() {
+        let directory = tempfile::tempdir().unwrap();
+        let build_root = Utf8Path::from_path(directory.path()).unwrap();
+        let create = || {
+            for name in ["engine-a", "input-b", "rev-1"] {
+                fs::create_dir_all(build_root.join(name).join("nested")).unwrap();
+            }
+        };
+        let left = || ["engine-a", "input-b", "rev-1"].map(|name| build_root.join(name).exists());
+        create();
+        let running = claim_workspaces(build_root).unwrap();
+        assert_eq!(left(), [false, false, true]);
+        create();
+        drop(claim_workspaces(build_root).unwrap());
+        assert_eq!(left(), [true, true, true]);
+        drop(running);
+        claim_workspaces(build_root).unwrap();
+        assert_eq!(left(), [false, false, true]);
+    }
 
     #[tokio::test]
     async fn preview_persistence_real_build_failure_restart_serves_pdf_tiles_and_frozen_source() {
