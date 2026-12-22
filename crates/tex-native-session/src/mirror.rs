@@ -137,25 +137,34 @@ impl Mirror {
             }
             let bytes = fs::read(&source.source)
                 .with_context(|| format!("failed to read project input {}", source.source))?;
-            let version = FileVersion::new(bytes);
-            if self.project.get(&source.path) == Some(&version) {
+            let hash = blake3::hash(&bytes);
+            if self
+                .project
+                .get(&source.path)
+                .is_some_and(|known| known.hash == hash)
+            {
                 continue;
             }
+            let mirrored = self
+                .files
+                .get(&source.path)
+                .is_some_and(|known| known.hash == hash);
+            if !mirrored {
+                // Not a second read, which could see a later save.
+                self.store(&source.path, |target| fs::write(target, &bytes))?;
+            }
+            let version = FileVersion::new(bytes);
             self.project.insert(source.path.clone(), version.clone());
             self.generated.remove(&source.path);
-            if self.files.get(&source.path) == Some(&version) {
+            if mirrored {
                 continue;
             }
-            self.store(&source.path, |target| {
-                fs::copy(&source.source, target).map(|_| ())
-            })?;
             Arc::make_mut(&mut self.files).insert(source.path.clone(), version);
             changed.insert(source.path.clone());
         }
         Ok(changed)
     }
 
-    /// Ensures that `\include` targets in subdirectories can write their aux.
     pub fn has_project_file(&self, path: &Utf8Path) -> bool {
         self.project.contains_key(path)
     }

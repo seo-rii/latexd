@@ -1,0 +1,348 @@
+//! Compares incremental builds with independent cold builds of installed engines.
+//!
+//! Needs TeX Live: `cargo test -p tex-native-session -- --ignored`.
+#![cfg(unix)]
+
+use std::{
+    fs,
+    time::{Duration, Instant},
+};
+
+use camino::{Utf8Path, Utf8PathBuf};
+use tex_native_session::{
+    BuildReport, Cancel, DocumentBuilder, DocumentConfig, EngineKind, RunError, SourceFile,
+    checkpoints_supported, diagnostics::Severity,
+};
+
+struct Project {
+    directory: tempfile::TempDir,
+    toplevel: Utf8PathBuf,
+    builds: usize,
+}
+
+impl Project {
+    fn new(toplevel: &str) -> Self {
+        let directory = tempfile::tempdir().unwrap();
+        fs::create_dir(directory.path().join("project")).unwrap();
+        Self {
+            directory,
+            toplevel: toplevel.into(),
+            builds: 0,
+        }
+    }
+
+    fn root(&self) -> Utf8PathBuf {
+        Utf8PathBuf::from_path_buf(self.directory.path().join("project")).unwrap()
+    }
+
+    fn write(&self, path: &str, contents: impl AsRef<[u8]>) {
+        let path = self.root().join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, contents).unwrap();
+    }
+
+    fn replace(&self, path: &str, from: &str, to: &str) {
+        let source = fs::read_to_string(self.root().join(path)).unwrap();
+        assert!(source.contains(from), "{from:?} is not in {path}");
+        self.write(path, source.replacen(from, to, 1));
+    }
+
+    fn sources(&self) -> Vec<SourceFile> {
+        let mut sources = Vec::new();
+        let mut directories = vec![Utf8PathBuf::new()];
+        while let Some(directory) = directories.pop() {
+            for entry in self.root().join(&directory).read_dir_utf8().unwrap() {
+                let entry = entry.unwrap();
+                let path = directory.join(entry.file_name());
+                if entry.file_type().unwrap().is_dir() {
+                    directories.push(path);
+                } else {
+                    sources.push(SourceFile {
+                        path,
+                        source: entry.path().to_owned(),
+                        hash: None,
+                    });
+                }
+            }
+        }
+        sources
+    }
+
+    fn builder(
+        &mut self,
+        engine: EngineKind,
+        configure: impl FnOnce(&mut DocumentConfig),
+    ) -> DocumentBuilder {
+        self.builds += 1;
+        let workspace = self
+            .directory
+            .path()
+            .join(format!("workspace-{}", self.builds));
+        let mut config = DocumentConfig::new(
+            Utf8PathBuf::from_path_buf(workspace).unwrap(),
+            engine,
+            self.toplevel.clone(),
+        );
+        config.epoch = Some(1_700_000_000);
+        configure(&mut config);
+        DocumentBuilder::new(config).unwrap()
+    }
+
+    fn build(&self, builder: &mut DocumentBuilder) -> BuildReport {
+        builder.build(&self.sources(), &Cancel::default()).unwrap()
+    }
+
+    /// Builds incrementally and cold, and requires the same document.
+    fn check(&mut self, builder: &mut DocumentBuilder) -> BuildReport {
+        let report = self.build(builder);
+        let engine = builder.config().engine;
+        let mut clean = self.builder(engine, |_| {});
+        let clean = self.build(&mut clean);
+        assert!(report.converged && clean.converged);
+        assert_eq!(report.has_errors(), clean.has_errors());
+        assert_eq!(report.inputs, clean.inputs);
+        let (live, cold) = (document_bytes(&report), document_bytes(&clean));
+        if live != cold {
+            if let Some(directory) = std::env::var_os("DIFFERENTIAL_KEEP") {
+                let directory = std::path::PathBuf::from(directory);
+                fs::write(directory.join("live.pdf"), &live).unwrap();
+                fs::write(directory.join("clean.pdf"), &cold).unwrap();
+            }
+            panic!("the incremental PDF differs from a clean build");
+        }
+        report
+    }
+}
+
+/// The PDF without its random identifier.
+fn document_bytes(report: &BuildReport) -> Vec<u8> {
+    let mut bytes = fs::read(report.pdf.as_ref().expect("no PDF was produced")).unwrap();
+    while let Some(start) = bytes.windows(4).position(|window| window == b"/ID ") {
+        let length = bytes[start..]
+            .iter()
+            .position(|byte| *byte == b']')
+            .unwrap();
+        bytes.drain(start..=start + length);
+    }
+    bytes
+}
+
+fn resumed(report: &BuildReport) -> bool {
+    report.passes.iter().all(|pass| pass.resumed_ms > 0.0)
+}
+
+fn paragraphs(count: usize) -> String {
+    (0..count)
+        .map(|index| {
+            format!(
+                "Paragraph {index} explains $x_{{{index}}} = \\frac{{{index}}}{{y+1}}$ at some \
+                 length, so that the lines of the page are broken by the engine itself.\n\n"
+            )
+        })
+        .collect()
+}
+
+fn write_article(project: &Project, preamble: &str) {
+    project.write(
+        "main.tex",
+        format!(
+            "\\documentclass{{article}}\n{preamble}\n\\begin{{document}}\n\\tableofcontents\n\
+             \\section{{First}}\\label{{first}}\n{}\n\\section{{Second}}\\label{{second}}\n\
+             See \\ref{{first}} on page \\pageref{{last}}.\n{}\n\\label{{last}}\n\\end{{document}}\n",
+            paragraphs(60),
+            paragraphs(60)
+        ),
+    );
+}
+
+fn edits_match_clean_builds(engine: EngineKind, preamble: &str) {
+    let mut project = Project::new("main.tex");
+    write_article(&project, preamble);
+    let mut builder = project.builder(engine, |_| {});
+    project.check(&mut builder);
+
+    project.replace(
+        "main.tex",
+        "Paragraph 40 explains",
+        "Paragraph 40 now states",
+    );
+    let report = project.check(&mut builder);
+    assert_eq!(resumed(&report), checkpoints_supported());
+
+    project.replace(
+        "main.tex",
+        "\\section{Second}",
+        "\\section{Between}\\label{between}\n\\section{Second}",
+    );
+    let report = project.check(&mut builder);
+    assert!(report.passes.len() > 1, "the numbering changed");
+
+    let report = project.build(&mut builder);
+    assert!(report.unchanged && report.passes.is_empty());
+}
+
+#[test]
+#[ignore = "requires installed pdflatex"]
+fn pdflatex_edits_match_clean_builds() {
+    edits_match_clean_builds(EngineKind::PdfLatex, "\\usepackage{amsmath}");
+}
+
+#[test]
+#[ignore = "requires installed xelatex"]
+fn xelatex_edits_match_clean_builds() {
+    edits_match_clean_builds(EngineKind::XeLatex, "\\usepackage{fontspec}");
+}
+
+#[test]
+#[ignore = "requires installed lualatex"]
+fn lualatex_edits_match_clean_builds() {
+    edits_match_clean_builds(EngineKind::LuaLatex, "\\usepackage{fontspec}");
+}
+
+#[test]
+#[ignore = "requires installed latex, dvips and ps2pdf"]
+fn dvips_edits_match_clean_builds() {
+    edits_match_clean_builds(EngineKind::LatexDvips, "\\usepackage{graphicx}");
+}
+
+#[test]
+#[ignore = "requires installed pdflatex and bibtex"]
+fn included_files_and_bibliographies_are_followed() {
+    let mut project = Project::new("paper/main.tex");
+    project.write(
+        "paper/main.tex",
+        "\\documentclass{article}\n\\begin{document}\n\\include{parts/one}\n\
+         \\include{parts/two}\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n",
+    );
+    project.write(
+        "paper/parts/one.tex",
+        format!("{}\\cite{{knuth}}\n", paragraphs(30)),
+    );
+    project.write("paper/parts/two.tex", paragraphs(30));
+    project.write(
+        "paper/refs.bib",
+        "@book{knuth, author={Donald Knuth}, title={The TeXbook}, year=1984}\n\
+         @book{lamport, author={Leslie Lamport}, title={LaTeX}, year=1986}\n",
+    );
+    let mut builder = project.builder(EngineKind::PdfLatex, |_| {});
+    let report = project.check(&mut builder);
+    assert!(report.inputs.contains(Utf8Path::new("paper/refs.bib")));
+    assert!(!report.has_errors());
+
+    project.replace("paper/refs.bib", "The TeXbook", "The METAFONTbook");
+    let report = project.check(&mut builder);
+    assert_eq!(report.tools.len(), 1);
+
+    project.replace("paper/parts/two.tex", "Paragraph 3 ", "\\cite{lamport} ");
+    let report = project.check(&mut builder);
+    assert!(report.tools.iter().any(|tool| tool.program == "bibtex"));
+
+    // An input that was missing appears, and disappears again.
+    project.replace(
+        "paper/main.tex",
+        "\\include{parts/two}",
+        "\\include{parts/three}",
+    );
+    project.check(&mut builder);
+    project.write("paper/parts/three.tex", "Found.\n");
+    let report = project.check(&mut builder);
+    assert!(
+        report
+            .inputs
+            .contains(Utf8Path::new("paper/parts/three.tex"))
+    );
+    fs::remove_file(project.root().join("paper/parts/three.tex")).unwrap();
+    project.check(&mut builder);
+}
+
+#[test]
+#[ignore = "requires installed pdflatex"]
+fn errors_still_produce_a_document_and_are_repaired() {
+    let mut project = Project::new("main.tex");
+    write_article(&project, "");
+    let mut builder = project.builder(EngineKind::PdfLatex, |_| {});
+    project.build(&mut builder);
+
+    project.replace(
+        "main.tex",
+        "Paragraph 50 explains",
+        "\\undefinedcommand explains",
+    );
+    let report = project.check(&mut builder);
+    let error = report
+        .messages
+        .iter()
+        .find(|message| message.severity == Severity::Error)
+        .expect("the error is reported");
+    let source = fs::read_to_string(project.root().join("main.tex")).unwrap();
+    let line = source
+        .lines()
+        .position(|line| line.contains("undefinedcommand"))
+        .unwrap();
+    assert_eq!(error.file.as_deref(), Some(Utf8Path::new("main.tex")));
+    assert_eq!(error.line, Some(line as u32 + 1));
+
+    project.replace(
+        "main.tex",
+        "\\undefinedcommand explains",
+        "Paragraph 50 explains",
+    );
+    assert!(!project.check(&mut builder).has_errors());
+
+    // Without any page there is no document, and the session survives that.
+    project.replace("main.tex", "\\begin{document}", "\\begin{document}\\stop");
+    let report = project.build(&mut builder);
+    assert!(report.pdf.is_none());
+    project.replace("main.tex", "\\begin{document}\\stop", "\\begin{document}");
+    project.check(&mut builder);
+}
+
+#[test]
+#[ignore = "requires installed pdflatex"]
+fn endless_documents_are_stopped_without_losing_the_session() {
+    let mut project = Project::new("main.tex");
+    write_article(&project, "");
+    let mut builder = project.builder(EngineKind::PdfLatex, |config| {
+        config.limits.run_timeout = Duration::from_secs(2);
+    });
+    project.build(&mut builder);
+    project.replace("main.tex", "Paragraph 50 ", "\\loop\\iftrue\\repeat ");
+
+    let cancel = Cancel::default();
+    let sources = project.sources();
+    let start = Instant::now();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            std::thread::sleep(Duration::from_millis(200));
+            cancel.cancel();
+        });
+        let result = builder.build(&sources, &cancel);
+        assert!(matches!(result, Err(RunError::Cancelled)), "{result:?}");
+    });
+    assert!(start.elapsed() < Duration::from_secs(1));
+
+    let result = builder.build(&sources, &Cancel::default());
+    assert!(matches!(result, Err(RunError::TimedOut)), "{result:?}");
+
+    project.replace("main.tex", "\\loop\\iftrue\\repeat ", "Paragraph 50 ");
+    let report = project.check(&mut builder);
+    assert_eq!(resumed(&report), checkpoints_supported());
+}
+
+#[test]
+#[ignore = "requires installed pdflatex"]
+fn builds_without_checkpoints_give_the_same_document() {
+    let mut project = Project::new("main.tex");
+    write_article(&project, "\\usepackage{amsmath}");
+    let mut builder = project.builder(EngineKind::PdfLatex, |config| {
+        config.limits.use_checkpoints = false;
+    });
+    project.check(&mut builder);
+    project.replace(
+        "main.tex",
+        "Paragraph 40 explains",
+        "Paragraph 40 now states",
+    );
+    let report = project.check(&mut builder);
+    assert!(!resumed(&report));
+}

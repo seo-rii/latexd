@@ -31,6 +31,26 @@ pub const fn checkpoints_supported() -> bool {
     cfg!(native_checkpoints)
 }
 
+/// The current time as engines should see it. They print `SOURCE_DATE_EPOCH` as
+/// UTC, so the local offset is included to make `\today` the user's date.
+pub fn local_epoch() -> u64 {
+    let now = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs());
+    let time = now as libc::time_t;
+    // SAFETY: both pointers refer to live values of the right type, and an
+    // all-zero `tm` is valid.
+    let offset = unsafe {
+        let mut local = std::mem::zeroed::<libc::tm>();
+        if libc::localtime_r(&time, &mut local).is_null() {
+            0
+        } else {
+            local.tm_gmtoff
+        }
+    };
+    now.saturating_add_signed(offset)
+}
+
 /// Cooperative cancellation of a running build.
 #[derive(Debug, Clone, Default)]
 pub struct Cancel(Arc<AtomicBool>);
@@ -329,9 +349,7 @@ impl EngineSession {
             command,
             limits,
             root: root.to_owned(),
-            epoch: SystemTime::now()
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .map_or(0, |elapsed| elapsed.as_secs()),
+            epoch: local_epoch(),
             runtime,
             events,
             acceptor: Some(acceptor),

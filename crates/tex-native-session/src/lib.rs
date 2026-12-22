@@ -15,7 +15,12 @@ pub mod diagnostics;
 pub mod document;
 pub mod mirror;
 pub mod session;
+pub mod synctex;
 
 pub use document::{BuildReport, DocumentBuilder, DocumentConfig, EngineKind, PassReport};
 pub use mirror::{Mirror, SourceFile};
-pub use session::{Cancel, EngineCommand, EngineSession, SessionLimits, checkpoints_supported};
+pub use session::{
+    Cancel, EngineCommand, EngineSession, RunError, SessionLimits, checkpoints_supported,
+    local_epoch,
+};
+pub use synctex::{SyncItem, parse_synctex};

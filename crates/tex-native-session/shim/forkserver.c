@@ -48,6 +48,7 @@
 /* ---- real entry points -------------------------------------------------- */
 
 static FILE *(*real_fopen)(const char *, const char *);
+static FILE *(*real_freopen)(const char *, const char *, FILE *);
 static int (*real_access)(const char *, int);
 static int (*real_remove)(const char *);
 static int (*real_unlink)(const char *);
@@ -67,6 +68,7 @@ static void resolve(void) {
   real_popen = dlsym(RTLD_NEXT, "popen");
   real_pclose = dlsym(RTLD_NEXT, "pclose");
   real_gettimeofday = dlsym(RTLD_NEXT, "gettimeofday");
+  real_freopen = dlsym(RTLD_NEXT, "freopen");
   real_fopen = dlsym(RTLD_NEXT, "fopen");
 }
 
@@ -831,6 +833,18 @@ EXPORT FILE *fopen(const char *name, const char *mode) {
   return file;
 }
 EXPORT FILE *fopen64(const char *name, const char *mode) { return fopen(name, mode); }
+
+/* glibc cannot reopen a custom stream. Lua does so to read bytecode. */
+EXPORT FILE *freopen(const char *name, const char *mode, FILE *stream) {
+  resolve();
+  if (!active || in_shim || !name || stream == stdin || stream == stdout || stream == stderr)
+    return real_freopen(name, mode, stream);
+  fclose(stream);
+  return fopen(name, mode);
+}
+EXPORT FILE *freopen64(const char *name, const char *mode, FILE *stream) {
+  return freopen(name, mode, stream);
+}
 
 /* ---- metadata probes ---------------------------------------------------- */
 

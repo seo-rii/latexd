@@ -4,7 +4,6 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
     process::{Command, Stdio},
-    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -14,9 +13,7 @@ use camino::{Utf8Path, Utf8PathBuf};
 use crate::{
     diagnostics::{Message, Severity, parse_transcript},
     mirror::{FileMap, Mirror, SourceFile},
-    session::{
-        Cancel, EngineCommand, EngineSession, FinishedRun, Mark, ReadLog, RunError, SessionLimits,
-    },
+    session::{Cancel, EngineCommand, EngineSession, FinishedRun, Mark, RunError, SessionLimits},
 };
 
 const TOOL_TIMEOUT: Duration = Duration::from_secs(120);
@@ -140,7 +137,7 @@ pub struct DocumentBuilder {
     session: EngineSession,
     /// Last bibliography or index run by the file it was requested from.
     tools: BTreeMap<Utf8PathBuf, ToolState>,
-    last: Option<(Arc<ReadLog>, BuildReport)>,
+    last: Option<(FinishedRun, BuildReport)>,
 }
 
 impl DocumentBuilder {
@@ -233,19 +230,30 @@ impl DocumentBuilder {
         let changed = self.mirror.sync(sources)?;
         self.session.note_changes(&changed, self.mirror.files());
         self.session.check_installed_files();
-        if let Some((log, report)) = &self.last
-            && log.mismatches(self.mirror.files()).is_empty()
-        {
-            let mut report = report.clone();
-            report.unchanged = true;
-            report.passes.clear();
-            report.tools.clear();
-            return Ok(report);
-        }
-        self.last = None;
-
         let mark = first_edit(&before, self.mirror.files(), &changed);
         let (mut passes, mut tools) = (Vec::new(), Vec::new());
+        if let Some((run, report)) = self.last.take() {
+            // The engine never sees a bibliography database, only its result.
+            let updated = self.run_tools(&run, &mut tools, cancel);
+            let updated = match updated {
+                Ok(updated) => updated,
+                Err(error) => {
+                    self.last = Some((run, report));
+                    return Err(error);
+                }
+            };
+            self.session.note_changes(&updated, self.mirror.files());
+            if run.log.mismatches(self.mirror.files()).is_empty() {
+                self.last = Some((run, report.clone()));
+                return Ok(BuildReport {
+                    unchanged: true,
+                    passes,
+                    tools,
+                    ..report
+                });
+            }
+        }
+
         let mut converged = false;
         let mut retried = false;
         let mut last_run = None;
@@ -282,7 +290,7 @@ impl DocumentBuilder {
         }
         let run = last_run.context("the document was never executed")?;
         let report = self.report(&run, passes, tools, converged, cancel)?;
-        self.last = converged.then(|| (run.log.clone(), report.clone()));
+        self.last = converged.then(|| (run, report.clone()));
         Ok(report)
     }
 
@@ -357,11 +365,20 @@ impl DocumentBuilder {
                 let _ = fs::remove_file(self.mirror.root().join(path));
             }
             let start = Instant::now();
-            let success = run_tool(
+            let result = run_tool(
                 &request,
                 &self.mirror.root().join(&self.config.directory),
                 cancel,
-            )?;
+            );
+            let success = match result {
+                Ok(success) => success,
+                Err(error) => {
+                    for (path, version) in previous {
+                        self.mirror.restore(&path, version)?;
+                    }
+                    return Err(error);
+                }
+            };
             reports.push(ToolReport {
                 program: request.program.to_owned(),
                 wall_ms: start.elapsed().as_secs_f64() * 1e3,
@@ -506,6 +523,7 @@ impl DocumentBuilder {
                 let success = run_command(
                     Command::new(program)
                         .args(args)
+                        .env("SOURCE_DATE_EPOCH", self.session.epoch().to_string())
                         .current_dir(root.join(&self.config.directory)),
                     cancel,
                 )?;

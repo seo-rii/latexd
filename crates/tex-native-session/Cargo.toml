@@ -15,6 +15,7 @@ tracing.workspace = true
 which.workspace = true
 
 [target.'cfg(unix)'.dependencies]
+libc = "0.2"
 rustix = { version = "1", features = ["process"] }
 
 [build-dependencies]
