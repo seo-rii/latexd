@@ -1514,16 +1514,6 @@ impl CompilerDriver {
             .await
     }
 
-    #[cfg(test)]
-    pub(crate) async fn compile_for_preview(
-        &self,
-        request: CompileRequest,
-        applied_rev: u64,
-    ) -> Result<CompileOutcome, CompileFailure> {
-        self.compile_live_preview(request, applied_rev, PreviewContext::default())
-            .await
-    }
-
     /// The daemon's dirty hashes describe its last published revision. Do not
     /// resume an intervening successful-but-unpublished build against that readset.
     pub(crate) async fn compile_live_preview(
@@ -5319,6 +5309,18 @@ fn plan_page_patches(
     }
 
     ops
+}
+
+#[cfg(test)]
+impl CompilerDriver {
+    pub(crate) async fn compile_for_preview(
+        &self,
+        request: CompileRequest,
+        applied_rev: u64,
+    ) -> Result<CompileOutcome, CompileFailure> {
+        self.compile_live_preview(request, applied_rev, PreviewContext::default())
+            .await
+    }
 }
 
 #[cfg(test)]

@@ -5,6 +5,7 @@ use std::{
     fs,
     io::{self, Read, Write},
     os::unix::net::{UnixListener, UnixStream},
+    path::Path,
     process::{Child, Command, Stdio},
     sync::{
         Arc,
@@ -25,6 +26,8 @@ use crate::mirror::{FileMap, FileVersion};
 const SHIM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/forkserver.so"));
 
 const MAX_FRAME_BYTES: usize = 256 * 1024 * 1024;
+
+const RUNTIME_PREFIX: &str = "latexd-engine-";
 
 /// Whether this build can checkpoint a dynamically linked engine.
 pub const fn checkpoints_supported() -> bool {
@@ -443,8 +446,9 @@ pub struct EngineSession {
 
 impl EngineSession {
     pub fn start(root: &Utf8Path, command: EngineCommand, limits: SessionLimits) -> Result<Self> {
+        remove_abandoned_runtimes(&std::env::temp_dir());
         let runtime = tempfile::Builder::new()
-            .prefix("latexd-engine-")
+            .prefix(RUNTIME_PREFIX)
             .tempdir()
             .context("failed to create engine runtime directory")?;
         let listener = UnixListener::bind(runtime.path().join("socket"))
@@ -1096,6 +1100,25 @@ fn read_frame(stream: &mut UnixStream) -> io::Result<Vec<u8>> {
     Ok(frame)
 }
 
+/// Removes the directories of sessions whose process was killed. Nothing listens
+/// at their sockets any more, and their checkpoints exited when it died.
+fn remove_abandoned_runtimes(directory: &Path) {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| name.starts_with(RUNTIME_PREFIX))
+            && UnixStream::connect(entry.path().join("socket"))
+                .is_err_and(|error| error.kind() == io::ErrorKind::ConnectionRefused)
+        {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
 fn accept_engines(listener: &UnixListener, events: &Sender<Event>, closing: &AtomicBool) {
     for stream in listener.incoming() {
         if closing.load(Ordering::Relaxed) {
@@ -1151,5 +1174,26 @@ fn accept_engines(listener: &UnixListener, events: &Sender<Event>, closing: &Ato
         if events.send(event).is_err() {
             return;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_runtimes_without_a_listener_are_removed() {
+        let directory = tempfile::tempdir().unwrap();
+        let runtime = |name: &str| {
+            let path = directory.path().join(format!("{RUNTIME_PREFIX}{name}"));
+            fs::create_dir(&path).unwrap();
+            path
+        };
+        let (abandoned, live, starting) = (runtime("a"), runtime("b"), runtime("c"));
+        drop(UnixListener::bind(abandoned.join("socket")).unwrap());
+        let _listener = UnixListener::bind(live.join("socket")).unwrap();
+        remove_abandoned_runtimes(directory.path());
+        assert!(!abandoned.exists());
+        assert!(live.exists() && starting.exists());
     }
 }
