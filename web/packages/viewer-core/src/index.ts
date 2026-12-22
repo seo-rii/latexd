@@ -48,11 +48,41 @@ export type ViewerEvent =
   | { type: "open-source-resolved"; detail: any }
   | { type: "open-source-failed"; detail: any };
 
+/** A place in the preview: a page counted from 1, and a distance from its top in points. */
+export type PreviewLocation = { page: number; top: number };
+
+export interface PdfPageHost {
+  /** Positioned box with the size of the page. The view fills it. */
+  container: HTMLElement;
+  /** Scrolling ancestor. Pages far outside of it need no picture. */
+  viewport: HTMLElement;
+  /** Reports the size of the page in points. */
+  onSize(size: { width: number; height: number }): void;
+  /** The page cannot be drawn, and the browser's own viewer should try. */
+  onFailure(url: string): void;
+  /** A link to a destination in the complete document was followed. */
+  onLink(destination: string): void;
+}
+
+export interface PdfPageView {
+  /** Draws a page. The previous picture stays until the new one is complete. */
+  show(url: string, zoom: number): void;
+  destroy(): void;
+}
+
+/** Draws PDF pages into the preview, for pages that have no SVG. */
+export interface PdfRenderer {
+  createPage(host: PdfPageHost): PdfPageView;
+  locate(pdfUrl: string, destination: string): Promise<PreviewLocation | null>;
+  destroy(): void;
+}
+
 export interface ViewerMountOptions {
   window?: Window & typeof globalThis;
   document?: Document;
   onEvent?: (event: ViewerEvent) => void;
   closeSocketOnDestroy?: boolean;
+  pdfRenderer?: PdfRenderer;
   transport: ViewerTransport;
 }
 
@@ -172,6 +202,27 @@ function reanchorCurrentPage(state, pageIds: string[], replacementPageId = null)
     }
   }
   return Math.max(1, Math.min(state.currentPage, pageIds.length));
+}
+
+/**
+ * Finds the pages that take the place of a page which is gone, so that its
+ * picture can stay on screen until the new page is drawn.
+ */
+export function replacedPages(previousIds: string[], nextIds: string[]): Map<string, string> {
+  const previousIndexById = new Map(previousIds.map((id, index) => [id, index]));
+  const remaining = new Set(nextIds);
+  const replaced = new Map<string, string>();
+  let position = 0;
+  for (const id of nextIds) {
+    const previousIndex = previousIndexById.get(id);
+    if (previousIndex !== undefined) {
+      position = previousIndex + 1;
+    } else if (position < previousIds.length && !remaining.has(previousIds[position])) {
+      replaced.set(id, previousIds[position]);
+      position += 1;
+    }
+  }
+  return replaced;
 }
 
 function retainPageEntries(previousPages, nextPages, entries, mapEntry = (entry) => entry) {
@@ -1146,6 +1197,11 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
   let reconnectAttempt = 0;
   const pageNodes = new Map();
   const pageMetrics = new Map();
+  const pdfPageViews = new Map<Element, PdfPageView>();
+  const undrawablePdfs = new Set<string>();
+  // Pages of one document mostly share a size, so the last known one keeps the
+  // layout from moving while others load.
+  let usualPageSize: { width: number; height: number } | null = null;
   const TILE_SIZE = 256;
   const FALLBACK_PAGE_WIDTH = 612;
   const FALLBACK_PAGE_HEIGHT = 792;
@@ -1314,6 +1370,43 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
     });
   };
 
+  const pdfRenderer = options.pdfRenderer;
+
+  const pageSizeReady = (pageId, size) => {
+    const known = pageMetrics.get(pageId);
+    if (destroyed || !pageId || (known?.width === size.width && known?.height === size.height)) {
+      return;
+    }
+    // Pages above the visible one must not push it away.
+    const activeNode = pageNodes.get(activePageForState(state)?.pageId);
+    const before = activeNode?.getBoundingClientRect().top;
+    pageMetrics.set(pageId, size);
+    usualPageSize = size;
+    render();
+    const moved = (activeNode?.getBoundingClientRect().top ?? 0) - (before ?? 0);
+    if (moved !== 0) {
+      elements.frame.scrollTop = Math.max(0, elements.frame.scrollTop + moved);
+    }
+  };
+
+  const followPdfLink = (destination: string) => {
+    const rev = state.lastAppliedRev;
+    if (!pdfRenderer || !state.pdfUrl) {
+      return;
+    }
+    pdfRenderer.locate(state.pdfUrl, destination).then((location) => {
+      const pageId = location ? state.pageIds[location.page - 1] : undefined;
+      const stage = pageNodes.get(pageId)?.querySelector(".page-stage");
+      if (destroyed || !location || !stage || state.lastAppliedRev !== rev) {
+        return;
+      }
+      const stageTop = stage.getBoundingClientRect().top - elements.frame.getBoundingClientRect().top;
+      elements.frame.scrollTo({
+        top: Math.max(0, elements.frame.scrollTop + stageTop + location.top * state.zoom - 24)
+      });
+    }).catch(() => {});
+  };
+
   const render = () => {
     const pageInventoryChanged = renderedPageIds.length !== state.pageIds.length
       || renderedPageIds.some((pageId, index) => pageId !== state.pageIds[index]);
@@ -1324,6 +1417,7 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
     const anchorOffset = previousActiveRect?.height > 0
       ? previousActiveRect.top - elements.frame.getBoundingClientRect().top
       : null;
+    const previousPageIds = renderedPageIds;
     renderedPageIds = state.pageIds.slice();
     elements.revision.textContent = String(state.currentRev);
     elements.pageLabel.textContent = state.pageIds.length > 0
@@ -1468,7 +1562,27 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
       return;
     }
 
-    const fragment = viewerDocument.createDocumentFragment();
+    // The browser reloads frames that are moved, so nodes stay where they are.
+    for (const [pageId, previousId] of replacedPages(previousPageIds, state.pageIds)) {
+      const node = pageNodes.get(previousId);
+      if (node && !pageNodes.has(pageId)) {
+        pageNodes.delete(previousId);
+        pageNodes.set(pageId, node);
+        if (pageMetrics.has(previousId)) {
+          pageMetrics.set(pageId, pageMetrics.get(previousId));
+        }
+      }
+    }
+    const pageIds = new Set(state.pageIds);
+    for (const [pageId, node] of [...pageNodes]) {
+      if (!pageIds.has(pageId)) {
+        pdfPageViews.get(node)?.destroy();
+        pdfPageViews.delete(node);
+        node.remove();
+        pageNodes.delete(pageId);
+      }
+    }
+    let nextNode = elements.previewStack.firstElementChild;
     const activePageId = activePageForState(state)?.pageId ?? null;
     const zoomBucket = zoomBucketForZoom(state.zoom);
     for (const [index, page] of state.pages.entries()) {
@@ -1483,6 +1597,7 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
           </div>
           <div class="page-stage" hidden>
             <img class="page-image" alt="">
+            <div class="page-pdf"></div>
             <div class="page-tiles"></div>
             <div class="page-sync-marker page-sync-marker--selected" hidden></div>
             <div class="page-sync-marker page-sync-marker--hover" hidden></div>
@@ -1499,8 +1614,7 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
           const width = image.naturalWidth || image.width;
           const height = image.naturalHeight || image.height;
           if (width > 0 && height > 0) {
-            pageMetrics.set(pageId, { width, height });
-            render();
+            pageSizeReady(pageId, { width, height });
           }
         });
         stage.addEventListener("mousemove", (event) => {
@@ -1519,9 +1633,15 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
           }
           dispatch({ type: "ui_sync_hovered", item: null });
         });
+        let pressed = { x: 0, y: 0 };
+        stage.addEventListener("mousedown", (event) => {
+          pressed = { x: event.clientX, y: event.clientY };
+        });
         stage.addEventListener("click", (event) => {
           const pageId = node.dataset.pageId;
-          if (pageId) {
+          // Dragging selects text.
+          const dragged = Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 4;
+          if (pageId && !(dragged && event.detail > 0)) {
             updateSelectedSourceForPage(pageId, event.clientX, event.clientY);
           }
         });
@@ -1537,17 +1657,44 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
       const selectedMarker = node.querySelector(".page-sync-marker--selected");
       const hoverMarker = node.querySelector(".page-sync-marker--hover");
       const frame = node.querySelector(".page-frame");
-      if (page.svgUrl) {
-        if (image.dataset.src !== page.svgUrl) {
+      const pdfUrl = page.pdfUrl ?? state.pdfUrl;
+      const drawsPdf = !page.svgUrl && !!pdfRenderer && !undrawablePdfs.has(pdfUrl);
+      let pdfView = pdfPageViews.get(node);
+      if (pdfView && !drawsPdf) {
+        pdfView.destroy();
+        pdfPageViews.delete(node);
+        pdfView = undefined;
+      }
+      if (page.svgUrl || drawsPdf) {
+        image.hidden = drawsPdf;
+        if (page.svgUrl && image.dataset.src !== page.svgUrl) {
           image.dataset.src = page.svgUrl;
           image.src = page.svgUrl;
         }
-        const size = pageMetrics.get(page.pageId) ?? {
+        const size = pageMetrics.get(page.pageId) ?? usualPageSize ?? {
           width: FALLBACK_PAGE_WIDTH,
           height: FALLBACK_PAGE_HEIGHT
         };
         stage.style.width = `${Math.round(size.width * state.zoom)}px`;
         stage.style.height = `${Math.round(size.height * state.zoom)}px`;
+        if (drawsPdf) {
+          if (!pdfView) {
+            pdfView = pdfRenderer.createPage({
+              container: node.querySelector(".page-pdf"),
+              viewport: elements.frame,
+              onSize: (size) => pageSizeReady(node.dataset.pageId, size),
+              onFailure: (url) => {
+                undrawablePdfs.add(url);
+                if (!destroyed) {
+                  render();
+                }
+              },
+              onLink: followPdfLink
+            });
+            pdfPageViews.set(node, pdfView);
+          }
+          pdfView.show(pdfUrl, state.zoom);
+        }
         const applyMarker = (marker, source) => {
           if (!source || source.pageId !== page.pageId || source.pageHeightPx < 1) {
             marker.hidden = true;
@@ -1594,7 +1741,7 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
         stage.hidden = false;
         frame.hidden = true;
       } else {
-        const desiredSrc = `${page.pdfUrl ?? state.pdfUrl}#page=1&zoom=${Math.round(state.zoom * 100)}`;
+        const desiredSrc = `${pdfUrl}#page=1&zoom=${Math.round(state.zoom * 100)}`;
         if (frame.dataset.src !== desiredSrc) {
           frame.dataset.src = desiredSrc;
           frame.src = desiredSrc;
@@ -1605,11 +1752,14 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
         tiles.replaceChildren();
         frame.hidden = false;
       }
-      fragment.append(node);
+      if (node === nextNode) {
+        nextNode = nextNode.nextElementSibling;
+      } else {
+        elements.previewStack.insertBefore(node, nextNode);
+      }
     }
-    for (const pageId of [...pageNodes.keys()]) {
-      if (!state.pages.some((page) => page.pageId === pageId)) {
-        pageNodes.delete(pageId);
+    for (const pageId of previousPageIds) {
+      if (!pageIds.has(pageId)) {
         pageMetrics.delete(pageId);
         tileRequestKeys.delete(pageId);
         tileRequestSerials.delete(pageId);
@@ -1622,7 +1772,6 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
         }
       }
     }
-    elements.previewStack.replaceChildren(fragment);
     elements.preview.hidden = true;
     elements.placeholder.hidden = true;
     elements.previewStack.hidden = false;
@@ -2243,6 +2392,10 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
         tileRefreshHandle = 0;
       }
       viewerWindow.removeEventListener("resize", queueTileRefresh);
+      for (const view of pdfPageViews.values()) {
+        view.destroy();
+      }
+      pdfPageViews.clear();
       detachSocket(socket);
       if (options.closeSocketOnDestroy !== false && typeof socket?.close === "function") {
         socket.close();

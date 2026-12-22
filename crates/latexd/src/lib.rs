@@ -1888,7 +1888,7 @@ fn viewer_dist_file(path: &str) -> Option<Utf8PathBuf> {
 fn viewer_content_type(path: &Utf8Path) -> &'static str {
     match path.extension() {
         Some("html") => "text/html; charset=utf-8",
-        Some("js") => "text/javascript; charset=utf-8",
+        Some("js" | "mjs") => "text/javascript; charset=utf-8",
         Some("css") => "text/css; charset=utf-8",
         Some("json") | Some("map") => "application/json",
         Some("svg") => "image/svg+xml",

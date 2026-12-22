@@ -17,6 +17,7 @@
     materializeBrowserAssets,
     revokeBrowserAssetUrls
   } from "$lib/browser-assets";
+  import { createPdfRenderer } from "$lib/pdf-renderer";
   import type { BrowserSourceProvenance } from "$lib/browser-artifacts";
   import { countBrowserTextFallbacks } from "$lib/display-list-renderer";
   import {
@@ -150,8 +151,10 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
         // Ignore malformed realtime payloads without creating an unhandled rejection.
       });
     });
+    const pdfRenderer = createPdfRenderer();
     viewerController = mountLatexdViewerHost(node, {
       realtime,
+      pdfRenderer,
       onEvent(event) {
         void syncFromViewer(event);
       }
@@ -178,6 +181,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       unsubscribeSocketMessages();
       unsubscribeSocketStatus();
       viewerController?.destroy();
+      pdfRenderer.destroy();
       realtime.destroy();
       viewerController = null;
       apiClient = null;
@@ -353,7 +357,12 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       } else if (availableFiles.length === 0) {
         await refreshAvailableFiles(event.state.lastAppliedRev);
       }
-      if (event.state.lastAppliedRev !== previousRev && activeFile) {
+      // Files are often edited elsewhere. The preview then stays where it is.
+      if (
+        event.state.lastAppliedRev !== previousRev
+        && activeFile
+        && editorNode === document.activeElement
+      ) {
         lastEditorSyncKey = "";
         queuePreviewSyncFromEditor();
       }
@@ -532,6 +541,11 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
         currentFocus = nextFocus;
         await tick();
         await focusEditorLine(nextFocus.line, nextFocus.column);
+      } else {
+        await tick();
+        // Setting the text leaves the caret at its end.
+        editorNode?.setSelectionRange(0, 0);
+        lastEditorSyncKey = focusKeyForPosition(file, 1, 1);
       }
     } catch (error) {
       if (requestId !== loadSerial) {

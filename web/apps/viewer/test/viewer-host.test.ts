@@ -59,6 +59,31 @@ async function withViewerBrowserHarness(optionsOrRun, maybeRun) {
       this.appendChild(...children);
     }
 
+    get firstElementChild() {
+      return this.children[0] ?? null;
+    }
+
+    get nextElementSibling() {
+      const siblings = this.parentNode?.children ?? [];
+      return siblings[siblings.indexOf(this) + 1] ?? null;
+    }
+
+    remove() {
+      const siblings = this.parentNode?.children ?? [];
+      if (siblings.includes(this)) {
+        siblings.splice(siblings.indexOf(this), 1);
+      }
+      this.parentNode = null;
+    }
+
+    insertBefore(child, reference) {
+      child.remove();
+      const index = reference ? this.children.indexOf(reference) : this.children.length;
+      this.children.splice(index, 0, child);
+      child.parentNode = this;
+      return child;
+    }
+
     setAttribute(name, value) {
       this[name] = String(value);
     }

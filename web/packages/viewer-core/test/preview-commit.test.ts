@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { initialState, reduce } from "../src/index.ts";
+import { initialState, reduce, replacedPages } from "../src/index.ts";
 
 function commit(base: number, rev: number, ids = ["a", "b"], ops = []) {
   return {
@@ -143,4 +143,17 @@ test("drafts of superseded builds or an unknown base are ignored", () => {
   });
   assert.deepEqual(first.pageIds, ["x"], "a first build can show pages before its commit");
   assert.deepEqual(reduce(first, commit(0, 1)).pageIds, ["a", "b"]);
+});
+
+test("a new page takes over the picture of the page it replaces", () => {
+  const replaced = (before: string, after: string) =>
+    Object.fromEntries(replacedPages([...before], [...after]));
+  assert.deepEqual(replaced("abc", "aXc"), { X: "b" });
+  assert.deepEqual(replaced("abc", "XYZ"), { X: "a", Y: "b", Z: "c" });
+  assert.deepEqual(replaced("abc", "aXbc"), {}, "an inserted page has no picture yet");
+  assert.deepEqual(replaced("abcd", "XaYd"), { Y: "b" }, "insertions before it do not matter");
+  assert.deepEqual(replaced("abc", "ac"), {});
+  assert.deepEqual(replaced("ab", "abXY"), {});
+  assert.deepEqual(replaced("abc", "cXa"), {}, "pages that only moved keep their own");
+  assert.deepEqual(replaced("", "ab"), {});
 });
