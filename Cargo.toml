@@ -8,6 +8,7 @@ members = [
     "crates/tex-aux",
     "crates/tex-tokens",
     "crates/tex-lexer",
+    "crates/tex-native-session",
     "crates/tex-render-model",
     "crates/tex-render-assets",
     "crates/tex-vm",

@@ -1,0 +1,24 @@
+[package]
+name = "tex-native-session"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+build = "build.rs"
+
+[dependencies]
+anyhow.workspace = true
+blake3.workspace = true
+camino.workspace = true
+serde.workspace = true
+tempfile.workspace = true
+tracing.workspace = true
+which.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }
+
+[build-dependencies]
+cc = "1"
+
+[dev-dependencies]
+serde_json.workspace = true

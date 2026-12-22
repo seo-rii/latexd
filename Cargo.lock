@@ -1688,6 +1688,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "tex-native-session"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "camino",
+ "cc",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+ "which",
+]
+
+[[package]]
 name = "tex-pdf"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,917 @@
+//! Engine processes and their fork checkpoints.
+
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    fs,
+    io::{self, Read, Write},
+    os::unix::net::{UnixListener, UnixStream},
+    process::{Child, Command, Stdio},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{Receiver, RecvTimeoutError, Sender, channel},
+    },
+    thread::JoinHandle,
+    time::{Duration, Instant, SystemTime},
+};
+
+use anyhow::{Context, Result, bail};
+use camino::{Utf8Component, Utf8Path, Utf8PathBuf};
+use rustix::process::{Pid, Signal};
+
+use crate::mirror::{FileMap, FileVersion};
+
+#[cfg(native_checkpoints)]
+const SHIM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/forkserver.so"));
+
+const MAX_FRAME_BYTES: usize = 256 * 1024 * 1024;
+
+/// Whether this build can checkpoint a dynamically linked engine.
+pub const fn checkpoints_supported() -> bool {
+    cfg!(native_checkpoints)
+}
+
+/// Cooperative cancellation of a running build.
+#[derive(Debug, Clone, Default)]
+pub struct Cancel(Arc<AtomicBool>);
+
+impl Cancel {
+    pub fn cancel(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct EngineCommand {
+    pub program: Utf8PathBuf,
+    pub args: Vec<String>,
+    /// Working directory relative to the project root.
+    pub directory: Utf8PathBuf,
+    /// Recorder output, used only when checkpoints are unavailable.
+    pub recorder: Utf8PathBuf,
+}
+
+#[derive(Debug, Clone)]
+pub struct SessionLimits {
+    /// Checkpoints kept alive across builds.
+    pub checkpoints: usize,
+    /// Wall-clock budget of one engine run.
+    pub run_timeout: Duration,
+    /// Minimum engine CPU time between checkpoints.
+    pub checkpoint_interval: Duration,
+    pub use_checkpoints: bool,
+}
+
+impl Default for SessionLimits {
+    fn default() -> Self {
+        Self {
+            checkpoints: 24,
+            run_timeout: Duration::from_secs(120),
+            checkpoint_interval: Duration::from_millis(30),
+            use_checkpoints: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Observation {
+    /// A prefix of the file was delivered to the engine.
+    Prefix(usize),
+    /// Content and length are known to the engine.
+    Whole,
+    Present,
+    Absent,
+    /// An installed file identified by size and modification time.
+    System(u64, u64),
+}
+
+#[derive(Debug, Clone)]
+struct Dependency {
+    observed: Observation,
+    version: Option<FileVersion>,
+}
+
+/// Everything a point in the execution has learned about the file system.
+#[derive(Debug, Clone, Default)]
+pub struct ReadLog {
+    entries: HashMap<Utf8PathBuf, Dependency>,
+}
+
+impl ReadLog {
+    fn parse<'a>(mut fields: impl Iterator<Item = &'a str>, inputs: &FileMap) -> Result<Self> {
+        let count: usize = fields.next().context("missing log length")?.parse()?;
+        let mut entries = HashMap::with_capacity(count.min(1 << 20));
+        for _ in 0..count {
+            let field = fields.next().context("truncated read log")?;
+            let kind = field.chars().next().context("empty read log entry")?;
+            let mut parts = field[kind.len_utf8()..].splitn(3, ':');
+            let consumed: u64 = parts.next().context("missing length")?.parse()?;
+            let stamp: u64 = parts.next().context("missing stamp")?.parse()?;
+            let path = Utf8PathBuf::from(parts.next().context("missing path")?);
+            let observed = match kind {
+                'P' => Observation::Prefix(consumed as usize),
+                'A' => Observation::Whole,
+                'N' => Observation::Absent,
+                'E' => Observation::Present,
+                'S' => Observation::System(consumed, stamp),
+                other => bail!("unknown read log entry `{other}`"),
+            };
+            let version = inputs.get(&path).cloned();
+            entries.insert(path, Dependency { observed, version });
+        }
+        Ok(Self { entries })
+    }
+
+    /// Whether `path` would look the same to this execution prefix now.
+    fn holds(&self, path: &Utf8Path, files: &FileMap) -> bool {
+        let Some(dependency) = self.entries.get(path) else {
+            return true;
+        };
+        let current = files.get(path);
+        match dependency.observed {
+            Observation::Prefix(consumed) => match (&dependency.version, current) {
+                (Some(old), Some(new)) => old.shares_prefix(new, consumed),
+                _ => false,
+            },
+            Observation::Whole => match (&dependency.version, current) {
+                (Some(old), Some(new)) => old == new,
+                _ => false,
+            },
+            // Directories are probed too, and are not part of the file map.
+            Observation::Present => dependency.version.is_none() || current.is_some(),
+            Observation::Absent => current.is_none(),
+            Observation::System(size, stamp) => system_stamp(path) == Some((size, stamp)),
+        }
+    }
+
+    pub fn mismatches(&self, files: &FileMap) -> Vec<Utf8PathBuf> {
+        self.entries
+            .keys()
+            .filter(|path| !path.is_absolute() && !self.holds(path, files))
+            .cloned()
+            .collect()
+    }
+
+    /// Project files whose content was read, relative to the project root.
+    pub fn project_inputs(&self) -> impl Iterator<Item = &Utf8Path> {
+        self.entries.iter().filter_map(|(path, dependency)| {
+            matches!(
+                dependency.observed,
+                Observation::Prefix(_) | Observation::Whole
+            )
+            .then_some(path.as_path())
+            .filter(|path| !path.is_absolute())
+        })
+    }
+
+    /// Installed files that were opened, as absolute paths.
+    pub fn system_inputs(&self) -> impl Iterator<Item = &Utf8Path> {
+        self.entries
+            .keys()
+            .map(Utf8PathBuf::as_path)
+            .filter(|path| path.is_absolute())
+    }
+
+    pub fn probed(&self, path: &Utf8Path) -> bool {
+        self.entries.contains_key(path)
+    }
+
+    /// Files a subprocess created next to the document during this run.
+    pub fn unknown_files(&self, files: &FileMap) -> Vec<Utf8PathBuf> {
+        self.entries
+            .iter()
+            .filter(|(path, dependency)| {
+                !path.is_absolute()
+                    && !files.contains_key(*path)
+                    && !matches!(dependency.observed, Observation::Present)
+            })
+            .map(|(path, _)| path.clone())
+            .collect()
+    }
+}
+
+fn system_stamp(path: &Utf8Path) -> Option<(u64, u64)> {
+    let metadata = fs::metadata(path).ok()?;
+    let modified = metadata
+        .modified()
+        .ok()?
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .ok()?;
+    Some((metadata.len(), modified.as_nanos() as u64))
+}
+
+struct Checkpoint {
+    stream: UnixStream,
+    /// Engine CPU time needed to reach this point from a cold start.
+    cost: Duration,
+    log: ReadLog,
+    mismatched: HashSet<Utf8PathBuf>,
+    last_used: u64,
+}
+
+enum Event {
+    Started {
+        run: u64,
+        pid: i32,
+        stream: UnixStream,
+    },
+    Checkpoint {
+        run: u64,
+        cost: Duration,
+        stream: UnixStream,
+        fields: Vec<u8>,
+    },
+    Finished {
+        run: u64,
+        fields: Vec<u8>,
+    },
+    Closed {
+        run: u64,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub struct FinishedRun {
+    pub status: i32,
+    /// Files present when the engine exited, and files it removed.
+    pub written: BTreeSet<Utf8PathBuf>,
+    pub removed: BTreeSet<Utf8PathBuf>,
+    /// The engine launched helper programs, which may have created files.
+    pub subprocesses: bool,
+    pub log: Arc<ReadLog>,
+    /// Engine CPU time skipped by resuming a checkpoint.
+    pub resumed_at: Duration,
+    /// Engine CPU time a cold start would have needed.
+    pub total: Duration,
+    pub wall: Duration,
+}
+
+#[derive(Debug)]
+pub enum RunError {
+    Cancelled,
+    TimedOut,
+    /// The engine died without completing its exit protocol.
+    Crashed(String),
+    Other(anyhow::Error),
+}
+
+impl std::fmt::Display for RunError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Cancelled => write!(formatter, "the engine run was superseded"),
+            Self::TimedOut => write!(formatter, "the engine run exceeded its time budget"),
+            Self::Crashed(detail) => write!(formatter, "the engine stopped unexpectedly: {detail}"),
+            Self::Other(error) => write!(formatter, "{error:#}"),
+        }
+    }
+}
+
+impl std::error::Error for RunError {}
+
+impl From<anyhow::Error> for RunError {
+    fn from(error: anyhow::Error) -> Self {
+        Self::Other(error)
+    }
+}
+
+/// A position to checkpoint at, normally the first edited byte, so that the
+/// next edit nearby resumes immediately before it.
+#[derive(Debug, Clone)]
+pub struct Mark {
+    pub path: Utf8PathBuf,
+    pub offset: usize,
+}
+
+pub struct EngineSession {
+    command: EngineCommand,
+    limits: SessionLimits,
+    root: Utf8PathBuf,
+    epoch: u64,
+    // Holds the socket and shim for as long as any engine process can need them.
+    runtime: tempfile::TempDir,
+    events: Receiver<Event>,
+    acceptor: Option<JoinHandle<()>>,
+    closing: Arc<AtomicBool>,
+    checkpoints: Vec<Checkpoint>,
+    run_inputs: BTreeMap<u64, Arc<FileMap>>,
+    /// The files the next run would see.
+    current: Arc<FileMap>,
+    system: HashMap<Utf8PathBuf, (u64, u64)>,
+    next_run: u64,
+    clock: u64,
+    use_checkpoints: bool,
+}
+
+impl EngineSession {
+    pub fn start(root: &Utf8Path, command: EngineCommand, limits: SessionLimits) -> Result<Self> {
+        let runtime = tempfile::Builder::new()
+            .prefix("latexd-engine-")
+            .tempdir()
+            .context("failed to create engine runtime directory")?;
+        let listener = UnixListener::bind(runtime.path().join("socket"))
+            .context("failed to create engine control socket")?;
+        #[cfg(native_checkpoints)]
+        fs::write(runtime.path().join("forkserver.so"), SHIM)?;
+        let (sender, events) = channel();
+        let closing = Arc::new(AtomicBool::new(false));
+        let acceptor = {
+            let closing = closing.clone();
+            std::thread::Builder::new()
+                .name("latexd-engine-events".into())
+                .spawn(move || accept_engines(&listener, &sender, &closing))?
+        };
+        Ok(Self {
+            use_checkpoints: checkpoints_supported() && limits.use_checkpoints,
+            command,
+            limits,
+            root: root.to_owned(),
+            epoch: SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .map_or(0, |elapsed| elapsed.as_secs()),
+            runtime,
+            events,
+            acceptor: Some(acceptor),
+            closing,
+            checkpoints: Vec::new(),
+            run_inputs: BTreeMap::new(),
+            current: Arc::default(),
+            system: HashMap::new(),
+            next_run: 1,
+            clock: 0,
+        })
+    }
+
+    /// The document date seen by the engine. Constant for the session, so that
+    /// checkpoints and clean runs agree.
+    pub fn epoch(&self) -> u64 {
+        self.epoch
+    }
+
+    pub fn with_epoch(mut self, epoch: u64) -> Self {
+        self.epoch = epoch;
+        self
+    }
+
+    pub fn checkpoint_count(&self) -> usize {
+        self.checkpoints.len()
+    }
+
+    /// Discards all checkpoints; the next run starts cold.
+    pub fn reset(&mut self) {
+        self.drain_events();
+        self.checkpoints.clear();
+    }
+
+    /// Re-evaluates checkpoints after `changed` files were updated.
+    pub fn note_changes<'a>(
+        &mut self,
+        changed: impl IntoIterator<Item = &'a Utf8PathBuf>,
+        files: &Arc<FileMap>,
+    ) {
+        self.drain_events();
+        self.current = files.clone();
+        for path in changed {
+            for checkpoint in &mut self.checkpoints {
+                if checkpoint.log.holds(path, files) {
+                    checkpoint.mismatched.remove(path);
+                } else {
+                    checkpoint.mismatched.insert(path.clone());
+                }
+            }
+        }
+    }
+
+    /// Drops checkpoints that loaded an installed file which has since changed.
+    pub fn check_installed_files(&mut self) {
+        self.drain_events();
+        let stale = self
+            .system
+            .iter()
+            .filter(|(path, stamp)| system_stamp(path) != Some(**stamp))
+            .map(|(path, _)| path.clone())
+            .collect::<Vec<_>>();
+        for path in stale {
+            self.checkpoints
+                .retain(|checkpoint| !checkpoint.log.probed(&path));
+            self.system.remove(&path);
+        }
+    }
+
+    /// Runs the engine to completion against `files`, from the deepest valid
+    /// checkpoint if there is one.
+    pub fn run(
+        &mut self,
+        files: &Arc<FileMap>,
+        mark: Option<&Mark>,
+        cancel: &Cancel,
+    ) -> Result<FinishedRun, RunError> {
+        self.current = files.clone();
+        self.drain_events();
+        let start = Instant::now();
+        while self.use_checkpoints
+            && let Some(index) = self.deepest_valid()
+        {
+            let run = self.begin_run(files);
+            self.clock += 1;
+            let checkpoint = &mut self.checkpoints[index];
+            checkpoint.last_used = self.clock;
+            let cost = checkpoint.cost;
+            if resume(&mut checkpoint.stream, run, mark).is_err() {
+                self.checkpoints.remove(index);
+                continue;
+            }
+            return self.supervise(run, None, cost, start, cancel);
+        }
+        self.run_cold(files, start, cancel)
+    }
+
+    fn deepest_valid(&self) -> Option<usize> {
+        self.checkpoints
+            .iter()
+            .enumerate()
+            .filter(|(_, checkpoint)| checkpoint.mismatched.is_empty())
+            .max_by_key(|(_, checkpoint)| checkpoint.cost)
+            .map(|(index, _)| index)
+    }
+
+    fn begin_run(&mut self, files: &Arc<FileMap>) -> u64 {
+        let run = self.next_run;
+        self.next_run += 1;
+        self.run_inputs.insert(run, files.clone());
+        while self.run_inputs.len() > 4 {
+            self.run_inputs.pop_first();
+        }
+        run
+    }
+
+    fn run_cold(
+        &mut self,
+        files: &Arc<FileMap>,
+        start: Instant,
+        cancel: &Cancel,
+    ) -> Result<FinishedRun, RunError> {
+        let run = self.begin_run(files);
+        let mut command = Command::new(&self.command.program);
+        command
+            .args(&self.command.args)
+            .current_dir(self.root.join(&self.command.directory))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .env("SOURCE_DATE_EPOCH", self.epoch.to_string())
+            .env("FORCE_SOURCE_DATE", "1")
+            .env("max_print_line", "10000")
+            .env("error_line", "254")
+            .env("half_error_line", "238");
+        if self.use_checkpoints {
+            command
+                .env("LD_PRELOAD", self.runtime.path().join("forkserver.so"))
+                .env("LATEXD_SESSION_SOCKET", self.runtime.path().join("socket"))
+                .env("LATEXD_SESSION_ROOT", &self.root)
+                .env("LATEXD_SESSION_RUN", run.to_string())
+                .env(
+                    "LATEXD_SESSION_INTERVAL",
+                    self.limits.checkpoint_interval.as_secs_f64().to_string(),
+                );
+        }
+        let child = command.spawn().map_err(|error| {
+            RunError::Other(
+                anyhow::Error::new(error)
+                    .context(format!("failed to start engine {}", self.command.program)),
+            )
+        })?;
+        if !self.use_checkpoints {
+            return self.wait_plain(child, files, start, cancel);
+        }
+        self.supervise(run, Some(child), Duration::ZERO, start, cancel)
+    }
+
+    fn supervise(
+        &mut self,
+        run: u64,
+        mut root: Option<Child>,
+        resumed_at: Duration,
+        start: Instant,
+        cancel: &Cancel,
+    ) -> Result<FinishedRun, RunError> {
+        let deadline = Instant::now() + self.limits.run_timeout;
+        let mut engine = None;
+        // A resumed run connects by itself; one that never does has failed.
+        let connect_deadline = Instant::now() + Duration::from_secs(10);
+        let mut connection = None;
+        let result = loop {
+            if cancel.is_cancelled() {
+                break Err(RunError::Cancelled);
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                break Err(RunError::TimedOut);
+            }
+            let event = match self.events.recv_timeout(Duration::from_millis(20)) {
+                Ok(event) => event,
+                Err(RecvTimeoutError::Timeout) => {
+                    if engine.is_none() {
+                        if let Some(child) = &mut root
+                            && let Ok(Some(status)) = child.try_wait()
+                        {
+                            break Err(RunError::Crashed(format!(
+                                "it exited before connecting ({status}); \
+                                 the engine may be statically linked"
+                            )));
+                        }
+                        if now >= connect_deadline {
+                            break Err(RunError::Crashed("it never connected".into()));
+                        }
+                    }
+                    continue;
+                }
+                Err(RecvTimeoutError::Disconnected) => {
+                    break Err(RunError::Crashed("the control channel closed".into()));
+                }
+            };
+            match event {
+                Event::Started {
+                    run: started,
+                    pid,
+                    stream,
+                } => {
+                    if started == run {
+                        engine = Pid::from_raw(pid);
+                        connection = Some(stream);
+                    } else if let Some(pid) = Pid::from_raw(pid) {
+                        // A run that was abandoned before it connected.
+                        let _ = rustix::process::kill_process(pid, Signal::KILL);
+                    }
+                }
+                Event::Finished {
+                    run: finished,
+                    fields,
+                } if finished == run => {
+                    break self
+                        .parse_finished(run, &fields, resumed_at, start)
+                        .map_err(RunError::Other);
+                }
+                Event::Closed { run: closed } if closed == run => {
+                    break Err(RunError::Crashed("its control connection closed".into()));
+                }
+                Event::Finished { .. } | Event::Closed { .. } => {}
+                Event::Checkpoint {
+                    run,
+                    cost,
+                    stream,
+                    fields,
+                } => self.register(run, cost, stream, &fields),
+            }
+        };
+        if result.is_err()
+            && let Some(pid) = engine
+        {
+            let _ = rustix::process::kill_process(pid, Signal::KILL);
+        }
+        drop(connection);
+        if let Some(mut child) = root {
+            if result.is_err() {
+                let _ = child.kill();
+            }
+            let _ = child.wait();
+        }
+        self.enforce_limit();
+        result
+    }
+
+    fn parse_finished(
+        &mut self,
+        run: u64,
+        bytes: &[u8],
+        resumed_at: Duration,
+        start: Instant,
+    ) -> Result<FinishedRun> {
+        let text = String::from_utf8_lossy(bytes);
+        let mut fields = text.split('\0').skip(1);
+        let status = fields.next().context("missing exit status")?.parse()?;
+        let total = Duration::from_micros(fields.next().context("missing CPU time")?.parse()?);
+        let subprocesses = fields.next().context("missing subprocess count")? != "0";
+        let count: usize = fields.next().context("missing output count")?.parse()?;
+        let (mut written, mut removed) = (BTreeSet::new(), BTreeSet::new());
+        for _ in 0..count {
+            let field = fields.next().context("truncated output list")?;
+            // Font caches and the like are written outside the project.
+            if let Some(path) = field.strip_prefix('+') {
+                written.insert(Utf8PathBuf::from(path));
+            } else if let Some(path) = field.strip_prefix('-') {
+                removed.insert(Utf8PathBuf::from(path));
+            }
+        }
+        written.retain(|path| !path.is_absolute());
+        removed.retain(|path| !path.is_absolute());
+        let inputs = self.run_inputs.get(&run).cloned().unwrap_or_default();
+        let log = ReadLog::parse(fields, &inputs)?;
+        self.remember_installed_files(&log);
+        Ok(FinishedRun {
+            status,
+            written,
+            removed,
+            subprocesses,
+            log: Arc::new(log),
+            resumed_at,
+            total,
+            wall: start.elapsed(),
+        })
+    }
+
+    fn remember_installed_files(&mut self, log: &ReadLog) {
+        for (path, dependency) in &log.entries {
+            if let Observation::System(size, stamp) = dependency.observed
+                && !self.system.contains_key(path)
+            {
+                self.system.insert(path.clone(), (size, stamp));
+            }
+        }
+    }
+
+    fn register(&mut self, run: u64, cost: Duration, stream: UnixStream, bytes: &[u8]) {
+        let Some(inputs) = self.run_inputs.get(&run).cloned() else {
+            return; // Dropping the connection ends the process.
+        };
+        let text = String::from_utf8_lossy(bytes);
+        match ReadLog::parse(text.split('\0').skip(5), &inputs) {
+            Ok(log) => {
+                self.remember_installed_files(&log);
+                self.clock += 1;
+                // Registration can lose the race against the end of its run.
+                let mismatched = if Arc::ptr_eq(&inputs, &self.current) {
+                    HashSet::new()
+                } else {
+                    log.mismatches(&self.current).into_iter().collect()
+                };
+                self.checkpoints.push(Checkpoint {
+                    stream,
+                    cost,
+                    log,
+                    mismatched,
+                    last_used: self.clock,
+                });
+                if self.checkpoints.len() > self.limits.checkpoints * 2 {
+                    self.enforce_limit();
+                }
+            }
+            Err(error) => tracing::warn!("ignoring malformed engine checkpoint: {error:#}"),
+        }
+    }
+
+    fn drain_events(&mut self) {
+        while let Ok(event) = self.events.try_recv() {
+            match event {
+                Event::Checkpoint {
+                    run,
+                    cost,
+                    stream,
+                    fields,
+                } => self.register(run, cost, stream, &fields),
+                Event::Started { pid, .. } => {
+                    if let Some(pid) = Pid::from_raw(pid) {
+                        let _ = rustix::process::kill_process(pid, Signal::KILL);
+                    }
+                }
+                Event::Finished { .. } | Event::Closed { .. } => {}
+            }
+        }
+    }
+
+    /// Keeps a spread of checkpoints: stale branches go first, then whichever
+    /// checkpoint saves the least time over its predecessor. Recently used and
+    /// recently created ones are near the cursor and count for more.
+    fn enforce_limit(&mut self) {
+        while self.checkpoints.len() > self.limits.checkpoints {
+            let stale = self
+                .checkpoints
+                .iter()
+                .enumerate()
+                .filter(|(_, checkpoint)| !checkpoint.mismatched.is_empty())
+                .min_by_key(|(_, checkpoint)| checkpoint.last_used)
+                .map(|(index, _)| index);
+            let victim = stale.unwrap_or_else(|| {
+                self.checkpoints.sort_by_key(|checkpoint| checkpoint.cost);
+                let newest = self.clock;
+                (0..self.checkpoints.len())
+                    .min_by(|&left, &right| {
+                        let value = |index: usize| {
+                            let before = index
+                                .checked_sub(1)
+                                .map_or(Duration::ZERO, |previous| self.checkpoints[previous].cost);
+                            let gap = self.checkpoints[index].cost.saturating_sub(before);
+                            let age = newest - self.checkpoints[index].last_used;
+                            gap.as_secs_f64() / (1.0 + age as f64 / self.limits.checkpoints as f64)
+                        };
+                        value(left).total_cmp(&value(right))
+                    })
+                    .unwrap_or(0)
+            });
+            self.checkpoints.remove(victim);
+        }
+    }
+
+    /// Fallback without checkpoints: a recorded run on the plain file system.
+    fn wait_plain(
+        &mut self,
+        mut child: Child,
+        files: &Arc<FileMap>,
+        start: Instant,
+        cancel: &Cancel,
+    ) -> Result<FinishedRun, RunError> {
+        let deadline = start + self.limits.run_timeout;
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) => {}
+                Err(error) => return Err(RunError::Other(error.into())),
+            }
+            let failure = if cancel.is_cancelled() {
+                Some(RunError::Cancelled)
+            } else if Instant::now() >= deadline {
+                Some(RunError::TimedOut)
+            } else {
+                None
+            };
+            if let Some(failure) = failure {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(failure);
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        let recorder = self.root.join(&self.command.recorder);
+        let record = fs::read(&recorder)
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+            .map_err(|_| RunError::Crashed(format!("{status} without a recorder file")))?;
+        let relative = |path: &str| {
+            let joined = self.root.join(&self.command.directory).join(path);
+            let mut normalized = Utf8PathBuf::from("/");
+            for component in joined.components() {
+                match component {
+                    Utf8Component::ParentDir => {
+                        normalized.pop();
+                    }
+                    Utf8Component::Normal(part) => normalized.push(part),
+                    _ => {}
+                }
+            }
+            normalized
+                .strip_prefix(&self.root)
+                .map(Utf8Path::to_owned)
+                .unwrap_or(normalized)
+        };
+        let mut written = BTreeSet::from([self.command.recorder.clone()]);
+        let mut entries = HashMap::new();
+        for line in record.lines() {
+            if let Some(path) = line.strip_prefix("OUTPUT ") {
+                written.insert(relative(path));
+            } else if let Some(path) = line.strip_prefix("INPUT ") {
+                let path = relative(path);
+                // Reading back an output of this run is not a dependency.
+                if written.contains(&path) || entries.contains_key(&path) {
+                    continue;
+                }
+                let observed = if path.is_absolute() {
+                    match system_stamp(&path) {
+                        Some((size, stamp)) => Observation::System(size, stamp),
+                        None => continue,
+                    }
+                } else {
+                    Observation::Whole
+                };
+                let version = files.get(&path).cloned();
+                entries.insert(path, Dependency { observed, version });
+            }
+        }
+        written.retain(|path| !path.is_absolute());
+        // Outputs that did not exist yet may be read by the next pass.
+        for path in &written {
+            if !files.contains_key(path) && !entries.contains_key(path) {
+                let is_auxiliary = !matches!(path.extension(), Some("pdf" | "log" | "fls" | "gz"));
+                if is_auxiliary {
+                    entries.insert(
+                        path.clone(),
+                        Dependency {
+                            observed: Observation::Absent,
+                            version: None,
+                        },
+                    );
+                }
+            }
+        }
+        let wall = start.elapsed();
+        Ok(FinishedRun {
+            status: status.code().unwrap_or(-1),
+            written,
+            removed: BTreeSet::new(),
+            subprocesses: true,
+            log: Arc::new(ReadLog { entries }),
+            resumed_at: Duration::ZERO,
+            total: wall,
+            wall,
+        })
+    }
+}
+
+impl Drop for EngineSession {
+    fn drop(&mut self) {
+        self.closing.store(true, Ordering::Relaxed);
+        // Closing a checkpoint's connection is its exit signal.
+        self.checkpoints.clear();
+        let _ = UnixStream::connect(self.runtime.path().join("socket"));
+        if let Some(acceptor) = self.acceptor.take() {
+            let _ = acceptor.join();
+        }
+        self.drain_events();
+        self.checkpoints.clear();
+    }
+}
+
+fn resume(stream: &mut UnixStream, run: u64, mark: Option<&Mark>) -> io::Result<()> {
+    let (offset, path) = mark.map_or((0, ""), |mark| (mark.offset, mark.path.as_str()));
+    let command = format!("{run}\0{offset}\0{path}\0");
+    let mut frame = (command.len() as u32).to_ne_bytes().to_vec();
+    frame.extend_from_slice(command.as_bytes());
+    stream.write_all(&frame)?;
+    stream.set_read_timeout(Some(Duration::from_secs(10)))?;
+    let mut status = [0];
+    stream.read_exact(&mut status)?;
+    if status != *b"+" {
+        return Err(io::Error::other("the checkpoint could not fork"));
+    }
+    Ok(())
+}
+
+fn read_frame(stream: &mut UnixStream) -> io::Result<Vec<u8>> {
+    let mut length = [0; 4];
+    stream.read_exact(&mut length)?;
+    let length = u32::from_ne_bytes(length) as usize;
+    if length > MAX_FRAME_BYTES {
+        return Err(io::Error::other("oversized engine message"));
+    }
+    let mut frame = vec![0; length];
+    stream.read_exact(&mut frame)?;
+    Ok(frame)
+}
+
+fn accept_engines(listener: &UnixListener, events: &Sender<Event>, closing: &AtomicBool) {
+    for stream in listener.incoming() {
+        if closing.load(Ordering::Relaxed) {
+            return;
+        }
+        let Ok(mut stream) = stream else { continue };
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+        let Ok(frame) = read_frame(&mut stream) else {
+            continue;
+        };
+        let _ = stream.set_read_timeout(None);
+        let number = |index: usize| {
+            frame
+                .split(|byte| *byte == 0)
+                .nth(index)
+                .and_then(|field| std::str::from_utf8(field).ok())
+                .and_then(|field| field.parse::<u64>().ok())
+                .unwrap_or_default()
+        };
+        let run = number(1);
+        let event = if frame.starts_with(b"C\0") {
+            Event::Checkpoint {
+                run,
+                cost: Duration::from_micros(number(3)),
+                stream,
+                fields: frame,
+            }
+        } else if frame.starts_with(b"R\0") {
+            let Ok(mut reader) = stream.try_clone() else {
+                continue;
+            };
+            let started = Event::Started {
+                run,
+                pid: number(2) as i32,
+                stream,
+            };
+            if events.send(started).is_err() {
+                return;
+            }
+            let events = events.clone();
+            // One short-lived thread per run; it ends with the engine process.
+            std::thread::spawn(move || {
+                let _ = events.send(match read_frame(&mut reader) {
+                    Ok(fields) => Event::Finished { run, fields },
+                    Err(_) => Event::Closed { run },
+                });
+            });
+            continue;
+        } else {
+            continue;
+        };
+        if events.send(event).is_err() {
+            return;
+        }
+    }
+}

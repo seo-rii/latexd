@@ -1,0 +1,320 @@
+//! The private working directory shared by every engine run of one document.
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs, io,
+    sync::Arc,
+};
+
+use anyhow::{Context, Result};
+use camino::{Utf8Path, Utf8PathBuf};
+
+/// Text larger than this is compared as a whole instead of by prefix.
+const MAX_PREFIX_BYTES: usize = 16 * 1024 * 1024;
+
+/// One project input to be reflected into the mirror.
+#[derive(Debug, Clone)]
+pub struct SourceFile {
+    pub path: Utf8PathBuf,
+    pub source: Utf8PathBuf,
+    /// Content hash if the caller already knows it.
+    pub hash: Option<blake3::Hash>,
+}
+
+/// The content of a mirrored file at one point in time.
+#[derive(Debug, Clone)]
+pub struct FileVersion {
+    pub hash: blake3::Hash,
+    pub bytes: Option<Arc<[u8]>>,
+}
+
+impl PartialEq for FileVersion {
+    fn eq(&self, other: &Self) -> bool {
+        self.hash == other.hash
+    }
+}
+
+impl FileVersion {
+    fn new(bytes: Vec<u8>) -> Self {
+        Self {
+            hash: blake3::hash(&bytes),
+            bytes: (bytes.len() <= MAX_PREFIX_BYTES && !bytes.contains(&0)).then(|| bytes.into()),
+        }
+    }
+
+    /// Whether a reader that consumed `consumed` bytes could tell them apart.
+    pub fn shares_prefix(&self, other: &Self, consumed: usize) -> bool {
+        self.hash == other.hash
+            || match (&self.bytes, &other.bytes) {
+                (Some(left), Some(right)) => {
+                    left.len() >= consumed
+                        && right.len() >= consumed
+                        && left[..consumed] == right[..consumed]
+                }
+                _ => false,
+            }
+    }
+
+    /// Offset of the first byte that differs.
+    pub fn first_difference(&self, other: &Self) -> Option<usize> {
+        let (left, right) = (self.bytes.as_ref()?, other.bytes.as_ref()?);
+        (self.hash != other.hash).then(|| {
+            left.iter()
+                .zip(right.iter())
+                .position(|(left, right)| left != right)
+                .unwrap_or_else(|| left.len().min(right.len()))
+        })
+    }
+}
+
+pub type FileMap = BTreeMap<Utf8PathBuf, FileVersion>;
+
+#[derive(Debug)]
+pub struct Mirror {
+    root: Utf8PathBuf,
+    files: Arc<FileMap>,
+    /// Last project version of each input, independent of engine overwrites.
+    project: FileMap,
+    generated: BTreeSet<Utf8PathBuf>,
+}
+
+impl Mirror {
+    /// Creates an empty mirror. An existing directory is replaced, because its
+    /// contents cannot be attributed to a known revision.
+    pub fn create(root: &Utf8Path) -> Result<Self> {
+        if root.exists() {
+            fs::remove_dir_all(root)
+                .with_context(|| format!("failed to reset engine workspace {root}"))?;
+        }
+        fs::create_dir_all(root)
+            .with_context(|| format!("failed to create engine workspace {root}"))?;
+        let root = Utf8PathBuf::from_path_buf(fs::canonicalize(root)?)
+            .map_err(|_| anyhow::anyhow!("engine workspace path is not UTF-8"))?;
+        Ok(Self {
+            root,
+            files: Arc::default(),
+            project: BTreeMap::new(),
+            generated: BTreeSet::new(),
+        })
+    }
+
+    pub fn root(&self) -> &Utf8Path {
+        &self.root
+    }
+
+    /// A consistent view of everything a run started now can read.
+    pub fn files(&self) -> &Arc<FileMap> {
+        &self.files
+    }
+
+    /// Reflects the project and returns the paths whose content changed. An
+    /// engine output that replaced a project file is kept until the project's
+    /// own version of that file changes.
+    pub fn sync(&mut self, sources: &[SourceFile]) -> Result<BTreeSet<Utf8PathBuf>> {
+        let mut changed = BTreeSet::new();
+        let current = sources
+            .iter()
+            .map(|source| source.path.clone())
+            .collect::<BTreeSet<_>>();
+        let deleted = self
+            .project
+            .keys()
+            .filter(|path| !current.contains(*path))
+            .cloned()
+            .collect::<Vec<_>>();
+        for path in deleted {
+            self.project.remove(&path);
+            if !self.generated.contains(&path) {
+                self.delete(&path)?;
+                changed.insert(path);
+            }
+        }
+        for source in sources {
+            if let (Some(hash), Some(known)) = (source.hash, self.project.get(&source.path))
+                && known.hash == hash
+            {
+                continue;
+            }
+            let bytes = fs::read(&source.source)
+                .with_context(|| format!("failed to read project input {}", source.source))?;
+            let version = FileVersion::new(bytes);
+            if self.project.get(&source.path) == Some(&version) {
+                continue;
+            }
+            self.project.insert(source.path.clone(), version.clone());
+            self.generated.remove(&source.path);
+            if self.files.get(&source.path) == Some(&version) {
+                continue;
+            }
+            self.store(&source.path, |target| {
+                fs::copy(&source.source, target).map(|_| ())
+            })?;
+            Arc::make_mut(&mut self.files).insert(source.path.clone(), version);
+            changed.insert(source.path.clone());
+        }
+        Ok(changed)
+    }
+
+    /// Ensures that `\include` targets in subdirectories can write their aux.
+    pub fn has_project_file(&self, path: &Utf8Path) -> bool {
+        self.project.contains_key(path)
+    }
+
+    /// Records files written by the engine or a helper tool.
+    pub fn absorb<'a>(
+        &mut self,
+        paths: impl IntoIterator<Item = &'a Utf8Path>,
+    ) -> Result<BTreeSet<Utf8PathBuf>> {
+        let mut changed = BTreeSet::new();
+        for path in paths {
+            let version = match fs::read(self.root.join(path)) {
+                Ok(bytes) => Some(FileVersion::new(bytes)),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+                Err(error) => {
+                    return Err(error)
+                        .with_context(|| format!("failed to read engine file {path}"));
+                }
+            };
+            if self.files.get(path) != version.as_ref() {
+                changed.insert(path.to_owned());
+            }
+            match version {
+                Some(version) => {
+                    self.generated.insert(path.to_owned());
+                    Arc::make_mut(&mut self.files).insert(path.to_owned(), version);
+                }
+                None => {
+                    self.generated.remove(path);
+                    Arc::make_mut(&mut self.files).remove(path);
+                }
+            }
+        }
+        Ok(changed)
+    }
+
+    /// Drops outputs of earlier runs that the current document no longer
+    /// produces, restoring any project file they had replaced.
+    pub fn retain_generated(
+        &mut self,
+        keep: &BTreeSet<Utf8PathBuf>,
+    ) -> Result<BTreeSet<Utf8PathBuf>> {
+        let stale = self
+            .generated
+            .iter()
+            .filter(|path| !keep.contains(*path))
+            .cloned()
+            .collect::<BTreeSet<_>>();
+        for path in &stale {
+            self.discard(path)?;
+        }
+        Ok(stale)
+    }
+
+    fn discard(&mut self, path: &Utf8Path) -> Result<()> {
+        self.generated.remove(path);
+        match self.project.get(path).cloned() {
+            Some(version) if version.bytes.is_some() => self.write(path, version),
+            _ => self.delete(path),
+        }
+    }
+
+    /// Replaces a generated file with a known earlier version.
+    pub fn restore(&mut self, path: &Utf8Path, version: Option<FileVersion>) -> Result<()> {
+        match version {
+            Some(version) if version.bytes.is_some() => self.write(path, version),
+            _ => self.discard(path),
+        }
+    }
+
+    fn write(&mut self, path: &Utf8Path, version: FileVersion) -> Result<()> {
+        let bytes = version.bytes.clone().unwrap_or_default();
+        self.store(path, |target| fs::write(target, &bytes))?;
+        Arc::make_mut(&mut self.files).insert(path.to_owned(), version);
+        Ok(())
+    }
+
+    fn delete(&mut self, path: &Utf8Path) -> Result<()> {
+        match fs::remove_file(self.root.join(path)) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(error).with_context(|| format!("failed to remove mirrored {path}"));
+            }
+        }
+        Arc::make_mut(&mut self.files).remove(path);
+        Ok(())
+    }
+
+    /// Checkpoints can hold descriptors of the replaced file, so its inode must
+    /// never be modified in place.
+    fn store(
+        &self,
+        path: &Utf8Path,
+        write: impl FnOnce(&Utf8Path) -> io::Result<()>,
+    ) -> Result<()> {
+        let target = self.root.join(path);
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let temporary = Utf8PathBuf::from(format!("{target}.latexd-new"));
+        write(&temporary)
+            .and_then(|()| fs::rename(&temporary, &target))
+            .with_context(|| format!("failed to mirror {path}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn source(root: &Utf8Path, path: &str, text: &str) -> SourceFile {
+        fs::write(root.join(path), text).unwrap();
+        SourceFile {
+            path: path.into(),
+            source: root.join(path),
+            hash: None,
+        }
+    }
+
+    #[test]
+    fn generated_files_survive_until_their_project_version_changes() {
+        let directory = tempfile::tempdir().unwrap();
+        let base = Utf8Path::from_path(directory.path()).unwrap();
+        let project = base.join("project");
+        fs::create_dir(&project).unwrap();
+        let mut mirror = Mirror::create(&base.join("mirror")).unwrap();
+        let sources = [
+            source(&project, "main.tex", "one"),
+            source(&project, "main.bbl", "shipped"),
+        ];
+        assert_eq!(mirror.sync(&sources).unwrap().len(), 2);
+
+        fs::write(mirror.root().join("main.bbl"), "generated").unwrap();
+        mirror.absorb([Utf8Path::new("main.bbl")]).unwrap();
+        assert!(mirror.sync(&sources).unwrap().is_empty());
+        let read = |mirror: &Mirror| fs::read_to_string(mirror.root().join("main.bbl")).unwrap();
+        assert_eq!(read(&mirror), "generated");
+
+        mirror.retain_generated(&BTreeSet::new()).unwrap();
+        assert_eq!(read(&mirror), "shipped");
+
+        let changed = mirror
+            .sync(&[source(&project, "main.bbl", "edited")])
+            .unwrap();
+        assert_eq!(changed.len(), 2, "one edit and one deletion");
+        assert_eq!(read(&mirror), "edited");
+        assert!(!mirror.root().join("main.tex").exists());
+    }
+
+    #[test]
+    fn prefixes_are_compared_up_to_the_consumed_length() {
+        let old = FileVersion::new(b"same\nold tail".to_vec());
+        let new = FileVersion::new(b"same\nnew".to_vec());
+        assert!(old.shares_prefix(&new, 5));
+        assert!(!old.shares_prefix(&new, 6));
+        assert!(!old.shares_prefix(&new, 12), "a shorter file cannot match");
+        assert_eq!(old.first_difference(&new), Some(5));
+        let binary = FileVersion::new(b"same\0".to_vec());
+        assert!(!binary.shares_prefix(&old, 1), "binary data has no prefix");
+    }
+}
