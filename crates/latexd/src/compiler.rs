@@ -1499,6 +1499,9 @@ impl CompilerDriver {
     /// artifacts, and defer full PDF export. Live preview neither restores nor
     /// captures/persists durable VM checkpoints. CLI/oracle research callers
     /// keep the eager checkpoint, full-PDF, and debug path unless they opt in.
+    ///
+    /// Without an explicit compiler, live preview also keeps a session of the
+    /// installed TeX engine; other callers run that engine once per build.
     pub fn with_preview_artifacts(mut self) -> Self {
         self.preview_artifacts = true;
         self
@@ -3224,7 +3227,8 @@ impl CompilerDriver {
         }
 
         #[cfg(unix)]
-        if self.compiler_bin.is_none()
+        if self.preview_artifacts
+            && self.compiler_bin.is_none()
             && let Some(engine) = crate::native_engine::installed_engine(request.manifest.compiler)
         {
             return self

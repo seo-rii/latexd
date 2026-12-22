@@ -32,7 +32,8 @@ pub(crate) struct ExtractionOptions<'a> {
 
 /// Retain native painting and annotation appearance. Same-page destinations
 /// remain local; cross-page GoTo links target the immutable original full PDF.
-/// Unresolvable local destinations reject extraction for full-PDF passthrough.
+/// Links to missing names stay dead, as in the full PDF. Damaged destination
+/// trees reject extraction for full-PDF passthrough.
 #[cfg(test)]
 pub(crate) fn extract_page_artifacts(
     pdf: &[u8],
@@ -596,8 +597,11 @@ fn remote_destination(
         _ => None,
     };
     if let Some(destination) = named_value {
-        let destination = destination.context("unresolved external PDF named link")?;
-        return Ok((destination.page != page).then(|| value.clone()));
+        // Drafts often link to labels that do not exist. Such a link leads
+        // nowhere in the original PDF either, so it can stay as it is.
+        return Ok(destination
+            .filter(|destination| destination.page != page)
+            .map(|_| value.clone()));
     }
     let target = destination_page(source, value, pages)?;
     if target == page {
@@ -1566,7 +1570,50 @@ mod tests {
     }
 
     #[test]
-    fn external_destination_errors_request_full_pdf_passthrough() {
+    fn external_pages_with_links_to_the_latest_pdf_survive_edits_elsewhere() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = Utf8Path::from_path(temp.path()).unwrap();
+        let mut source = fixture();
+        let ids = source.get_pages();
+        source.get_dictionary_mut(ids[&1]).unwrap().set(
+            "Annots",
+            vec![Object::Dictionary(dictionary! {"Subtype" => "Link",
+            "Dest" => vec![Object::Reference(ids[&2]), Object::Name(b"Fit".to_vec())]})],
+        );
+        let options = |previous| ExtractionOptions {
+            links: LinkTarget::Latest,
+            engine_fonts: false,
+            previous,
+        };
+        let mut bytes = Vec::new();
+        source.save_to(&mut bytes).unwrap();
+        let (first, _) = extract_pages(&bytes, root, 1, &options(&[])).unwrap();
+        let extracted = Document::load(root.join(&first[0].pdf_artifact_path)).unwrap();
+        let page = extracted.get_dictionary(extracted.get_pages()[&1]).unwrap();
+        let link = page.get(b"Annots").unwrap().as_array().unwrap()[0].clone();
+        let link = extracted.dereference(&link).unwrap().1.as_dict().unwrap();
+        let action = link.get(b"A").unwrap().as_dict().unwrap();
+        assert_eq!(action.get(b"S").unwrap().as_name().unwrap(), b"GoToR");
+        let file = action.get(b"F").unwrap().as_dict().unwrap();
+        assert_eq!(
+            file.get(b"F").unwrap().as_str().unwrap(),
+            b"../../../latest.pdf"
+        );
+
+        source
+            .get_dictionary_mut(ids[&2])
+            .unwrap()
+            .set("MediaBox", vec![0.into(), 0.into(), 321.into(), 123.into()]);
+        bytes.clear();
+        source.save_to(&mut bytes).unwrap();
+        let (second, _) = extract_pages(&bytes, root, 2, &options(&first)).unwrap();
+        assert_eq!(second[0].pdf_artifact_path, first[0].pdf_artifact_path);
+        assert!(second[1].pdf_artifact_path.starts_with("rev-2/"));
+        assert_ne!(second[1].content_hash, first[1].content_hash);
+    }
+
+    #[test]
+    fn external_broken_destination_trees_request_passthrough_but_dead_links_do_not() {
         let temp = tempfile::tempdir().unwrap();
         let root = Utf8Path::from_path(temp.path()).unwrap();
         let mut source = fixture();
@@ -1597,12 +1644,13 @@ mod tests {
         );
         bytes.clear();
         source.save_to(&mut bytes).unwrap();
-        assert!(
-            extract_page_artifacts(&bytes, root, 2, "main.pdf")
-                .unwrap_err()
-                .to_string()
-                .contains("unresolved")
-        );
+        let (metadata, _) = extract_page_artifacts(&bytes, root, 2, "main.pdf").unwrap();
+        let exported = Document::load(root.join(&metadata[0].pdf_artifact_path)).unwrap();
+        let page = exported.get_dictionary(exported.get_pages()[&1]).unwrap();
+        let link = page.get(b"Annots").unwrap().as_array().unwrap()[0].clone();
+        let link = exported.dereference(&link).unwrap().1.as_dict().unwrap();
+        assert_eq!(link.get(b"Dest").unwrap().as_str().unwrap(), b"missing");
+        assert!(link.get(b"A").is_err(), "a dead link must not open a file");
     }
 
     #[test]
