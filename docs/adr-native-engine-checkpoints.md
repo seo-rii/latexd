@@ -167,8 +167,24 @@ the median and after 0.51 in nine of ten cases, and the complete document after 
 1.31. In a paper with large images, an edit near the start took 1.5 to 1.9 seconds, where
 one pass from the beginning takes 53, and the edited page came after 0.13 to 0.32.
 
-Biber in the browser wrote the same `.bbl` files, byte for byte, as the installed one for the
-54 control files in the tests of Biber 2.19. None of the papers uses BibLaTeX.
+When XeLaTeX, LuaLaTeX, and Biber had been added to the browser, we took 23 of the papers
+again, with up to three edits each. The papers were written for pdfLaTeX, and 12 of them were
+also given to XeLaTeX and LuaLaTeX. All edits were identical to clean builds, and all
+continued from a checkpoint. The three programs ran next to each other on four virtual
+cores in Node.js:
+
+| Browser engine, seconds | Edits | First pages, median and 90% | Complete document, median and 90% | Longest | Clean build, median |
+| --- | --- | --- | --- | --- | --- |
+| pdfLaTeX, 23 papers | 55 | 0.35 and 0.61 | 0.38 and 1.4 | 3.9 | 4.8 |
+| XeLaTeX, 12 papers | 26 | 0.84 and 2.0 | 1.5 and 9.1 | 9.8 | 10.2 |
+| LuaLaTeX, 12 papers | 26 | 0.74 and 2.7 | 3.1 and 8.6 | 20.4 | 15.0 |
+
+Biber in the browser wrote the same `.bbl` files, byte for byte, as the installed one: for the
+54 control files in the tests of Biber 2.19, and for 152 documents that we made from the 76
+different `.bib` files of the papers, each with two of six styles. In 10 of them both stopped
+with the same errors. None of the papers uses BibLaTeX itself. With four
+at a time, a run took 0.66 seconds in the median and 2.8 in nine of ten cases. The longest took
+81 seconds, for a database of 3.3 MB of which every entry was cited.
 
 For macOS and Windows, we ran 24 papers with 6 edits each through the daemon's own copy of
 pdfTeX on Linux. All 144 edits were identical to clean builds and took 0.65 seconds in the
