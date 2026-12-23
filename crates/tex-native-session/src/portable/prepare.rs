@@ -393,22 +393,15 @@ fn create_format(
     let directory = Utf8PathBuf::from_path_buf(fs::canonicalize(directory)?)
         .map(crate::platform::plain)
         .map_err(|_| anyhow::anyhow!("a temporary path is not UTF-8"))?;
-    let (status, files) = run_once(runtime, linked, &directory, arguments, environment.to_vec())?;
+    let (status, Host { files, said, .. }) =
+        run_once(runtime, linked, &directory, arguments, environment.to_vec())?;
     let output = |name: &str| files.output(&format!("{}/{name}", to_guest(&directory)));
     let format = format!("{}.fmt", recipe.program);
     let Some(format) = output(&format).filter(|_| status == 0) else {
-        let mut log = Vec::new();
-        for part in output(&format!("{}.log", recipe.program))
-            .into_iter()
-            .flat_map(|log| log.parts())
-        {
-            log.extend_from_slice(part);
-        }
-        let log = String::from_utf8_lossy(&log);
-        let error = log.lines().find(|line| line.starts_with('!'));
+        let said = said.unwrap_or_default();
         bail!(
             "its format cannot be created (status {status}): {}",
-            error.unwrap_or("there is no error message")
+            String::from_utf8_lossy(&said).trim()
         );
     };
     format

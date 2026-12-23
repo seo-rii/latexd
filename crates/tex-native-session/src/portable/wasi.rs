@@ -7,6 +7,8 @@ use super::{
     files::{Error, FileKind, Files, OpenOptions, Stat},
 };
 
+const SAID_BYTES: usize = 2048;
+
 /// How the engine ended.
 #[derive(Debug)]
 pub struct Exit(pub i32);
@@ -25,6 +27,8 @@ pub struct Host {
     /// Without it there are no checkpoints.
     pub recorder: Option<Recorder>,
     pub parts: Option<Parts>,
+    /// The end of what the engine has said, if somebody wants to know it.
+    pub said: Option<Vec<u8>>,
     arguments: Vec<String>,
     environment: Vec<String>,
     /// Seconds since 1970 at which the run seems to start.
@@ -45,6 +49,7 @@ impl Host {
             pacing,
             recorder,
             parts: None,
+            said: None,
             arguments,
             environment: environment
                 .into_iter()
@@ -183,7 +188,14 @@ fn write(host: &mut Host, bytes: &mut Bytes<'_>, call: [i32; 4]) -> Answer {
     let [descriptor, vectors, count, result] = call;
     let mut written = 0;
     for (start, length) in bytes.vectors(vectors, count)? {
-        host.files.write(descriptor, bytes.slice(start, length)?)?;
+        let text = bytes.slice(start, length)?;
+        host.files.write(descriptor, text)?;
+        if let Some(said) = &mut host.said
+            && host.files.kind(descriptor)? == FileKind::Terminal
+        {
+            said.extend_from_slice(text);
+            said.drain(..said.len().saturating_sub(SAID_BYTES));
+        }
         written += length;
     }
     bytes.put_u32(result, written)

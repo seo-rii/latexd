@@ -554,7 +554,7 @@ fn run_once(
     directory: &Utf8Path,
     arguments: Vec<String>,
     mut environment: Vec<(String, String)>,
-) -> anyhow::Result<(i32, Files)> {
+) -> anyhow::Result<(i32, Host)> {
     environment.push(("LATEXD_DIRECTORY".into(), to_guest(directory)));
     let files = Files::new(directory, &directory.join("images"), Arc::default());
     let pacing = Pacing {
@@ -565,12 +565,13 @@ fn run_once(
         interval: Duration::ZERO,
         mark: None,
     };
-    let host = Host::new(files, arguments, environment, 0, pacing, None);
+    let mut host = Host::new(files, arguments, environment, 0, pacing, None);
+    host.said = Some(Vec::new());
     let mut store = Store::new(engine, host);
     // Other runs that are stopped do not matter here.
     store.set_epoch_deadline(1);
     store.epoch_deadline_callback(|_| Ok(UpdateDeadline::Continue(1)));
     let machine = Machine::new(linked, &mut store)?;
     let status = exit_status(machine.start.call(&mut store, ()))?;
-    Ok((status, store.into_data().files))
+    Ok((status, store.into_data()))
 }
