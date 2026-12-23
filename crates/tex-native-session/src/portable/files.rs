@@ -830,6 +830,16 @@ impl Files {
         Ok(())
     }
 
+    /// Another program will read `input` and write `output`, which nothing else has to know of.
+    pub fn hand_over(&mut self, input: &str, output: &str) -> io::Result<()> {
+        let (input, output) = (self.normalize(input), self.normalize(output));
+        if let Some(Some(index)) = self.outputs.get(&input) {
+            self.written[*index].store(&self.on_disk(&input))?;
+        }
+        self.outputs.remove(&output);
+        Ok(())
+    }
+
     /// Writes all outputs to the disk.
     pub fn store(&self) -> io::Result<()> {
         for (path, output) in &self.outputs {
@@ -931,10 +941,10 @@ fn line_at(bytes: &[u8], start: usize) -> &[u8] {
 
 /// Files that an engine does not read line by line.
 fn is_binary(path: &Utf8Path) -> bool {
-    const EXTENSIONS: [&str; 34] = [
+    const EXTENSIONS: [&str; 36] = [
         "png", "jpg", "jpeg", "pdf", "eps", "ps", "mps", "jp2", "jbig2", "jb2", "pfb", "pfa",
         "ttf", "otf", "ttc", "tfm", "vf", "ofm", "ovf", "enc", "map", "pk", "gf", "tif", "tiff",
-        "bmp", "svg", "gz", "xbb", "bb", "luc", "icc", "csv", "dat",
+        "bmp", "svg", "gz", "xbb", "bb", "luc", "icc", "csv", "dat", "xdv", "dvi",
     ];
     path.extension().is_some_and(|extension| {
         EXTENSIONS

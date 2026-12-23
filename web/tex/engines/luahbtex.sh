@@ -63,7 +63,7 @@ for file in "$lua_source"/*.c; do
 done
 
 link_luahbtex() {
-  link luahbtex -O2 "${base_libraries[@]}" $(archives lua harfbuzz pplib libpng zlib) \
+  link luahbtex -O2 "${images[@]}" "${base_libraries[@]}" $(archives lua harfbuzz pplib libpng zlib) \
     -Wl,--export=total_pages -Wl,--wrap=stat
 }
 links+=(link_luahbtex)

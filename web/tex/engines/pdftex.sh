@@ -25,12 +25,6 @@ for name in $(grep -o 'XPDF_TREE@/[A-Za-z0-9/]*\.cc' "$texlive/libs/xpdf/Makefil
 done
 
 link_pdftex() {
-  # Pictures that were compressed in an earlier run are not compressed again.
-  local images=("$objects/kpathsea/images.o") name
-  for name in deflate deflateInit_ deflateReset deflateEnd compress2 png_read_update_info png_read_row \
-    png_read_image png_set_gamma png_destroy_read_struct png_get_image_height; do
-    images+=("-Wl,--wrap=$name")
-  done
   link pdftex -O2 "${images[@]}" "${base_libraries[@]}" $(archives libpng zlib) \
     -Wl,--export=totalpages
 }

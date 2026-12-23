@@ -6,6 +6,7 @@
 //! line of a file, the engine tells so. It then keeps everything in its memory, and nothing on the
 //! stack that it needs again, so copies of the memory and of the open files are a checkpoint.
 
+mod convert;
 mod files;
 mod fonts;
 mod prepare;
@@ -22,13 +23,16 @@ use std::{
     time::{Duration, Instant},
 };
 
-use camino::{Utf8Path, Utf8PathBuf};
+use camino::Utf8PathBuf;
 use wasmtime::{Caller, Global, InstancePre, Memory, Store, UpdateDeadline};
 
-pub use self::prepare::Preparation;
+pub use self::{
+    convert::{Conversion, Converter},
+    prepare::Preparation,
+};
 use self::{
     files::{CHUNK, Files, InstalledFiles, share_of},
-    programs::Programs,
+    programs::{Allowed, Programs},
     wasi::{Exit, Host},
 };
 use crate::{
@@ -56,6 +60,8 @@ pub struct Engine {
     arguments: Vec<String>,
     environment: Vec<(String, String)>,
     installed: Arc<InstalledFiles>,
+    /// For XeTeX.
+    pub converter: Option<Arc<Converter>>,
 }
 
 /// What stays the same in all runs of a session.
@@ -114,6 +120,20 @@ impl Checkpoint {
 }
 
 impl Stop {
+    /// Ends the program in `store` when this run is stopped, and not when others are.
+    fn watch(self: &Arc<Self>, store: &mut Store<Host>) -> anyhow::Result<()> {
+        store.set_epoch_deadline(1);
+        store.epoch_deadline_callback({
+            let stop = self.clone();
+            move |_| {
+                stop.check().map_err(wasmtime::Error::msg)?;
+                Ok(UpdateDeadline::Continue(1))
+            }
+        });
+        // It may have been stopped before the deadline was set.
+        self.check().map_err(anyhow::Error::msg)
+    }
+
     fn check(&self) -> Result<(), &'static str> {
         if self.asked.load(Ordering::SeqCst) {
             return Err("the run was abandoned");
@@ -258,25 +278,19 @@ fn execute(run: Run, stop: &Arc<Stop>) -> anyhow::Result<Event> {
         recorder,
     );
     if run.draft.is_none() {
-        host.programs = Some(Programs::new(session, stop));
+        let directory = session.root.join(&session.directory);
+        let programs = Programs::new(Allowed::Repstopdf, &directory, session.epoch, stop);
+        host.programs = Some(programs);
     }
     let mut store = Store::new(&engine.engine, host);
-    store.set_epoch_deadline(1);
-    store.epoch_deadline_callback({
-        let stop = stop.clone();
-        move |_| {
-            stop.check().map_err(wasmtime::Error::msg)?;
-            Ok(UpdateDeadline::Continue(1))
-        }
-    });
-    // It may have been stopped before the deadline was set.
-    stop.check().map_err(anyhow::Error::msg)?;
+    stop.watch(&mut store)?;
     let machine = Machine::new(&engine.linked, &mut store)?;
     let result = match &run.from {
         None => machine.start.call(&mut store, ()),
         Some(from) => {
             machine.restore(&mut store, from)?;
-            machine.resume.call(&mut store, ())
+            let missing = || anyhow::anyhow!("the engine cannot continue");
+            machine.resume.ok_or_else(missing)?.call(&mut store, ())
         }
     };
     let status = exit_status(result)?;
@@ -516,7 +530,8 @@ pub struct Parts {
 struct Machine {
     parts: Parts,
     start: wasmtime::TypedFunc<(), ()>,
-    resume: wasmtime::TypedFunc<(), ()>,
+    /// The program that makes PDF has none.
+    resume: Option<wasmtime::TypedFunc<(), ()>>,
 }
 
 impl Machine {
@@ -534,12 +549,9 @@ impl Machine {
             .find_map(|name| instance.get_global(&mut *store, name))
             .and_then(|address| address.get(&mut *store).i32())
             .map(|address| address as u32 as usize);
-        let mut function = |name: &str| {
-            instance
-                .get_typed_func(&mut *store, name)
-                .map_err(|_| missing(name))
-        };
-        let (start, resume) = (function("_start")?, function("latexd_continue")?);
+        let mut function = |name: &str| instance.get_typed_func(&mut *store, name).ok();
+        let start = function("_start").ok_or_else(|| missing("_start"))?;
+        let resume = function("latexd_continue");
         let parts = Parts {
             memory,
             stack,
@@ -566,16 +578,18 @@ impl Machine {
     }
 }
 
-/// Runs an engine once, for example to create a format, and returns its files.
+/// Runs a program without checkpoints, for example to create a format, and returns its files.
+#[allow(clippy::too_many_arguments)]
 fn run_once(
     engine: &wasmtime::Engine,
     linked: &InstancePre<Host>,
-    directory: &Utf8Path,
+    files: Files,
     arguments: Vec<String>,
-    mut environment: Vec<(String, String)>,
+    environment: Vec<(String, String)>,
+    epoch: u64,
+    programs: Option<Programs>,
+    stop: &Arc<Stop>,
 ) -> anyhow::Result<(i32, Host)> {
-    environment.push(("LATEXD_DIRECTORY".into(), to_guest(directory)));
-    let files = Files::new(directory, &directory.join("images"), Arc::default());
     let pacing = Pacing {
         started: Instant::now(),
         resumed_at: Duration::ZERO,
@@ -584,12 +598,11 @@ fn run_once(
         interval: Duration::ZERO,
         mark: None,
     };
-    let mut host = Host::new(files, arguments, environment, 0, pacing, None);
+    let mut host = Host::new(files, arguments, environment, epoch, pacing, None);
     host.said = Some(Vec::new());
+    host.programs = programs;
     let mut store = Store::new(engine, host);
-    // Other runs that are stopped do not matter here.
-    store.set_epoch_deadline(1);
-    store.epoch_deadline_callback(|_| Ok(UpdateDeadline::Continue(1)));
+    stop.watch(&mut store)?;
     let machine = Machine::new(linked, &mut store)?;
     let status = exit_status(machine.start.call(&mut store, ()))?;
     Ok((status, store.into_data()))

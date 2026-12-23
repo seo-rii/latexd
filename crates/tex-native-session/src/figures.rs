@@ -11,7 +11,7 @@ use std::{
 };
 
 /// Longer than any session, in hours.
-const LIFE: &str = "87600";
+pub const LIFE: &str = "87600";
 
 #[derive(Debug, Clone)]
 pub struct Converted {
@@ -31,13 +31,12 @@ impl Converted {
         Ok(Self { directory })
     }
 
-    /// Lets `converter` use and add figures. It converts those again that are newer.
-    pub fn lend(&self, converter: &mut Command) -> io::Result<Lent> {
+    /// Figures that a run can use and add to. It converts those again that are newer.
+    pub fn lend(&self) -> io::Result<Lent> {
         let folder = tempfile::Builder::new()
             .prefix("converting-")
             .tempdir_in(self.directory.parent().unwrap_or(&self.directory))?;
         copy_files(&self.directory, folder.path())?;
-        converter.env("TMPDIR", folder.path()).args(["-I", LIFE]);
         Ok(Lent {
             kept: self.directory.clone(),
             folder,
@@ -46,6 +45,17 @@ impl Converted {
 }
 
 impl Lent {
+    /// Tells xdvipdfmx where they are.
+    pub fn show(&self, converter: &mut Command) {
+        converter
+            .env("TMPDIR", self.folder.path())
+            .args(["-I", LIFE]);
+    }
+
+    pub fn folder(&self) -> &Path {
+        self.folder.path()
+    }
+
     pub fn give_back(self) -> io::Result<()> {
         for entry in self.folder.path().read_dir()? {
             let entry = entry?;
@@ -89,7 +99,7 @@ mod tests {
         let converted = Converted::new(directory.path().join("figures")).unwrap();
         let names = |path: &Path| path.read_dir().unwrap().count();
         let run = |text: &str| {
-            let lent = converted.lend(&mut Command::new("xdvipdfmx")).unwrap();
+            let lent = converted.lend().unwrap();
             let path = lent.folder.path().join("dvipdfm-x.0");
             let earlier = fs::read_to_string(&path).ok();
             fs::write(path, text).unwrap();

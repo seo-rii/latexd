@@ -423,48 +423,50 @@ test("a build stops for a newer one, but only after it showed something or if th
   assert.equal(stable(last.pdf) === stable((await create().build(files, "main.tex", { now: NOW }))!.pdf), true);
 });
 
-test("a picture with transparency is compressed once", { skip: missing }, async () => {
-  const [width, height] = [600, 450];
-  const picture = (seed: number) => {
-    const rows = Buffer.alloc((width * 4 + 1) * height);
-    for (let index = 0, value = seed; index < rows.length; index += 1) {
-      value = (value * 1103515245 + 12345) & 0x7fffffff;
-      rows[index] = index % (width * 4 + 1) ? value >> 20 : 0;
-    }
-    const chunk = (type: string, data: Buffer) => {
-      const body = Buffer.concat([Buffer.from(type), data]);
-      const [length, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
-      length.writeUInt32BE(data.length);
-      sum.writeUInt32BE(crc32(body));
-      return Buffer.concat([length, body, sum]);
+for (const program of Object.keys(PROGRAMS) as TexProgram[]) {
+  test(`a picture with transparency is compressed once with ${program}`, { skip: missing }, async () => {
+    const [width, height] = [600, 450];
+    const picture = (seed: number) => {
+      const rows = Buffer.alloc((width * 4 + 1) * height);
+      for (let index = 0, value = seed; index < rows.length; index += 1) {
+        value = (value * 1103515245 + 12345) & 0x7fffffff;
+        rows[index] = index % (width * 4 + 1) ? value >> 20 : 0;
+      }
+      const chunk = (type: string, data: Buffer) => {
+        const body = Buffer.concat([Buffer.from(type), data]);
+        const [length, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
+        length.writeUInt32BE(data.length);
+        sum.writeUInt32BE(crc32(body));
+        return Buffer.concat([length, body, sum]);
+      };
+      const header = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 8, 6, 0, 0, 0]);
+      header.writeUInt32BE(width, 0);
+      header.writeUInt32BE(height, 4);
+      return new Uint8Array(Buffer.concat([
+        Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), chunk("IHDR", header), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))
+      ]));
     };
-    const header = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 8, 6, 0, 0, 0]);
-    header.writeUInt32BE(width, 0);
-    header.writeUInt32BE(height, 4);
-    return new Uint8Array(Buffer.concat([
-      Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), chunk("IHDR", header), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))
-    ]));
-  };
-  const create = load();
-  const engine = create();
-  let files: Record<string, Uint8Array> = {
-    "main.tex": new TextEncoder().encode([
-      "\\documentclass{article}", "\\usepackage{graphicx}", "\\begin{document}", "Some text.\n",
-      "\\includegraphics[width=4cm]{a}\\includegraphics[width=5cm]{b}", "\\end{document}"
-    ].join("\n")),
-    "a.png": picture(1),
-    "b.png": picture(2)
-  };
-  const kept = () => engine["images"]["files"].size;
-  const check = async () => {
-    const pdf = stable((await engine.build(files, "main.tex", { now: NOW }))!.pdf);
-    assert.equal(pdf === stable((await create().build(files, "main.tex", { now: NOW }))!.pdf), true);
-    return kept();
-  };
-  const first = await check();
-  assert.ok(first >= 4, `${first} files are kept`);
-  files = change(files, "main.tex", "Some text", "Some other text");
-  assert.equal(await check(), first);
-  files = { ...files, "b.png": picture(3) };
-  assert.ok(await check() > first);
-});
+    const create = load();
+    const engine = create();
+    let files: Record<string, Uint8Array> = {
+      "main.tex": new TextEncoder().encode([
+        "\\documentclass{article}", "\\usepackage{graphicx}", "\\begin{document}", "Some text.\n",
+        "\\includegraphics[width=4cm]{a}\\includegraphics[width=5cm]{b}", "\\end{document}"
+      ].join("\n")),
+      "a.png": picture(1),
+      "b.png": picture(2)
+    };
+    const kept = () => engine["images"]["files"].size;
+    const check = async () => {
+      const pdf = stable((await engine.build(files, "main.tex", { program, now: NOW }))!.pdf);
+      assert.equal(pdf === stable((await create().build(files, "main.tex", { program, now: NOW }))!.pdf), true);
+      return kept();
+    };
+    const first = await check();
+    assert.ok(first >= 4, `${first} files are kept`);
+    files = change(files, "main.tex", "Some text", "Some other text");
+    assert.equal(await check(), first);
+    files = { ...files, "b.png": picture(3) };
+    assert.ok(await check() > first);
+  });
+}

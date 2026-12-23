@@ -5,7 +5,7 @@ use std::{
     env,
     fmt::Write as _,
     fs, io,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock},
     time::{Instant, SystemTime},
 };
@@ -15,8 +15,8 @@ use camino::{Utf8Path, Utf8PathBuf};
 use wasmtime::{Config, InstancePre, Linker, Module};
 
 use super::{
-    Engine, STACK_BYTES,
-    files::stamp,
+    Converter, Engine, STACK_BYTES,
+    files::{Files, stamp},
     fonts, run_once,
     wasi::{self, Host},
 };
@@ -27,6 +27,8 @@ use crate::{
 
 /// Compiled engines and formats that are kept.
 const CACHE_BYTES: u64 = 256 << 20;
+/// How much of the last words of an engine an error quotes.
+const ERROR_BYTES: usize = 2048;
 
 /// How TeX Live builds the format of a program.
 struct Recipe {
@@ -234,22 +236,14 @@ fn runtime() -> Result<&'static wasmtime::Engine> {
         .context("this system cannot run WebAssembly")
 }
 
-fn prepare(recipe: &'static Recipe, source: &PathBuf, program: &Utf8Path) -> Result<State> {
-    let runtime = runtime()?;
-    let bytes = fs::read(source).with_context(|| format!("failed to read {}", source.display()))?;
+fn prepare(recipe: &'static Recipe, source: &Path, program: &Utf8Path) -> Result<State> {
     let cache = env::var_os("LATEXD_CACHE")
         .map(PathBuf::from)
         .or_else(|| user_directory(UserDirectory::Cache))
         .and_then(|directory| Utf8PathBuf::from_path_buf(directory).ok())
         .context("the user has no directory for caches")?;
     fs::create_dir_all(&cache).with_context(|| format!("failed to create {cache}"))?;
-    let digest = blake3::hash(&bytes).to_hex();
-    let module = compile(runtime, &bytes, &cache.join(format!("{digest:.32}.engine")))?;
-    let mut linker = Linker::new(runtime);
-    let linked = wasi::define(&mut linker)
-        .and_then(|()| linker.instantiate_pre(&module))
-        .map_err(anyhow::Error::from)
-        .with_context(|| format!("{} does not fit", source.display()))?;
+    let (runtime, linked, digest) = load(source, &cache)?;
 
     // TeX Live finds its files from the directory of the program. It ends when there is no such
     // file, and on Windows its name has an extension.
@@ -296,7 +290,7 @@ fn prepare(recipe: &'static Recipe, source: &PathBuf, program: &Utf8Path) -> Res
             initial.extend(recipe.initial.iter().map(|&text| text.to_owned()));
             let inputs = create_format(
                 recipe,
-                (runtime, &linked),
+                (&runtime, &linked),
                 arguments(&initial),
                 &environment,
                 &format,
@@ -306,17 +300,44 @@ fn prepare(recipe: &'static Recipe, source: &PathBuf, program: &Utf8Path) -> Res
         }
     };
     inputs.extend(needed);
+    let converter = match recipe.engine {
+        "xetex" => {
+            Converter::find(source, &cache, directory, &environment).unwrap_or_else(|error| {
+                tracing::warn!("the installed `xdvipdfmx` has to compress images again: {error:#}");
+                None
+            })
+        }
+        _ => None,
+    };
     remove_least_recent(cache.as_std_path(), CACHE_BYTES, fs::Metadata::accessed);
     Ok(State::Ready {
         engine: Arc::new(Engine {
-            engine: runtime.clone(),
+            engine: runtime,
             linked,
             arguments: arguments(&[format!("-fmt={}", to_guest(&format))]),
             environment,
             installed: Arc::default(),
+            converter: converter.map(Arc::new),
         }),
         inputs: inputs.into(),
     })
+}
+
+/// Reads a program and makes it ready to run. The last part of the result identifies it.
+pub fn load(
+    source: &Path,
+    cache: &Utf8Path,
+) -> Result<(wasmtime::Engine, InstancePre<Host>, String)> {
+    let runtime = runtime()?;
+    let bytes = fs::read(source).with_context(|| format!("failed to read {}", source.display()))?;
+    let digest = blake3::hash(&bytes).to_hex().to_string();
+    let module = compile(runtime, &bytes, &cache.join(format!("{digest:.32}.engine")))?;
+    let mut linker = Linker::new(runtime);
+    let linked = wasi::define(&mut linker)
+        .and_then(|()| linker.instantiate_pre(&module))
+        .map_err(anyhow::Error::from)
+        .with_context(|| format!("{} does not fit", source.display()))?;
+    Ok((runtime.clone(), linked, digest))
 }
 
 /// Compiling takes a few seconds, so the result is kept.
@@ -361,11 +382,7 @@ pub fn replace(path: &Utf8Path, bytes: &[u8]) -> Result<()> {
 type Needs = (Vec<(&'static str, String)>, Inputs);
 
 /// XeTeX needs data of ICU, which are next to the engine, and the fonts that it can find by name.
-fn prepare_xetex(
-    source: &std::path::Path,
-    installation: &Installation,
-    cache: &Utf8Path,
-) -> Result<Needs> {
+fn prepare_xetex(source: &Path, installation: &Installation, cache: &Utf8Path) -> Result<Needs> {
     let directory = source
         .parent()
         .and_then(Utf8Path::from_path)
@@ -554,15 +571,27 @@ fn create_format(
     let directory = Utf8PathBuf::from_path_buf(fs::canonicalize(directory)?)
         .map(crate::platform::plain)
         .map_err(|_| anyhow::anyhow!("a temporary path is not UTF-8"))?;
-    let (status, Host { files, said, .. }) =
-        run_once(runtime, linked, &directory, arguments, environment.to_vec())?;
+    let mut environment = environment.to_vec();
+    environment.push(("LATEXD_DIRECTORY".into(), to_guest(&directory)));
+    let files = Files::new(&directory, &directory.join("images"), Arc::default());
+    let (status, Host { files, said, .. }) = run_once(
+        runtime,
+        linked,
+        files,
+        arguments,
+        environment,
+        0,
+        None,
+        &Arc::default(),
+    )?;
     let output = |name: &str| files.output(&format!("{}/{name}", to_guest(&directory)));
     let format = format!("{}.fmt", recipe.program);
     let Some(format) = output(&format).filter(|_| status == 0) else {
         let said = said.unwrap_or_default();
+        let said = &said[said.len().saturating_sub(ERROR_BYTES)..];
         bail!(
             "its format cannot be created (status {status}): {}",
-            String::from_utf8_lossy(&said).trim()
+            String::from_utf8_lossy(said).trim()
         );
     };
     format

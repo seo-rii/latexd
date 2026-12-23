@@ -8,7 +8,7 @@ use super::{
     programs::Programs,
 };
 
-const SAID_BYTES: usize = 2048;
+const SAID_BYTES: usize = 256 << 10;
 
 /// How the engine ended.
 #[derive(Debug)]

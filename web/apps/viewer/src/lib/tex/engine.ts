@@ -323,9 +323,10 @@ export class TexEngine {
     }
     const result = runTex(this.programs.module(converter.program), this.library, {
       arguments: [`/bin/${converter.program}`, "-o", `${job}.pdf`, source],
-      environment: this.programs.environment,
+      environment: { ...this.programs.environment, LATEXD_SESSION_PACKED: IMAGES },
       inputs: new Map([...inputs, ...outputs]),
       now,
+      images: this.images,
       execute: this.execute
     });
     const pdf = result.outputs.get(`${job}.pdf`);

@@ -170,6 +170,13 @@ for name in png pngerror pngget pngmem pngpread pngread pngrio pngrtran pngrutil
 done
 compile kpathsea/system "$here/system.c" -Oz
 compile kpathsea/images "$here/images.c" -O2 -I"$here/../../crates/tex-native-session/shim"
+# Programs that are linked with these do not compress a picture again that they have compressed in an
+# earlier run.
+images=("$objects/kpathsea/images.o")
+for name in deflate deflateInit_ deflateReset deflateEnd compress2 png_read_update_info png_read_row \
+  png_read_image png_set_gamma png_destroy_read_struct png_get_image_height; do
+  images+=("-Wl,--wrap=$name")
+done
 
 # Each script compiles an engine and defines a function that links it.
 links=()
@@ -187,7 +194,7 @@ finish
 # Clang 18 throws exceptions in a form that browsers run. The runtime of the daemon only knows the
 # one that became the standard.
 mkdir -p "$out/daemon"
-for engine in pdftex xetex luahbtex; do
+for engine in pdftex xetex xdvipdfmx luahbtex; do
   [ -f "$out/$engine.wasm" ] || continue
   if [ "$engine" = pdftex ]; then
     cp "$out/$engine.wasm" "$out/daemon/"

@@ -487,8 +487,12 @@ const PICTURES: &str = "pictures";
 /// Nobody waits for a run that records pictures.
 const RECORDING_TIMEOUT: Duration = Duration::from_secs(300);
 
-/// Turns the output of an engine into a PDF next to it.
-pub type Converter = Arc<dyn Fn(&Utf8Path, &Cancel) -> Result<(), RunError> + Send + Sync>;
+/// Turns the output of an engine into a PDF next to it. Returns whether that took installed programs.
+pub type Converter = Arc<dyn Fn(&Utf8Path, &Cancel) -> Result<bool, RunError> + Send + Sync>;
+
+/// Like a [`Converter`] with a deadline. It returns whether it could convert the document.
+pub type OwnConverter =
+    Arc<dyn Fn(&Utf8Path, Instant, &Cancel) -> Result<bool, RunError> + Send + Sync>;
 
 /// How long a run takes at least before pages are shown that nobody waits for.
 pub const MIN_DRAFT_DELAY: Duration = Duration::from_millis(400);
@@ -710,6 +714,8 @@ struct Portable {
     images: PathBuf,
     /// Runs in sequence that needed another program.
     refused: u32,
+    /// Conversions in sequence that needed the installed program.
+    unconverted: Arc<std::sync::atomic::AtomicU32>,
 }
 
 impl EngineSession {
@@ -751,6 +757,7 @@ impl EngineSession {
                 preparation,
                 images: runtime.path().join(PACKED),
                 refused: 0,
+                unconverted: Arc::default(),
             });
         Ok(Self {
             use_checkpoints: checkpoints_supported() && limits.use_checkpoints,
@@ -988,6 +995,42 @@ impl EngineSession {
             environment.push(("LATEXD_SESSION_PACKED", self.runtime.path().join(PACKED)));
         }
         environment
+    }
+
+    /// Converts the output of XeTeX like `xdvipdfmx`, but reuses compressed images where the engines
+    /// run in this process. It returns `false` for what only the installed program can convert.
+    /// `directory` is the working directory.
+    #[cfg(portable_checkpoints)]
+    pub fn own_converter(&self, directory: &Utf8Path) -> Option<OwnConverter> {
+        // The installed XeTeX may be newer.
+        let portable = self.portable.as_ref().filter(|own| own.refused == 0)?;
+        if portable.unconverted.load(Ordering::Relaxed) >= MAX_REFUSED {
+            return None;
+        }
+        let converter = portable.preparation.engine()?.converter.clone()?;
+        let conversion = portable::Conversion {
+            root: self.root.clone(),
+            directory: directory.to_owned(),
+            images: Utf8PathBuf::from_path_buf(portable.images.clone()).ok()?,
+            figures: self.figures.clone(),
+            epoch: self.epoch,
+        };
+        let unconverted = portable.unconverted.clone();
+        Some(Arc::new(move |native, deadline, cancel| {
+            let converted = converter.convert(&conversion, native, deadline, cancel)?;
+            if converted {
+                unconverted.store(0, Ordering::Relaxed);
+            } else {
+                unconverted.fetch_add(1, Ordering::Relaxed);
+                tracing::info!("the installed `xdvipdfmx` has to convert this document");
+            }
+            Ok(converted)
+        }))
+    }
+
+    #[cfg(not(portable_checkpoints))]
+    pub fn own_converter(&self, _directory: &Utf8Path) -> Option<OwnConverter> {
+        None
     }
 
     /// Engine CPU time that the next run does not have to repeat.

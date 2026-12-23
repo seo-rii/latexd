@@ -44,8 +44,9 @@ knows exceptions only in their standard form, so `compile.sh` lets npm fetch a n
 
 - `compile.sh` compiles what the scripts in `engines` and `libraries` list. `system.c` and `include` replace what
   WebAssembly does not have, such as starting other programs. `setjmp.c` lets C code jump out of functions, with the
-  exceptions of WebAssembly. LuaTeX and the code for pictures need this. `images.c` lets the engine take pictures that it
-  compressed in an earlier run from a store. It shares the code for that with the native engines.
+  exceptions of WebAssembly. LuaTeX and the code for pictures need this. `images.c` lets pdfTeX, LuaTeX, and
+  xdvipdfmx take pictures that they compressed in an earlier run from a store. It shares the code for that with the
+  native engines.
 - `between_lines.sed` changes the main loop of pdfTeX and XeTeX. It calls the host when it has read a line of
   a file. There, everything that TeX knows is in global variables, so a copy of the memory is a checkpoint.
   `checkpoint.c` enters the main loop again after a host has restored such a copy. `engines/luahbtex.sh` and

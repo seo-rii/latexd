@@ -33,6 +33,6 @@ done
 compile xdvipdfmx/setjmp "$here/setjmp.c" -O2 "${jumps[@]}"
 
 link_xdvipdfmx() {
-  link xdvipdfmx -O2 "${base_libraries[@]}" $(archives libpng zlib)
+  link xdvipdfmx -O2 "${images[@]}" "${base_libraries[@]}" $(archives libpng zlib)
 }
 links+=(link_xdvipdfmx)

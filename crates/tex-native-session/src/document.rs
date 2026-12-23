@@ -3,6 +3,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     fs,
+    io::{Read as _, Seek as _, SeekFrom},
     process::{Command, Stdio},
     sync::Arc,
     time::{Duration, Instant},
@@ -113,6 +114,8 @@ pub struct ToolReport {
     pub program: String,
     pub wall_ms: f64,
     pub success: bool,
+    /// Whether the installed program ran, and not the one that runs in this process.
+    pub installed: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -444,7 +447,7 @@ impl DocumentBuilder {
             && let Some(converter) = self.converter()
         {
             let start = Instant::now();
-            converter(&self.mirror.root().join(&native), cancel)?;
+            let installed = converter(&self.mirror.root().join(&native), cancel)?;
             self.conversion = start.elapsed();
             tools.push(ToolReport {
                 program: match self.config.engine {
@@ -454,6 +457,7 @@ impl DocumentBuilder {
                 .to_owned(),
                 wall_ms: self.conversion.as_secs_f64() * 1e3,
                 success: true,
+                installed,
             });
         }
         let report = self.report(&run, passes, tools, converged);
@@ -637,6 +641,7 @@ impl DocumentBuilder {
                 program: request.program.to_owned(),
                 wall_ms: start.elapsed().as_secs_f64() * 1e3,
                 success,
+                installed: true,
             });
             let result = &request.outputs[0];
             changed.extend(
@@ -828,22 +833,35 @@ impl DocumentBuilder {
     fn converter(&self) -> Option<Converter> {
         let steps: &[(&str, &[&str])] = match self.config.engine {
             EngineKind::PdfLatex | EngineKind::LuaLatex => return None,
-            EngineKind::XeLatex => &[("xdvipdfmx", &["-q", "-o", ".pdf", ".xdv"])],
+            // Large images take most of the time, and nobody has to send the PDF anywhere.
+            EngineKind::XeLatex => &[("xdvipdfmx", &["-q", "-z", "1", "-o", ".pdf", ".xdv"])],
             EngineKind::LatexDvips => &[("dvips", &["-q", "-o", ".ps", ".dvi"]), PS2PDF],
         };
         let directory = self.mirror.root().join(&self.config.directory);
         let environment = self.session.converter_environment();
         let figures = self.session.converted_figures();
+        let own = match self.config.engine {
+            EngineKind::XeLatex => self.session.own_converter(&directory),
+            _ => None,
+        };
         Some(Arc::new(move |native, cancel| {
             // The names of these files can end up in the PDF.
             let native = native.strip_prefix(&directory).unwrap_or(native);
             // The programs truncate in place, and the file may be kept elsewhere.
             let _ = fs::remove_file(directory.join(native.with_extension("pdf")));
+            if let Some(own) = &own
+                && own(native, Instant::now() + TOOL_TIMEOUT, cancel)?
+            {
+                return Ok(false);
+            }
             for (program, arguments) in steps {
                 let mut command = Command::new(program);
                 let mut lent = None;
                 if *program == "xdvipdfmx" {
-                    lent = figures.lend(&mut command).ok();
+                    lent = figures.lend().ok();
+                    if let Some(lent) = &lent {
+                        lent.show(&mut command);
+                    }
                     // It can read past the end of large object streams in figures. That is harmless
                     // where glibc puts them between other data, and not in pages of their own.
                     command.env("MALLOC_MMAP_THRESHOLD_", (32 << 20).to_string());
@@ -858,9 +876,9 @@ impl DocumentBuilder {
                         None => command.arg(argument),
                     };
                 }
-                if !run_command(&mut command, cancel)? {
+                if let Some(reason) = run_command(&mut command, cancel)? {
                     return Err(RunError::Other(anyhow::anyhow!(
-                        "`{program}` could not convert the engine output to PDF"
+                        "`{program}` could not convert the engine output to PDF: {reason}"
                     )));
                 }
                 if let Some(Err(error)) = lent.map(Lent::give_back) {
@@ -870,7 +888,7 @@ impl DocumentBuilder {
             if steps.len() > 1 {
                 let _ = fs::remove_file(directory.join(native.with_extension("ps")));
             }
-            Ok(())
+            Ok(true)
         }))
     }
 }
@@ -981,28 +999,52 @@ fn run_tool(
     if request.program == "biber" {
         command.arg("--quiet");
     }
-    run_command(&mut command, cancel)
+    let failure = run_command(&mut command, cancel)?;
+    if let Some(reason) = &failure {
+        tracing::debug!("`{}` failed: {reason}", request.program);
+    }
+    Ok(failure.is_none())
 }
 
 /// Runs a helper. A missing or failing helper is reported, not fatal.
-fn run_command(command: &mut Command, cancel: &Cancel) -> Result<bool, RunError> {
+/// The end of what a program wrote to `file`.
+fn last_words(file: &mut fs::File) -> std::io::Result<String> {
+    const BYTES: u64 = 500;
+    let start = file.metadata()?.len().saturating_sub(BYTES);
+    file.seek(SeekFrom::Start(start))?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    Ok(String::from_utf8_lossy(&bytes).trim().to_owned())
+}
+
+/// Returns why the program failed, if it did.
+fn run_command(command: &mut Command, cancel: &Cancel) -> Result<Option<String>, RunError> {
+    let mut said = tempfile::tempfile().ok();
+    let errors = said.as_ref().and_then(|file| file.try_clone().ok());
     let spawned = command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(errors.map_or_else(Stdio::null, Stdio::from))
         .spawn();
     let mut child = match spawned {
         Ok(child) => child,
         Err(error) => {
             tracing::warn!("failed to start {:?}: {error}", command.get_program());
-            return Ok(false);
+            return Ok(Some(format!("it did not start: {error}")));
         }
     };
     let deadline = Instant::now() + TOOL_TIMEOUT;
     let mut pause = Duration::from_micros(500);
     loop {
         match child.try_wait() {
-            Ok(Some(status)) => return Ok(status.success()),
+            Ok(Some(status)) if status.success() => return Ok(None),
+            Ok(Some(status)) => {
+                let last_words = said.as_mut().and_then(|file| last_words(file).ok());
+                return Ok(Some(format!(
+                    "{status}. {}",
+                    last_words.unwrap_or_default()
+                )));
+            }
             Ok(None) => {}
             Err(error) => return Err(RunError::Other(error.into())),
         }
@@ -1013,7 +1055,7 @@ fn run_command(command: &mut Command, cancel: &Cancel) -> Result<bool, RunError>
             return if cancelled {
                 Err(RunError::Cancelled)
             } else {
-                Ok(false)
+                Ok(Some("it took too long".to_owned()))
             };
         }
         std::thread::sleep(pause);

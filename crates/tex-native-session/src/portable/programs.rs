@@ -1,5 +1,5 @@
-//! Runs the program that converts PostScript figures, for which TeX Live allows a document to ask. For
-//! all others, the installed engine takes over the run.
+//! Runs the program that converts PostScript figures, for which TeX Live allows a document to ask, and
+//! Ghostscript for xdvipdfmx. For all others, the installed program takes over the run.
 
 use std::{
     process::{Command, Stdio},
@@ -8,11 +8,22 @@ use std::{
 };
 
 use anyhow::Context;
-use camino::Utf8PathBuf;
+use camino::{Utf8Path, Utf8PathBuf};
 
-use super::{Session, Stop, files::Files};
+use super::{Stop, files::Files};
+use crate::platform::{to_guest, to_host};
+
+/// What may run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Allowed {
+    /// For TeX.
+    Repstopdf,
+    /// For xdvipdfmx.
+    Ghostscript,
+}
 
 pub struct Programs {
+    allowed: Allowed,
     directory: Utf8PathBuf,
     epoch: u64,
     stop: Arc<Stop>,
@@ -21,10 +32,16 @@ pub struct Programs {
 }
 
 impl Programs {
-    pub(super) fn new(session: &Session, stop: &Arc<Stop>) -> Self {
+    pub(super) fn new(
+        allowed: Allowed,
+        directory: &Utf8Path,
+        epoch: u64,
+        stop: &Arc<Stop>,
+    ) -> Self {
         Self {
-            directory: session.root.join(&session.directory),
-            epoch: session.epoch,
+            allowed,
+            directory: directory.to_owned(),
+            epoch,
             stop: stop.clone(),
             count: 0,
         }
@@ -32,14 +49,37 @@ impl Programs {
 
     /// What `system` returns in C, or -1 if somebody else has to run the command.
     pub fn run(&mut self, command: &str, files: &mut Files) -> anyhow::Result<i32> {
-        let Some(arguments) = conversion(command) else {
+        let parsed = match self.allowed {
+            Allowed::Repstopdf => conversion(command).map(|arguments| Call {
+                program: "repstopdf".into(),
+                arguments: arguments.into(),
+                files: None,
+            }),
+            Allowed::Ghostscript => ghostscript(command),
+        };
+        let Some(Call {
+            program,
+            arguments,
+            files: named,
+        }) = parsed
+        else {
             return Ok(-1);
         };
         // Like the outputs of the engine, those of the program do not appear after a run was stopped.
         let storing = self.stop.storing.lock();
         self.stop.check().map_err(anyhow::Error::msg)?;
-        files.before_program()?;
-        let child = Command::new("repstopdf")
+        match named {
+            None => files.before_program()?,
+            Some(names) => {
+                let directory = to_guest(&self.directory);
+                let [input, output] = names.map(|name| match name.starts_with('/') {
+                    true => name,
+                    false => format!("{directory}/{name}"),
+                });
+                files.hand_over(&input, &output)?;
+            }
+        }
+        let child = Command::new(&program)
             .args(&arguments)
             .current_dir(&self.directory)
             .env("SOURCE_DATE_EPOCH", self.epoch.to_string())
@@ -52,7 +92,10 @@ impl Programs {
         };
         self.count += 1;
         let status = loop {
-            if let Some(status) = child.try_wait().context("`repstopdf` was lost")? {
+            if let Some(status) = child
+                .try_wait()
+                .with_context(|| format!("`{program}` was lost"))?
+            {
                 break status;
             }
             if let Err(error) = self.stop.check() {
@@ -67,8 +110,15 @@ impl Programs {
     }
 }
 
-/// The arguments of `repstopdf --outfile=<PDF> <figure>`. The engine has put quotes around them.
-fn conversion(command: &str) -> Option<[String; 2]> {
+struct Call {
+    program: String,
+    arguments: Vec<String>,
+    /// Its input and its output, if nothing else that the engine has written matters.
+    files: Option<[String; 2]>,
+}
+
+/// The words of a command, without the quotes around them.
+fn words(command: &str) -> Option<Vec<String>> {
     let mut words = Vec::new();
     let mut word = None::<String>;
     let mut quote = None;
@@ -84,10 +134,49 @@ fn conversion(command: &str) -> Option<[String; 2]> {
         }
     }
     words.extend(word);
-    match <[String; 3]>::try_from(words) {
+    quote.is_none().then_some(words)
+}
+
+/// `gs -dSAFER ... -sOutputFile=<PDF> <figure> -c quit`, as TeX Live has it in `dvipdfmx.cfg`.
+fn ghostscript(command: &str) -> Option<Call> {
+    const OUTPUT: &str = "-sOutputFile=";
+    let mut arguments = words(command)?;
+    if arguments.is_empty() {
+        return None;
+    }
+    let program = arguments.remove(0);
+    let end = arguments.len().checked_sub(2)?;
+    let known = ["gs", "rungs", "gswin32c", "gswin64c"].contains(&program.as_str())
+        && arguments[end..] == ["-c", "quit"]
+        && arguments.iter().any(|argument| argument == "-dSAFER");
+    if !known {
+        return None;
+    }
+    // Anything between them would come from a strange name.
+    let [options @ .., target, figure] = &mut arguments[..end] else {
+        return None;
+    };
+    if !options.iter().all(|option| option.starts_with('-'))
+        || !target.starts_with(OUTPUT)
+        || figure.starts_with(['-', '@'])
+    {
+        return None;
+    }
+    let files = [figure.clone(), target[OUTPUT.len()..].to_owned()];
+    *figure = to_host(&files[0]).into();
+    *target = format!("{OUTPUT}{}", to_host(&files[1]));
+    Some(Call {
+        program,
+        arguments,
+        files: Some(files),
+    })
+}
+
+/// The arguments of `repstopdf --outfile=<PDF> <figure>`. The engine has put quotes around them.
+fn conversion(command: &str) -> Option<[String; 2]> {
+    match <[String; 3]>::try_from(words(command)?) {
         Ok([program, target, figure])
-            if quote.is_none()
-                && program == "repstopdf"
+            if program == "repstopdf"
                 && target.starts_with("--outfile=")
                 && !figure.starts_with('-') =>
         {
@@ -120,6 +209,36 @@ mod tests {
             "",
         ] {
             assert_eq!(arguments(command), None, "{command}");
+        }
+    }
+
+    #[test]
+    fn xdvipdfmx_only_starts_a_safe_ghostscript() {
+        let call = ghostscript(
+            "rungs -q -dSAFER -sDEVICE=pdfwrite -sOutputFile='/tmp/a b' 'my figure.eps' -c quit",
+        )
+        .unwrap();
+        assert_eq!(call.program, "rungs");
+        assert_eq!(
+            call.files,
+            Some(["my figure.eps".to_owned(), "/tmp/a b".to_owned()])
+        );
+        assert_eq!(
+            call.arguments[3..5],
+            ["-sOutputFile=/tmp/a b", "my figure.eps"]
+        );
+        for command in [
+            "rungs -q -sOutputFile='/tmp/a' 'a.eps' -c quit",
+            "rungs -dSAFER -sOutputFile='/tmp/a' 'a' '-dNOSAFER' 'b.eps' -c quit",
+            "rungs -dSAFER 'a' -sOutputFile='/tmp/a' 'a.eps' -c quit",
+            "rungs -dSAFER -sOutputFile='/tmp/a' '-dNOSAFER' -c quit",
+            "rungs -dSAFER -sOutputFile='/tmp/a' 'a.eps'; rm b -c quit",
+            "rungs -dSAFER -sOutputFile='/tmp/a' 'a.eps' -c",
+            "convert -dSAFER -sOutputFile='/tmp/a' 'a.eps' -c quit",
+            "gs",
+            "",
+        ] {
+            assert!(ghostscript(command).is_none(), "{command}");
         }
     }
 }

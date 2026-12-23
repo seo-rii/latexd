@@ -432,6 +432,52 @@ fn fonts_are_drawn_when_they_are_needed() {
     assert_eq!(resumed(&report), checkpoints);
 }
 
+/// The installed xdvipdfmx would convert all figures again after each edit.
+#[test]
+#[ignore = "requires installed xelatex, xdvipdfmx and Ghostscript"]
+fn figures_are_converted_where_the_engine_runs() {
+    let mut project = Project::new("main.tex");
+    project.write("large.png", png(700, 500, TRANSPARENT));
+    project.write(
+        "my box.eps",
+        "%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 50 40\n%%EndComments\n\
+         5 5 40 30 rectfill showpage\n",
+    );
+    project.write(
+        "main.tex",
+        "\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\nFirst.\n\n\
+         \\includegraphics[width=5cm]{large.png}\n\n\\includegraphics{{my box}.eps}\n\
+         \\end{document}\n",
+    );
+    let mut builder = project.builder(EngineKind::XeLatex, |_| {});
+    let in_this_process = builder.wait_for_checkpoints() && !checkpoints_supported();
+    for edit in [None, Some(("First.", "Start.")), Some(("5cm", "6cm"))] {
+        if let Some((from, to)) = edit {
+            project.replace("main.tex", from, to);
+        }
+        let report = project.check(&mut builder);
+        assert!(!report.has_errors(), "{:?}", report.messages);
+        let converted = report.tools.last().unwrap();
+        assert_eq!(converted.program, "xdvipdfmx");
+        assert_eq!(converted.installed, !in_this_process);
+        // The content of the figure.
+        let pdf = document_bytes(&report);
+        assert!(pdf.len() > 300_000);
+        let document = lopdf::Document::load_mem(&pdf).unwrap();
+        let forms = document.objects.values().filter(|object| {
+            object.as_stream().is_ok_and(|stream| {
+                stream
+                    .dict
+                    .get(b"Subtype")
+                    .and_then(|kind| kind.as_name())
+                    .ok()
+                    == Some(b"Form")
+            })
+        });
+        assert_eq!(forms.count(), 1);
+    }
+}
+
 /// xdvipdfmx crashes with this figure when it is started like any other program.
 #[test]
 #[cfg(all(target_os = "linux", target_env = "gnu"))]

@@ -263,24 +263,13 @@ class System {
 
   private save(): Checkpoint {
     const { buffer } = this.engine.memory;
-    const memory: Uint8Array[] = [];
-    const changed: number[] = [];
-    // Most of the memory is the same as before, so checkpoints share it.
-    for (let page = 0; page < buffer.byteLength / PAGE; page += 1) {
+    // Most of the memory is the same as before, so checkpoints share it. Each page is an array of its
+    // own, which goes away with the last checkpoint that needs it.
+    const memory = Array.from({ length: buffer.byteLength / PAGE }, (_, page) => {
       const current = new Uint8Array(buffer, page * PAGE, PAGE);
       const previous = this.lastMemory?.[page] ?? EMPTY_PAGE;
-      if (samePage(previous, current)) {
-        memory.push(previous);
-      } else {
-        memory.push(current);
-        changed.push(page);
-      }
-    }
-    const copy = new Uint8Array(changed.length * PAGE);
-    for (const [index, page] of changed.entries()) {
-      copy.set(memory[page], index * PAGE);
-      memory[page] = copy.subarray(index * PAGE, (index + 1) * PAGE);
-    }
+      return samePage(previous, current) ? previous : current.slice();
+    });
     this.lastMemory = memory;
     return {
       memory,

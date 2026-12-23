@@ -14,9 +14,10 @@ rendering work.
 installed TeX Live: it keeps the unmodified pdfLaTeX, XeLaTeX, LuaLaTeX, or
 LaTeX and dvips alive between edits, resumes it from a checkpoint before the
 change, and publishes only the pages that look different. The pages are those of
-a full build. This needs Linux with glibc. On macOS and Windows, pdfLaTeX documents
-do the same with [an engine that you add](#checkpoints-on-macos-and-windows), and
-the other engines typeset every edit from the start. See
+a full build. This needs Linux with glibc. On macOS and Windows, documents for pdfLaTeX,
+XeLaTeX, and LuaLaTeX do the same with
+[engines that you add](#checkpoints-on-macos-and-windows). Without them, and for LaTeX
+and dvips, every edit is typeset from the start. See
 [the decision and its measurements](./docs/adr-native-engine-checkpoints.md).
 
 The [viewer on GitHub Pages](https://seorii.page/latexd/) does the same without
@@ -104,16 +105,16 @@ separate programs with [their own licenses](./web/tex/NOTICE.txt) and not part o
 them where the daemon looks for them, on macOS with
 
 ```bash
-curl --create-dirs --output-dir "$HOME/Library/Application Support/latexd/engines" -O "https://seorii.page/latexd/tex/engines/{pdftex.wasm,luahbtex.wasm,xetex.wasm,icudt74l.dat}"
+curl --create-dirs --output-dir "$HOME/Library/Application Support/latexd/engines" -O "https://seorii.page/latexd/tex/engines/{pdftex.wasm,luahbtex.wasm,xetex.wasm,xdvipdfmx.wasm,icudt74l.dat}"
 ```
 
 and on Windows with
 
 ```powershell
-curl.exe --create-dirs --output-dir "$env:LOCALAPPDATA/latexd/engines" -O "https://seorii.page/latexd/tex/engines/{pdftex.wasm,luahbtex.wasm,xetex.wasm,icudt74l.dat}"
+curl.exe --create-dirs --output-dir "$env:LOCALAPPDATA/latexd/engines" -O "https://seorii.page/latexd/tex/engines/{pdftex.wasm,luahbtex.wasm,xetex.wasm,xdvipdfmx.wasm,icudt74l.dat}"
 ```
 
-The first is for pdfLaTeX, the second for LuaLaTeX, and the last two are for XeLaTeX.
+The first is for pdfLaTeX, the second for LuaLaTeX, and the last three are for XeLaTeX.
 `engines/` next to the daemon and the directory in `LATEXD_ENGINES` work as well.
 [`web/tex`](./web/tex) tells how to compile them. Without an engine, with MiKTeX, and for
 documents that start other programs, the installed engine typesets every edit from the
