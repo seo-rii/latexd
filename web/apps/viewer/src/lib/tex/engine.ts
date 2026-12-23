@@ -50,8 +50,13 @@ export type TexPrograms = {
 };
 
 const MAX_RUNS = 6;
+/** Checkpoints are closer together this far before an edit. */
+const NEAR_BYTES = 4096;
+const NEAR_BEGIN_BYTES = 200;
 /** A checkpoint takes about 20 ms, so they are at least this far apart. */
 const INTERVAL_MS = 120;
+/** At places that matter, another checkpoint is taken after this time. */
+const AGAIN_MS = 5;
 const MAX_CHECKPOINTS = 10;
 /** An error in what the engine prints. */
 const ERROR = /^(?:[^:\n]+:\d+: |! )/m;
@@ -239,26 +244,35 @@ export class TexEngine {
     const started = performance.now() - (from?.milliseconds ?? 0);
     const elapsed = () => performance.now() - started - paused;
     let last = elapsed();
-    let inBody = kept.length > 0;
+    const source = inputs.get(`${PROJECT}/${entry}`);
+    const begin = new TextDecoder("latin1").decode(source).search(/^[ \t]*\\begin\{document\}/m);
+    let preamble = false;
     const drafts = early && new Drafts(
       early.edits, early.delay, last, from?.pages ?? 0, this.last?.milliseconds ?? null
     );
     let wantsDraft = false;
     const onLine = (line: LineStart) => {
-      const { path, position, bytes } = line;
-      if (!inBody) {
-        inBody = path === `${PROJECT}/${entry}` && startsWith(bytes, position, "\\begin{document}");
-        return inBody;
-      }
+      const { path, position, bytes, finished } = line;
       const time = elapsed();
-      wantsDraft = drafts?.wants(line, time) ?? false;
+      // The auxiliary files are read and written from the beginning of the document on.
+      preamble = !line.outputs.has(`${job}.aux`);
+      if (preamble) {
+        // TeX looks for an argument behind the last package, so it may be too late at the beginning.
+        const near = path === `${PROJECT}/${entry}` && begin >= 0 && begin - position < NEAR_BEGIN_BYTES;
+        return time - last > (near ? AGAIN_MS : INTERVAL_MS);
+      }
+      wantsDraft = finished && (drafts?.wants(line, time) ?? false);
       if (wantsDraft) {
         return true;
       }
-      if (edited?.path === path && lineEnd(bytes, position) > edited.position && position <= edited.position) {
-        return position !== from?.next.position || path !== from.next.path;
+      const distance = edited?.path === path ? edited.position - position : -1;
+      if (distance >= 0 && lineEnd(bytes, position) > edited!.position) {
+        return time - last > AGAIN_MS;
       }
-      return time - last > INTERVAL_MS;
+      // The edited line may be inside of a macro, where no checkpoint can be taken. The end of a
+      // line is a better place than its beginning, because less has to be done again.
+      const near = distance >= 0 && distance < NEAR_BYTES;
+      return time - last > INTERVAL_MS * (near ? 1 / 3 : finished ? 1 : 2);
     };
     const run: TexRun = {
       arguments: [
@@ -287,7 +301,11 @@ export class TexEngine {
         return { outcome: value, line };
       }
       const pause = performance.now();
-      const checkpoint = Object.assign(value, { milliseconds: elapsed() });
+      const checkpoint = Object.assign(value, { milliseconds: elapsed(), preamble });
+      if (preamble && this.checkpoints.at(-1)?.preamble) {
+        // Later runs only need the last one before the auxiliary files are read.
+        this.checkpoints.pop();
+      }
       this.checkpoints.push(checkpoint);
       this.thinOut();
       const broken = ERROR.test(checkpoint.terminal);
@@ -347,18 +365,6 @@ function lineNumber(bytes: Uint8Array, position: number) {
     line += 1;
   }
   return line;
-}
-
-function startsWith(bytes: Uint8Array, position: number, text: string) {
-  while (bytes[position] === 32 || bytes[position] === 9) {
-    position += 1;
-  }
-  for (let index = 0; index < text.length; index += 1) {
-    if (bytes[position + index] !== text.charCodeAt(index)) {
-      return false;
-    }
-  }
-  return true;
 }
 
 function sameFiles(left: Map<string, Uint8Array>, right: Map<string, Uint8Array>) {

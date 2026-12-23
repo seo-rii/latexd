@@ -2,8 +2,8 @@
  * The operating system that a TeX engine sees: WASI preview 1 on top of files in memory.
  *
  * Two things differ from a general WASI host. Source files are handed out line by line, so the
- * engine never holds text that it has not used yet. And at the start of any such line the whole
- * engine can be stopped, copied and continued later (see `Checkpoint`).
+ * engine never holds text that it has not used yet. And before the main loop of TeX reads such a
+ * line, the whole engine can be stopped, copied and continued later (see `Checkpoint`).
  */
 
 import type { ImageStore } from "./images.ts";
@@ -37,7 +37,8 @@ type Descriptor =
 /** Everything that decides how the engine goes on, except for input that it has not read. */
 export type Checkpoint = {
   memory: Uint8Array[];
-  stackPointer: number;
+  /** The top of the stack for whoever continues. */
+  stack: number;
   descriptors: (Descriptor | null)[];
   outputs: Map<string, { file: Output; size: number } | null>;
   reads: Map<string, Read>;
@@ -47,6 +48,8 @@ export type Checkpoint = {
   terminal: string;
   /** Pages that are finished. */
   pages: number;
+  /** The document has not begun, so the files of an earlier run have not been read. */
+  preamble?: boolean;
   /** The line that is read next. */
   next: { path: string; position: number };
 };
@@ -55,9 +58,13 @@ export type LineStart = {
   path: string;
   position: number;
   bytes: Uint8Array;
+  /** Nothing is left of the line before. */
+  finished: boolean;
   pages: number;
   /** How far the engine has read the files of the project. */
   readonly reads: ReadonlyMap<string, { until: number }>;
+  /** Files that it writes. */
+  readonly outputs: ReadonlyMap<string, unknown>;
 };
 
 export type TexRun = {
@@ -67,7 +74,7 @@ export type TexRun = {
   /** Milliseconds since 1970, constant during a run. */
   now: number;
   images?: ImageStore;
-  /** Called before a line of a source file is read. True asks for a checkpoint. */
+  /** Called before the main loop reads a line of a source file. True asks for a checkpoint. */
   onLine?: (line: LineStart) => boolean;
   from?: Checkpoint;
   /** Takes the place of all text that the engine has not read yet. */
@@ -105,16 +112,15 @@ class Exit extends Error {
   }
 }
 
+/** Takes the engine out of its main loop. It keeps nothing on the stack there that it needs again. */
+class Stopped extends Error {}
+
 type EngineExports = {
   memory: WebAssembly.Memory;
   __stack_pointer: WebAssembly.Global;
-  latexd_unwind: WebAssembly.Global;
   totalpages?: WebAssembly.Global;
   _start(): void;
-  asyncify_start_unwind(data: number): void;
-  asyncify_stop_unwind(): void;
-  asyncify_start_rewind(data: number): void;
-  asyncify_stop_rewind(): void;
+  latexd_continue?(): void;
 };
 
 export function runTex(module: WebAssembly.Module, library: TexLibrary, run: TexRun): TexRunResult {
@@ -142,7 +148,8 @@ class System {
   private missing = new Set<string>();
   private listed = new Map<string, string>();
   private terminal: string[] = [];
-  private phase: "running" | "saving" | "resuming" = "running";
+  /** The top of the stack in the main loop. */
+  private stack: number | null = null;
   private next: Checkpoint["next"] | null = null;
   private lastMemory: Uint8Array[] | null = null;
 
@@ -153,29 +160,32 @@ class System {
   }
 
   *start(module: WebAssembly.Module): Generator<Checkpoint, TexRunResult, void> {
-    const instance = new WebAssembly.Instance(module, { wasi_snapshot_preview1: this.imports() });
+    const instance = new WebAssembly.Instance(module, {
+      wasi_snapshot_preview1: this.imports(),
+      latexd: { checkpoint: (descriptor: number, finished: number) => this.beforeLine(descriptor, finished !== 0) }
+    });
     this.engine = instance.exports as unknown as EngineExports;
     const { engine, run } = this;
-    let exitCode = 0;
-    try {
-      if (run.from) {
-        this.restore(run.from);
-        this.phase = "resuming";
-        engine.asyncify_start_rewind(engine.latexd_unwind.value as number);
+    if (run.from) {
+      this.restore(run.from);
+    }
+    let step = run.from ? engine.latexd_continue! : engine._start;
+    let exitCode: number | null = null;
+    while (exitCode === null) {
+      try {
+        step();
+        exitCode = 0;
+      } catch (error) {
+        if (error instanceof Stopped) {
+          yield this.save();
+          step = engine.latexd_continue!;
+          engine.__stack_pointer.value = this.stack!;
+        } else if (error instanceof Exit) {
+          exitCode = error.code;
+        } else {
+          throw error;
+        }
       }
-      engine._start();
-      while (this.phase === "saving") {
-        engine.asyncify_stop_unwind();
-        yield this.save();
-        this.phase = "resuming";
-        engine.asyncify_start_rewind(engine.latexd_unwind.value as number);
-        engine._start();
-      }
-    } catch (error) {
-      if (!(error instanceof Exit)) {
-        throw error;
-      }
-      exitCode = error.code;
     }
     const outputs = new Map<string, Uint8Array>();
     for (const [path, output] of this.outputs) {
@@ -184,6 +194,20 @@ class System {
       }
     }
     return { exitCode, terminal: this.terminal.join(""), outputs, reads: new Set(this.reads.keys()), pages: this.pages() };
+  }
+
+  private beforeLine(descriptor: number, finished: boolean) {
+    const file = this.file(descriptor);
+    const { run } = this;
+    if (!file?.byLine || !file.input || !run.onLine) {
+      return;
+    }
+    const { path, position, input } = file;
+    if (run.onLine({ path, position, bytes: input, finished, pages: this.pages(), reads: this.reads, outputs: this.outputs })) {
+      this.next = { path, position };
+      this.stack ??= this.engine.__stack_pointer.value as number;
+      throw new Stopped();
+    }
   }
 
   private save(): Checkpoint {
@@ -209,7 +233,7 @@ class System {
     this.lastMemory = memory;
     return {
       memory,
-      stackPointer: this.engine.__stack_pointer.value as number,
+      stack: this.stack!,
       descriptors: this.descriptors.map((descriptor) => descriptor && { ...descriptor }),
       outputs: new Map(Array.from(this.outputs, ([path, file]) => [path, file && { file, size: file.size }])),
       reads: new Map(Array.from(this.reads, ([path, read]) => [path, { ...read }])),
@@ -235,7 +259,8 @@ class System {
     const target = new Uint8Array(memory.buffer);
     from.memory.forEach((page, index) => target.set(page, index * PAGE));
     this.lastMemory = from.memory;
-    this.engine.__stack_pointer.value = from.stackPointer;
+    this.stack = from.stack;
+    this.engine.__stack_pointer.value = from.stack;
     // What is written from here on differs from what an earlier run wrote to the same file.
     const files = new Map<Output, Output>();
     this.outputs = new Map(Array.from(from.outputs, ([path, saved]) => {
@@ -470,18 +495,6 @@ class System {
       },
       fd_read: (descriptor: number, vectors: number, count: number, result: number) => {
         const file = this.file(descriptor);
-        if (this.phase === "resuming") {
-          this.engine.asyncify_stop_rewind();
-          this.phase = "running";
-        } else if (file?.byLine && file.input && run.onLine) {
-          const { path, position, input } = file;
-          if (run.onLine({ path, position, bytes: input, pages: this.pages(), reads: this.reads })) {
-            this.next = { path: file.path, position: file.position };
-            this.phase = "saving";
-            this.engine.asyncify_start_unwind(this.engine.latexd_unwind.value as number);
-            return ERRNO.success;
-          }
-        }
         if (!this.descriptors[descriptor]) {
           return ERRNO.badf;
         }

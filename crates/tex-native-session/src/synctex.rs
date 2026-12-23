@@ -186,7 +186,7 @@ impl Record {
 
 fn project_path(path: &str, root: &Utf8Path) -> Option<Utf8PathBuf> {
     let mut resolved = Utf8PathBuf::new();
-    for component in Utf8Path::new(path).components() {
+    for component in platform::to_host(path).components() {
         match component {
             camino::Utf8Component::ParentDir => {
                 resolved.pop();

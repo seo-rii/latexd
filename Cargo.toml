@@ -52,5 +52,14 @@ tower-http = { version = "0.6", features = ["trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 unicode-normalization = "0.1"
+wasmtime = { version = "46", default-features = false, features = ["anyhow", "cranelift", "parallel-compilation", "runtime", "std"] }
 which = "8.0"
 proptest = "1.9"
+
+# Compiling an engine takes minutes if these are not optimized themselves.
+[profile.dev.package.cranelift-codegen]
+opt-level = 2
+[profile.dev.package.regalloc2]
+opt-level = 2
+[profile.dev.package.wasmtime]
+opt-level = 2

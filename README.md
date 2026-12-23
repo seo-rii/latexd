@@ -14,8 +14,9 @@ rendering work.
 installed TeX Live: it keeps the unmodified pdfLaTeX, XeLaTeX, LuaLaTeX, or
 LaTeX and dvips alive between edits, resumes it from a checkpoint before the
 change, and publishes only the pages that look different. The pages are those of
-a full build. Checkpoints need Linux with glibc; on macOS and Windows every edit
-typesets from the start. See
+a full build. This needs Linux with glibc. On macOS and Windows, pdfLaTeX documents
+do the same with [an engine that you add](#checkpoints-on-macos-and-windows), and
+the other engines typeset every edit from the start. See
 [the decision and its measurements](./docs/adr-native-engine-checkpoints.md).
 
 The [viewer on GitHub Pages](https://seorii.page/latexd/) does the same without
@@ -94,6 +95,28 @@ tracked in [`docs/math-rendering-plan.md`](./docs/math-rendering-plan.md).
 - Ghostscript if you want the real raster/tile renderer path.
 - Optional: `pdftotext`, `pdfinfo`, and `pdftoppm` for PDF text, page-count,
   and first-page raster oracle checks.
+
+## Checkpoints on macOS and Windows
+
+These systems cannot copy a running process, so the daemon runs pdfTeX itself, compiled
+for WebAssembly, with the packages and fonts of your TeX Live. That engine is a separate
+program under the GPL and not part of latexd. Put it where the daemon looks for it, on
+macOS with
+
+```bash
+curl --create-dirs -o "$HOME/Library/Application Support/latexd/engines/pdftex.wasm" https://seorii.page/latexd/tex/engines/pdftex.wasm
+```
+
+and on Windows with
+
+```powershell
+curl.exe --create-dirs -o "$env:LOCALAPPDATA/latexd/engines/pdftex.wasm" https://seorii.page/latexd/tex/engines/pdftex.wasm
+```
+
+`engines/` next to the daemon and the directory in `LATEXD_ENGINES` work as well.
+[`web/tex`](./web/tex) tells how to compile it. Without the engine, with MiKTeX, and for
+documents that start other programs, the installed engine typesets every edit from the
+start.
 
 ## Quick Start
 

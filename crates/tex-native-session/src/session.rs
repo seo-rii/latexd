@@ -1,10 +1,15 @@
-//! Engine processes and their fork checkpoints.
+//! Runs of an engine and their checkpoints.
 
+#[cfg(unix)]
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
-    fs,
-    io::{self, Read, Write},
+    collections::VecDeque,
+    io::{self, Read},
     net::Shutdown,
+    thread::JoinHandle,
+};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    fs,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
@@ -12,7 +17,6 @@ use std::{
         atomic::{AtomicBool, Ordering},
         mpsc::{Receiver, RecvTimeoutError, Sender, channel},
     },
-    thread::JoinHandle,
     time::{Duration, Instant, SystemTime},
 };
 
@@ -20,10 +24,13 @@ use anyhow::{Context, Result, bail};
 use camino::{Utf8Component, Utf8Path, Utf8PathBuf};
 
 #[cfg(unix)]
-use crate::platform::Listener;
+use crate::platform::{Listener, Stream};
+#[cfg(portable_checkpoints)]
+use crate::portable;
 use crate::{
+    handles::{Draft, Frozen, Running},
     mirror::{FileMap, FileVersion},
-    platform::{self, Stream},
+    platform,
 };
 
 #[cfg(native_checkpoints)]
@@ -34,9 +41,20 @@ const MAX_FRAME_BYTES: usize = 256 * 1024 * 1024;
 
 const RUNTIME_PREFIX: &str = "latexd-engine-";
 
-/// Whether this build can checkpoint a dynamically linked engine.
+/// Whether this build can checkpoint an installed engine by copying its process.
 pub const fn checkpoints_supported() -> bool {
     cfg!(native_checkpoints)
+}
+
+/// Whether runs of `program` leave checkpoints. An engine that is still being prepared is waited
+/// for; otherwise the first runs do without them.
+pub fn wait_for_checkpoints(program: &Utf8Path) -> bool {
+    #[cfg(portable_checkpoints)]
+    if !checkpoints_supported() {
+        return portable::Preparation::of(program).is_some_and(|preparation| preparation.wait());
+    }
+    let _ = program;
+    checkpoints_supported()
 }
 
 /// The current time as engines should see it. They print `SOURCE_DATE_EPOCH` as
@@ -255,8 +273,7 @@ fn system_stamp(path: &Utf8Path) -> Option<(u64, u64)> {
 }
 
 struct Checkpoint {
-    pid: i32,
-    stream: Stream,
+    engine: Frozen,
     /// Set when it had to make room.
     ended: Arc<AtomicBool>,
     /// Engine CPU time needed to reach this point from a cold start.
@@ -266,21 +283,22 @@ struct Checkpoint {
     log: ReadLog,
     mismatched: HashSet<Utf8PathBuf>,
     last_used: u64,
+    /// Runs that continued from here.
+    uses: u32,
 }
 
-#[cfg_attr(not(unix), allow(dead_code))]
-enum Event {
+pub enum Event {
+    /// A process runs, and can be stopped from now on.
     Started {
         run: u64,
-        pid: i32,
-        stream: Stream,
+        engine: Running,
     },
     Checkpoint {
         run: u64,
-        pid: i32,
+        engine: Frozen,
         cost: Duration,
         pages: u64,
-        stream: Stream,
+        /// What the run has read, after six other fields.
         fields: Vec<u8>,
     },
     Finished {
@@ -288,6 +306,11 @@ enum Event {
         fields: Vec<u8>,
     },
     Closed {
+        run: u64,
+    },
+    /// The run needs another program, which this kind of engine cannot start.
+    #[cfg(portable_checkpoints)]
+    ProgramNeeded {
         run: u64,
     },
     /// The PDF of a draft whose engine needs a converter.
@@ -319,6 +342,8 @@ pub enum RunError {
     TimedOut,
     /// The engine died without completing its exit protocol.
     Crashed(String),
+    /// The engine cannot start a program that the document needs.
+    ProgramNeeded,
     Other(anyhow::Error),
 }
 
@@ -328,6 +353,7 @@ impl std::fmt::Display for RunError {
             Self::Cancelled => write!(formatter, "the engine run was superseded"),
             Self::TimedOut => write!(formatter, "the engine run exceeded its time budget"),
             Self::Crashed(detail) => write!(formatter, "the engine stopped unexpectedly: {detail}"),
+            Self::ProgramNeeded => write!(formatter, "the engine cannot start another program"),
             Self::Other(error) => write!(formatter, "{error:#}"),
         }
     }
@@ -365,6 +391,10 @@ const DRAFT_ENDING: &str = "\\global\\output{\\setbox0\\box255 \\deadcycles0 }\n
 /// Directory of the compressed images that engines keep for later runs.
 const PACKED: &str = "packed";
 const PACKED_BYTES: u64 = 256 << 20;
+
+/// So often in sequence a document may need programs before the installed engine does all runs.
+#[cfg(portable_checkpoints)]
+const MAX_REFUSED: u32 = 3;
 
 /// A draft run only writes the pages it inherits.
 const DRAFT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -408,7 +438,7 @@ struct ActiveDraft {
     run: u64,
     path: Utf8PathBuf,
     deadline: Instant,
-    process: Option<(i32, Stream)>,
+    process: Option<Running>,
     /// Stops the conversion.
     cancel: Cancel,
 }
@@ -463,8 +493,8 @@ impl<'a> Drafts<'a> {
     /// Stops a draft that hangs, or that a finished run made pointless.
     fn stop(&mut self) {
         if let Some(draft) = self.active.take() {
-            if let Some((pid, _)) = draft.process {
-                platform::kill(pid);
+            if let Some(process) = draft.process {
+                process.stop();
             }
             // A conversion removes its own files.
             draft.cancel.cancel();
@@ -482,6 +512,7 @@ pub struct EngineSession {
     runtime: tempfile::TempDir,
     events: Receiver<Event>,
     sender: Sender<Event>,
+    #[cfg(unix)]
     acceptor: Option<JoinHandle<()>>,
     closing: Arc<AtomicBool>,
     checkpoints: Vec<Checkpoint>,
@@ -492,7 +523,19 @@ pub struct EngineSession {
     next_run: u64,
     clock: u64,
     use_checkpoints: bool,
+    #[cfg(unix)]
     measuring: Arc<AtomicBool>,
+    #[cfg(portable_checkpoints)]
+    portable: Option<Portable>,
+}
+
+/// An engine that runs inside this process, where processes cannot be copied.
+#[cfg(portable_checkpoints)]
+struct Portable {
+    preparation: Arc<portable::Preparation>,
+    images: PathBuf,
+    /// Runs in sequence that needed another program.
+    refused: u32,
 }
 
 impl EngineSession {
@@ -521,8 +564,15 @@ impl EngineSession {
             let thread = std::thread::Builder::new().name("latexd-engine-events".into());
             Some(thread.spawn(accept)?)
         };
-        #[cfg(not(unix))]
-        let acceptor = None;
+        #[cfg(portable_checkpoints)]
+        let portable = (limits.use_checkpoints && !checkpoints_supported())
+            .then(|| portable::Preparation::of(&command.program))
+            .flatten()
+            .map(|preparation| Portable {
+                preparation,
+                images: runtime.path().join(PACKED),
+                refused: 0,
+            });
         Ok(Self {
             use_checkpoints: checkpoints_supported() && limits.use_checkpoints,
             command,
@@ -532,6 +582,7 @@ impl EngineSession {
             runtime,
             events,
             sender,
+            #[cfg(unix)]
             acceptor,
             closing,
             checkpoints: Vec::new(),
@@ -540,7 +591,10 @@ impl EngineSession {
             system: HashMap::new(),
             next_run: 1,
             clock: 0,
+            #[cfg(unix)]
             measuring: Arc::default(),
+            #[cfg(portable_checkpoints)]
+            portable,
         })
     }
 
@@ -553,6 +607,11 @@ impl EngineSession {
     pub fn with_epoch(mut self, epoch: u64) -> Self {
         self.epoch = epoch;
         self
+    }
+
+    /// See [`wait_for_checkpoints`].
+    pub fn wait_for_checkpoints(&self) -> bool {
+        self.limits.use_checkpoints && wait_for_checkpoints(&self.command.program)
     }
 
     pub fn checkpoint_count(&self) -> usize {
@@ -599,6 +658,13 @@ impl EngineSession {
                 .retain(|checkpoint| !checkpoint.log.probed(&path));
             self.system.remove(&path);
         }
+        #[cfg(portable_checkpoints)]
+        if let Some(portable) = &mut self.portable
+            && portable.preparation.is_outdated()
+            && let Some(preparation) = portable::Preparation::of(&self.command.program)
+        {
+            portable.preparation = preparation;
+        }
     }
 
     /// Runs the engine to completion against `files`, from the deepest valid
@@ -613,22 +679,79 @@ impl EngineSession {
         self.current = files.clone();
         self.drain_events();
         let start = Instant::now();
-        while self.use_checkpoints
-            && let Some(index) = self.deepest_valid()
-        {
+        while let Some(index) = self.deepest_valid() {
             let run = self.begin_run(files);
             self.clock += 1;
             let checkpoint = &mut self.checkpoints[index];
             checkpoint.last_used = self.clock;
+            checkpoint.uses += 1;
             let (cost, pages) = (checkpoint.cost, checkpoint.pages);
-            if resume(&mut checkpoint.stream, run, mark, None).is_err() {
+            let resumed = checkpoint.engine.resume(run, mark, None, &self.sender);
+            let Ok(engine) = resumed else {
                 self.checkpoints.remove(index);
                 continue;
-            }
-            let drafts = drafts.map(|request| Drafts::new(request, cost, pages));
-            return self.supervise(run, None, cost, start, drafts, cancel);
+            };
+            let mut drafts = drafts.map(|request| Drafts::new(request, cost, pages));
+            let result = self.supervise(run, engine, None, cost, start, &mut drafts, cancel);
+            return match result {
+                Err(RunError::ProgramNeeded) => self.run_plain(files, start, cancel),
+                result => result,
+            };
+        }
+        #[cfg(portable_checkpoints)]
+        if let Some(portable) = &self.portable
+            && portable.refused < MAX_REFUSED
+            && let Some(engine) = portable.preparation.engine()
+        {
+            let session = portable::Session {
+                root: self.root.clone(),
+                directory: self.command.directory.clone(),
+                arguments: self
+                    .command
+                    .args
+                    .iter()
+                    .filter(|argument| *argument != "-recorder")
+                    .cloned()
+                    .collect(),
+                epoch: self.epoch,
+                images: Utf8PathBuf::from_path_buf(portable.images.clone())
+                    .map_err(|_| anyhow::anyhow!("the temporary directory is not UTF-8"))?,
+                interval: self.limits.checkpoint_interval,
+            };
+            let run = self.begin_run(files);
+            let engine = portable::start_cold(&engine, session, run, &self.sender)
+                .map_err(|error| RunError::Other(error.into()))?;
+            let mut drafts = drafts.map(|request| Drafts::new(request, Duration::ZERO, 0));
+            let result = self.supervise(
+                run,
+                Some(Running::Thread(engine)),
+                None,
+                Duration::ZERO,
+                start,
+                &mut drafts,
+                cancel,
+            );
+            return match result {
+                Err(RunError::ProgramNeeded) => self.run_plain(files, start, cancel),
+                result => result,
+            };
         }
         self.run_cold(files, start, drafts, cancel)
+    }
+
+    /// Lets the installed engine do a run in which it starts other programs.
+    fn run_plain(
+        &mut self,
+        files: &Arc<FileMap>,
+        start: Instant,
+        cancel: &Cancel,
+    ) -> Result<FinishedRun, RunError> {
+        #[cfg(portable_checkpoints)]
+        if let Some(portable) = &mut self.portable {
+            portable.refused += 1;
+            tracing::debug!(portable.refused, "the installed engine has to do this run");
+        }
+        self.run_cold(files, start, None, cancel)
     }
 
     /// Keeps an output of a finished pass, which the next one would replace.
@@ -640,7 +763,7 @@ impl EngineSession {
             .join(format!("kept-{}.{extension}", self.next_run));
         self.next_run += 1;
         let source = self.root.join(output);
-        // Checkpointed engines replace outputs by renaming.
+        // Engines with the shim replace outputs by renaming.
         let kept = if self.use_checkpoints {
             fs::hard_link(&source, &path).or_else(|_| fs::copy(&source, &path).map(|_| ()))
         } else {
@@ -726,36 +849,47 @@ impl EngineSession {
         if !self.use_checkpoints {
             return self.wait_plain(child, files, start, cancel);
         }
-        let drafts = drafts.map(|request| Drafts::new(request, Duration::ZERO, 0));
-        self.supervise(run, Some(child), Duration::ZERO, start, drafts, cancel)
+        let mut drafts = drafts.map(|request| Drafts::new(request, Duration::ZERO, 0));
+        self.supervise(
+            run,
+            None,
+            Some(child),
+            Duration::ZERO,
+            start,
+            &mut drafts,
+            cancel,
+        )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn supervise(
         &mut self,
         run: u64,
+        mut engine: Option<Running>,
         mut root: Option<Child>,
         resumed_at: Duration,
         start: Instant,
-        mut drafts: Option<Drafts<'_>>,
+        drafts: &mut Option<Drafts<'_>>,
         cancel: &Cancel,
     ) -> Result<FinishedRun, RunError> {
         let deadline = Instant::now() + self.limits.run_timeout;
-        let mut engine = None;
-        // A resumed run connects by itself; one that never does has failed.
+        // A resumed process connects by itself; one that never does has failed.
         let connect_deadline = Instant::now() + Duration::from_secs(10);
-        let mut connection = None;
         let result = loop {
-            if cancel.is_cancelled() {
+            let now = Instant::now();
+            // Before it connects, a resumed process could not be stopped, and would then read
+            // the files of a later revision.
+            let reachable = engine.is_some() || root.is_some() || now >= connect_deadline;
+            if cancel.is_cancelled() && reachable {
                 break Err(RunError::Cancelled);
             }
-            let now = Instant::now();
             if now >= deadline {
                 break Err(RunError::TimedOut);
             }
             let event = match self.events.recv_timeout(Duration::from_millis(20)) {
                 Ok(event) => event,
                 Err(RecvTimeoutError::Timeout) => {
-                    if let Some(drafts) = &mut drafts
+                    if let Some(drafts) = drafts
                         && drafts
                             .active
                             .as_ref()
@@ -786,23 +920,25 @@ impl EngineSession {
             match event {
                 Event::Started {
                     run: started,
-                    pid,
-                    stream,
+                    engine: process,
                 } => {
                     if started == run {
-                        engine = Some(pid);
-                        connection = Some(stream);
+                        engine = Some(process);
                     } else if let Some(draft) = draft.filter(|draft| draft.run == started) {
-                        draft.process = Some((pid, stream));
+                        draft.process = Some(process);
                     } else {
                         // A run that was abandoned before it connected.
-                        platform::kill(pid);
+                        process.stop();
                     }
                 }
                 Event::Finished {
                     run: finished,
                     fields,
                 } if finished == run => {
+                    #[cfg(portable_checkpoints)]
+                    if let Some(portable) = &mut self.portable {
+                        portable.refused = 0;
+                    }
                     break self
                         .parse_finished(run, &fields, resumed_at, start)
                         .map_err(RunError::Other);
@@ -810,8 +946,17 @@ impl EngineSession {
                 Event::Closed { run: closed } if closed == run => {
                     break Err(RunError::Crashed("its control connection closed".into()));
                 }
+                #[cfg(portable_checkpoints)]
+                Event::ProgramNeeded { run: ended } => {
+                    if ended == run {
+                        break Err(RunError::ProgramNeeded);
+                    }
+                    if let Some(drafts) = drafts {
+                        drafts.active.take_if(|draft| draft.run == ended);
+                    }
+                }
                 Event::Finished { run: ended, .. } | Event::Closed { run: ended } => {
-                    if let Some(drafts) = &mut drafts
+                    if let Some(drafts) = drafts
                         && let Some(draft) = drafts.active.take_if(|draft| draft.run == ended)
                     {
                         // The engine writes no document after a fatal error.
@@ -832,7 +977,7 @@ impl EngineSession {
                     }
                 }
                 Event::Converted { run: ended, pdf } => {
-                    if let Some(drafts) = &mut drafts
+                    if let Some(drafts) = drafts
                         && drafts.active.take_if(|draft| draft.run == ended).is_some()
                     {
                         if let Some(pdf) = pdf {
@@ -844,17 +989,17 @@ impl EngineSession {
                 }
                 Event::Checkpoint {
                     run: source,
-                    pid,
+                    engine,
                     cost,
                     pages,
-                    stream,
                     fields,
                 } => {
-                    let registered = self.register(source, pid, cost, pages, stream, &fields);
+                    let registered = self.register(source, engine, cost, pages, &fields);
                     if registered
                         && source == run
-                        && let Some(drafts) = &mut drafts
+                        && let Some(drafts) = drafts
                         && let Some(checkpoint) = self.checkpoints.last_mut()
+                        && checkpoint.engine.can_end()
                         && drafts.wants(cost, pages, &checkpoint.log)
                     {
                         let draft = self.next_run;
@@ -867,8 +1012,16 @@ impl EngineSession {
                                 .join(format!("draft-{draft}.{extension}")),
                         );
                         if let Ok(path) = path
-                            && resume(&mut checkpoint.stream, draft, None, Some((&path, output)))
-                                .is_ok()
+                            && let Ok(process) = checkpoint.engine.resume(
+                                draft,
+                                None,
+                                Some(Draft {
+                                    ending: DRAFT_ENDING,
+                                    output: output.clone(),
+                                    target: path.clone(),
+                                }),
+                                &self.sender,
+                            )
                         {
                             tracing::debug!(pages, ?cost, "started a draft run");
                             // Each draft shows about twice the progress of the last,
@@ -881,26 +1034,23 @@ impl EngineSession {
                                 run: draft,
                                 path,
                                 deadline: Instant::now() + DRAFT_TIMEOUT,
-                                process: None,
+                                process,
                                 cancel: Cancel::default(),
                             });
                         }
                     }
-                    if self.checkpoints.len() > self.limits.checkpoints * 2 {
-                        self.enforce_limit();
-                    }
+                    self.limit_growth();
                 }
             }
         };
-        if let Some(drafts) = &mut drafts {
+        if let Some(drafts) = drafts {
             drafts.stop();
         }
         if result.is_err()
-            && let Some(pid) = engine
+            && let Some(engine) = engine
         {
-            platform::kill(pid);
+            engine.stop();
         }
-        drop(connection);
         if let Some(mut child) = root {
             if result.is_err() {
                 let _ = child.kill();
@@ -909,7 +1059,11 @@ impl EngineSession {
         }
         self.enforce_limit();
         self.enforce_memory_limit();
-        remove_least_recent(&self.runtime.path().join(PACKED), PACKED_BYTES);
+        remove_least_recent(
+            &self.runtime.path().join(PACKED),
+            PACKED_BYTES,
+            fs::Metadata::modified,
+        );
         result
     }
 
@@ -967,14 +1121,13 @@ impl EngineSession {
     fn register(
         &mut self,
         run: u64,
-        pid: i32,
+        engine: Frozen,
         cost: Duration,
         pages: u64,
-        stream: Stream,
         bytes: &[u8],
     ) -> bool {
         let Some(inputs) = self.run_inputs.get(&run).cloned() else {
-            return false; // Dropping the connection ends the process.
+            return false; // Dropping it ends its process.
         };
         let text = String::from_utf8_lossy(bytes);
         match ReadLog::parse(text.split('\0').skip(6), &inputs) {
@@ -988,14 +1141,14 @@ impl EngineSession {
                     log.mismatches(&self.current).into_iter().collect()
                 };
                 self.checkpoints.push(Checkpoint {
-                    pid,
-                    stream,
+                    engine,
                     ended: Arc::default(),
                     cost,
                     pages,
                     log,
                     mismatched,
                     last_used: self.clock,
+                    uses: 0,
                 });
                 true
             }
@@ -1013,26 +1166,32 @@ impl EngineSession {
             match event {
                 Event::Checkpoint {
                     run,
-                    pid,
+                    engine,
                     cost,
-                    stream,
                     fields,
                     pages,
                 } => {
-                    self.register(run, pid, cost, pages, stream, &fields);
-                    if self.checkpoints.len() > self.limits.checkpoints * 2 {
-                        self.enforce_limit();
-                    }
+                    self.register(run, engine, cost, pages, &fields);
+                    self.limit_growth();
                 }
-                Event::Started { pid, .. } => {
-                    platform::kill(pid);
-                }
+                Event::Started { engine, .. } => engine.stop(),
+                #[cfg(portable_checkpoints)]
+                Event::ProgramNeeded { .. } => {}
                 Event::Converted { pdf: Some(pdf), .. } => {
                     let _ = fs::remove_file(pdf);
                 }
                 Event::Finished { .. } | Event::Closed { .. } | Event::Converted { .. } => {}
             }
         }
+    }
+
+    /// Makes room while a run goes on. The rest is done when it ends.
+    fn limit_growth(&mut self) {
+        if self.checkpoints.len() > self.limits.checkpoints * 2 {
+            self.enforce_limit();
+        }
+        #[cfg(portable_checkpoints)]
+        self.release_memory();
     }
 
     /// Keeps a spread of checkpoints within the limit on their number.
@@ -1057,6 +1216,7 @@ impl EngineSession {
         let standings = self.checkpoints.iter().map(|checkpoint| Standing {
             cost: checkpoint.cost,
             last_used: checkpoint.last_used,
+            uses: checkpoint.uses,
             stale: !checkpoint.mismatched.is_empty(),
         });
         eviction_order(
@@ -1066,9 +1226,57 @@ impl EngineSession {
         )
     }
 
-    /// Ends checkpoints until the others fit into the memory limit. Adding up
-    /// their memory takes a while, so the finished build does not wait for it.
+    /// Ends checkpoints until the others fit into the memory limit.
     fn enforce_memory_limit(&mut self) {
+        #[cfg(portable_checkpoints)]
+        self.release_memory();
+        #[cfg(unix)]
+        self.end_processes();
+    }
+
+    #[cfg(portable_checkpoints)]
+    fn release_memory(&mut self) {
+        let memory = |checkpoint: &Checkpoint| match &checkpoint.engine {
+            Frozen::Memory(memory) => Some(memory.memory()),
+            _ => None,
+        };
+        let mut total = self
+            .checkpoints
+            .iter()
+            .filter_map(memory)
+            .map(|(shared, _)| shared)
+            .sum::<u64>();
+        if total <= self.limits.checkpoint_bytes {
+            return;
+        }
+        let order = self.eviction_order();
+        // The last one always stays.
+        let mut victims = HashSet::new();
+        let mut candidates = order.into_iter();
+        while total > self.limits.checkpoint_bytes
+            && candidates.len() > 1
+            && let Some(index) = candidates.next()
+        {
+            // What the others share with it stays.
+            let Some((_, private)) = memory(&self.checkpoints[index]) else {
+                continue;
+            };
+            total = total.saturating_sub(private);
+            victims.insert(index);
+            // The next one may now be alone with something that both had.
+            self.checkpoints[index].engine = Frozen::Gone;
+        }
+        let mut index = 0;
+        self.checkpoints.retain(|_| {
+            index += 1;
+            !victims.contains(&(index - 1))
+        });
+    }
+
+    /// Adding up the memory of processes takes a while, so the finished build does not wait
+    /// for it.
+    #[cfg(unix)]
+    fn end_processes(&mut self) {
         if self.measuring.swap(true, Ordering::Relaxed) {
             return;
         }
@@ -1077,8 +1285,13 @@ impl EngineSession {
             .into_iter()
             .filter_map(|index| {
                 let checkpoint = &self.checkpoints[index];
-                let stream = checkpoint.stream.try_clone().ok()?;
-                Some((checkpoint.pid, stream, checkpoint.ended.clone()))
+                match &checkpoint.engine {
+                    Frozen::Process { pid, stream } => {
+                        Some((*pid, stream.try_clone().ok()?, checkpoint.ended.clone()))
+                    }
+                    #[cfg(portable_checkpoints)]
+                    _ => None,
+                }
             })
             .collect();
         let (limit, measuring) = (self.limits.checkpoint_bytes, self.measuring.clone());
@@ -1184,6 +1397,7 @@ impl Drop for EngineSession {
         self.closing.store(true, Ordering::Relaxed);
         // Closing a checkpoint's connection is its exit signal.
         self.checkpoints.clear();
+        #[cfg(unix)]
         if let Some(acceptor) = self.acceptor.take()
             && Stream::connect(self.runtime.path().join("socket")).is_ok()
         {
@@ -1198,13 +1412,15 @@ impl Drop for EngineSession {
 struct Standing {
     cost: Duration,
     last_used: u64,
+    uses: u32,
     /// The project has changed before it.
     stale: bool,
 }
 
 /// Sorts checkpoints so that the least useful ones come first: stale branches,
 /// then whichever one saves the least time over its predecessor. Recently used
-/// and recently created ones are near the cursor and count for more.
+/// and recently created ones are near the cursor and count for more. So does the one
+/// from which second passes start.
 fn eviction_order(standings: &[Standing], newest: u64, limit: usize) -> Vec<usize> {
     let (mut order, mut current) =
         (0..standings.len()).partition::<Vec<_>, _>(|index| standings[*index].stale);
@@ -1218,7 +1434,8 @@ fn eviction_order(standings: &[Standing], newest: u64, limit: usize) -> Vec<usiz
                 .map_or(Duration::ZERO, |previous| standings[current[previous]].cost);
             let gap = standing.cost.saturating_sub(before);
             let age = newest.saturating_sub(standing.last_used);
-            gap.as_secs_f64() / (1.0 + age as f64 / limit.max(1) as f64)
+            gap.as_secs_f64() * f64::from(1 + standing.uses)
+                / (1.0 + age as f64 / limit.max(1) as f64)
         };
         let least = (0..current.len())
             .min_by(|&left, &right| value(left).total_cmp(&value(right)))
@@ -1229,6 +1446,7 @@ fn eviction_order(standings: &[Standing], newest: u64, limit: usize) -> Vec<usiz
 }
 
 /// The last one always stays.
+#[cfg(unix)]
 fn end_until_they_fit(mut candidates: VecDeque<(i32, Stream, Arc<AtomicBool>)>, limit: u64) {
     loop {
         let sizes = candidates
@@ -1274,31 +1492,6 @@ fn convert_draft(converter: &Converter, draft: &ActiveDraft, events: &Sender<Eve
     });
 }
 
-/// Continues from a checkpoint, or ends the document there and stores its PDF
-/// at the first path of `draft`.
-fn resume(
-    stream: &mut Stream,
-    run: u64,
-    mark: Option<&Mark>,
-    draft: Option<(&Utf8Path, &Utf8Path)>,
-) -> io::Result<()> {
-    let (offset, path) = mark.map_or((0, ""), |mark| (mark.offset, mark.path.as_str()));
-    let (target, pdf, ending) = draft.map_or(("", "", ""), |(target, pdf)| {
-        (target.as_str(), pdf.as_str(), DRAFT_ENDING)
-    });
-    let command = format!("{run}\0{offset}\0{path}\0{target}\0{pdf}\0{ending}\0");
-    let mut frame = (command.len() as u32).to_ne_bytes().to_vec();
-    frame.extend_from_slice(command.as_bytes());
-    stream.write_all(&frame)?;
-    stream.set_read_timeout(Some(Duration::from_secs(10)))?;
-    let mut status = [0];
-    stream.read_exact(&mut status)?;
-    if status != *b"+" {
-        return Err(io::Error::other("the checkpoint could not fork"));
-    }
-    Ok(())
-}
-
 #[cfg(unix)]
 fn read_frame(stream: &mut Stream) -> io::Result<Vec<u8>> {
     let mut length = [0; 4];
@@ -1313,14 +1506,18 @@ fn read_frame(stream: &mut Stream) -> io::Result<Vec<u8>> {
 }
 
 /// Removes the files that were not used for longest, until the others fit.
-fn remove_least_recent(directory: &Path, limit: u64) {
+pub fn remove_least_recent(
+    directory: &Path,
+    limit: u64,
+    used: fn(&fs::Metadata) -> std::io::Result<SystemTime>,
+) {
     let mut files = fs::read_dir(directory)
         .into_iter()
         .flatten()
         .flatten()
         .filter_map(|entry| {
             let metadata = entry.metadata().ok()?;
-            Some((metadata.modified().ok()?, metadata.len(), entry.path()))
+            Some((used(&metadata).ok()?, metadata.len(), entry.path()))
         })
         .collect::<Vec<_>>();
     files.sort_by(|left, right| right.cmp(left));
@@ -1377,10 +1574,12 @@ fn accept_engines(listener: &Listener, events: &Sender<Event>, closing: &AtomicB
         let event = if frame.starts_with(b"C\0") {
             Event::Checkpoint {
                 run,
-                pid: number(4) as i32,
+                engine: Frozen::Process {
+                    pid: number(4) as i32,
+                    stream,
+                },
                 cost: Duration::from_micros(number(3)),
                 pages: number(5),
-                stream,
                 fields: frame,
             }
         } else if frame.starts_with(b"R\0") {
@@ -1389,8 +1588,10 @@ fn accept_engines(listener: &Listener, events: &Sender<Event>, closing: &AtomicB
             };
             let started = Event::Started {
                 run,
-                pid: number(2) as i32,
-                stream,
+                engine: Running::Process {
+                    pid: number(2) as i32,
+                    stream,
+                },
             };
             if events.send(started).is_err() {
                 return;
@@ -1422,6 +1623,7 @@ mod tests {
         let standing = |cost, last_used, stale| Standing {
             cost: Duration::from_millis(cost),
             last_used,
+            uses: 0,
             stale,
         };
         let standings = [
@@ -1436,6 +1638,14 @@ mod tests {
         let even = [100, 200, 300, 400].map(|cost| standing(cost, 1, false));
         let order = eviction_order(&even, 1, 24);
         assert!(order[0].abs_diff(order[1]) > 1, "{order:?}");
+        // Later passes start from the first one again and again.
+        let mut long = (1..=20)
+            .map(|step| standing(step * 400, 60 + step, false))
+            .collect::<Vec<_>>();
+        long[0].last_used = 1;
+        assert_eq!(eviction_order(&long, 80, 24)[0], 0);
+        long[0].uses = 3;
+        assert_ne!(eviction_order(&long, 80, 24)[0], 0);
     }
 
     #[test]
@@ -1453,15 +1663,14 @@ mod tests {
                 .unwrap();
         }
         let exists = |name: &str| directory.path().join(name).exists();
-        remove_least_recent(directory.path(), 300);
+        remove_least_recent(directory.path(), 300, fs::Metadata::modified);
         assert!(exists("old") && exists("middle") && exists("new"));
-        remove_least_recent(directory.path(), 250);
+        remove_least_recent(directory.path(), 250, fs::Metadata::modified);
         assert!(!exists("old") && exists("middle") && exists("new"));
-        remove_least_recent(directory.path(), 99);
+        remove_least_recent(directory.path(), 99, fs::Metadata::modified);
         assert!(!exists("middle") && !exists("new"));
     }
 
-    #[cfg(unix)]
     #[cfg(unix)]
     #[test]
     fn sessions_that_start_together_keep_their_runtimes() {

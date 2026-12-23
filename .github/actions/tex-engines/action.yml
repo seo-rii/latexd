@@ -1,0 +1,30 @@
+name: Compile TeX engines for WebAssembly
+description: Compiles the engines of TeX Live into target/tex/engine.
+
+runs:
+  using: composite
+  steps:
+    - name: Restore the engines
+      id: engines
+      uses: actions/cache@v4
+      with:
+        path: target/tex/engine/*.wasm
+        key: tex-engines-${{ hashFiles('.github/actions/tex-engines/**', 'web/tex/**', 'crates/tex-native-session/shim/images.h') }}
+
+    - name: Install a compiler for WebAssembly
+      if: steps.engines.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq --no-install-recommends \
+          clang lld llvm wasi-libc libclang-rt-18-dev-wasm32 libc++-18-dev-wasm32 libc++abi-18-dev-wasm32 \
+          binaryen bison flex g++ make libpng-dev zlib1g-dev dpkg-dev
+
+    - name: Compile the engines
+      if: steps.engines.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/tex/sources"
+        (cd "$RUNNER_TEMP/tex/sources" && apt-get source -qq texlive-bin zlib libpng1.6)
+        web/tex/compile.sh "$RUNNER_TEMP/tex/sources" target/tex/engine

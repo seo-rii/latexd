@@ -5,12 +5,17 @@ use std::{env, path::PathBuf};
 fn main() {
     println!("cargo:rerun-if-changed=shim");
     println!("cargo:rustc-check-cfg=cfg(native_checkpoints)");
+    println!("cargo:rustc-check-cfg=cfg(portable_checkpoints)");
+    let os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    // These systems cannot copy a running process. Elsewhere only the tests ask for it.
+    if matches!(&*os, "macos" | "windows") || env::var_os("CARGO_FEATURE_PORTABLE").is_some() {
+        println!("cargo:rustc-cfg=portable_checkpoints");
+    }
     // Lets the tests cover what other systems do.
     println!("cargo:rerun-if-env-changed=LATEXD_WITHOUT_CHECKPOINTS");
     if env::var_os("LATEXD_WITHOUT_CHECKPOINTS").is_some() {
         return;
     }
-    let os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     let env_abi = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
     if os != "linux" || env_abi != "gnu" {
         return;

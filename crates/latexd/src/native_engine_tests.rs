@@ -171,7 +171,7 @@ async fn native_edits_replace_only_the_pages_they_change() {
     let meta = daemon.build_meta(second.rev);
     assert_eq!(meta["renderer_reused_page_count"], 8);
     assert_eq!(meta["native"]["converged"], true);
-    if tex_native_session::checkpoints_supported() {
+    if checkpoints() {
         assert!(meta["native"]["passes_us"][0][0].as_u64().unwrap() > 0);
     }
 
@@ -339,6 +339,12 @@ async fn native_previews_keep_up_with_constant_edits() {
     assert!(commit.expect("a preview is published while typing").rev > first.rev);
 }
 
+/// Whether edits start from checkpoints. Without waiting, the first builds may do without them.
+fn checkpoints() -> bool {
+    let program = which::which("pdflatex").unwrap();
+    tex_native_session::wait_for_checkpoints(camino::Utf8Path::from_path(&program).unwrap())
+}
+
 /// Pages that keep the engine busy for a while each.
 fn slow_pages(count: usize) -> String {
     linked_pages(count)
@@ -353,7 +359,7 @@ fn slow_pages(count: usize) -> String {
 #[tokio::test]
 #[ignore = "requires installed pdflatex"]
 async fn native_drafts_show_the_edited_page_before_the_build_ends() {
-    if !tex_native_session::checkpoints_supported() {
+    if !checkpoints() {
         return;
     }
     let source = slow_pages(16)

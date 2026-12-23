@@ -1,4 +1,4 @@
-# ADR: Incremental previews from checkpoints of unmodified TeX engines
+# ADR: Incremental previews from checkpoints of TeX engines
 
 Date: 2026-12-23. Status: accepted; implemented for the daemon and the browser.
 
@@ -79,23 +79,40 @@ pdf.js and exchanges only the pages that changed.
 - **Tectonic or latexmk.** Correct, and a full build for every edit.
 - **Stop when the document is the same again.** An edit near the start still typesets
   everything behind it. When the state after a page equals that of the previous build, the
-  rest could be taken from there. An unmodified engine does not offer its state for a
+  rest could be taken from there. An installed engine does not offer its state for a
   comparison, and its raw memory also differs where it does not matter, for example in
   addresses and buffers. The gain would also be small: when the document is the same again,
   the later pages that can be seen are already right. Drafts show the edited page early
   instead.
 
-### In the browser
+### Where a process cannot be copied
 
-The browser-only viewer cannot start programs, so it runs pdfTeX and BibTeX compiled for
-WebAssembly, also unmodified. A worker plays the operating system. At the start of an input
-line it can stop the engine with Binaryen's Asyncify, copy its memory, and later continue
-from the copy, so the same rules for checkpoints, passes, drafts, and images apply. The
-worker looks for messages at each checkpoint. A newer version of the project stops the
-running build, unless neither it nor the build before has shown a page. Someone who types
-without a pause therefore still sees pages change.
+Windows has no `fork`, macOS does not preload libraries into programs that are signed with
+the hardened runtime, and a browser starts no programs at all. There, pdfTeX itself runs as
+WebAssembly: in the daemon with [wasmtime](https://wasmtime.dev), in the browser-only viewer
+in a worker. The host plays the operating system and hands out input files line by line. All
+that such an engine knows is one block of memory, so a copy of it is a checkpoint, together
+with the open files. Checkpoints share the parts that are equal.
+
+A copy of the memory does not include the stack of calls. We first unwound and rewound it
+with Binaryen's Asyncify, which made TeX more than twice as slow. Now the main loop of TeX
+calls the host when it has read a line. There, TeX keeps everything in global variables, so
+nothing on the stack is needed again. This call is the only change to pdfTeX
+([`between_lines.sed`](../web/tex/between_lines.sed)). No checkpoint is possible while TeX
+collects the argument of a macro, so an edit there continues from a line before the macro.
+The same rules for passes, drafts, and images apply as on Linux.
+
+The daemon uses the packages, fonts, and settings of the installed TeX Live, and only pdfTeX
+is that of TeX Live 2023. The first document waits for nothing: until the engine is compiled
+and has its LaTeX format, which happens once, documents are typeset with the installed
+engine. A document that starts another program, such as `kpsewhich` through `\input|`, goes
+back to the installed engine too. BibTeX and biber are always the installed ones.
+
+The worker in the browser looks for messages at each checkpoint. A newer version of the
+project stops the running build, unless neither it nor the build before has shown a page.
+Someone who types without a pause therefore still sees pages change.
 [`web/tex/README.md`](../web/tex/README.md) describes the parts. pdfTeX is licensed under
-the GPL. It is a separate program next to the viewer, and
+the GPL. It is a separate program next to the daemon and the viewer, and
 [`NOTICE.txt`](../web/tex/NOTICE.txt) points to its sources.
 
 ## Evidence
@@ -164,12 +181,8 @@ In the order in which we expect it to matter:
    behind it. Finished pages appear at least every second, but nothing appears while TeX
    computes a figure. In one of the papers, two plots take nine seconds. The `external`
    library of TikZ avoids this, and needs shell escape.
-2. **Checkpoints on macOS and Windows.** They need a preloaded library and `fork`.
-   Windows has no `fork`, and macOS does not preload libraries into programs that are signed
-   with the hardened runtime. The way of the browser, an engine that can be stopped and
-   copied, might work on both. We have not tried it.
-3. **Other engines in the browser.** XeLaTeX, LuaLaTeX, and biber are not compiled for
-   WebAssembly.
+2. **Other engines for WebAssembly.** XeLaTeX and LuaLaTeX start from the beginning on macOS
+   and Windows, and they and biber are missing in the browser.
 
 ## Known limits
 

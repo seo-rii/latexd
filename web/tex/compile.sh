@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Compiles pdfTeX and BibTeX for WebAssembly from the unmodified sources of TeX Live.
+# Compiles pdfTeX and BibTeX for WebAssembly from the sources of TeX Live. The only change is a call
+# in the main loop of TeX, where a system can copy the engine.
 #
 #   compile.sh <sources> <output>
 #
@@ -48,7 +49,7 @@ fi
 objects=$out/objects
 include=$out/include
 rm -rf "$objects" "$include"
-mkdir -p "$objects"/{pdftex,bibtex,web2c,kpathsea} "$include"/{kpathsea,w2c,png}
+mkdir -p "$objects"/{source,pdftex,bibtex,web2c,kpathsea} "$include"/{kpathsea,w2c,png}
 
 # The configuration is that of this machine, apart from what differs in WebAssembly.
 absent='IPC|HAVE_PWD_H|HAVE_SYS_WAIT_H|HAVE_SYS_TIMEB_H|HAVE_FTIME|HAVE_MKSTEMP|HAVE_MKDTEMP|HAVE_MKTEMP|HAVE_GETWD|HAVE_SETLOCALE'
@@ -90,9 +91,16 @@ compile() { # <compiler> <optimization> <object> <source> <flags...>
 }
 
 # TeX itself is compiled for speed and everything else for size.
-for name in pdftexini pdftex0 pdftex-pool; do
-  compile clang -O2 "pdftex/$name" "$native/texk/web2c/$name.c" "${engine[@]}"
+for name in pdftexini pdftex0; do
+  sed -f "$here/between_lines.sed" "$native/texk/web2c/$name.c" > "$objects/source/$name.c"
+  if ! grep -q latexd_continues "$objects/source/$name.c"; then
+    echo "$name.c does not have the expected form" >&2
+    exit 1
+  fi
+  compile clang -O2 "pdftex/$name" "$objects/source/$name.c" "${engine[@]}"
 done
+compile clang -O2 pdftex/pdftex-pool "$native/texk/web2c/pdftex-pool.c" "${engine[@]}"
+compile clang -O2 pdftex/checkpoint "$here/checkpoint.c"
 compile clang -O2 pdftex/pdftexextra "$web2c/pdftexdir/pdftexextra.c" "${engine[@]}"
 compile clang -Oz pdftex/synctex "$web2c/synctexdir/synctex.c" "${engine[@]}"
 compile clang -Oz pdftex/md5 "$web2c/libmd5/md5.c" "${tex[@]}"
@@ -140,7 +148,7 @@ link() { # <name> <flags...>
   shift
   clang++ --target=wasm32-wasi -o "$objects/$name.wasm" "$objects/$name"/*.o "$objects/kpathsea/system.o" "$@" \
     "$objects/web2c.a" "$objects/kpathsea.a" -mmutable-globals \
-    -Wl,--gc-sections -Wl,-z,stack-size=4194304 -Wl,--export=__stack_pointer -Wl,--export=latexd_unwind \
+    -Wl,--gc-sections -Wl,-z,stack-size=4194304 -Wl,--export=__stack_pointer \
     -lwasi-emulated-signal -lwasi-emulated-process-clocks -lwasi-emulated-getpid
 }
 # Pictures that were compressed in an earlier run are not compressed again.
@@ -151,10 +159,8 @@ for name in deflate deflateInit_ deflateReset deflateEnd compress2 png_read_upda
 done
 link pdftex "${images[@]}" -Wl,--export=totalpages
 link bibtex
-# Asyncify lets the engine stop in the middle of reading a file, which is where checkpoints are taken.
 features=(--enable-mutable-globals --enable-bulk-memory --enable-sign-ext --enable-nontrapping-float-to-int)
-wasm-opt "${features[@]}" --asyncify --pass-arg=asyncify-imports@wasi_snapshot_preview1.fd_read \
-  -O2 --strip-debug --strip-producers -o "$out/pdftex.wasm" "$objects/pdftex.wasm" &
+wasm-opt "${features[@]}" -O2 --strip-debug --strip-producers -o "$out/pdftex.wasm" "$objects/pdftex.wasm" &
 wasm-opt "${features[@]}" -Oz --strip-debug --strip-producers -o "$out/bibtex.wasm" "$objects/bibtex.wasm" &
 wait
 ls -l "$out"/*.wasm

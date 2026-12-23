@@ -313,6 +313,9 @@ writeFileSync(path.join(output, "index.json"), JSON.stringify({
   core: 0,
   packs
 }));
+// For the daemon, which looks for engines under these names.
+mkdirSync(path.join(output, "engines"));
+writeFileSync(path.join(output, "engines", "pdftex.wasm"), engineBytes);
 writeFileSync(path.join(output, "README.txt"), readFileSync(path.join(settings, "NOTICE.txt")));
 const total = packs.reduce((sum, pack) => sum + pack.size, 0);
 console.log(`${files.size} files in ${packs.length} packs, ${(total / 1e6).toFixed(1)} MB, core ${(packs[0].size / 1e6).toFixed(1)} MB`);

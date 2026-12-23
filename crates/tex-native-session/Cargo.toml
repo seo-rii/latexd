@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 build = "build.rs"
 
+[features]
+# Runs engines for WebAssembly, as on macOS and Windows, where it is always included.
+portable = ["dep:wasmtime"]
+
 [dependencies]
 anyhow.workspace = true
 blake3.workspace = true
@@ -13,10 +17,14 @@ libc = "0.2"
 serde.workspace = true
 tempfile.workspace = true
 tracing.workspace = true
+wasmtime = { workspace = true, optional = true }
 which.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["process"] }
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+wasmtime.workspace = true
 
 [build-dependencies]
 cc = "1"

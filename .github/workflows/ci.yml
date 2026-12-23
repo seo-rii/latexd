@@ -202,8 +202,67 @@ jobs:
           LATEXD_WITHOUT_CHECKPOINTS: "1"
         run: cargo test -p tex-native-session -- --include-ignored
 
+  tex-engines:
+    name: Compile TeX Engines for WebAssembly
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Compile the engines
+        uses: ./.github/actions/tex-engines
+
+      - name: Hand them to the other jobs
+        uses: actions/upload-artifact@v4
+        with:
+          name: tex-engines
+          path: target/tex/engine/*.wasm
+          retention-days: 7
+
+  portable-engine:
+    name: Portable TeX Engine Test
+    needs: tex-engines
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.94.0
+
+      - name: Restore Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install TeX Live engines
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            texlive-latex-base texlive-latex-recommended texlive-fonts-recommended texlive-luatex lmodern ghostscript
+
+      - name: Get the engines for WebAssembly
+        uses: actions/download-artifact@v4
+        with:
+          name: tex-engines
+          path: target/tex/engine
+
+      # What macOS and Windows do, where a running process cannot be copied.
+      - name: Compare incremental builds with clean builds
+        env:
+          LATEXD_WITHOUT_CHECKPOINTS: "1"
+          LATEXD_ENGINES: ${{ github.workspace }}/target/tex/engine
+          LATEXD_REQUIRE_CHECKPOINTS: "1"
+        run: >
+          cargo test -p tex-native-session --features portable -- --include-ignored
+          --skip xelatex --skip lualatex
+
   other-systems:
     name: Native TeX Engine Test (${{ matrix.os }})
+    needs: tex-engines
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -233,6 +292,28 @@ jobs:
 
       - name: Test live previews of native engines
         if: ${{ !cancelled() }}
+        run: cargo test -p latexd --lib native_ -- --include-ignored
+
+      - name: Get the engines for WebAssembly
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v4
+        with:
+          name: tex-engines
+          path: target/tex/engine
+
+      - name: Compare incremental builds with clean builds
+        if: ${{ !cancelled() }}
+        env:
+          LATEXD_ENGINES: ${{ github.workspace }}/target/tex/engine
+          LATEXD_REQUIRE_CHECKPOINTS: "1"
+        run: >
+          cargo test -p tex-native-session --no-fail-fast -- --include-ignored
+          --skip dvips --skip xelatex --skip lualatex
+
+      - name: Test live previews with checkpoints
+        if: ${{ !cancelled() }}
+        env:
+          LATEXD_ENGINES: ${{ github.workspace }}/target/tex/engine
         run: cargo test -p latexd --lib native_ -- --include-ignored
 
   web:

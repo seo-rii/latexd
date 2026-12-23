@@ -84,7 +84,14 @@ impl Project {
         );
         config.epoch = Some(1_700_000_000);
         configure(&mut config);
-        DocumentBuilder::new(config).unwrap()
+        let builder = DocumentBuilder::new(config).unwrap();
+        // Compared builds have to use the same engine.
+        let checkpoints = builder.wait_for_checkpoints();
+        let required = std::env::var_os("LATEXD_REQUIRE_CHECKPOINTS").is_some()
+            && builder.config().limits.use_checkpoints
+            && matches!(engine, EngineKind::PdfLatex | EngineKind::LatexDvips);
+        assert!(checkpoints || !required, "the engine cannot be used");
+        builder
     }
 
     fn build(&self, builder: &mut DocumentBuilder) -> BuildReport {
@@ -95,7 +102,11 @@ impl Project {
     fn check(&mut self, builder: &mut DocumentBuilder) -> BuildReport {
         let report = self.build(builder);
         let engine = builder.config().engine;
-        let mut clean = self.builder(engine, |_| {});
+        // Where processes cannot be copied, a build without checkpoints uses another engine.
+        let use_checkpoints = checkpoints_supported() || builder.config().limits.use_checkpoints;
+        let mut clean = self.builder(engine, |config| {
+            config.limits.use_checkpoints = use_checkpoints;
+        });
         let clean = self.build(&mut clean);
         assert!(report.converged && clean.converged);
         assert_eq!(report.has_errors(), clean.has_errors());
@@ -166,7 +177,7 @@ fn edits_match_clean_builds(engine: EngineKind, preamble: &str) {
         "Paragraph 40 now states",
     );
     let report = project.check(&mut builder);
-    assert_eq!(resumed(&report), checkpoints_supported());
+    assert_eq!(resumed(&report), builder.wait_for_checkpoints());
 
     project.replace(
         "main.tex",
@@ -189,7 +200,7 @@ fn edits_match_clean_builds(engine: EngineKind, preamble: &str) {
     assert!(!report.unchanged && report.passes.is_empty());
     project.replace("main.tex", "Paragraph 50 explains", "Paragraph 50 tells");
     let report = project.check(&mut builder);
-    assert_eq!(resumed(&report), checkpoints_supported());
+    assert_eq!(resumed(&report), builder.wait_for_checkpoints());
     assert_eq!(
         report.passes.len(),
         1,
@@ -342,7 +353,7 @@ fn endless_documents_are_stopped_without_losing_the_session() {
 
     project.replace("main.tex", "\\loop\\iftrue\\repeat ", "Paragraph 50 never ");
     let report = project.check(&mut builder);
-    assert_eq!(resumed(&report), checkpoints_supported());
+    assert_eq!(resumed(&report), builder.wait_for_checkpoints());
 }
 
 #[test]
@@ -413,12 +424,12 @@ fn build_with_drafts(
 }
 
 fn drafts_show_finished_pages(engine: EngineKind) {
-    if !checkpoints_supported() {
-        return;
-    }
     let mut project = Project::new("main.tex");
     project.write("main.tex", slow_article(12, false));
     let mut builder = project.builder(engine, |_| {});
+    if !builder.wait_for_checkpoints() {
+        return;
+    }
     let (cold, report) = build_with_drafts(&project, &mut builder);
     assert!(report.converged);
     assert!(!cold.is_empty(), "a slow first build shows its first pages");
@@ -475,12 +486,12 @@ fn lualatex_drafts_show_finished_pages() {
 #[test]
 #[ignore = "requires installed pdflatex"]
 fn drafts_show_new_references_before_the_second_pass_ends() {
-    if !checkpoints_supported() {
-        return;
-    }
     let mut project = Project::new("main.tex");
     project.write("main.tex", slow_article(12, true));
     let mut builder = project.builder(EngineKind::PdfLatex, |_| {});
+    if !builder.wait_for_checkpoints() {
+        return;
+    }
     assert!(build_with_drafts(&project, &mut builder).1.converged);
 
     // The second page refers to an item near the end, which gets another number.
@@ -510,9 +521,6 @@ fn drafts_show_new_references_before_the_second_pass_ends() {
 #[test]
 #[ignore = "requires installed pdflatex"]
 fn drafts_do_not_run_class_code_for_the_end_of_a_document() {
-    if !checkpoints_supported() {
-        return;
-    }
     let mut project = Project::new("main.tex");
     // REVTeX and AASTeX read the rest of `\enddocument` from this hook.
     let source = slow_article(12, false).replace(
@@ -522,6 +530,9 @@ fn drafts_do_not_run_class_code_for_the_end_of_a_document() {
     );
     project.write("main.tex", source);
     let mut builder = project.builder(EngineKind::PdfLatex, |_| {});
+    if !builder.wait_for_checkpoints() {
+        return;
+    }
     let (drafts, report) = build_with_drafts(&project, &mut builder);
     assert!(report.converged);
     assert!(!drafts.is_empty());
@@ -530,9 +541,6 @@ fn drafts_do_not_run_class_code_for_the_end_of_a_document() {
 #[test]
 #[ignore = "requires installed pdflatex"]
 fn an_edited_page_is_shown_before_the_next_one_is_finished() {
-    if !checkpoints_supported() {
-        return;
-    }
     let mut project = Project::new("main.tex");
     let slow_page = "\\work\n".repeat(30);
     project.write(
@@ -545,6 +553,9 @@ fn an_edited_page_is_shown_before_the_next_one_is_finished() {
         ),
     );
     let mut builder = project.builder(EngineKind::PdfLatex, |_| {});
+    if !builder.wait_for_checkpoints() {
+        return;
+    }
     build_with_drafts(&project, &mut builder);
 
     project.replace("main.tex", "Edited here", "Changed here");
@@ -579,12 +590,12 @@ fn slow_passes_are_shown_before_references_settle() {
 #[test]
 #[ignore = "requires installed pdflatex"]
 fn checkpoints_stay_within_the_memory_limit() {
-    if !checkpoints_supported() {
-        return;
-    }
     let mut project = Project::new("main.tex");
     project.write("main.tex", slow_article(12, false));
     let mut free = project.builder(EngineKind::PdfLatex, |_| {});
+    if !free.wait_for_checkpoints() {
+        return;
+    }
     project.build(&mut free);
     let mut builder = project.builder(EngineKind::PdfLatex, |config| {
         config.limits.checkpoint_bytes = 1 << 20;
@@ -716,12 +727,14 @@ fn images_that_are_not_compressed_again_are_those_of_the_plain_engine() {
             project.replace("main.tex", from, to);
         }
         let report = project.check(&mut builder);
-        let mut plain = project.builder(EngineKind::PdfLatex, |config| {
-            config.limits.use_checkpoints = false;
-        });
-        let plain = project.build(&mut plain);
-        assert!(document_bytes(&report) == document_bytes(&plain));
         assert!(document_bytes(&report).len() > 500_000);
+        if checkpoints_supported() {
+            let mut plain = project.builder(EngineKind::PdfLatex, |config| {
+                config.limits.use_checkpoints = false;
+            });
+            let plain = project.build(&mut plain);
+            assert!(document_bytes(&report) == document_bytes(&plain));
+        }
     }
     project.write("large.png", png(701, 500, TRANSPARENT));
     project.check(&mut builder);
@@ -822,6 +835,9 @@ fn png_files_are_placed_like_the_plain_engine_does() {
                         project.replace("main.tex", from, to);
                     }
                     let report = project.check(&mut builder);
+                    if !checkpoints_supported() {
+                        continue;
+                    }
                     let mut plain = project.builder(engine, |config| {
                         config.limits.use_checkpoints = false;
                     });

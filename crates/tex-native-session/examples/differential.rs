@@ -5,7 +5,8 @@
 //! Usage: differential <project> <toplevel> <pdflatex|xelatex|lualatex|latex> <edits> [seed]
 //! Prints one JSON object. The project itself is only read. `DIFFERENTIAL_KEEP`
 //! names a directory for PDFs that differ, and `DIFFERENTIAL_ONLY_TIME=1` skips
-//! the clean builds. `DIFFERENTIAL_START=0.1` edits only the first tenth of the
+//! the clean builds. `DIFFERENTIAL_PLAIN=1` makes them without checkpoints, with the
+//! installed engine in any case. `DIFFERENTIAL_START=0.1` edits only the first tenth of the
 //! text, so that a long part of the document follows.
 
 use std::{fs, time::Instant};
@@ -14,7 +15,7 @@ use anyhow::{Context, Result, bail};
 use camino::{Utf8Path, Utf8PathBuf};
 use tex_native_session::{
     BuildReport, Cancel, DocumentBuilder, DocumentConfig, EngineKind, RunError, SourceFile,
-    diagnostics::Severity,
+    checkpoints_supported, diagnostics::Severity,
 };
 
 fn main() -> Result<()> {
@@ -36,12 +37,15 @@ fn main() -> Result<()> {
     let base = Utf8Path::from_path(scratch.path()).context("temporary path is not UTF-8")?;
     let live = base.join("project");
     copy_tree(&project, &live)?;
+    let plain = std::env::var_os("DIFFERENTIAL_PLAIN").is_some();
     let configuration = |name: &str| {
         let mut config = DocumentConfig::new(base.join(name), engine, toplevel.clone());
         config.epoch = Some(1_700_000_000);
+        config.limits.use_checkpoints = !plain || name == "live";
         config
     };
     let mut builder = DocumentBuilder::new(configuration("live"))?;
+    let checkpoints = builder.wait_for_checkpoints();
     let start = Instant::now();
     let cold = builder.build(&sources(&live)?, &Cancel::default())?;
     let cold_ms = elapsed(start);
@@ -137,7 +141,8 @@ fn main() -> Result<()> {
     println!(
         "{}",
         serde_json::json!({
-            "pdf": cold.pdf.is_some(), "cold_ms": cold_ms, "cold_passes": cold.passes,
+            "pdf": cold.pdf.is_some(), "copies_processes": checkpoints_supported(),
+        "with_checkpoints": checkpoints, "cold_ms": cold_ms, "cold_passes": cold.passes,
             "cold_tools": cold.tools, "converged": cold.converged, "errors": cold.has_errors(),
             "messages": &messages[..messages.len().min(3)],
             "edits": steps.len(), "matched": matched, "steps": steps,

@@ -1,15 +1,16 @@
 Files in this directory
 
-pdftex-*.wasm and bibtex-*.wasm are pdfTeX and BibTeX of TeX Live 2023, compiled for WebAssembly.
+pdftex-*.wasm, engines/pdftex.wasm and bibtex-*.wasm are pdfTeX and BibTeX of TeX Live 2023, compiled for WebAssembly.
 pdfTeX contains parts of Xpdf, and is linked with kpathsea, libpng and zlib. It is free software under the
 GNU General Public License, version 2 or later. The complete source code is that of the source packages
-texlive-bin, zlib and libpng1.6 of Ubuntu 24.04, which nothing here modifies:
+texlive-bin, zlib and libpng1.6 of Ubuntu 24.04:
 
     https://launchpad.net/ubuntu/noble/+source/texlive-bin
     https://launchpad.net/ubuntu/noble/+source/zlib
     https://launchpad.net/ubuntu/noble/+source/libpng1.6
 
-together with the scripts and the code that connects it to a browser and remembers pictures, in this project:
+together with the scripts and the code that connects it to a browser and remembers pictures, in this project.
+The file between_lines.sed there makes the only change to pdfTeX: its main loop tells when it has read a line.
 
     https://github.com/seo-rii/latexd/tree/main/web/tex
     https://github.com/seo-rii/latexd/blob/main/crates/tex-native-session/shim/images.h

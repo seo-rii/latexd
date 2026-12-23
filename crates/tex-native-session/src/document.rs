@@ -255,6 +255,11 @@ impl DocumentBuilder {
         self.mirror.root()
     }
 
+    /// Whether later builds start from checkpoints. Waits for an engine that is being prepared.
+    pub fn wait_for_checkpoints(&self) -> bool {
+        self.session.wait_for_checkpoints()
+    }
+
     pub fn checkpoint_count(&self) -> usize {
         self.session.checkpoint_count()
     }

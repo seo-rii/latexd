@@ -13,8 +13,11 @@
 
 pub mod diagnostics;
 pub mod document;
+mod handles;
 pub mod mirror;
 mod platform;
+#[cfg(portable_checkpoints)]
+mod portable;
 pub mod session;
 pub mod synctex;
 
@@ -22,6 +25,6 @@ pub use document::{BuildReport, DocumentBuilder, DocumentConfig, EngineKind, Pas
 pub use mirror::{Mirror, SourceFile};
 pub use session::{
     Cancel, EngineCommand, EngineSession, RunError, SessionLimits, checkpoints_supported,
-    local_epoch,
+    local_epoch, wait_for_checkpoints,
 };
 pub use synctex::{SyncItem, parse_synctex};

@@ -152,7 +152,7 @@ test("a missing package is reported", { skip: missing }, async () => {
 test("finished pages are shown before the end of a long build", { skip: missing }, async () => {
   const create = load();
   const engine = create();
-  const files = slowPaper(12, 200_000);
+  const files = slowPaper(12, 600_000);
   const build = async (project: typeof files, outdated?: () => Promise<boolean>) => {
     const drafts: TexDraft[] = [];
     const result = await engine.build(project, "main.tex", { now: NOW, onDraft: (draft) => drafts.push(draft), outdated });
@@ -182,14 +182,15 @@ test("finished pages are shown before the end of a long build", { skip: missing 
 test("a build stops for a newer one, but only after it showed something or if the last one did", { skip: missing }, async () => {
   const create = load();
   const engine = create();
-  let files: Record<string, Uint8Array> = slowPaper(8, 200_000);
+  let files: Record<string, Uint8Array> = slowPaper(8, 1_000_000);
   await engine.build(files, "main.tex", { now: NOW });
   const outdated = async () => true;
   const shown: string[] = [];
   for (const words of ["One", "One two", "One two three", "One two three four"]) {
     files = change(files, "main.tex", /Text 1.*of/.exec(new TextDecoder().decode(files["main.tex"]))![0], `Text 1. ${words} of`);
     const drafts: TexDraft[] = [];
-    assert.equal(await engine.build(files, "main.tex", { now: NOW, onDraft: (draft) => drafts.push(draft), outdated }), null);
+    const result = await engine.build(files, "main.tex", { now: NOW, onDraft: (draft) => drafts.push(draft), outdated });
+    assert.ok(result === null, "the build stopped");
     shown.push(...await Promise.all(drafts.map(async ({ pdf }) => /Text 1\. (.*) of/.exec((await pageTexts(pdf))[1])![1])));
   }
   assert.ok(shown.length >= 2, `shown: ${shown.join(", ")}`);

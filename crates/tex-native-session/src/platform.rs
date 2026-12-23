@@ -2,7 +2,7 @@
 
 use std::time::SystemTime;
 
-use camino::Utf8PathBuf;
+use camino::{Utf8Path, Utf8PathBuf};
 
 /// The moment `now` as if the local time zone were UTC, in seconds. TeX prints
 /// `SOURCE_DATE_EPOCH` in UTC, so this makes `\today` the user's day.
@@ -54,6 +54,47 @@ pub fn slashes(path: Utf8PathBuf) -> Utf8PathBuf {
     }
 }
 
+/// Engines for WebAssembly know only absolute paths with forward slashes, and TeX
+/// separates the paths in a list by colons. There `C:\\texlive` is `/drive-c/texlive`.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn to_guest(path: &Utf8Path) -> String {
+    if !cfg!(windows) {
+        return path.to_string();
+    }
+    drive_to_guest(path.as_str())
+}
+
+/// The path on this system that an engine for WebAssembly means.
+pub fn to_host(path: &str) -> Utf8PathBuf {
+    if !cfg!(windows) {
+        return path.into();
+    }
+    drive_to_host(path).into()
+}
+
+const DRIVE: &str = "/drive-";
+
+fn drive_to_guest(path: &str) -> String {
+    let path = path.replace('\\', "/");
+    match path.split_once(':') {
+        Some((drive, rest)) if drive.len() == 1 => {
+            format!("{DRIVE}{}{rest}", drive.to_ascii_lowercase())
+        }
+        _ => path,
+    }
+}
+
+fn drive_to_host(path: &str) -> String {
+    let Some((drive, rest)) = path
+        .strip_prefix(DRIVE)
+        .and_then(|path| path.split_at_checked(1))
+    else {
+        return path.to_owned();
+    };
+    let rest = if rest.is_empty() { "/" } else { rest };
+    format!("{}:{rest}", drive.to_ascii_uppercase())
+}
+
 #[cfg(unix)]
 pub use std::os::unix::net::{UnixListener as Listener, UnixStream as Stream};
 
@@ -64,8 +105,9 @@ pub fn kill(pid: i32) {
     }
 }
 
-/// Memory of a process in bytes: all of it with shared pages split between
+/// Memory of a process on Linux in bytes: all of it with shared pages split between
 /// their users, and the part that nobody shares.
+#[cfg(unix)]
 pub fn memory(pid: i32) -> Option<(u64, u64)> {
     let summary = std::fs::read_to_string(format!("/proc/{pid}/smaps_rollup")).ok()?;
     let field = |name: &str| {
@@ -84,7 +126,8 @@ pub fn memory(pid: i32) -> Option<(u64, u64)> {
     Some((field("Pss:")?, private))
 }
 
-/// The size of the main memory, if the system tells.
+/// The size of the main memory in bytes, if the system tells.
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn main_memory() -> Option<u64> {
     let summary = std::fs::read_to_string("/proc/meminfo").ok()?;
     let line = summary
@@ -94,54 +137,34 @@ pub fn main_memory() -> Option<u64> {
     Some(kilobytes * 1024)
 }
 
-#[cfg(not(unix))]
-pub use without_checkpoints::{Stream, kill};
-
-/// Engines only connect where they can be checkpointed.
-#[cfg(not(unix))]
-mod without_checkpoints {
-    use std::{
-        io::{Error, ErrorKind, Read, Result, Write},
-        time::Duration,
+/// The size of the main memory in bytes, if the system tells.
+#[cfg(target_os = "macos")]
+pub fn main_memory() -> Option<u64> {
+    let (mut bytes, mut length) = (0u64, size_of::<u64>());
+    // SAFETY: the name ends with a zero, and the result has the size that is passed with it.
+    let status = unsafe {
+        libc::sysctlbyname(
+            c"hw.memsize".as_ptr(),
+            (&raw mut bytes).cast(),
+            &mut length,
+            std::ptr::null_mut(),
+            0,
+        )
     };
+    (status == 0 && bytes > 0).then_some(bytes)
+}
 
-    pub struct Stream(());
-
-    impl Stream {
-        pub fn set_read_timeout(&self, _timeout: Option<Duration>) -> Result<()> {
-            Err(Error::from(ErrorKind::Unsupported))
-        }
-
-        pub fn connect(_path: impl AsRef<std::path::Path>) -> Result<Self> {
-            Err(Error::from(ErrorKind::Unsupported))
-        }
-
-        pub fn try_clone(&self) -> Result<Self> {
-            Err(Error::from(ErrorKind::Unsupported))
-        }
-
-        pub fn shutdown(&self, _how: std::net::Shutdown) -> Result<()> {
-            Ok(())
-        }
+/// The size of the main memory in bytes, if the system tells.
+#[cfg(windows)]
+pub fn main_memory() -> Option<u64> {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetPhysicallyInstalledSystemMemory(kilobytes: *mut u64) -> i32;
     }
-
-    impl Read for Stream {
-        fn read(&mut self, _buffer: &mut [u8]) -> Result<usize> {
-            Err(Error::from(ErrorKind::Unsupported))
-        }
-    }
-
-    impl Write for Stream {
-        fn write(&mut self, _buffer: &[u8]) -> Result<usize> {
-            Err(Error::from(ErrorKind::Unsupported))
-        }
-
-        fn flush(&mut self) -> Result<()> {
-            Ok(())
-        }
-    }
-
-    pub fn kill(_pid: i32) {}
+    let mut kilobytes = 0;
+    // SAFETY: the function writes one number to a live value.
+    let known = unsafe { GetPhysicallyInstalledSystemMemory(&mut kilobytes) } != 0;
+    (known && kilobytes > 0).then_some(kilobytes * 1024)
 }
 
 #[cfg(test)]
@@ -159,5 +182,19 @@ mod tests {
             assert!(offset <= 14 * 3600, "{offset} seconds on day {days}");
             assert_eq!(offset % 900, 0, "time zones differ by quarters of an hour");
         }
+    }
+
+    #[test]
+    fn drives_are_folders_for_the_engine() {
+        assert_eq!(drive_to_guest(r"C:\texlive\2026"), "/drive-c/texlive/2026");
+        assert_eq!(drive_to_host("/drive-c/texlive/2026"), "C:/texlive/2026");
+        assert_eq!(drive_to_host("/drive-c"), "C:/");
+        assert_eq!(drive_to_host("/tmp"), "/tmp");
+        assert_eq!(drive_to_host("/drive-"), "/drive-");
+    }
+
+    #[test]
+    fn the_main_memory_is_known() {
+        assert!(main_memory().is_some_and(|bytes| bytes > 1 << 28));
     }
 }
