@@ -5305,7 +5305,11 @@ mod live_preview_policy_tests;
 
 #[cfg(test)]
 mod tests {
-    use std::{collections::BTreeMap, fs, process::Command, time::Duration};
+    #[cfg(unix)]
+    use super::run_external_command;
+    #[cfg(unix)]
+    use std::time::Duration;
+    use std::{collections::BTreeMap, fs, process::Command};
 
     use camino::{Utf8Path, Utf8PathBuf};
     use hmr_protocol::{DiagnosticLevel, PagePatchOp, PagePreviewArtifact};
@@ -5349,9 +5353,9 @@ mod tests {
         parse_fls, plan_page_patches, rebase_reused_shipout_checkpoint, rebase_shipout_path_offset,
         remap_render_event_provenance, render_ir_display_list_svg_file_name,
         renderer_unchanged_tail, replay_checkpoint_from_stored, resolve_graphic_asset_materializer,
-        run_external_command, save_checkpoint_bundle_observed, save_source_texts,
-        select_shipout_replay_plan, select_shipout_replay_plan_with_spans,
-        shift_shipout_source_offset, should_capture_shipout_checkpoints,
+        save_checkpoint_bundle_observed, save_source_texts, select_shipout_replay_plan,
+        select_shipout_replay_plan_with_spans, shift_shipout_source_offset,
+        should_capture_shipout_checkpoints,
     };
 
     #[test]

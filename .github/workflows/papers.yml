@@ -25,6 +25,7 @@ jobs:
     name: Edit papers (${{ matrix.shard }})
     # The papers need the packages of this TeX Live.
     runs-on: ubuntu-24.04
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -49,8 +50,9 @@ jobs:
             texlive-latex-base texlive-latex-recommended texlive-latex-extra \
             texlive-fonts-recommended texlive-fonts-extra texlive-bibtex-extra \
             texlive-pictures texlive-plain-generic texlive-pstricks texlive-publishers \
-            texlive-science texlive-lang-greek texlive-xetex texlive-luatex \
-            cm-super lmodern biber ghostscript
+            texlive-science texlive-lang-greek texlive-lang-italian texlive-lang-korean \
+            latex-cjk-common texlive-xetex texlive-luatex cm-super lmodern tex-gyre \
+            biber ghostscript
 
       - name: Restore papers
         uses: actions/cache@v4

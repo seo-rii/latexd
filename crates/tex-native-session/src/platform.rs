@@ -112,6 +112,10 @@ mod without_checkpoints {
             Err(Error::from(ErrorKind::Unsupported))
         }
 
+        pub fn connect(_path: impl AsRef<std::path::Path>) -> Result<Self> {
+            Err(Error::from(ErrorKind::Unsupported))
+        }
+
         pub fn try_clone(&self) -> Result<Self> {
             Err(Error::from(ErrorKind::Unsupported))
         }

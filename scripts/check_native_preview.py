@@ -187,7 +187,8 @@ def edit_paper(daemon, project, scratch, choices, edits, result):
     result["pages"] = len(state["page_artifacts"])
     daemon.listen()
     time.sleep(0.1)
-    sources = [file["file"] for file in state["source_snapshot"] if file["file"].endswith(".tex")]
+    sources = [file["file"] for file in state["source_snapshot"]]
+    sources = [name for name in sources if name.lower().endswith(".tex")]
     # Latin-1 keeps every byte of files in any encoding.
     target = max(
         (project / source for source in sources),

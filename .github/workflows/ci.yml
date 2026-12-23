@@ -170,6 +170,7 @@ jobs:
   native-engine:
     name: Native TeX Engine Test
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Check out repository
@@ -204,6 +205,7 @@ jobs:
   other-systems:
     name: Native TeX Engine Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:

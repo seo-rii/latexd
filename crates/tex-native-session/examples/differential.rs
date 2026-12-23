@@ -12,7 +12,8 @@ use std::{fs, time::Instant};
 use anyhow::{Context, Result, bail};
 use camino::{Utf8Path, Utf8PathBuf};
 use tex_native_session::{
-    BuildReport, Cancel, DocumentBuilder, DocumentConfig, EngineKind, SourceFile,
+    BuildReport, Cancel, DocumentBuilder, DocumentConfig, EngineKind, RunError, SourceFile,
+    diagnostics::Severity,
 };
 
 fn main() -> Result<()> {
@@ -50,7 +51,10 @@ fn main() -> Result<()> {
     let target = cold
         .inputs
         .iter()
-        .filter(|path| path.extension() == Some("tex"))
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("tex"))
+        })
         .filter_map(|path| Some((body_lines(&live, path)?, path.clone())))
         .max_by_key(|(lines, _)| lines.len());
     if let Some((_, target)) = target
@@ -73,7 +77,19 @@ fn main() -> Result<()> {
             let kind = document.edit(step, &mut random)?;
             let inputs = sources(&live)?;
             let start = Instant::now();
-            let report = builder.build(&inputs, &Cancel::default())?;
+            let report = match builder.build(&inputs, &Cancel::default()) {
+                Err(RunError::TimedOut) => {
+                    // The edit may have made a loop. Then a clean build does not end either.
+                    let clean = DocumentBuilder::new(configuration("clean"))?
+                        .build(&inputs, &Cancel::default());
+                    let same = matches!(clean, Err(RunError::TimedOut));
+                    matched += usize::from(same);
+                    steps.push(serde_json::json!({"kind": kind, "endless": true, "same": same}));
+                    document.revert()?;
+                    continue;
+                }
+                result => result.with_context(|| format!("edit {step} ({kind})"))?,
+            };
             let wall_ms = elapsed(start);
             let mut result = serde_json::json!({
                 "kind": kind, "wall_ms": wall_ms, "passes": report.passes,
@@ -104,12 +120,14 @@ fn main() -> Result<()> {
             steps.push(result);
         }
     }
+    let mut messages = cold.messages.iter().collect::<Vec<_>>();
+    messages.sort_by_key(|message| message.severity != Severity::Error);
     println!(
         "{}",
         serde_json::json!({
             "pdf": cold.pdf.is_some(), "cold_ms": cold_ms, "cold_passes": cold.passes,
             "cold_tools": cold.tools, "converged": cold.converged, "errors": cold.has_errors(),
-            "messages": cold.messages.iter().take(3).collect::<Vec<_>>(),
+            "messages": &messages[..messages.len().min(3)],
             "edits": steps.len(), "matched": matched, "steps": steps,
         })
     );
@@ -192,9 +210,7 @@ impl Document<'_> {
             "error" => self.insert_in_prose(random, "\\undefinedcommand ")?,
             "repair" => self.replace(self.target, b"\\undefinedcommand ", b"")?,
             "revert" => {
-                for path in &self.inputs {
-                    fs::copy(self.original.join(path), self.live.join(path))?;
-                }
+                self.revert()?;
                 true
             }
             "letter" => self.insert_in_word(random)?,
@@ -236,6 +252,13 @@ impl Document<'_> {
         next.extend_from_slice(b"% trailing comment\n");
         fs::write(self.live.join(self.target), next)?;
         Ok("comment")
+    }
+
+    fn revert(&self) -> Result<()> {
+        for path in &self.inputs {
+            fs::copy(self.original.join(path), self.live.join(path))?;
+        }
+        Ok(())
     }
 
     fn read(&self, path: &Utf8Path) -> Result<Vec<u8>> {

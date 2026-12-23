@@ -505,11 +505,14 @@ impl EngineSession {
         fs::create_dir(runtime.path().join(PACKED))?;
         let (sender, events) = channel();
         let closing = Arc::new(AtomicBool::new(false));
-        // The socket also marks the directory as being in use.
+        // The socket also marks the directory as being in use. It gets its name when
+        // it accepts connections, because others remove a runtime that refuses them.
         #[cfg(unix)]
         let acceptor = {
-            let listener = Listener::bind(runtime.path().join("socket"))
-                .context("failed to create engine control socket")?;
+            let starting = runtime.path().join("starting");
+            let listener =
+                Listener::bind(&starting).context("failed to create engine control socket")?;
+            fs::rename(starting, runtime.path().join("socket"))?;
             let (closing, sender) = (closing.clone(), sender.clone());
             let accept = move || accept_engines(&listener, &sender, &closing);
             let thread = std::thread::Builder::new().name("latexd-engine-events".into());
@@ -1171,9 +1174,9 @@ impl Drop for EngineSession {
         self.closing.store(true, Ordering::Relaxed);
         // Closing a checkpoint's connection is its exit signal.
         self.checkpoints.clear();
-        #[cfg(unix)]
-        let _ = Stream::connect(self.runtime.path().join("socket"));
-        if let Some(acceptor) = self.acceptor.take() {
+        if let Some(acceptor) = self.acceptor.take()
+            && Stream::connect(self.runtime.path().join("socket")).is_ok()
+        {
             let _ = acceptor.join();
         }
         self.drain_events();
@@ -1446,6 +1449,32 @@ mod tests {
         assert!(!exists("old") && exists("middle") && exists("new"));
         remove_least_recent(directory.path(), 99);
         assert!(!exists("middle") && !exists("new"));
+    }
+
+    #[cfg(unix)]
+    #[cfg(unix)]
+    #[test]
+    fn sessions_that_start_together_keep_their_runtimes() {
+        let start = || {
+            let command = EngineCommand {
+                program: "engine".into(),
+                args: Vec::new(),
+                directory: Utf8PathBuf::new(),
+                recorder: "main.fls".into(),
+            };
+            EngineSession::start(Utf8Path::new("/"), command, SessionLimits::default()).unwrap()
+        };
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    for _ in 0..200 {
+                        let session = start();
+                        std::thread::yield_now();
+                        assert!(session.runtime.path().join("socket").exists());
+                    }
+                });
+            }
+        });
     }
 
     #[cfg(unix)]
