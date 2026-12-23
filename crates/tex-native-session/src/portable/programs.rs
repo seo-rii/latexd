@@ -137,7 +137,8 @@ fn words(command: &str) -> Option<Vec<String>> {
     quote.is_none().then_some(words)
 }
 
-/// `gs -dSAFER ... -sOutputFile=<PDF> <figure> -c quit`, as TeX Live has it in `dvipdfmx.cfg`.
+/// `rungs -dSAFER ... -sOutputFile=<PDF> -- <figure>`, as TeX Live has it in `dvipdfmx.cfg`. In older
+/// versions, the end is `<figure> -c quit`, and Debian has `gs` instead of `rungs`.
 fn ghostscript(command: &str) -> Option<Call> {
     const OUTPUT: &str = "-sOutputFile=";
     let mut arguments = words(command)?;
@@ -145,24 +146,22 @@ fn ghostscript(command: &str) -> Option<Call> {
         return None;
     }
     let program = arguments.remove(0);
-    let end = arguments.len().checked_sub(2)?;
+    let (options, target, figure) = match arguments.as_mut_slice() {
+        [options @ .., target, dashes, figure] if dashes == "--" => (options, target, figure),
+        [options @ .., target, figure, next, last] if next == "-c" && last == "quit" => {
+            (options, target, figure)
+        }
+        _ => return None,
+    };
     let known = ["gs", "rungs", "gswin32c", "gswin64c"].contains(&program.as_str())
-        && arguments[end..] == ["-c", "quit"]
-        && arguments.iter().any(|argument| argument == "-dSAFER");
+        && options.iter().any(|option| option == "-dSAFER")
+        // Anything else would come from a strange name.
+        && options.iter().all(|option| option.starts_with('-') && option != "--" && !option.starts_with(OUTPUT))
+        && !figure.starts_with(['-', '@']);
     if !known {
         return None;
     }
-    // Anything between them would come from a strange name.
-    let [options @ .., target, figure] = &mut arguments[..end] else {
-        return None;
-    };
-    if !options.iter().all(|option| option.starts_with('-'))
-        || !target.starts_with(OUTPUT)
-        || figure.starts_with(['-', '@'])
-    {
-        return None;
-    }
-    let files = [figure.clone(), target[OUTPUT.len()..].to_owned()];
+    let files = [figure.clone(), target.strip_prefix(OUTPUT)?.to_owned()];
     *figure = to_host(&files[0]).into();
     *target = format!("{OUTPUT}{}", to_host(&files[1]));
     Some(Call {
@@ -214,26 +213,31 @@ mod tests {
 
     #[test]
     fn xdvipdfmx_only_starts_a_safe_ghostscript() {
-        let call = ghostscript(
-            "rungs -q -dSAFER -sDEVICE=pdfwrite -sOutputFile='/tmp/a b' 'my figure.eps' -c quit",
-        )
-        .unwrap();
-        assert_eq!(call.program, "rungs");
-        assert_eq!(
-            call.files,
-            Some(["my figure.eps".to_owned(), "/tmp/a b".to_owned()])
-        );
-        assert_eq!(
-            call.arguments[3..5],
-            ["-sOutputFile=/tmp/a b", "my figure.eps"]
-        );
+        for end in ["'my figure.eps' -c quit", "-- 'my figure.eps'"] {
+            let command =
+                format!("rungs -q -dSAFER -sDEVICE=pdfwrite -sOutputFile='/tmp/a b' {end}");
+            let call = ghostscript(&command).unwrap();
+            assert_eq!(call.program, "rungs");
+            assert_eq!(
+                call.files,
+                Some(["my figure.eps".to_owned(), "/tmp/a b".to_owned()])
+            );
+            assert_eq!(call.arguments[3], "-sOutputFile=/tmp/a b");
+            assert!(call.arguments[4..].contains(&"my figure.eps".to_owned()));
+        }
         for command in [
             "rungs -q -sOutputFile='/tmp/a' 'a.eps' -c quit",
+            "rungs -q -sOutputFile='/tmp/a' -- 'a.eps'",
             "rungs -dSAFER -sOutputFile='/tmp/a' 'a' '-dNOSAFER' 'b.eps' -c quit",
             "rungs -dSAFER 'a' -sOutputFile='/tmp/a' 'a.eps' -c quit",
+            "rungs -dSAFER -sOutputFile='/tmp/a' '-a' -sOutputFile='/tmp/b' 'a.eps' -c quit",
+            "rungs -dSAFER 'a' -sOutputFile='/tmp/a' -- 'a.eps'",
+            "rungs -dSAFER -- 'a' -sOutputFile='/tmp/a' -- 'a.eps'",
             "rungs -dSAFER -sOutputFile='/tmp/a' '-dNOSAFER' -c quit",
+            "rungs -dSAFER -sOutputFile='/tmp/a' -- '-dNOSAFER'",
             "rungs -dSAFER -sOutputFile='/tmp/a' 'a.eps'; rm b -c quit",
             "rungs -dSAFER -sOutputFile='/tmp/a' 'a.eps' -c",
+            "rungs -dSAFER -sOutputFile='/tmp/a' 'a.eps'",
             "convert -dSAFER -sOutputFile='/tmp/a' 'a.eps' -c quit",
             "gs",
             "",
