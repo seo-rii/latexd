@@ -555,10 +555,13 @@ fn complete_draft(project: &Project, builder: &mut DocumentBuilder) -> Option<Ve
 
 /// Pages behind slow pictures come early, because a draft shows the pictures of an earlier build.
 fn drafts_show_earlier_pictures(engine: EngineKind) {
+    // A draft of XeLaTeX needs another program, and programs start slowly on Windows.
+    let slow_start = cfg!(windows) && engine == EngineKind::XeLatex;
+    let lines = if slow_start { 5000 } else { 1500 };
     let picture = |colour: &str| {
         format!(
             "\\begin{{figure}}\n\\centering\n\\begin{{tikzpicture}}\n\
-             \\foreach \\i in {{1,...,1500}} {{\n\\draw[{colour}] (0,0) -- (\\i pt/15,1);\n}}\n\
+             \\foreach \\i in {{1,...,{lines}}} {{\n\\draw[{colour}] (0,0) -- (\\i pt/{lines}*100,1);\n}}\n\
              \\end{{tikzpicture}}\n\\caption{{Many lines}}\n\\end{{figure}}\n"
         )
     };

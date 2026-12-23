@@ -1,7 +1,7 @@
 # TeX for WebAssembly
 
-The browser-only viewer builds documents with pdfTeX, XeTeX, LuaTeX, BibTeX and Biber themselves, compiled for WebAssembly. The
-daemon uses the same engines on macOS and Windows, where it cannot copy a running process. This directory holds what is needed
+The browser-only viewer builds documents with pdfTeX, XeTeX, LuaTeX, BibTeX, Biber and Ghostscript themselves, compiled for WebAssembly. The
+daemon uses the same engines of TeX on macOS and Windows, where it cannot copy a running process. This directory holds what is needed
 to compile it. The result is not part of the repository.
 
 On Ubuntu 24.04:
@@ -53,12 +53,16 @@ knows exceptions only in their standard form, so `compile.sh` lets npm fetch a n
 - `fonts.c` replaces fontconfig. XeTeX finds fonts by their names in a list that `build-tex.mjs` makes, or for the
   daemon `crates/tex-native-session/src/portable/fonts.rs`. `luatex.c`
   replaces the parts of LuaTeX that need sockets or call functions of other programs.
-- XeTeX does not write PDF. xdvipdfmx makes it from the output. It leaves out PostScript figures, because there is
-  no Ghostscript.
+- XeTeX does not write PDF. xdvipdfmx makes it from the output.
+- `engines/gs.sh` compiles Ghostscript, which turns PostScript figures into PDF. The engines and xdvipdfmx start it as they
+  do elsewhere, but `system.c` hands the command to the host. `figures.ts` in the viewer runs Ghostscript for it, does
+  what the script `epstopdf` does, and keeps the figures for later runs. No other command is run.
 - `engines/biber.sh` compiles Perl with the modules of Biber that have parts in C into one program. It builds Perl for
   this machine first, which writes some of the C code, and changes the configuration with `biber/config.sh`. The parts
   in Perl are those of the installed packages, without their manuals. `biber/lib` replaces modules that call other
-  programs or make numbers from the time. `biber/start.pl` loads what every bibliography needs. The memory after that
+  programs or make numbers from the time, and those for the older encodings of Chinese, Japanese and Korean. They are
+  tables in C, larger than everything else in Biber together. `biber/tables.pl` writes them into files, and a
+  database fetches the one that it needs. `biber/start.pl` loads what every bibliography needs. The memory after that
   is the start of all runs, so only the first one takes longer.
 - `build-tex.mjs` generates the LaTeX formats and puts packages and fonts into packs. The core packs have what the
   example, `common.tex` and `common-unicode.tex` use. The others are fetched when a document first asks for a file

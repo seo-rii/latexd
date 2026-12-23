@@ -10,8 +10,10 @@
 #include <unistd.h>
 #include <wasi/libc.h>
 
-/* Programs cannot be started. TeX then behaves as if shell escape were off. A daemon that has other
-   engines installed asks for this status instead, and lets one of them do the run. */
+/* Programs cannot be started, but the host may know what a command does. TeX otherwise behaves as if
+   shell escape were off. A daemon that has other engines installed asks for this status instead, and
+   lets one of them do the run. */
+__attribute__((import_module("latexd"), import_name("system"))) int latexd_system(const char *command);
 #define EXIT_PROGRAM_NEEDED 96
 void latexd_need_program(void) {
   const char *wanted = getenv("LATEXD_PROGRAMS");
@@ -20,7 +22,10 @@ void latexd_need_program(void) {
   }
   errno = ENOSYS;
 }
-int system(const char *command) { (void)command; latexd_need_program(); return -1; }
+int system(const char *command) {
+  latexd_need_program();
+  return command ? latexd_system(command) : 0;
+}
 FILE *popen(const char *command, const char *mode) { (void)command; (void)mode; latexd_need_program(); return NULL; }
 int pclose(FILE *stream) { (void)stream; return -1; }
 int pipe(int ends[2]) { (void)ends; latexd_need_program(); return -1; }

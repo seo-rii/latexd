@@ -1,4 +1,5 @@
 import { TexEngine } from "./engine.ts";
+import { usesGhostscript } from "./figures.ts";
 import { PackedLibrary, type TexIndex } from "./library.ts";
 import { PROGRAMS, usesBiber, type TexProgram } from "./programs.ts";
 import type { TexRequest, TexResponse } from "./protocol.ts";
@@ -140,12 +141,14 @@ async function open(assets: string): Promise<Opened> {
     engine,
     load,
     // Without it the engine fetches what it needs on its own.
-    prefetch: (files) => {
+    prefetch: async (files) => {
       if (usesBiber(files)) {
         // It is needed after the first run of TeX.
         void prepare().catch(() => {});
       }
-      return library.prefetch(files, fetchPack).catch(() => {});
+      await Promise.all([
+        library.prefetch(files, fetchPack), ...(usesGhostscript(Object.keys(files)) ? [loadAll(["gs"], index.cores.gs)] : [])
+      ]).catch(() => {});
     }
   };
 }

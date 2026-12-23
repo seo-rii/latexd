@@ -23,3 +23,5 @@ libvariable-magic-perl
 libxml-libxml-perl
 libxml2
 sombok
+ghostscript
+libjpeg9

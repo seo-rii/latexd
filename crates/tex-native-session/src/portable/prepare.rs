@@ -525,7 +525,9 @@ fn environment(
             } else {
                 value
             };
-            (name, value)
+            // Names are the same in any case on Windows, which itself writes `Path`.
+            let is_path = cfg!(windows) && name.eq_ignore_ascii_case("PATH");
+            (if is_path { "PATH".into() } else { name }, value)
         })
         .collect::<Vec<_>>();
     environment.push(("TEXMFCNF".into(), configuration.into()));

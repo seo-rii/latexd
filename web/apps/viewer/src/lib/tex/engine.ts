@@ -1,5 +1,6 @@
 /** Builds LaTeX documents with TeX engines, continuing from checkpoints of earlier runs. */
 import { Drafts, editsOf, PATIENCE_MS } from "./drafts.ts";
+import { Figures } from "./figures.ts";
 import { ImageStore } from "./images.ts";
 import { CODE, installed, Pictures, SLOW_LINE_MS, WORTHWHILE_MS, type SlowLine } from "./pictures.ts";
 import { PROGRAMS, type TexProgram } from "./programs.ts";
@@ -100,6 +101,7 @@ export class TexEngine {
   private entry = "";
   private document = 0;
   private images = new ImageStore();
+  private readonly figures: Figures;
   private pictures = new Pictures();
   private project: Map<string, Uint8Array> = new Map();
   /** Of the last complete run. */
@@ -122,6 +124,7 @@ export class TexEngine {
       isDirectory: (path) => library.isDirectory(path),
       list: (path) => library.list?.(path) ?? []
     };
+    this.figures = new Figures(programs);
   }
 
   /** Resolves to null when the build was stopped because it is outdated. */
@@ -298,6 +301,8 @@ export class TexEngine {
     return { ...result, terminal: `${result.terminal}\nERROR - ${reason} (exit code ${result.exitCode})\n` };
   }
 
+  private readonly execute: TexRun["execute"] = (...command) => this.figures.run(...command);
+
   /** The PDF of a run. Some engines leave it to another program. */
   private print(
     outputs: Map<string, Uint8Array>, inputs: Map<string, Uint8Array>, job: string, now: number
@@ -316,7 +321,8 @@ export class TexEngine {
       arguments: [`/bin/${converter.program}`, "-o", `${job}.pdf`, source],
       environment: this.programs.environment,
       inputs: new Map([...inputs, ...outputs]),
-      now
+      now,
+      execute: this.execute
     });
     const pdf = result.outputs.get(`${job}.pdf`);
     return {
@@ -420,6 +426,7 @@ export class TexEngine {
       inputs,
       now,
       images: this.images,
+      execute: this.execute,
       from,
       onLine
     };

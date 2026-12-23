@@ -8,7 +8,7 @@ export type TexIndex = {
   modules: Record<string, { name: string; size: number }>;
   environment: Record<string, string>;
   /** The packs with what a program needs for common documents. They are loaded with it. */
-  cores: Record<TexProgram | "biber", number[]>;
+  cores: Record<TexProgram | "biber" | "gs", number[]>;
   packs: { name: string; size: number; directories: [string, (string | number)[]][] }[];
 };
 

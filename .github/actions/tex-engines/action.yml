@@ -11,6 +11,7 @@ runs:
         path: |
           target/tex/engine/*.wasm
           target/tex/engine/daemon
+          target/tex/engine/gs
           target/tex/engine/icu
           target/tex/engine/perl
         key: tex-engines-${{ hashFiles('.github/actions/tex-engines/**', 'web/tex/**', 'crates/tex-native-session/shim/images.h') }}

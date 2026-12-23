@@ -124,6 +124,35 @@ test("LuaTeX does not continue inside of a loop that Lua has started", { skip: m
   assert.equal(stable(edited.pdf) === stable((await create().build(files("New."), "main.tex", options))!.pdf), true);
 });
 
+for (const program of Object.keys(PROGRAMS) as TexProgram[]) {
+  test(`PostScript figures are converted with ${program}`, { skip: missing }, async () => {
+    const create = load();
+    const engine = create();
+    const options = { now: NOW, program };
+    const encode = (text: string) => new TextEncoder().encode(text);
+    const figure = (text: string) => encode([
+      "%!PS-Adobe-3.0 EPSF-3.0", "%%BoundingBox: 100 100 200 150", "%%EndComments",
+      `/Helvetica findfont 12 scalefont setfont 110 110 moveto (${text}) show`, "showpage", ""
+    ].join("\n"));
+    const paper = (last: string) => encode([
+      "\\documentclass{article}", "\\usepackage{graphicx}", "\\begin{document}", "First.",
+      "\\includegraphics{figures/a.eps}", "Second.", "\\includegraphics[width=5cm]{figures/b}", last, "\\end{document}"
+    ].join("\n"));
+    let files = { "main.tex": paper("Last."), "figures/a.eps": figure("One"), "figures/b.eps": figure("Two") };
+    const check = async (build: TexBuild, expected: RegExp) => {
+      assert.deepEqual(build.messages, []);
+      assert.match((await pageTexts(build.pdf!)).join(" "), expected);
+      const clean = (await create().build(files, "main.tex", options))!;
+      assert.equal(stable(build.pdf) === stable(clean.pdf), true, String(expected));
+    };
+    await check((await engine.build(files, "main.tex", options))!, /First.*One.*Second.*Two.*Last/);
+    files = { ...files, "main.tex": paper("End.") };
+    await check((await engine.build(files, "main.tex", options))!, /First.*One.*Second.*Two.*End/);
+    files = { ...files, "figures/b.eps": figure("Three") };
+    await check((await engine.build(files, "main.tex", options))!, /First.*One.*Second.*Three.*End/);
+  });
+}
+
 test("errors and pages lead to files of the project", { skip: missing }, async () => {
   const engine = load()();
   const files = {
@@ -201,6 +230,28 @@ test("BibLaTeX gets its bibliography from Biber", { skip: missing }, async () =>
     file: "refs.bib",
     line: 3
   }]);
+});
+
+test("Biber reads databases in the older encodings of East Asia", { skip: missing }, async () => {
+  const engine = load()();
+  for (const [encoding, bytes, name] of [
+    ["euckr", [0xb1, 0xe8, 0xc3, 0xb6, 0xbc, 0xf6], "김철수"], ["sjis", [0x8e, 0x52, 0x93, 0x63], "山田"],
+    ["gbk", [0xcd, 0xf5, 0xd0, 0xa1], "王小"], ["big5", [0xa4, 0xfd, 0xa4, 0x6a], "王大"]
+  ] as [string, number[], string][]) {
+    const [start, end] = ["@book{one, author = {", "}, title = {A Title}, year = 2001}\n"]
+      .map((text) => [...new TextEncoder().encode(text)]);
+    const built = (await engine.build({
+      "main.tex": new TextEncoder().encode([
+        "\\documentclass{article}", "\\usepackage{fontspec}", "\\setmainfont{UnBatang.ttf}",
+        `\\usepackage[bibencoding=${encoding}]{biblatex}`, "\\addbibresource{refs.bib}",
+        "\\begin{document}", "\\nocite{*}", "\\printbibliography", "\\end{document}", ""
+      ].join("\n")),
+      "refs.bib": new Uint8Array([...start, ...bytes, ...end])
+    }, "main.tex", { now: NOW, program: "xelatex" }))!;
+    assert.deepEqual(built.messages.filter(({ severity }) => severity === "error"), []);
+    const text = (await pageTexts(built.pdf!)).join("");
+    assert.ok(text.includes(name), `${encoding}: ${text}`);
+  }
 });
 
 for (const program of Object.keys(PROGRAMS) as TexProgram[]) {

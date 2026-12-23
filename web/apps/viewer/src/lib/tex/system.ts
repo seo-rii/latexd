@@ -22,6 +22,8 @@ export interface TexLibrary {
 export type TexInputs = ReadonlyMap<string, Uint8Array>;
 
 type Output = { bytes: Uint8Array; size: number };
+/** Some programs only look whether they can open a file, so it is not fetched before they read it. */
+type Input = { size: number; bytes: () => Uint8Array };
 type Read = { bytes: Uint8Array; until: number; toEnd: boolean };
 type Descriptor =
   | { kind: "terminal" }
@@ -29,7 +31,7 @@ type Descriptor =
   | {
       kind: "file";
       path: string;
-      input: Uint8Array | null;
+      input: Input | null;
       output: Output | null;
       position: number;
       byLine: boolean;
@@ -85,6 +87,11 @@ export type TexRun = {
   from?: Checkpoint;
   /** Takes the place of all text that the engine has not read yet. */
   ending?: Uint8Array;
+  /**
+   * Does what a command would do that the engine starts. Returns the files that the command writes, or
+   * null when it fails. Without it, all commands do.
+   */
+  execute?: (command: string, read: (path: string) => Uint8Array | null, now: number) => Map<string, Uint8Array> | null;
   /** Lets the clock of the engine go on, and not stand still at `now`. */
   timed?: boolean;
 };
@@ -173,7 +180,10 @@ class System {
   *start(module: WebAssembly.Module): Generator<Checkpoint, TexRunResult, void> {
     const instance = new WebAssembly.Instance(module, {
       wasi_snapshot_preview1: this.imports(),
-      latexd: { checkpoint: (descriptor: number, finished: number) => this.beforeLine(descriptor, finished !== 0) }
+      latexd: {
+        checkpoint: (descriptor: number, finished: number) => this.beforeLine(descriptor, finished !== 0),
+        system: (command: number) => this.execute(command)
+      }
     });
     this.engine = instance.exports as unknown as EngineExports;
     const { engine, run } = this;
@@ -220,9 +230,29 @@ class System {
       return;
     }
     const { path, position, input } = file;
-    if (run.onLine({ path, position, bytes: input, finished, pages: this.pages(), reads: this.reads, outputs: this.outputs })) {
+    if (run.onLine({ path, position, bytes: input.bytes(), finished, pages: this.pages(), reads: this.reads, outputs: this.outputs })) {
       this.stop({ path, position });
     }
+  }
+
+  /** Returns the exit code of a command. */
+  private execute(address: number) {
+    const { run } = this;
+    const memory = new Uint8Array(this.engine.memory.buffer);
+    const command = new TextDecoder().decode(memory.slice(address, memory.indexOf(0, address)));
+    const written = run.execute?.(command, (name) => {
+      const path = resolve(name);
+      const size = this.find(path);
+      const bytes = size === null ? null : this.outputs.get(path)?.bytes.slice(0, size) ?? this.contents(path);
+      if (bytes && !this.outputs.has(path) && run.inputs.has(path)) {
+        this.reads.set(path, { bytes, until: bytes.length, toEnd: true });
+      }
+      return bytes;
+    }, run.now);
+    for (const [name, bytes] of written ?? []) {
+      this.outputs.set(resolve(name), { bytes, size: bytes.length });
+    }
+    return written ? 0 : 1;
   }
 
   private stop(next: Checkpoint["next"]) {
@@ -306,11 +336,12 @@ class System {
       if (descriptor?.kind !== "file") {
         return descriptor;
       }
-      const input = descriptor.input && (this.run.inputs.get(descriptor.path) ?? descriptor.input);
+      const changed = this.run.inputs.get(descriptor.path);
+      const input = descriptor.input && (changed ? inputOf(changed) : descriptor.input);
       return {
         ...descriptor,
         input: input && descriptor.byLine && this.run.ending
-          ? joined(input.subarray(0, descriptor.position), this.run.ending)
+          ? inputOf(joined(input.bytes().subarray(0, descriptor.position), this.run.ending))
           : input,
         output: descriptor.output && (files.get(descriptor.output) ?? descriptor.output)
       };
@@ -417,7 +448,7 @@ class System {
   private readInto(descriptor: Descriptor & { kind: "file" }, vectors: number, count: number) {
     const source = descriptor.output
       ? descriptor.output.bytes.subarray(0, descriptor.output.size)
-      : descriptor.input!;
+      : descriptor.input!.bytes();
     let limit = source.length;
     if (descriptor.byLine) {
       const end = source.indexOf(10, descriptor.position);
@@ -511,7 +542,7 @@ class System {
         if (!file) {
           return ERRNO.spipe;
         }
-        const size = file.output?.size ?? file.input!.length;
+        const { size } = file.output ?? file.input!;
         const position = Number(offset) + [0, file.position, size][whence];
         if (position < 0) {
           return ERRNO.inval;
@@ -560,6 +591,12 @@ class System {
         view.setUint32(result, written, true);
         return ERRNO.success;
       },
+      fd_pread: (descriptor: number, vectors: number, count: number, offset: bigint, result: number) => (
+        this.at(descriptor, offset, () => system.fd_read(descriptor, vectors, count, result))
+      ),
+      fd_pwrite: (descriptor: number, vectors: number, count: number, offset: bigint, result: number) => (
+        this.at(descriptor, offset, () => system.fd_write(descriptor, vectors, count, result))
+      ),
       // The engine lists a folder when a name in it may be written in another case.
       fd_readdir: (descriptor: number, buffer: number, length: number, cookie: bigint, result: number) => {
         const folder = this.descriptors[descriptor];
@@ -589,7 +626,7 @@ class System {
         if (!found) {
           return ERRNO.badf;
         }
-        const size = found.kind === "file" ? found.output?.size ?? found.input!.length : 0;
+        const size = found.kind === "file" ? (found.output ?? found.input!).size : 0;
         this.writeStat(result, {
           terminal: FILETYPE.character, folder: FILETYPE.directory, file: FILETYPE.regular
         }[found.kind], size, found.kind === "file" ? found.path : "");
@@ -648,13 +685,14 @@ class System {
           return ERRNO.exist;
         }
         let output = this.outputs.get(path) ?? null;
-        let input: Uint8Array | null = null;
+        let input: Input | null = null;
         if (writing && (truncate || !output)) {
           const old = truncate || size === null ? new Uint8Array() : this.contents(path).slice();
           output = { bytes: old, size: old.length };
           this.outputs.set(path, output);
         } else if (!output) {
-          input = this.contents(path);
+          input = run.inputs.has(path) || imageName(path)
+            ? inputOf(this.contents(path)) : packedInput(this.library, path, size!);
         }
         return this.open({
           kind: "file",
@@ -732,6 +770,19 @@ class System {
     return this.run.inputs.get(path) ?? (image ? this.run.images!.read(image) : this.library.read(path));
   }
 
+  /** Reads or writes in another place of a file. */
+  private at(descriptor: number, offset: bigint, act: () => number) {
+    const file = this.file(descriptor);
+    if (!file) {
+      return ERRNO.spipe;
+    }
+    const { position } = file;
+    file.position = Number(offset);
+    const status = act();
+    file.position = position;
+    return status;
+  }
+
   private open(descriptor: Descriptor, result: number) {
     let free = this.descriptors.indexOf(null, 3);
     if (free < 0) {
@@ -741,6 +792,15 @@ class System {
     this.view().setUint32(result, free, true);
     return ERRNO.success;
   }
+}
+
+function inputOf(bytes: Uint8Array): Input {
+  return { size: bytes.length, bytes: () => bytes };
+}
+
+function packedInput(library: TexLibrary, path: string, size: number): Input {
+  let read: Uint8Array | null = null;
+  return { size, bytes: () => (read ??= library.read(path)) };
 }
 
 function imageName(path: string) {

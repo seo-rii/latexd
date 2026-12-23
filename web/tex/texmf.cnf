@@ -31,7 +31,9 @@ TEXMFVAR = /texmf-var
 TEXMFCACHE = /texmf-var
 
 texmf_casefold_search = 1
-shell_escape = f
+% The page knows what this program does.
+shell_escape = p
+shell_escape_commands = repstopdf
 openin_any = a
 openout_any = p
 parse_first_line = f

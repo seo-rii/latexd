@@ -194,5 +194,7 @@ for engine in pdftex xetex luahbtex; do
       --translate-to-exnref -O1 -o "$out/daemon/$engine.wasm" "$out/$engine.wasm"
   fi
 done
-[ ! -f "$out/xetex.wasm" ] || mv "$out"/icudt*.dat "$out/daemon/"
+for data in "$out"/icudt*.dat; do
+  [ ! -f "$data" ] || mv "$data" "$out/daemon/"
+done
 ls -l "$out"/*.wasm "$out"/daemon

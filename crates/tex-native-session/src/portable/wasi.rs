@@ -362,6 +362,8 @@ pub fn define(linker: &mut Linker<Host>) -> wasmtime::Result<()> {
     )?;
     linker.func_wrap(WASI, "fd_sync", |_descriptor: i32| 0i32)?;
     linker.func_wrap("latexd", "checkpoint", before_line)?;
+    // The engine stops before it calls this, and the installed one does the run.
+    linker.func_wrap("latexd", "system", |_command: i32| -1i32)?;
     linker.func_wrap(
         WASI,
         "fd_read",

@@ -10,6 +10,7 @@ import { unpack, zip } from "../src/lib/tex/archive.ts";
 import { TexClient, type TexWorker } from "../src/lib/tex/client.ts";
 import { Drafts, editsOf } from "../src/lib/tex/drafts.ts";
 import { bibliographyMessages, messagesOf } from "../src/lib/tex/engine.ts";
+import { onItsOwnPage, usesGhostscript } from "../src/lib/tex/figures.ts";
 import { ImageStore } from "../src/lib/tex/images.ts";
 import { PackedLibrary } from "../src/lib/tex/library.ts";
 import { changesPictures, firstPlace, placeOf } from "../src/lib/tex/pictures.ts";
@@ -417,4 +418,31 @@ test("a slow place is known by its picture, and some edits may change other pict
   assert.ok(!changes("a", "b \\emph{c} $\\subset \\mathcal{A}$"));
   assert.ok(!changes("\\draw (0,0);", "\\draw (0,1);\n\\newpage"));
   assert.ok(changesPictures("/work/data.csv", bytes("1"), bytes("2")));
+});
+
+test("a figure gets a page that is as large as the figure", () => {
+  const moved = (source: string | Uint8Array) => (
+    new TextDecoder("latin1").decode(onItsOwnPage(typeof source === "string" ? bytes(source) : source))
+  );
+  const page = (size: string, corner: string, end = "\n") => (
+    ["%%BoundingBox: 0 0 " + size, `<< /PageSize [${size}] >> setpagedevice`, `gsave ${corner} translate`, ""].join(end)
+  );
+  assert.equal(
+    moved("%!PS\n\n%%Title: a\n%%BoundingBox: 10 20.3 110 72.4\n%%EndComments\nshowpage\n"),
+    `%!PS\n%%Title: a\n${page("100 52.1", "-10 -20.3")}%%EndComments\nshowpage\n\ngrestore\n`
+  );
+  const later = "%!PS\r%%BoundingBox: (atend)\r%%EndComments\rshowpage\r%%Trailer\r%%BoundingBox: 0 0 5 6\r";
+  assert.equal(moved(later), `%!PS\r${page("5 6", "0 0", "\r")}${later.slice(later.indexOf("%%EndC"))}\rgrestore\r`);
+  assert.equal(moved("%!PS\nshowpage\n%%BoundingBox: 0 0 5 6\n"), "%!PS\nshowpage\n%%BoundingBox: 0 0 5 6\n");
+  const small = bytes("%!PS\n%%BoundingBox: 0 0 5 6\nshowpage\n");
+  const withPreview = new Uint8Array(30 + small.length + 9);
+  withPreview.set([0xc5, 0xd0, 0xd3, 0xc6, 30, 0, 0, 0, small.length]);
+  withPreview.set(small, 30);
+  assert.equal(moved(withPreview), `%!PS\n${page("5 6", "0 0")}showpage\n\ngrestore\n`);
+});
+
+test("Ghostscript is expected for figures that have no other form", () => {
+  assert.equal(usesGhostscript(["main.tex", "a.eps"]), true);
+  assert.equal(usesGhostscript(["main.tex", "a.eps", "a.pdf", "b.EPS", "b-eps-converted-to.pdf"]), false);
+  assert.equal(usesGhostscript(["main.tex", "a.pdf"]), false);
 });

@@ -256,9 +256,8 @@ The [`Papers`](../.github/workflows/papers.yml) workflow runs the first check ev
   `quantikz`, and `forest`, and those of `\tikz`. LaTeX with dvips has none. Pages behind other
   slow parts, such as large tables, still have to wait. In the browser, a new edit waits until
   the engine has finished the picture that it is drawing or recording.
-- Shell escape stays off, so documents that need it (`minted`, for example) build
-  only if they ship the generated files.
-- In the browser, XeLaTeX leaves out PostScript figures, because there is no Ghostscript,
-  and Biber does not read databases in the older encodings of Chinese, Japanese, and Korean.
+- Shell escape stays off, so documents that need it (`minted`, for example, or PostScript
+  figures with pdfLaTeX and LuaLaTeX) build only if they ship the generated files. In the
+  browser, PostScript figures are converted, but no other command runs.
 - The preview requires the same packages as a build on the command line. Missing
   packages are reported as diagnostics.

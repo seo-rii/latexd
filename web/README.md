@@ -45,8 +45,8 @@ The Rust daemon serves that output by default, or a custom directory via
 ## Browser-only mode
 
 The deployed [GitHub Pages viewer](https://seorii.page/latexd/) needs no `latexd`
-daemon. It typesets with pdfTeX and BibTeX, compiled for WebAssembly and
-unmodified, in a worker. Packages and fonts of TeX Live arrive in packs when a
+daemon. It typesets with pdfTeX, XeTeX or LuaTeX, and with BibTeX, Biber and
+Ghostscript, compiled for WebAssembly, in a worker. Packages and fonts of TeX Live arrive in packs when a
 document first asks for them. The engine continues from a copy of its memory
 before the edit, and only pages that look different are drawn again.
 [`tex/README.md`](./tex/README.md) tells how it works and how to compile it.
@@ -55,7 +55,7 @@ Where that engine is not part of the build, and for documents that it cannot
 build, the internal compiler of latexd runs as a WASI process on an isolated
 in-memory `/workspace`. The page accepts project directories, supports several
 source files, graphics, classes, and styles, and offers the PDF for download.
-Other programs, such as biber and Ghostscript, and shell escape need the daemon.
+Other programs, such as those that `minted` or `gnuplottex` start, do not run there.
 
 Run the browser-only integration test after a static build:
 

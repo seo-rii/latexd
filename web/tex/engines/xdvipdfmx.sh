@@ -17,13 +17,15 @@ cat > "$include/dvipdfmx/config.h" <<'HEADER'
 #define SIZEOF_LONG 4
 HEADER
 sed -nE 's/^AC_INIT\(\[[^]]*\], *\[([^]]*)\].*/#define VERSION "\1"/p' "$dvipdfmx/configure.ac" >> "$include/dvipdfmx/config.h"
-# A figure that cannot be converted, such as PostScript without Ghostscript, does not end the document.
+# A figure that cannot be converted does not end the document.
 sed 's/ERROR("Image inclusion failed/WARN("Image inclusion failed/' "$dvipdfmx/pdfximage.c" \
   > "$objects/source/pdfximage.c"
-for file in "$objects/source/pdfximage.c" "$dvipdfmx"/*.c; do
+# There are no processes, but the host can convert figures.
+sed 's/error = exec_spawn(cmd);/error = system(cmd);/' "$dvipdfmx/dpxfile.c" > "$objects/source/dpxfile.c"
+for file in "$dvipdfmx"/*.c; do
   name=$(basename "$file" .c)
-  [ "$file" = "$dvipdfmx/pdfximage.c" ] || compile "xdvipdfmx/$name" "$file" -O2 -I"$include/dvipdfmx" \
-    -I"$dvipdfmx" "${kpathsea[@]}" "${png[@]}" "${jumps[@]}"
+  [ ! -f "$objects/source/$name.c" ] || file=$objects/source/$name.c
+  compile "xdvipdfmx/$name" "$file" -O2 -I"$include/dvipdfmx" -I"$dvipdfmx" "${kpathsea[@]}" "${png[@]}" "${jumps[@]}"
 done
 compile xdvipdfmx/setjmp "$here/setjmp.c" -O2 "${jumps[@]}"
 

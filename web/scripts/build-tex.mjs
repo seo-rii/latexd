@@ -7,7 +7,8 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -67,7 +68,7 @@ const PERL_FILES = /\.(pm|pl|al|ix|txt|conf|xml|allkeys)$|^unicore\/version$/;
 const PERL_UNUSED = new RegExp(`^(${[
   "App", "Archive", "CORE", "CPAN", "Compress", "DBM_Filter", "DateTime/Locale/(?!Base|Catalog|Data|FromData|Util|en)",
   "DateTime/TimeZone/(Africa|America|Antarctica|Asia|Atlantic|Australia|Europe|Indian|Pacific)/", "Devel/PPPort",
-  "Encode/(CN|JP|KR|TW)", "ExtUtils", "HTTP/Tiny", "IO/Compress", "IO/Uncompress", "JSON", "Module/CoreList", "Net/",
+  "ExtUtils", "HTTP/Tiny", "IO/Compress", "IO/Uncompress", "JSON", "Module/CoreList", "Net/",
   "Perl/OSType", "Pod/(?!Usage)", "TAP", "Test", "Thread", "autodie", "perl5db", "pod/"
 ].join("|")})|\\.pod$`);
 const PACK_BYTES = 400_000;
@@ -226,6 +227,12 @@ function perlModules() {
     }
   };
   offer("/perl/biber", readFileSync("/usr/bin/biber"));
+  const tables = mkdtempSync(path.join(tmpdir(), "encodings-"));
+  execFileSync("perl", [path.join(settings, "biber/tables.pl"), tables]);
+  for (const [name, absolute] of walk(tables)) {
+    modules.set(`/perl/lib/Encode/tables/${name}`, readFileSync(absolute));
+  }
+  rmSync(tables, { recursive: true });
   for (const directory of [path.join(settings, "biber/lib"), path.join(engine, "perl")]) {
     for (const [name, absolute] of walk(directory)) {
       offer(`/perl/lib/${name}`, readFileSync(absolute));
@@ -256,14 +263,21 @@ const generate = (name, content) => {
   files.set(name, { size: bytes.length });
 };
 generate("/cnf/texmf.cnf", readFileSync(path.join(settings, "texmf.cnf")));
-const MODULES = ["pdftex", "xetex", "xdvipdfmx", "luahbtex", "bibtex", "biber"];
-for (const name of MODULES.filter((name) => name !== "biber")) {
+const MODULES = ["pdftex", "xetex", "xdvipdfmx", "luahbtex", "bibtex", "biber", "gs"];
+for (const name of MODULES.filter((name) => name !== "biber" && name !== "gs")) {
   generate(`/bin/${name}`, "");
 }
 generate("/texmf-var/latexd/pictures.tex", readFileSync(path.join(web, "../crates/tex-native-session/tex/pictures.tex")));
 const configuration = execFileSync("kpsewhich", ["pdftexconfig.tex"], { encoding: "utf8" }).trim();
 generate("/texmf-var/tex/generic/config/pdftexconfig.tex", readFileSync(configuration));
-generate("/texmf-var/dvipdfmx/dvipdfmx.cfg", "V 5\nz 1\nf pdftex.map\n");
+// The command that converts PostScript figures is the usual one.
+const converter = readFileSync(execFileSync("kpsewhich", ["-progname=dvipdfmx", "-format=other text files", "dvipdfmx.cfg"], {
+  encoding: "utf8"
+}).trim(), "latin1").match(/^D .*\bgs .*$/m)[0];
+generate("/texmf-var/dvipdfmx/dvipdfmx.cfg", `V 5\nz 1\nf pdftex.map\n${converter}\n`);
+for (const [name, absolute, size] of walk(path.join(engine, "gs"))) {
+  files.set(`/gs/${name}`, { absolute, size });
+}
 // Which languages are hyphenated, and with which files.
 for (const name of ["language.dat", "language.def", "language.dat.lua"]) {
   const absolute = execFileSync("kpsewhich", [name], { encoding: "utf8" }).trim();
@@ -406,6 +420,18 @@ await build("pdflatex", [{
 }]);
 const perlUsed = new Set([...used].filter((name) => name.startsWith("/perl/")));
 
+// And these are the parts of Ghostscript for most figures.
+used.clear();
+for (const program of Object.keys(PROGRAMS)) {
+  await build(program, [{
+    "main.tex": Buffer.from(
+      "\\documentclass{article}\\usepackage{graphicx}\\begin{document}\\includegraphics{common.eps}\\end{document}"
+    ),
+    "common.eps": readFileSync(path.join(settings, "ghostscript/common.eps"))
+  }]);
+}
+const gsUsed = new Set([...used].filter((name) => name.startsWith("/gs/")));
+
 const example = path.join(web, "apps/viewer/src/lib/tex/example");
 const exampleFiles = Object.fromEntries(readdirSync(example).map((name) => [name, readFileSync(path.join(example, name))]));
 /** The programs that need a file for these documents. It is loaded at the start, everything else on demand. */
@@ -455,11 +481,15 @@ for (const programs of new Set(Array.from(users.values(), String))) {
 }
 cores.biber = [packs.length];
 addPack("core-biber", [...perlUsed].sort(byDirectory));
+cores.gs = [packs.length];
+addPack("core-gs", [...gsUsed].sort(byDirectory));
 const groups = new Map();
-for (const name of [...files.keys()].filter((name) => !users.has(name) && !perlUsed.has(name)).sort(byDirectory)) {
+for (const name of [...files.keys()].filter((name) => (
+  !users.has(name) && !perlUsed.has(name) && !gsUsed.has(name)
+)).sort(byDirectory)) {
   // The package that a file belongs to, such as `tex/latex/siunitx`.
   const parts = name.split("/").slice(2);
-  const key = /^\/(icu|perl)\//.test(name) ? name.split("/")[1] : parts.slice(0, parts[0] === "fonts" ? 4 : 3).join("-");
+  const key = /^\/(icu|perl|gs)\//.test(name) ? name.split("/")[1] : parts.slice(0, parts[0] === "fonts" ? 4 : 3).join("-");
   groups.set(key, [...(groups.get(key) ?? []), name]);
 }
 for (const [key, names] of groups) {
@@ -489,10 +519,11 @@ for (const name of readdirSync(path.join(engine, "daemon"))) {
 }
 writeFileSync(path.join(output, "README.txt"), readFileSync(path.join(settings, "NOTICE.txt")));
 writeFileSync(path.join(output, "perl-copyright.txt"), perlLicenses);
+writeFileSync(path.join(output, "ghostscript-copying.txt"), readFileSync(path.join(engine, "gs/COPYING")));
 const total = packs.reduce((sum, pack) => sum + pack.size, 0);
 console.log(`${files.size} files in ${packs.length} packs, ${(total / 1e6).toFixed(1)} MB`);
 for (const [program, core] of Object.entries(cores)) {
-  const { engine: name, title } = PROGRAMS[program] ?? { engine: program, title: "Biber" };
+  const { engine: name, title } = PROGRAMS[program] ?? { engine: program, title: program === "gs" ? "Ghostscript" : "Biber" };
   const size = core.reduce((sum, pack) => sum + packs[pack].size, modules[name].size);
   console.log(`${title} starts with ${(size / 1e6).toFixed(1)} MB`);
 }
