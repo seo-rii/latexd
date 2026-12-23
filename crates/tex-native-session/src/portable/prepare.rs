@@ -236,20 +236,19 @@ fn prepare(recipe: &'static Recipe, source: &PathBuf, program: &Utf8Path) -> Res
         .map_err(anyhow::Error::from)
         .with_context(|| format!("{} does not fit", source.display()))?;
 
-    // TeX Live finds its files from the directory of the program.
+    // TeX Live finds its files from the directory of the program. It ends when there is no such
+    // file, and on Windows its name has an extension.
     let resolved = Utf8PathBuf::from_path_buf(fs::canonicalize(program)?)
+        .map(crate::platform::plain)
         .map_err(|_| anyhow::anyhow!("the path of {program} is not UTF-8"))?;
-    let directory = crate::platform::plain(resolved)
+    let directory = resolved
         .parent()
         .map(Utf8Path::to_owned)
         .context("the engine has no directory")?;
     let configuration = configuration_path(recipe, &directory)?;
     let environment = environment(env::vars_os(), &configuration);
     let arguments = |rest: &[String]| {
-        let mut arguments = vec![
-            format!("{}/{}", to_guest(&directory), recipe.engine),
-            format!("-progname={}", recipe.program),
-        ];
+        let mut arguments = vec![to_guest(&resolved), format!("-progname={}", recipe.program)];
         arguments.extend_from_slice(rest);
         arguments
     };
