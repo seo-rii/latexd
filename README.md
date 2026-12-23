@@ -14,15 +14,19 @@ rendering work.
 installed TeX Live: it keeps the unmodified pdfLaTeX, XeLaTeX, LuaLaTeX, or
 LaTeX and dvips alive between edits, resumes it from a checkpoint before the
 change, and publishes only the pages that look different. The pages are those of
-a full build. Checkpoints need Linux with glibc; elsewhere each edit is a full
-build. See [the decision and its measurements](./docs/adr-native-engine-checkpoints.md).
+a full build. Checkpoints need Linux with glibc; on macOS and Windows every edit
+typesets from the start. See
+[the decision and its measurements](./docs/adr-native-engine-checkpoints.md).
 
-The internal compiler needs no TeX installation and also runs in the browser.
-It can process a growing subset of arXiv-like projects, but it remains a
-structured compatibility renderer rather than a complete TeX typesetter. Its
-production path now lowers RenderEvents through Document IR and PageDisplayList
-into PDF, with class-aware page geometry, structured text and math layout,
-graphics, links, tables, and source provenance for the supported subset.
+The [viewer on GitHub Pages](https://seorii.page/latexd/) does the same without
+any installation, with pdfTeX compiled for WebAssembly.
+
+The internal compiler needs no TeX installation. It can process a growing subset
+of arXiv-like projects, but it remains a structured compatibility renderer
+rather than a complete TeX typesetter. Its production path now lowers
+RenderEvents through Document IR and PageDisplayList into PDF, with class-aware
+page geometry, structured text and math layout, graphics, links, tables, and
+source provenance for the supported subset.
 
 Current focus:
 
@@ -46,6 +50,8 @@ tracked in [`docs/math-rendering-plan.md`](./docs/math-rendering-plan.md).
 - Browser preview shell with WebSocket updates and source-preview bridge flows.
 - Incremental previews with unmodified TeX engines, including BibTeX and biber,
   that show finished pages while a slow build is still running.
+- Browser-only editor and preview with pdfTeX, BibTeX, and the packages of TeX
+  Live in WebAssembly.
 - Internal TeX lexer, token model, VM, mini LaTeX bootstrap, semantic aux scan,
   Document IR, page layout, and structured PDF/SVG output.
 - Checkpoint and page-reuse infrastructure for incremental rebuild work.

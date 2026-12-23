@@ -1,11 +1,10 @@
 # ADR: Incremental previews from checkpoints of unmodified TeX engines
 
-Date: 2026-12-22. Status: accepted; implemented for the daemon.
+Date: 2026-12-23. Status: accepted; implemented for the daemon and the browser.
 
 This settles the engine-selection gate that
 [the format-dump experiment](./adr-native-pdftex-preamble-checkpoint.md) and
-[the math rendering plan](./math-rendering-plan.md) left open, for previews on a
-developer's machine. The internal engine remains the engine of the browser build.
+[the math rendering plan](./math-rendering-plan.md) left open.
 
 ## Context
 
@@ -47,6 +46,20 @@ save ─► snapshot of the project ─► last valid checkpoint ─► engine c
                                                                  └─► draft: finished pages so far
 ```
 
+Three more things are kept between runs, outside the engine:
+
+- **Compressed streams.** pdfTeX compresses a PNG file with transparency again in every
+  run that places it, and `xdvipdfmx` does so with every picture. The library recognizes
+  long streams by a hash of their contents and answers from a cache. The output stays the
+  same byte for byte.
+- **Earlier results.** When the project is again what it was in one of the last eight
+  finished builds, for example after an undo, that build comes back without a run.
+- **Checkpoints** end when they are too many, or when together they take more than an
+  eighth of the main memory or 1 GiB. Those that save the least time go first.
+
+XeLaTeX and LaTeX with dvips write a file that a second program converts to PDF. Drafts of
+these engines are converted next to the running build.
+
 The daemon splits the PDF into pages and names each page by what it paints. A page
 that paints the same keeps its name, so the browser does not load it again. While a
 build runs for longer than about half a second, a checkpoint is told to end the
@@ -56,75 +69,93 @@ pages with pdf.js and exchanges only the pages that changed.
 
 ### Alternatives
 
-- **Complete the internal engine.** The only way to run without TeX Live, and still
-  needed for the browser. For most papers it is years away.
+- **Complete the internal engine.** For most papers it is years away.
 - **Format dumps.** They save the preamble only, and lose open files.
 - **A patched engine, as in TeXpresso.** The same idea of forked processes, but tied
   to one engine that must be built and shipped, with its own package bundle.
 - **Tectonic or latexmk.** Correct, and a full build for every edit.
+- **Stop when the document is the same again.** An edit near the start still typesets
+  everything behind it. When the state after a page equals that of the previous build, the
+  rest could be taken from there. An unmodified engine does not offer its state for a
+  comparison, and its raw memory also differs where it does not matter, for example in
+  addresses and buffers. Drafts show the edited page early instead.
+
+### In the browser
+
+The browser-only viewer cannot start programs, so it runs pdfTeX and BibTeX compiled for
+WebAssembly, also unmodified. A worker plays the operating system. At the start of an input
+line it can stop the engine with Binaryen's Asyncify, copy its memory, and later continue
+from the copy, so the same rules for checkpoints and passes apply.
+[`web/tex/README.md`](../web/tex/README.md) describes the parts. pdfTeX is licensed under
+the GPL. It is a separate program next to the viewer, and
+[`NOTICE.txt`](../web/tex/NOTICE.txt) points to its sources.
 
 ## Evidence
 
-Every incremental PDF must equal the PDF of an independent clean build byte for
-byte, apart from the document ID. The edits of this first check insert words, formulas,
-paragraphs, and sections with labels and references, break and repair the source, and
-restore it.
+The decision was made with the 48 papers above. The checks below also use 44 more papers,
+chosen in the same way with another seed. All 92 are listed in
+[`native-papers.json`](../fixtures/arxiv-oracle/native-papers.json). They build with the
+number of pages that the PDFs on arXiv have.
+
+Every incremental PDF must equal the PDF of an independent clean build byte for byte,
+apart from the document ID. There are 18 kinds of edits: words and letters, formulas,
+paragraphs, sections with labels, footnotes, citations, references, figure sizes, exchanged
+images, deletions, bibliographies, macros, page size and packages in the preamble, errors
+and their repair, and a return to the original. A paper without citations or images, for
+example, gets an added word or comment instead. This replaced 112 of the 1,656 edits, and
+every kind still ran in at least 62 papers.
 
 | Check | Result |
 | --- | --- |
-| 48 papers, 7 edits each, against clean builds | 336 of 336 identical. The median build took 0.39 s instead of 2.95 s |
-| 48 papers, 3 edits each, under the running daemon, twice with different edits; each page against the complete PDF by pixels | 288 edits, 5,854 pages, none wrong; 4,989 pages reused |
+| 92 papers, 18 edits each, against clean builds | 1,655 of 1,656 identical; the other one makes TeX loop forever, in the clean build as well |
+| 92 papers, 3 edits each, under the running daemon; each page against the complete PDF by pixels | 276 edits, 5,737 pages, none wrong; 4,951 pages reused |
 
-Latency from saving a file until the daemon announces the pages, for three edits in each
-of the 48 papers, on a container with four virtual cores and nothing else running:
+Latency from saving a file until the daemon announces the pages, for these 276 edits, on a
+container with four virtual cores and nothing else running:
 
 | Milliseconds | Median | 90% | Longest |
 | --- | --- | --- | --- |
-| Edited page | 295 | 1,045 | 3,945 |
-| Complete build | 551 | 3,423 | 15,736 |
+| Edited page | 335 | 769 | 1,987 |
+| Complete build | 538 | 1,877 | 16,681 |
 
-The edited page came within one second in 126 of the 144 edits and within two in 137.
-Chromium painted it 0.3 to 1.0 seconds after the save in four of seven slower
-papers. The others took about 1.8 s and 2.1 s, because of large images, and 4.2 s, because
-of XeLaTeX. Each edit loaded one page of 0.1 to 0.3 MB.
+The edited page came within one second in 260 of the 276 edits. Builds of more than ten
+seconds occurred in three papers. One pass of plain pdfLaTeX alone takes 8, 14, and 34
+seconds for them.
 
-A paper keeps up to 24 checkpoints. Together they occupied 150 to 290 MB in six papers,
-because sleeping copies share most of their memory. The sum of the resident sizes that
-tools like `top` show is about ten times as large.
+A paper keeps up to 24 checkpoints. Together they occupied 150 to 290 MB in the papers that
+we measured, because sleeping copies share most of their memory. The sum of the resident
+sizes that tools like `top` show is about ten times as large.
 
-The papers are not in the repository. To repeat the checks on a directory that
-holds one directory per paper:
+The browser's engine built the first 48 papers without errors. In Node.js, 92 of 92 edits
+were identical to clean builds, and an edit took 0.9 seconds in the median, 4.1 in nine of
+ten cases, and 7.5 at most.
+
+On macOS and Windows, CI compares repeated builds of small documents with clean builds, and
+tests what the daemon publishes. We have not measured papers there.
+
+The papers are not in the repository. To repeat the checks:
 
 ```sh
-cargo build --release -p latexd
-python3 -I scripts/check_native_preview.py CORPUS --edits 3
-cargo run --release -p tex-native-session --example differential -- \
-  CORPUS/paper main.tex pdflatex 8
+cargo build --release -p latexd -p tex-native-session --bin latexd --example differential
+python3 -I scripts/check_native_papers.py CORPUS --fetch
+python3 -I scripts/check_native_preview.py CORPUS/sources --edits 3
 ```
+
+The [`Papers`](../.github/workflows/papers.yml) workflow runs the first check every week.
 
 ## What is missing
 
 In the order in which we expect it to matter:
 
-1. **Stop when the document is the same again.** An edit near the start of a paper
-   still typesets everything behind it. Drafts show the edited page early, but the
-   build takes as long as before. When the state after a page equals that of the
-   previous build, the remaining pages could be taken from there. The state of an
-   engine process has no cheap comparison yet, so this needs a design first.
-2. **XeLaTeX and dvips.** They have no drafts, because their PDF comes from a second
-   program that converts the whole document. Converting page ranges would fix both
-   the missing drafts and most of the remaining time, which is about four seconds in
-   the one XeLaTeX paper of the set.
-3. **Large images.** pdfTeX compresses PNG files with transparency again in every run
-   that places them. In one paper this is most of the two seconds after an edit. The
-   compressed images could be kept between runs, outside the engine.
-4. **macOS and Windows.** Checkpoints need Linux with glibc and an engine that is
-   linked dynamically. Other systems build correctly, but from the start.
-5. **A larger and stricter gate.** 48 papers are few. The edits do not yet touch the
-   preamble, floats, citations, `.bib` files, or figures, and under the daemon they only
-   change prose. The gate should also run in CI from the external corpus repository.
-6. **Limits of memory.** There is a limit on the number of checkpoints, not on their
-   size.
+1. **The rest of a long document.** An edit near the start still typesets everything behind
+   it. The edited page appears early, but later pages and references follow only when the
+   build ends.
+2. **Checkpoints on macOS and Windows.** They need a preloaded library and `fork`.
+   Windows has no `fork`, and macOS does not preload libraries into programs that are signed
+   with the hardened runtime. The way of the browser, an engine that can be stopped and
+   copied, might work on both. We have not tried it.
+3. **Other engines in the browser.** XeLaTeX, LuaLaTeX, and biber are not compiled for
+   WebAssembly.
 
 ## Known limits
 
