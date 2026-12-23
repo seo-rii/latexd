@@ -28,8 +28,9 @@ use crate::platform::{Listener, Stream};
 #[cfg(portable_checkpoints)]
 use crate::portable;
 use crate::{
-    handles::{Draft, Frozen, Running},
+    handles::{Draft, DraftText, Frozen, Running},
     mirror::{FileMap, FileVersion},
+    pictures::{self, Pictures},
     platform,
 };
 
@@ -132,7 +133,7 @@ struct Dependency {
 }
 
 /// Everything a point in the execution has learned about the file system.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct ReadLog {
     entries: HashMap<Utf8PathBuf, Dependency>,
     /// The files that existed when the run started. Only known if the log does
@@ -237,6 +238,16 @@ impl ReadLog {
         self.entries.contains_key(path)
     }
 
+    /// Inputs of which only so many bytes were read so far.
+    pub fn unfinished_inputs(&self) -> impl Iterator<Item = (&Utf8Path, usize)> {
+        self.entries
+            .iter()
+            .filter_map(|(path, dependency)| match dependency.observed {
+                Observation::Prefix(read) if !path.is_absolute() => Some((path.as_path(), read)),
+                _ => None,
+            })
+    }
+
     /// Whether the first `end` bytes of `path` were read.
     fn reached(&self, path: &Utf8Path, end: usize) -> bool {
         self.entries
@@ -320,6 +331,29 @@ pub enum Event {
     },
 }
 
+/// The engine worked for long after it had read `path` up to `end`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SlowLine {
+    pub path: Utf8PathBuf,
+    pub end: usize,
+    /// When it had read that, in the time of its run.
+    pub start: Duration,
+    pub spent: Duration,
+}
+
+impl SlowLine {
+    fn parse(field: &str) -> Option<Self> {
+        let mut parts = field.splitn(4, ':');
+        let mut time = || Some(Duration::from_micros(parts.next()?.parse().ok()?));
+        Some(Self {
+            spent: time()?,
+            start: time()?,
+            end: parts.next()?.parse().ok()?,
+            path: parts.next()?.into(),
+        })
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct FinishedRun {
     pub status: i32,
@@ -329,6 +363,7 @@ pub struct FinishedRun {
     /// The engine launched helper programs, which may have created files.
     pub subprocesses: bool,
     pub log: Arc<ReadLog>,
+    pub slow_lines: Arc<Vec<SlowLine>>,
     /// Engine CPU time skipped by resuming a checkpoint.
     pub resumed_at: Duration,
     /// Engine CPU time a cold start would have needed.
@@ -399,6 +434,11 @@ const MAX_REFUSED: u32 = 3;
 /// A draft run only writes the pages it inherits.
 const DRAFT_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// Directory of recorded pictures and of the code that uses them.
+const PICTURES: &str = "pictures";
+/// Nobody waits for a run that records pictures.
+const RECORDING_TIMEOUT: Duration = Duration::from_secs(300);
+
 /// Turns the output of an engine into a PDF next to it.
 pub type Converter = Arc<dyn Fn(&Utf8Path, &Cancel) -> Result<(), RunError> + Send + Sync>;
 
@@ -418,8 +458,16 @@ pub struct DraftRequest<'a> {
     pub delay: Duration,
     /// Engine CPU time of a complete run, if known.
     pub expected: Option<Duration>,
-    /// Receives the path of each draft, which it owns.
-    pub deliver: &'a mut dyn FnMut(Utf8PathBuf),
+    /// Receives each draft and owns its file.
+    pub deliver: &'a mut dyn FnMut(DraftDocument),
+}
+
+/// A document to look at until the build is finished.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DraftDocument {
+    pub pdf: Utf8PathBuf,
+    /// It has all pages, not only the first ones.
+    pub complete: bool,
 }
 
 /// Decides when a draft is worth its cost, and tracks the one being made.
@@ -432,6 +480,10 @@ struct Drafts<'a> {
     /// Engine CPU time before which no draft is made.
     not_before: Duration,
     active: Option<ActiveDraft>,
+    /// Goes through the whole document and shows earlier pictures.
+    whole: Option<ActiveDraft>,
+    /// That run is done.
+    shows_all: bool,
 }
 
 struct ActiveDraft {
@@ -441,6 +493,7 @@ struct ActiveDraft {
     process: Option<Running>,
     /// Stops the conversion.
     cancel: Cancel,
+    notes: Option<Notes>,
 }
 
 impl<'a> Drafts<'a> {
@@ -457,6 +510,8 @@ impl<'a> Drafts<'a> {
             before_edits: resumed_pages,
             pages: None,
             active: None,
+            whole: None,
+            shows_all: false,
         }
     }
 
@@ -482,6 +537,7 @@ impl<'a> Drafts<'a> {
             }
         };
         pages > shown
+            && !self.shows_all
             && self.active.is_none()
             && cost >= self.not_before
             && self.request.expected.is_none_or(|total| {
@@ -490,17 +546,82 @@ impl<'a> Drafts<'a> {
             })
     }
 
-    /// Stops a draft that hangs, or that a finished run made pointless.
-    fn stop(&mut self) {
-        if let Some(draft) = self.active.take() {
-            if let Some(process) = draft.process {
-                process.stop();
+    fn find(&mut self, run: u64) -> Option<&mut Option<ActiveDraft>> {
+        [&mut self.active, &mut self.whole]
+            .into_iter()
+            .find(|draft| draft.as_ref().is_some_and(|draft| draft.run == run))
+    }
+
+    /// Ends drafts that hang.
+    fn check_deadlines(&mut self, now: Instant) {
+        for draft in [&mut self.active, &mut self.whole] {
+            if let Some(draft) = draft.take_if(|draft| now >= draft.deadline) {
+                draft.stop();
             }
-            // A conversion removes its own files.
-            draft.cancel.cancel();
-            let _ = fs::remove_file(&draft.path);
         }
     }
+
+    fn deliver(&mut self, pdf: Utf8PathBuf, complete: bool) {
+        if complete {
+            // What the others would show is in there.
+            self.shows_all = true;
+            if let Some(draft) = self.active.take() {
+                draft.stop();
+            }
+        }
+        (self.request.deliver)(DraftDocument { pdf, complete });
+    }
+
+    /// Stops the drafts, which a finished run makes pointless.
+    fn stop(&mut self) {
+        for draft in [self.active.take(), self.whole.take()]
+            .into_iter()
+            .flatten()
+        {
+            draft.stop();
+        }
+    }
+}
+
+impl ActiveDraft {
+    fn stop(mut self) {
+        if let Some(process) = self.process.take() {
+            process.stop();
+        }
+        // A conversion removes its own files.
+        self.cancel.cancel();
+        self.remove_files();
+    }
+
+    fn remove_files(&self) {
+        let _ = fs::remove_file(&self.path);
+        if let Some(notes) = &self.notes {
+            notes.remove();
+        }
+    }
+}
+
+/// What a run needs that works with recorded pictures.
+#[derive(Debug, Clone)]
+struct Notes {
+    code: Utf8PathBuf,
+    transcript: Utf8PathBuf,
+}
+
+impl Notes {
+    fn remove(&self) {
+        let _ = fs::remove_file(&self.code);
+        let _ = fs::remove_file(&self.transcript);
+    }
+}
+
+/// A run that records pictures while nobody waits for the engine.
+struct Recording {
+    draft: ActiveDraft,
+    /// Where it may find them.
+    places: Vec<blake3::Hash>,
+    preamble: ReadLog,
+    converter: Option<Converter>,
 }
 
 pub struct EngineSession {
@@ -520,6 +641,10 @@ pub struct EngineSession {
     /// The files the next run would see.
     current: Arc<FileMap>,
     system: HashMap<Utf8PathBuf, (u64, u64)>,
+    pictures: Pictures,
+    recording: Option<Recording>,
+    /// Exit status and slow places of the last complete run.
+    last: (i32, Arc<Vec<SlowLine>>),
     next_run: u64,
     clock: u64,
     use_checkpoints: bool,
@@ -549,6 +674,7 @@ impl EngineSession {
         #[cfg(native_checkpoints)]
         fs::write(runtime.path().join("forkserver.so"), SHIM)?;
         fs::create_dir(runtime.path().join(PACKED))?;
+        fs::create_dir(runtime.path().join(PICTURES))?;
         let (sender, events) = channel();
         let closing = Arc::new(AtomicBool::new(false));
         // The socket also marks the directory as being in use. It gets its name when
@@ -589,6 +715,9 @@ impl EngineSession {
             run_inputs: BTreeMap::new(),
             current: Arc::default(),
             system: HashMap::new(),
+            pictures: Pictures::default(),
+            recording: None,
+            last: Default::default(),
             next_run: 1,
             clock: 0,
             #[cfg(unix)]
@@ -623,6 +752,7 @@ impl EngineSession {
     pub fn reset(&mut self) {
         self.drain_events();
         self.checkpoints.clear();
+        self.last = Default::default();
     }
 
     /// Re-evaluates checkpoints after `changed` files were updated.
@@ -692,6 +822,12 @@ impl EngineSession {
                 continue;
             };
             let mut drafts = drafts.map(|request| Drafts::new(request, cost, pages));
+            if let Some(drafts) = &mut drafts
+                && self.saves_time_after(cost)
+            {
+                let output = drafts.request.output.clone();
+                drafts.whole = self.start_with_pictures(index, &output, false);
+            }
             let result = self.supervise(run, engine, None, cost, start, &mut drafts, cancel);
             return match result {
                 Err(RunError::ProgramNeeded) => self.run_plain(files, start, cancel),
@@ -889,13 +1025,8 @@ impl EngineSession {
             let event = match self.events.recv_timeout(Duration::from_millis(20)) {
                 Ok(event) => event,
                 Err(RecvTimeoutError::Timeout) => {
-                    if let Some(drafts) = drafts
-                        && drafts
-                            .active
-                            .as_ref()
-                            .is_some_and(|draft| now >= draft.deadline)
-                    {
-                        drafts.stop();
+                    if let Some(drafts) = drafts {
+                        drafts.check_deadlines(now);
                     }
                     if engine.is_none() {
                         if let Some(child) = &mut root
@@ -916,21 +1047,11 @@ impl EngineSession {
                     break Err(RunError::Crashed("the control channel closed".into()));
                 }
             };
-            let draft = drafts.as_mut().and_then(|drafts| drafts.active.as_mut());
             match event {
                 Event::Started {
                     run: started,
                     engine: process,
-                } => {
-                    if started == run {
-                        engine = Some(process);
-                    } else if let Some(draft) = draft.filter(|draft| draft.run == started) {
-                        draft.process = Some(process);
-                    } else {
-                        // A run that was abandoned before it connected.
-                        process.stop();
-                    }
-                }
+                } if started == run => engine = Some(process),
                 Event::Finished {
                     run: finished,
                     fields,
@@ -947,45 +1068,8 @@ impl EngineSession {
                     break Err(RunError::Crashed("its control connection closed".into()));
                 }
                 #[cfg(portable_checkpoints)]
-                Event::ProgramNeeded { run: ended } => {
-                    if ended == run {
-                        break Err(RunError::ProgramNeeded);
-                    }
-                    if let Some(drafts) = drafts {
-                        drafts.active.take_if(|draft| draft.run == ended);
-                    }
-                }
-                Event::Finished { run: ended, .. } | Event::Closed { run: ended } => {
-                    if let Some(drafts) = drafts
-                        && let Some(draft) = drafts.active.take_if(|draft| draft.run == ended)
-                    {
-                        // The engine writes no document after a fatal error.
-                        let usable = draft.path.is_file();
-                        tracing::debug!(usable, "a draft run ended");
-                        if usable {
-                            match &drafts.request.converter {
-                                None => (drafts.request.deliver)(draft.path),
-                                Some(converter) => {
-                                    convert_draft(converter, &draft, &self.sender);
-                                    drafts.active = Some(ActiveDraft {
-                                        process: None,
-                                        ..draft
-                                    });
-                                }
-                            }
-                        }
-                    }
-                }
-                Event::Converted { run: ended, pdf } => {
-                    if let Some(drafts) = drafts
-                        && drafts.active.take_if(|draft| draft.run == ended).is_some()
-                    {
-                        if let Some(pdf) = pdf {
-                            (drafts.request.deliver)(pdf);
-                        }
-                    } else if let Some(pdf) = pdf {
-                        let _ = fs::remove_file(pdf);
-                    }
+                Event::ProgramNeeded { run: ended } if ended == run => {
+                    break Err(RunError::ProgramNeeded);
                 }
                 Event::Checkpoint {
                     run: source,
@@ -994,53 +1078,15 @@ impl EngineSession {
                     pages,
                     fields,
                 } => {
-                    let registered = self.register(source, engine, cost, pages, &fields);
-                    if registered
+                    if self.register(source, engine, cost, pages, &fields)
                         && source == run
                         && let Some(drafts) = drafts
-                        && let Some(checkpoint) = self.checkpoints.last_mut()
-                        && checkpoint.engine.can_end()
-                        && drafts.wants(cost, pages, &checkpoint.log)
                     {
-                        let draft = self.next_run;
-                        self.next_run += 1;
-                        let output = &drafts.request.output;
-                        let extension = output.extension().unwrap_or_default();
-                        let path = Utf8PathBuf::from_path_buf(
-                            self.runtime
-                                .path()
-                                .join(format!("draft-{draft}.{extension}")),
-                        );
-                        if let Ok(path) = path
-                            && let Ok(process) = checkpoint.engine.resume(
-                                draft,
-                                None,
-                                Some(Draft {
-                                    ending: DRAFT_ENDING,
-                                    output: output.clone(),
-                                    target: path.clone(),
-                                }),
-                                &self.sender,
-                            )
-                        {
-                            tracing::debug!(pages, ?cost, "started a draft run");
-                            // Each draft shows about twice the progress of the last,
-                            // unless that one may not have shown the edits yet.
-                            if drafts.pages.replace(pages) != Some(pages) {
-                                let progress = cost.saturating_sub(resumed_at);
-                                drafts.not_before = cost + progress.min(Drafts::MAX_DELAY);
-                            }
-                            drafts.active = Some(ActiveDraft {
-                                run: draft,
-                                path,
-                                deadline: Instant::now() + DRAFT_TIMEOUT,
-                                process,
-                                cancel: Cancel::default(),
-                            });
-                        }
+                        self.branch_off(drafts, resumed_at);
                     }
                     self.limit_growth();
                 }
+                event => self.note(event, drafts.as_mut()),
             }
         };
         if let Some(drafts) = drafts {
@@ -1067,6 +1113,301 @@ impl EngineSession {
         result
     }
 
+    /// Makes a draft from the last checkpoint if it is time for one.
+    fn branch_off(&mut self, drafts: &mut Drafts<'_>, resumed_at: Duration) {
+        let Some(checkpoint) = self.checkpoints.last() else {
+            return;
+        };
+        let (cost, pages) = (checkpoint.cost, checkpoint.pages);
+        if !checkpoint.engine.can_end() || !drafts.wants(cost, pages, &checkpoint.log) {
+            return;
+        }
+        let index = self.checkpoints.len() - 1;
+        let ending = DraftText::Ending(DRAFT_ENDING);
+        let draft = self.start_draft(index, ending, &drafts.request.output, None, DRAFT_TIMEOUT);
+        if draft.is_none() {
+            return;
+        }
+        tracing::debug!(pages, ?cost, "started a draft run");
+        // Each draft shows about twice the progress of the last, unless that one may not have
+        // shown the edits yet.
+        if drafts.pages.replace(pages) != Some(pages) {
+            let progress = cost.saturating_sub(resumed_at);
+            drafts.not_before = cost + progress.min(Drafts::MAX_DELAY);
+        }
+        drafts.active = draft;
+    }
+
+    /// Continues from a checkpoint with a run that stores only its document.
+    fn start_draft(
+        &mut self,
+        index: usize,
+        text: DraftText,
+        output: &Utf8Path,
+        notes: Option<Notes>,
+        timeout: Duration,
+    ) -> Option<ActiveDraft> {
+        let run = self.next_run;
+        self.next_run += 1;
+        let extension = output.extension().unwrap_or_default();
+        let path = self.runtime.path().join(format!("draft-{run}.{extension}"));
+        let path = Utf8PathBuf::from_path_buf(path).ok()?;
+        let draft = Draft {
+            text,
+            output: output.to_owned(),
+            target: path.clone(),
+            transcript: notes
+                .as_ref()
+                .map(|notes| (output.with_extension("log"), notes.transcript.clone())),
+        };
+        let engine = &mut self.checkpoints.get_mut(index)?.engine;
+        let process = engine.resume(run, None, Some(draft), &self.sender).ok()?;
+        Some(ActiveDraft {
+            run,
+            path,
+            deadline: Instant::now() + timeout,
+            process,
+            cancel: Cancel::default(),
+            notes,
+        })
+    }
+
+    /// Continues from a checkpoint with a run that goes on to the end, and either records the
+    /// pictures or shows the recorded ones.
+    fn start_with_pictures(
+        &mut self,
+        index: usize,
+        output: &Utf8Path,
+        record: bool,
+    ) -> Option<ActiveDraft> {
+        let file = |extension: &str| {
+            let name = format!("{}.{extension}", self.next_run);
+            Utf8PathBuf::from_path_buf(self.runtime.path().join(PICTURES).join(name)).ok()
+        };
+        let (code, transcript) = (file("tex")?, file("log")?);
+        let text = pictures::line_to_read(&code)?;
+        let log = &self.checkpoints.get(index)?.log;
+        let places = pictures::places_to_read(log, &self.current);
+        if places.is_empty() {
+            return None;
+        }
+        let (written, timeout) = if record {
+            (self.pictures.code_to_record(&code), RECORDING_TIMEOUT)
+        } else {
+            (self.pictures.code_to_show(&code), self.limits.run_timeout)
+        };
+        if let Err(error) = written {
+            tracing::warn!("pictures are not kept: {error:#}");
+            return None;
+        }
+        let notes = Notes { code, transcript };
+        let text = DraftText::Line { text, places };
+        let draft = self.start_draft(index, text, output, Some(notes.clone()), timeout);
+        if draft.is_none() {
+            notes.remove();
+        }
+        draft
+    }
+
+    /// Whether recorded pictures would make a run much shorter that starts at `cost`.
+    fn saves_time_after(&self, cost: Duration) -> bool {
+        let later = self.last.1.iter().filter(|line| line.start >= cost);
+        self.pictures.saved() >= pictures::WORTHWHILE
+            && later.map(|line| line.spent).sum::<Duration>() >= pictures::WORTHWHILE
+            && self.pictures.hold(&self.current)
+            // The run that everybody waits for must not become slower.
+            && std::thread::available_parallelism().is_ok_and(|threads| threads.get() > 1)
+    }
+
+    /// Records the pictures that made the last run slow, without letting anybody wait for that.
+    /// `output` is what the engine writes, and `converter` makes a PDF of it if it is none.
+    pub fn record_pictures(
+        &mut self,
+        run: &FinishedRun,
+        output: &Utf8Path,
+        converter: Option<Converter>,
+    ) {
+        self.drain_events();
+        if self.recording.is_some() {
+            return;
+        }
+        // The auxiliary files are read when the document begins.
+        let auxiliary = output.with_extension("aux");
+        let begin = self
+            .checkpoints
+            .iter()
+            .enumerate()
+            .filter(|(_, checkpoint)| {
+                checkpoint.mismatched.is_empty()
+                    && checkpoint.pages == 0
+                    && !checkpoint.log.probed(&auxiliary)
+            })
+            .max_by_key(|(_, checkpoint)| checkpoint.cost);
+        let Some((index, checkpoint)) = begin else {
+            return;
+        };
+        let (cost, preamble) = (checkpoint.cost, checkpoint.log.clone());
+        let lines = &run.slow_lines;
+        let places = self.pictures.unseen(lines, cost, &self.current, &run.log);
+        if let Some(places) = places
+            && let Some(draft) = self.start_with_pictures(index, output, true)
+        {
+            tracing::debug!(places = places.len(), "recording pictures");
+            self.recording = Some(Recording {
+                draft,
+                places,
+                preamble,
+                converter,
+            });
+        }
+    }
+
+    /// Whether pictures are being recorded.
+    pub fn is_recording(&mut self) -> bool {
+        self.drain_events();
+        self.recording.is_some()
+    }
+
+    /// Forgets the pictures if they may look different after an edit.
+    pub fn note_edits(&mut self, edited: &BTreeSet<Utf8PathBuf>, before: &FileMap) {
+        let recorded_earlier = self
+            .recording
+            .as_ref()
+            .is_some_and(|recording| !recording.preamble.mismatches(&self.current).is_empty());
+        if recorded_earlier || self.pictures.depend_on(edited, before, &self.current) {
+            self.pictures.forget();
+            if let Some(recording) = self.recording.take() {
+                recording.draft.stop();
+            }
+        }
+    }
+
+    /// Takes note of an event that does not concern the run whose end is waited for.
+    fn note(&mut self, event: Event, drafts: Option<&mut Drafts<'_>>) {
+        match event {
+            Event::Checkpoint {
+                run,
+                engine,
+                cost,
+                fields,
+                pages,
+            } => {
+                self.register(run, engine, cost, pages, &fields);
+                self.limit_growth();
+            }
+            Event::Started { run, engine } => {
+                let recording = self
+                    .recording
+                    .as_mut()
+                    .map(|recording| &mut recording.draft);
+                let draft = recording
+                    .filter(|draft| draft.run == run)
+                    .or_else(|| drafts?.find(run)?.as_mut());
+                match draft {
+                    Some(draft) => draft.process = Some(engine),
+                    // A run that was abandoned before it connected.
+                    None => engine.stop(),
+                }
+            }
+            #[cfg(portable_checkpoints)]
+            Event::ProgramNeeded { run } => self.draft_ended(run, &[], drafts),
+            Event::Finished { run, fields } => self.draft_ended(run, &fields, drafts),
+            Event::Closed { run } => self.draft_ended(run, &[], drafts),
+            Event::Converted { run, pdf } => {
+                let is_recording = |recording: &mut Recording| recording.draft.run == run;
+                if let Some(recording) = self.recording.take_if(is_recording) {
+                    self.keep_recording(recording, pdf);
+                } else if let Some(drafts) = drafts
+                    && let Some(draft) = drafts.find(run).and_then(Option::take)
+                {
+                    if let Some(pdf) = pdf {
+                        drafts.deliver(pdf, draft.notes.is_some());
+                    }
+                } else if let Some(pdf) = pdf {
+                    let _ = fs::remove_file(pdf);
+                }
+            }
+        }
+    }
+
+    /// `fields` is what the engine has reported at its end, or nothing if it failed.
+    fn draft_ended(&mut self, run: u64, fields: &[u8], drafts: Option<&mut Drafts<'_>>) {
+        if let Some(recording) = self
+            .recording
+            .take_if(|recording| recording.draft.run == run)
+        {
+            let usable = self.is_usable(&recording.draft, fields);
+            tracing::debug!(usable, "recorded pictures");
+            if usable && let Some(converter) = &recording.converter {
+                convert_draft(converter, &recording.draft, &self.sender);
+                self.recording = Some(recording);
+            } else {
+                let path = recording.draft.path.clone();
+                if !usable {
+                    let _ = fs::remove_file(&path);
+                }
+                self.keep_recording(recording, usable.then_some(path));
+            }
+            return;
+        }
+        let Some(drafts) = drafts else {
+            return;
+        };
+        let converter = drafts.request.converter.clone();
+        let Some(slot) = drafts.find(run) else {
+            return;
+        };
+        let Some(draft) = slot.take() else {
+            return;
+        };
+        let usable = self.is_usable(&draft, fields);
+        tracing::debug!(usable, whole = draft.notes.is_some(), "a draft run ended");
+        if !usable {
+            draft.remove_files();
+            return;
+        }
+        if let Some(converter) = converter {
+            convert_draft(&converter, &draft, &self.sender);
+            *slot = Some(ActiveDraft {
+                process: None,
+                ..draft
+            });
+            return;
+        }
+        if let Some(notes) = &draft.notes {
+            notes.remove();
+        }
+        drafts.deliver(draft.path, draft.notes.is_some());
+    }
+
+    fn is_usable(&self, draft: &ActiveDraft, fields: &[u8]) -> bool {
+        // The engine writes no document after a fatal error.
+        let written = draft.path.is_file();
+        let Some(notes) = &draft.notes else {
+            return written;
+        };
+        // The code may have been read in a place where it does not work.
+        let status = fields.split(|byte| *byte == 0).nth(1);
+        let clean = status == Some(b"0") || (status.is_some() && self.last.0 != 0);
+        let transcript = fs::read(&notes.transcript).unwrap_or_default();
+        written && clean && pictures::installed(&transcript)
+    }
+
+    fn keep_recording(&mut self, recording: Recording, pdf: Option<Utf8PathBuf>) {
+        let Recording {
+            draft,
+            places,
+            preamble,
+            ..
+        } = recording;
+        let Some(notes) = &draft.notes else {
+            return;
+        };
+        let transcript = fs::read(&notes.transcript).unwrap_or_default();
+        self.pictures.add(pdf, &transcript, places, preamble);
+        notes.remove();
+    }
+
     fn parse_finished(
         &mut self,
         run: u64,
@@ -1079,6 +1420,12 @@ impl EngineSession {
         let status = fields.next().context("missing exit status")?.parse()?;
         let total = Duration::from_micros(fields.next().context("missing CPU time")?.parse()?);
         let subprocesses = fields.next().context("missing subprocess count")? != "0";
+        let count: usize = fields.next().context("missing line count")?.parse()?;
+        let slow_lines: Vec<_> = fields
+            .by_ref()
+            .take(count)
+            .filter_map(SlowLine::parse)
+            .collect();
         let count: usize = fields.next().context("missing output count")?.parse()?;
         let (mut written, mut removed) = (BTreeSet::new(), BTreeSet::new());
         for _ in 0..count {
@@ -1095,12 +1442,15 @@ impl EngineSession {
         let inputs = self.run_inputs.get(&run).cloned().unwrap_or_default();
         let log = ReadLog::parse(fields, &inputs)?;
         self.remember_installed_files(&log);
+        let slow_lines = Arc::new(slow_lines);
+        self.last = (status, slow_lines.clone());
         Ok(FinishedRun {
             status,
             written,
             removed,
             subprocesses,
             log: Arc::new(log),
+            slow_lines,
             resumed_at,
             total,
             wall: start.elapsed(),
@@ -1163,25 +1513,14 @@ impl EngineSession {
         self.checkpoints
             .retain(|checkpoint| !checkpoint.ended.load(Ordering::Relaxed));
         while let Ok(event) = self.events.try_recv() {
-            match event {
-                Event::Checkpoint {
-                    run,
-                    engine,
-                    cost,
-                    fields,
-                    pages,
-                } => {
-                    self.register(run, engine, cost, pages, &fields);
-                    self.limit_growth();
-                }
-                Event::Started { engine, .. } => engine.stop(),
-                #[cfg(portable_checkpoints)]
-                Event::ProgramNeeded { .. } => {}
-                Event::Converted { pdf: Some(pdf), .. } => {
-                    let _ = fs::remove_file(pdf);
-                }
-                Event::Finished { .. } | Event::Closed { .. } | Event::Converted { .. } => {}
-            }
+            self.note(event, None);
+        }
+        let now = Instant::now();
+        let hangs = |recording: &mut Recording| now >= recording.draft.deadline;
+        if let Some(recording) = self.recording.take_if(hangs) {
+            self.pictures
+                .add(None, &[], recording.places, recording.preamble);
+            recording.draft.stop();
         }
     }
 
@@ -1385,6 +1724,7 @@ impl EngineSession {
                 entries,
                 existing: Some(files.clone()),
             }),
+            slow_lines: Arc::default(),
             resumed_at: Duration::ZERO,
             total: wall,
             wall,
@@ -1395,6 +1735,9 @@ impl EngineSession {
 impl Drop for EngineSession {
     fn drop(&mut self) {
         self.closing.store(true, Ordering::Relaxed);
+        if let Some(recording) = self.recording.take() {
+            recording.draft.stop();
+        }
         // Closing a checkpoint's connection is its exit signal.
         self.checkpoints.clear();
         #[cfg(unix)]

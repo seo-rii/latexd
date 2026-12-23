@@ -12,6 +12,7 @@ import { Drafts, editsOf } from "../src/lib/tex/drafts.ts";
 import { bibliographyMessages, messagesOf } from "../src/lib/tex/engine.ts";
 import { ImageStore } from "../src/lib/tex/images.ts";
 import { PackedLibrary } from "../src/lib/tex/library.ts";
+import { changesPictures, firstPlace, placeOf } from "../src/lib/tex/pictures.ts";
 import { programOf, usesBiber } from "../src/lib/tex/programs.ts";
 import { decode, encode, entriesOf, isEditable, isIgnored } from "../src/lib/tex/project.ts";
 import type { TexRequest, TexResponse, TexResult } from "../src/lib/tex/protocol.ts";
@@ -377,4 +378,41 @@ test("archives of papers are read, and the source can be saved as one", async ()
     rmSync(folder, { recursive: true });
   }
   assert.deepEqual(Object.keys(await unpack("2101.00001.gz", new Uint8Array(gzipSync("\\documentclass")))), ["2101.00001.tex"]);
+});
+
+test("the commands for pictures are read between the parts of the text", () => {
+  const place = (source: string, after: string) => {
+    const found = firstPlace(source, source.indexOf(after) + after.length);
+    return found === null ? null : source.slice(found);
+  };
+  const source = "\\begin{document}\nOne\n\\begin{figure}\n\\begin{tikzpicture}\n\\draw;\n\\end{tikzpicture}\n\\end{figure}\nTwo\n";
+  assert.match(place(source, "One\n")!, /^\\begin\{figure\}/);
+  assert.match(place(source, "{figure}\n")!, /^\\begin\{tikzpicture\}/);
+  // Not in the picture, but right after it.
+  assert.equal(place(source, "\\draw;\n"), "\\end{figure}\nTwo\n");
+  assert.equal(place(source, "\\end{figure}\nTwo\n"), "");
+  assert.equal(place("\\newcommand\\one{% {\n  a \\{\n}\n% }\nb\n", "one{% {\n"), "% }\nb\n");
+  const verbatim = "\\begin{verbatim}\n\\begin{tabular} }\n\\end{verbatim}\n\\verb|{|\nb\n";
+  assert.equal(place(verbatim, "verbatim}\n"), "\\verb|{|\nb\n");
+  assert.equal(place(verbatim, "|{|\n"), "b\n");
+  assert.equal(place("\\begin{align*}\na\n", "a\n"), null);
+});
+
+test("a slow place is known by its picture, and some edits may change other pictures", () => {
+  const picture = (colour: string) => `One\n\\begin{tikzpicture}\n\\draw[${colour}];\n\\end{tikzpicture}\n`;
+  assert.match(placeOf(picture("red")), /^\\begin\{tikzpicture\}/);
+  assert.notEqual(placeOf(picture("red")), placeOf(picture("blue")));
+  assert.equal(placeOf(`Two\n${picture("red")}`), placeOf(picture("red")));
+  assert.equal(placeOf(`${picture("red")}\\more\n`), "\\more\n");
+
+  const changes = (before: string, after: string) => {
+    const file = (line: string) => bytes(`\\tikzset{x=1}\n${line}\n\\newcommand\\a{b}\n`);
+    return changesPictures("/work/main.tex", file(before), file(after));
+  };
+  assert.ok(changes("\\tikzset{y=1}", "\\tikzset{y=2}"));
+  assert.ok(changes("\\def\\c{1}", ""));
+  assert.ok(changes("a", "a\n\\definecolor{c}{gray}{1}"));
+  assert.ok(!changes("a", "b \\emph{c} $\\subset \\mathcal{A}$"));
+  assert.ok(!changes("\\draw (0,0);", "\\draw (0,1);\n\\newpage"));
+  assert.ok(changesPictures("/work/data.csv", bytes("1"), bytes("2")));
 });

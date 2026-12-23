@@ -85,6 +85,8 @@ export type TexRun = {
   from?: Checkpoint;
   /** Takes the place of all text that the engine has not read yet. */
   ending?: Uint8Array;
+  /** Lets the clock of the engine go on, and not stand still at `now`. */
+  timed?: boolean;
 };
 
 export type TexRunResult = {
@@ -160,6 +162,7 @@ class System {
   private stack: number | null = null;
   private next: Checkpoint["next"] | null = null;
   private lastMemory: Uint8Array[] | null = null;
+  private readonly started = performance.now();
 
   constructor(library: TexLibrary, run: TexRun) {
     this.library = library;
@@ -457,7 +460,8 @@ class System {
       environ_get: (pointers: number, buffer: number) => this.writeStrings(environment, pointers, buffer),
       environ_sizes_get: (count: number, size: number) => this.writeStringSizes(environment, count, size),
       clock_time_get: (_clock: number, _precision: bigint, result: number) => {
-        this.view().setBigUint64(result, BigInt(run.now) * 1_000_000n, true);
+        const passed = run.timed ? performance.now() - this.started : 0;
+        this.view().setBigUint64(result, BigInt(Math.floor((run.now + passed) * 1000)) * 1000n, true);
         return ERRNO.success;
       },
       fd_prestat_get: (descriptor: number, result: number) => {

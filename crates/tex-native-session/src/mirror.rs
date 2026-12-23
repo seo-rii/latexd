@@ -37,7 +37,7 @@ impl PartialEq for FileVersion {
 }
 
 impl FileVersion {
-    fn new(bytes: Vec<u8>) -> Self {
+    pub(crate) fn new(bytes: Vec<u8>) -> Self {
         Self {
             hash: blake3::hash(&bytes),
             bytes: (bytes.len() <= MAX_PREFIX_BYTES && !bytes.contains(&0)).then(|| bytes.into()),

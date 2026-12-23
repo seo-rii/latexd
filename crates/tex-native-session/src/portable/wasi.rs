@@ -170,6 +170,7 @@ fn read(host: &mut Host, bytes: &mut Bytes<'_>, call: [i32; 4]) -> Answer {
         while filled < length {
             let target = &mut bytes.slice(start, length)?[filled..];
             let got = host.files.read(descriptor, target)?;
+            host.files.time_line(descriptor, host.pacing.now());
             filled += got;
             // A source file ends the read with its line.
             if got == 0 || source {

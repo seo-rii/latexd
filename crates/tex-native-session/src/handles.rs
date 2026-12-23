@@ -1,6 +1,6 @@
 //! Engines that run, and those that wait at a checkpoint.
 
-use std::{io, sync::mpsc::Sender};
+use std::{fmt::Write as _, io, sync::mpsc::Sender};
 #[cfg(unix)]
 use std::{
     io::{Read, Write},
@@ -16,14 +16,29 @@ use crate::platform::{self, Stream};
 use crate::portable;
 use crate::session::{Event, Mark};
 
-/// A draft ends the document at a checkpoint and stores only that document.
+/// A run for a draft. It leaves the project alone and stores only its document.
 #[derive(Debug, Clone)]
 pub struct Draft {
-    pub ending: &'static str,
+    pub text: DraftText,
     /// The document relative to the project root.
     pub output: Utf8PathBuf,
     pub target: Utf8PathBuf,
+    /// The transcript and where to store it, if somebody reads it.
+    pub transcript: Option<(Utf8PathBuf, Utf8PathBuf)>,
 }
+
+/// What a draft reads that is not in the document.
+#[derive(Debug, Clone)]
+pub enum DraftText {
+    /// Text that ends the document at the checkpoint.
+    Ending(&'static str),
+    /// A line that is read at the first of these places in the inputs. The rest of the document
+    /// follows.
+    Line { text: String, places: Places },
+}
+
+/// Inputs and offsets in them.
+pub type Places = Vec<(Utf8PathBuf, usize)>;
 
 /// An engine that waits at a checkpoint. It can continue any number of times.
 pub enum Frozen {
@@ -105,11 +120,40 @@ fn resume_process(
     draft: Option<&Draft>,
 ) -> io::Result<()> {
     let (offset, path) = mark.map_or((0, ""), |mark| (mark.offset, mark.path.as_str()));
-    let empty = camino::Utf8Path::new("");
-    let (target, output, ending) = draft.map_or((empty, empty, ""), |draft| {
-        (&draft.target, &draft.output, draft.ending)
-    });
-    let command = format!("{run}\0{offset}\0{path}\0{target}\0{output}\0{ending}\0");
+    let mut command = format!("{run}\0{offset}\0{path}\0");
+    let mut put = |field: &str| {
+        command.push_str(field);
+        command.push('\0');
+    };
+    let (mut target, mut output, mut ending, mut line) = ("", "", "", "");
+    let mut list = String::new();
+    let mut transcript = ("", "");
+    if let Some(draft) = draft {
+        (target, output) = (draft.target.as_str(), draft.output.as_str());
+        match &draft.text {
+            DraftText::Ending(text) => ending = text,
+            DraftText::Line { text, places } => {
+                line = text;
+                for (path, offset) in places {
+                    let _ = writeln!(list, "{offset}:{path}");
+                }
+            }
+        }
+        if let Some((output, target)) = &draft.transcript {
+            transcript = (target.as_str(), output.as_str());
+        }
+    }
+    for field in [
+        target,
+        output,
+        ending,
+        line,
+        &list,
+        transcript.0,
+        transcript.1,
+    ] {
+        put(field);
+    }
     let mut frame = (command.len() as u32).to_ne_bytes().to_vec();
     frame.extend_from_slice(command.as_bytes());
     stream.write_all(&frame)?;

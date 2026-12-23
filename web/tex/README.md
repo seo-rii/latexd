@@ -67,6 +67,9 @@ The last step writes `web/apps/viewer/static/tex`. A viewer that is built for th
 - `web/apps/viewer/src/lib/tex/engine.ts` decides when to take checkpoints and which one still fits the
   edited project, and runs TeX and BibTeX or Biber until the references are settled. A long build shows its finished
   pages early. `drafts.ts` decides when, and a copy of the engine that is told to end the document there writes them.
+- `web/apps/viewer/src/lib/tex/pictures.ts` keeps TikZ pictures that take long. When nothing else is to do, they are
+  recorded with `crates/tex-native-session/tex/pictures.tex`, and then a draft shows all pages before the engine
+  draws the pictures again.
 
 The page never waits for the engine, which runs in a worker. At every checkpoint the worker looks for a newer
 version of the project, for which it stops the running build.

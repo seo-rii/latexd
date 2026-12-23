@@ -5,17 +5,22 @@
 //! Usage: differential <project> <toplevel> <pdflatex|xelatex|lualatex|latex> <edits> [seed]
 //! Prints one JSON object. The project itself is only read. `DIFFERENTIAL_KEEP`
 //! names a directory for PDFs that differ, and `DIFFERENTIAL_ONLY_TIME=1` skips
-//! the clean builds. `DIFFERENTIAL_PLAIN=1` makes them without checkpoints, with the
-//! installed engine in any case. `DIFFERENTIAL_START=0.1` edits only the first tenth of the
-//! text, so that a long part of the document follows.
+//! the clean builds, but notes when drafts are ready and keeps the last complete one.
+//! `DIFFERENTIAL_PLAIN=1` makes them without checkpoints, with the installed engine
+//! in any case. `DIFFERENTIAL_START=0.1` edits only the first tenth of the text, so
+//! that a long part of the document follows.
 
-use std::{fs, time::Instant};
+use std::{
+    fs,
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use anyhow::{Context, Result, bail};
 use camino::{Utf8Path, Utf8PathBuf};
 use tex_native_session::{
-    BuildReport, Cancel, DocumentBuilder, DocumentConfig, EngineKind, RunError, SourceFile,
-    checkpoints_supported, diagnostics::Severity,
+    BuildReport, Cancel, DocumentBuilder, DocumentConfig, DraftDocument, EngineKind, RunError,
+    SourceFile, checkpoints_supported, diagnostics::Severity,
 };
 
 fn main() -> Result<()> {
@@ -33,6 +38,8 @@ fn main() -> Result<()> {
     let mut random = Random(args.get(5).map_or(Ok(1), |seed| seed.parse())?);
     let only_time = std::env::var_os("DIFFERENTIAL_ONLY_TIME").is_some();
 
+    let keep = std::env::var_os("DIFFERENTIAL_KEEP").map(PathBuf::from);
+
     let scratch = tempfile::tempdir()?;
     let base = Utf8Path::from_path(scratch.path()).context("temporary path is not UTF-8")?;
     let live = base.join("project");
@@ -47,7 +54,12 @@ fn main() -> Result<()> {
     let mut builder = DocumentBuilder::new(configuration("live"))?;
     let checkpoints = builder.wait_for_checkpoints();
     let start = Instant::now();
-    let cold = builder.build(&sources(&live)?, &Cancel::default())?;
+    let mut discard = |draft: DraftDocument| drop(fs::remove_file(draft.pdf));
+    let cold = builder.build_with_drafts(
+        &sources(&live)?,
+        only_time.then_some(&mut discard),
+        &Cancel::default(),
+    )?;
     let cold_ms = elapsed(start);
     let mut steps = Vec::new();
     let mut matched = 0;
@@ -82,11 +94,22 @@ fn main() -> Result<()> {
         for step in 0..edits {
             let kind = document.edit(step, &mut random)?;
             let inputs = sources(&live)?;
+            // Somebody who types gives it time.
+            while builder.is_recording() {
+                std::thread::sleep(Duration::from_millis(20));
+            }
             let start = Instant::now();
-            let mut drafts = Vec::new();
-            let mut deliver = |draft: Utf8PathBuf| {
-                drafts.push(elapsed(start));
-                let _ = fs::remove_file(draft);
+            let (mut drafts, mut complete) = (Vec::new(), Vec::new());
+            let mut deliver = |draft: DraftDocument| {
+                if draft.complete {
+                    complete.push(elapsed(start));
+                    if let Some(directory) = &keep {
+                        let _ = fs::copy(&draft.pdf, directory.join(format!("{step}-draft.pdf")));
+                    }
+                } else {
+                    drafts.push(elapsed(start));
+                }
+                let _ = fs::remove_file(draft.pdf);
             };
             let built = builder.build_with_drafts(
                 &inputs,
@@ -107,8 +130,12 @@ fn main() -> Result<()> {
                 result => result.with_context(|| format!("edit {step} ({kind})"))?,
             };
             let wall_ms = elapsed(start);
+            if only_time && let (Some(directory), Some(pdf)) = (&keep, &report.pdf) {
+                fs::copy(pdf, directory.join(format!("{step}-live.pdf")))?;
+            }
             let mut result = serde_json::json!({
                 "kind": kind, "wall_ms": wall_ms, "passes": report.passes, "drafts_ms": drafts,
+                "complete_drafts_ms": complete,
                 "tools": report.tools, "errors": report.has_errors(),
                 "converged": report.converged, "checkpoints": builder.checkpoint_count(),
             });
@@ -118,8 +145,7 @@ fn main() -> Result<()> {
                     .build(&inputs, &Cancel::default())?;
                 let same = same_output(&report, &clean)?;
                 matched += usize::from(same);
-                if !same && let Some(directory) = std::env::var_os("DIFFERENTIAL_KEEP") {
-                    let directory = std::path::PathBuf::from(directory);
+                if !same && let Some(directory) = &keep {
                     for (name, report) in [("live", &report), ("clean", &clean)] {
                         if let Some(pdf) = &report.pdf {
                             fs::copy(pdf, directory.join(format!("{step}-{name}.pdf")))?;

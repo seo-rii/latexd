@@ -259,6 +259,7 @@ const MODULES = ["pdftex", "xetex", "xdvipdfmx", "luahbtex", "bibtex", "biber"];
 for (const name of MODULES.filter((name) => name !== "biber")) {
   generate(`/bin/${name}`, "");
 }
+generate("/texmf-var/latexd/pictures.tex", readFileSync(path.join(web, "../crates/tex-native-session/tex/pictures.tex")));
 const configuration = execFileSync("kpsewhich", ["pdftexconfig.tex"], { encoding: "utf8" }).trim();
 generate("/texmf-var/tex/generic/config/pdftexconfig.tex", readFileSync(configuration));
 generate("/texmf-var/dvipdfmx/dvipdfmx.cfg", "V 5\nz 1\nf pdftex.map\n");

@@ -189,7 +189,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
             texlive-latex-base texlive-latex-recommended texlive-fonts-recommended \
-            texlive-xetex texlive-luatex lmodern ghostscript
+            texlive-pictures texlive-xetex texlive-luatex lmodern ghostscript
 
       - name: Compare incremental builds with clean builds
         run: cargo test -p tex-native-session -- --include-ignored
@@ -242,7 +242,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
-            texlive-latex-base texlive-latex-recommended texlive-fonts-recommended texlive-luatex lmodern ghostscript
+            texlive-latex-base texlive-latex-recommended texlive-fonts-recommended texlive-pictures \
+            texlive-luatex lmodern ghostscript
 
       - name: Get the engines for WebAssembly
         uses: actions/download-artifact@v4
@@ -285,7 +286,7 @@ jobs:
       - name: Install TeX Live
         uses: TeX-Live/setup-texlive-action@v3
         with:
-          packages: scheme-basic xetex fontspec lm
+          packages: scheme-basic xetex fontspec lm pgf
 
       - name: Compare repeated builds with clean builds
         run: cargo test -p tex-native-session --no-fail-fast -- --include-ignored --skip dvips

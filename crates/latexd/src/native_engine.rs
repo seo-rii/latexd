@@ -14,8 +14,8 @@ use anyhow::{Context, Result};
 use camino::{Utf8Path, Utf8PathBuf};
 use hmr_protocol::{Diagnostic, DiagnosticLevel, PagePreviewArtifact};
 use tex_native_session::{
-    BuildReport, Cancel, DocumentBuilder, DocumentConfig, EngineKind, RunError, SourceFile,
-    SyncItem, diagnostics::Severity, local_epoch, parse_synctex,
+    BuildReport, Cancel, DocumentBuilder, DocumentConfig, DraftDocument, EngineKind, RunError,
+    SourceFile, SyncItem, diagnostics::Severity, local_epoch, parse_synctex,
 };
 use tex_world::CompilerMode;
 
@@ -186,7 +186,7 @@ fn build_with_drafts(
     };
     // Ghostscript renames glyphs, so only direct engine output qualifies.
     let engine_fonts = document.key.engine != EngineKind::LatexDvips;
-    let (sender, receiver) = mpsc::channel::<Utf8PathBuf>();
+    let (sender, receiver) = mpsc::channel::<DraftDocument>();
     let finished = AtomicBool::new(false);
     std::thread::scope(|scope| {
         let stopped = &finished;
@@ -201,19 +201,20 @@ fn build_with_drafts(
                     svg_url: None,
                 })
                 .collect::<Vec<_>>();
-            while let Ok(mut path) = receiver.recv() {
+            while let Ok(mut draft) = receiver.recv() {
                 // Only the newest draft matters.
                 while let Ok(newer) = receiver.try_recv() {
-                    let _ = fs::remove_file(&path);
-                    path = newer;
+                    let _ = fs::remove_file(&draft.pdf);
+                    draft = newer;
                 }
-                let bytes = fs::read(&path);
-                let _ = fs::remove_file(&path);
+                let bytes = fs::read(&draft.pdf);
+                let _ = fs::remove_file(&draft.pdf);
                 if stopped.load(Ordering::Relaxed) || context.cancel.is_cancelled() {
                     continue;
                 }
                 let shown = bytes.context("failed to read a draft").and_then(|bytes| {
-                    draft_pages(&bytes, request, context, engine_fonts, &visible, &mut pages)
+                    let rest = if draft.complete { &[][..] } else { &visible };
+                    draft_pages(&bytes, request, context, engine_fonts, rest, &mut pages)
                 });
                 match shown {
                     Ok(shown) => {
@@ -232,7 +233,7 @@ fn build_with_drafts(
             }
             pages
         });
-        let mut deliver = |path: Utf8PathBuf| drop(sender.send(path));
+        let mut deliver = |draft: DraftDocument| drop(sender.send(draft));
         let report =
             document
                 .builder
@@ -243,7 +244,7 @@ fn build_with_drafts(
     })
 }
 
-/// The first pages from a draft, followed by the visible pages after them.
+/// The pages from a draft, followed by those of the visible pages that it does not reach.
 fn draft_pages(
     pdf: &[u8],
     request: &CompileRequest,

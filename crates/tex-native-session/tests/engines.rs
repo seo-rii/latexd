@@ -9,8 +9,8 @@ use std::{
 
 use camino::{Utf8Path, Utf8PathBuf};
 use tex_native_session::{
-    BuildReport, Cancel, DocumentBuilder, DocumentConfig, EngineKind, RunError, SourceFile,
-    checkpoints_supported, diagnostics::Severity,
+    BuildReport, Cancel, DocumentBuilder, DocumentConfig, DraftDocument, EngineKind, RunError,
+    SourceFile, checkpoints_supported, diagnostics::Severity,
 };
 
 struct Project {
@@ -418,9 +418,9 @@ fn build_with_drafts(
     builder: &mut DocumentBuilder,
 ) -> (Vec<Vec<Vec<u8>>>, BuildReport) {
     let mut drafts = Vec::new();
-    let mut deliver = |path: Utf8PathBuf| {
-        drafts.push(page_contents(&fs::read(&path).unwrap()));
-        fs::remove_file(path).unwrap();
+    let mut deliver = |draft: DraftDocument| {
+        drafts.push(page_contents(&fs::read(&draft.pdf).unwrap()));
+        fs::remove_file(draft.pdf).unwrap();
     };
     let report = builder
         .build_with_drafts(&project.sources(), Some(&mut deliver), &Cancel::default())
@@ -462,6 +462,113 @@ fn drafts_show_finished_pages(engine: EngineKind) {
     // Without an edit there is nothing to show early.
     let (drafts, report) = build_with_drafts(&project, &mut builder);
     assert!(drafts.is_empty() && report.unchanged);
+}
+
+fn wait_for_recording(builder: &mut DocumentBuilder) {
+    let start = Instant::now();
+    while builder.is_recording() {
+        assert!(start.elapsed() < Duration::from_secs(60), "never recorded");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// Builds and returns the last draft that has all pages. Its text is that of the document, and it
+/// has `shown` pages that show earlier pictures.
+fn complete_draft(project: &Project, builder: &mut DocumentBuilder, shown: usize) -> bool {
+    let mut complete = None;
+    let mut deliver = |draft: DraftDocument| {
+        if draft.complete {
+            complete = Some(fs::read(&draft.pdf).unwrap());
+        }
+        fs::remove_file(draft.pdf).unwrap();
+    };
+    let report = builder
+        .build_with_drafts(&project.sources(), Some(&mut deliver), &Cancel::default())
+        .unwrap();
+    assert!(report.converged && report.passes.len() == 1);
+    let Some(draft) = complete else {
+        return false;
+    };
+    let draft = page_contents(&draft);
+    let last = page_contents(&fs::read(report.pdf.unwrap()).unwrap());
+    assert_eq!((draft.len(), last.len()), (5, 5));
+    for page in [0, 2, 4] {
+        assert!(draft[page] == last[page], "page {page} differs");
+    }
+    let shows_image = |page: &&usize| {
+        let content = String::from_utf8_lossy(&draft[**page]).into_owned();
+        content.contains(" Do")
+    };
+    assert_eq!([1, 3].iter().filter(shows_image).count(), shown);
+    true
+}
+
+/// Pages behind slow pictures come early, because a draft shows the pictures of an earlier build.
+fn drafts_show_earlier_pictures(engine: EngineKind) {
+    let picture = |colour: &str| {
+        format!(
+            "\\begin{{figure}}\n\\centering\n\\begin{{tikzpicture}}\n\
+             \\foreach \\i in {{1,...,1000}} {{\n\\draw[{colour}] (0,0) -- (\\i pt/10,1);\n}}\n\
+             \\end{{tikzpicture}}\n\\caption{{Many lines}}\n\\end{{figure}}\n"
+        )
+    };
+    let mut project = Project::new("main.tex");
+    project.write(
+        "main.tex",
+        format!(
+            "\\documentclass{{article}}\n\\usepackage{{tikz}}\n\\begin{{document}}\n\
+             First page.\n\\clearpage\n{}\\clearpage\nThird page.\n\\clearpage\n{}\
+             \\clearpage\nLast page.\n\\end{{document}}\n",
+            picture("red"),
+            picture("blue")
+        ),
+    );
+    let mut builder = project.builder(engine, |_| {});
+    if !builder.wait_for_checkpoints() {
+        return;
+    }
+    build_with_drafts(&project, &mut builder);
+    wait_for_recording(&mut builder);
+
+    project.replace("main.tex", "First page", "Page one");
+    assert!(complete_draft(&project, &mut builder, 2));
+    // The document itself is typeset without them.
+    project.check(&mut builder);
+    assert!(!builder.is_recording(), "nothing new is slow");
+
+    // A changed picture is typeset once and is then known, too.
+    project.replace("main.tex", "[blue]", "[green]");
+    complete_draft(&project, &mut builder, 0);
+    wait_for_recording(&mut builder);
+    project.replace("main.tex", "Page one", "Page number one");
+    assert!(complete_draft(&project, &mut builder, 2));
+
+    // The preamble can change every picture.
+    project.replace(
+        "main.tex",
+        "\\usepackage{tikz}",
+        "\\usepackage{tikz}\\tikzset{every picture/.style={scale=2}}",
+    );
+    assert!(!complete_draft(&project, &mut builder, 0));
+    project.check(&mut builder);
+}
+
+#[test]
+#[ignore = "requires installed xelatex"]
+fn xelatex_drafts_show_earlier_pictures() {
+    drafts_show_earlier_pictures(EngineKind::XeLatex);
+}
+
+#[test]
+#[ignore = "requires installed lualatex"]
+fn lualatex_drafts_show_earlier_pictures() {
+    drafts_show_earlier_pictures(EngineKind::LuaLatex);
+}
+
+#[test]
+#[ignore = "requires installed pdflatex"]
+fn pdflatex_drafts_show_earlier_pictures() {
+    drafts_show_earlier_pictures(EngineKind::PdfLatex);
 }
 
 #[test]

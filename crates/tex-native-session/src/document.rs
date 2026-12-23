@@ -15,7 +15,7 @@ use crate::{
     diagnostics::{Message, Severity, parse_transcript},
     mirror::{FileMap, Mirror, SourceFile},
     session::{
-        Cancel, Converter, DraftRequest, EngineCommand, EngineSession, FinishedRun,
+        Cancel, Converter, DraftDocument, DraftRequest, EngineCommand, EngineSession, FinishedRun,
         MIN_DRAFT_DELAY, Mark, ReadLog, RunError, SessionLimits,
     },
 };
@@ -260,6 +260,11 @@ impl DocumentBuilder {
         self.session.wait_for_checkpoints()
     }
 
+    /// Whether pictures are being recorded for later drafts.
+    pub fn is_recording(&mut self) -> bool {
+        self.session.is_recording()
+    }
+
     pub fn checkpoint_count(&self) -> usize {
         self.session.checkpoint_count()
     }
@@ -284,12 +289,13 @@ impl DocumentBuilder {
     pub fn build_with_drafts(
         &mut self,
         sources: &[SourceFile],
-        mut deliver: Option<&mut dyn FnMut(Utf8PathBuf)>,
+        mut deliver: Option<&mut dyn FnMut(DraftDocument)>,
         cancel: &Cancel,
     ) -> Result<BuildReport, RunError> {
         let before = self.mirror.files().clone();
         let changed = self.mirror.sync(sources)?;
         self.session.note_changes(&changed, self.mirror.files());
+        self.session.note_edits(&changed, &before);
         self.session.check_installed_files();
         if !changed.is_empty()
             && let Some(report) = self.recall()?
@@ -408,7 +414,10 @@ impl DocumentBuilder {
                     }
                 };
                 if converted {
-                    deliver(draft.with_extension("pdf"));
+                    deliver(DraftDocument {
+                        pdf: draft.with_extension("pdf"),
+                        complete: true,
+                    });
                 }
             }
         }
@@ -432,6 +441,11 @@ impl DocumentBuilder {
         let report = self.report(&run, passes, tools, converged);
         if converged {
             self.remember(&run, &report);
+            // Ghostscript would have to convert each picture again.
+            if deliver.is_some() && self.config.engine != EngineKind::LatexDvips {
+                let converter = self.converter();
+                self.session.record_pictures(&run, &native, converter);
+            }
         }
         self.last = converged.then(|| (run, report.clone()));
         Ok(report)

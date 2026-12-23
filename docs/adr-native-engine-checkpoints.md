@@ -70,6 +70,16 @@ correct the references. The viewer shows these
 [drafts](./hmr-protocol.md#previewdraft) until the build commits. It draws pages with
 pdf.js and exchanges only the pages that changed.
 
+Pages behind a slow picture do not wait for it. When a build has spent more than 0.4 seconds
+on TikZ or PGFPlots pictures that are not known yet, a run in the background records them:
+it reads [`pictures.tex`](../crates/tex-native-session/tex/pictures.tex) at the beginning of the
+document, writes each picture to a page of its own, and drops the other pages. The next builds
+start a second run next to the real one. It goes through the whole document, but places these
+pages where TeX would draw the pictures again. A picture is known by its source, the macros in it,
+and the font, color, and width where it stands. All are forgotten when the preamble, a data
+file, or a line with a definition changes. This only makes drafts. The document itself is
+always typeset by an engine that knows nothing of this.
+
 ### Alternatives
 
 - **Complete the internal engine.** For most papers it is years away.
@@ -154,6 +164,22 @@ The edited page came within one second in 260 of the 276 edits. Builds of more t
 seconds occurred in three papers. One pass of plain pdfLaTeX alone takes 8, 14, and 34
 seconds for them.
 
+13 of the papers draw with TikZ. We edited each three times in its first third, three papers at a
+time. In four of them, a build took more than two seconds. There, a draft with all pages was ready
+after 0.5 to 4.3 seconds, and the document after 2.2 to 20.4:
+
+| Seconds | All pages, recorded pictures | Document |
+| --- | --- | --- |
+| 2606.10983 | 0.5 to 0.7 | 13.7 to 15.9 |
+| 2606.09904 | 2.9 to 3.1 | 9.0 to 20.4 |
+| 2606.09930 | 3.6 to 4.3 | 8.3 to 8.8 |
+| 2606.10913 | 1.2 to 1.6 | 2.2 to 2.3 |
+
+We compared 15 complete drafts with the documents of the same builds. All had the same number of
+pages, and they differed only in a few lines and letters that were moved by less than a pixel.
+In the browser's engine, in Node.js, two edits of each of the first three papers had all pages
+after 1.0 to 3.8 seconds, and the documents after 13.5 to 24.4.
+
 A paper keeps up to 24 checkpoints. Together they occupied 150 to 290 MB in the papers that
 we measured, because sleeping copies share most of their memory. The sum of the resident
 sizes that tools like `top` show is about ten times as large.
@@ -206,11 +232,7 @@ The [`Papers`](../.github/workflows/papers.yml) workflow runs the first check ev
 
 In the order in which we expect it to matter:
 
-1. **Slow figures in a long document.** An edit near the start still typesets everything
-   behind it. Finished pages appear at least every second, but nothing appears while TeX
-   computes a figure. In one of the papers, two plots take nine seconds. The `external`
-   library of TikZ avoids this, and needs shell escape.
-2. **Other engines for WebAssembly in the daemon.** XeLaTeX and LuaLaTeX start from the
+1. **Other engines for WebAssembly in the daemon.** XeLaTeX and LuaLaTeX start from the
    beginning on macOS and Windows. The engines of the browser would have to find the fonts of
    the system there.
 
@@ -221,6 +243,10 @@ In the order in which we expect it to matter:
 - The engine comes from the arXiv manifest, then from a `% !TeX program` line, then from
   packages in the main file that pdfLaTeX rejects, such as `fontspec`. A document for
   `latex` and dvips, such as one with PSTricks, is recognized only by the first two.
+- Recorded pictures are those in the environments `tikzpicture`, `tikzcd`, `circuitikz`,
+  `quantikz`, and `forest`, and those of `\tikz`. LaTeX with dvips has none. Pages behind other
+  slow parts, such as large tables, still have to wait. In the browser, a new edit waits until
+  the engine has finished the picture that it is drawing or recording.
 - Shell escape stays off, so documents that need it (`minted`, for example) build
   only if they ship the generated files.
 - In the browser, only English is hyphenated by patterns, XeLaTeX leaves out PostScript

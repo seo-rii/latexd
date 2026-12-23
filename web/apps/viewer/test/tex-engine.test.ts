@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 
-import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 import { TexEngine, type TexBuild, type TexDraft } from "../src/lib/tex/engine.ts";
 import { PackedLibrary, type TexIndex } from "../src/lib/tex/library.ts";
@@ -240,6 +240,59 @@ test("finished pages are shown before the end of a long build", { skip: missing 
   assert.equal(next.result!.runs.length, 1);
   assert.equal(stable(next.result!.pdf) === stable((await create().build(edited, "main.tex", { now: NOW }))!.pdf), true);
 });
+
+/** Pages with a picture that was made before, and not typeset with its page. */
+async function pagesWithForms(pdf: Uint8Array) {
+  const task = getDocument({ data: pdf.slice(), verbosity: 0 });
+  const document = await task.promise;
+  const pages = [];
+  for (let number = 1; number <= document.numPages; number += 1) {
+    const { fnArray } = await (await document.getPage(number)).getOperatorList();
+    if (fnArray.includes(OPS.paintFormXObjectBegin)) {
+      pages.push(number);
+    }
+  }
+  await task.destroy();
+  return pages;
+}
+
+for (const program of Object.keys(PROGRAMS) as TexProgram[]) {
+  test(`pages behind slow pictures are shown with those of an earlier build with ${program}`, { skip: missing }, async () => {
+    const create = load();
+    const engine = create();
+    const picture = (colour: string) => [
+      "\\begin{figure}", "\\begin{tikzpicture}", "\\foreach \\i in {1,...,500} {",
+      `\\draw[${colour}] (0,0) -- (\\i pt/10,1);`, "}", "\\end{tikzpicture}", "\\caption{Many lines}", "\\end{figure}", "\\clearpage"
+    ];
+    let files: Record<string, Uint8Array> = { "main.tex": new TextEncoder().encode([
+      "\\documentclass{article}", "\\usepackage{tikz}", "\\begin{document}", "First page.", "\\clearpage",
+      ...picture("red"), "Third page.", "\\clearpage", ...picture("blue"), "Last page.", "\\end{document}", ""
+    ].join("\n")) };
+    const build = async () => {
+      const drafts: TexDraft[] = [];
+      const { pdf } = (await engine.build(files, "main.tex", { program, now: NOW, onDraft: (draft) => drafts.push(draft) }))!;
+      return { pdf: pdf!, whole: drafts.filter(({ complete }) => complete) };
+    };
+    await build();
+    // Whoever writes on stops it, but does not have to wait for the first picture again.
+    let asked = 0;
+    await engine.record(async () => (asked += 1) > 1);
+    assert.equal(asked, 2);
+    await engine.record(async () => false);
+
+    files = change(files, "main.tex", "First page", "Page one");
+    const { pdf, whole } = await build();
+    assert.equal(whole.length, 1);
+    assert.deepEqual(await pagesWithForms(whole[0].pdf), [2, 4]);
+    assert.deepEqual(await pageTexts(whole[0].pdf), await pageTexts(pdf));
+    // The document itself is typeset without them.
+    assert.deepEqual(await pagesWithForms(pdf), []);
+    assert.equal(stable(pdf) === stable((await create().build(files, "main.tex", { program, now: NOW }))!.pdf), true);
+
+    files = change(files, "main.tex", "\\usepackage{tikz}", "\\usepackage{tikz}\\tikzset{every path/.style={thick}}");
+    assert.equal((await build()).whole.length, 0);
+  });
+}
 
 test("a build stops for a newer one, but only after it showed something or if the last one did", { skip: missing }, async () => {
   const create = load();

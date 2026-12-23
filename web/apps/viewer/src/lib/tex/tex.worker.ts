@@ -189,6 +189,10 @@ async function build({ id, document, files, entry, program }: Wanted) {
       { type: "built", id, result: { ...result, milliseconds: performance.now() - started } },
       result.pdf ? [result.pdf.buffer as ArrayBuffer] : []
     );
+    await engine.record(async () => {
+      await messagesHandled();
+      return id !== newest;
+    }).catch((error) => console.warn("cannot record pictures", error));
   } catch (error) {
     scope.postMessage({ type: "failed", id, error: message(error) });
   }

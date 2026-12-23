@@ -5,12 +5,16 @@ use std::{
     fmt::Write as _,
     fs, io,
     sync::{Arc, Mutex},
-    time::SystemTime,
+    time::{Duration, SystemTime},
 };
 
 use camino::{Utf8Path, Utf8PathBuf};
 
-use crate::platform::{to_guest, to_host};
+use crate::{
+    handles::Places,
+    platform::{to_guest, to_host},
+    session::SlowLine,
+};
 
 pub const CHUNK: usize = 64 * 1024;
 /// Installed files that are kept in memory between runs.
@@ -236,6 +240,27 @@ pub struct Files {
     log: HashMap<Utf8PathBuf, Observed>,
     /// The first line of the project has been read.
     pub started_reading: bool,
+    /// The last line that was read, by the end of it.
+    last_line: Option<(Utf8PathBuf, usize, Duration)>,
+    /// Lines after which the engine worked for long before it read the next one.
+    slow_lines: Vec<SlowLine>,
+    /// A line for a draft, and the inputs and offsets where it is added.
+    added: Option<Arc<(String, Places)>>,
+}
+
+/// Lines that took less are not noted.
+const SLOW_LINE: Duration = Duration::from_millis(20);
+
+impl OpenFile {
+    fn add_line(&mut self, (line, places): &(String, Places)) {
+        if let Some((_, offset)) = places.iter().find(|(path, _)| *path == self.path)
+            && let Source::Input(bytes) = &self.source
+            && (self.position..=bytes.len()).contains(offset)
+        {
+            let (before, after) = bytes.split_at(*offset);
+            self.source = Source::Input(Arc::new([before, line.as_bytes(), after].concat()));
+        }
+    }
 }
 
 impl Files {
@@ -256,6 +281,9 @@ impl Files {
             outputs: BTreeMap::new(),
             log: HashMap::new(),
             started_reading: false,
+            last_line: None,
+            slow_lines: Vec::new(),
+            added: None,
         }
     }
 
@@ -472,14 +500,18 @@ impl Files {
             }
         };
         let by_line = by_line && matches!(source, Source::Input(_));
-        Ok(self.insert(Descriptor::File(OpenFile {
+        let mut file = OpenFile {
             path,
             source,
             position: 0,
             writable: options.writable,
             append: options.append,
             by_line,
-        })))
+        };
+        if by_line && let Some(added) = &self.added {
+            file.add_line(added);
+        }
+        Ok(self.insert(Descriptor::File(file)))
     }
 
     fn load(
@@ -552,6 +584,28 @@ impl Files {
                 Source::Output(_) => None,
             },
             _ => None,
+        }
+    }
+
+    /// Notes that the engine has read a line of the project at this time of its run.
+    pub fn time_line(&mut self, descriptor: i32, now: Duration) {
+        let Ok(Descriptor::File(file)) = self.descriptor(descriptor) else {
+            return;
+        };
+        if !file.by_line {
+            return;
+        }
+        let line = (file.path.clone(), file.position, now);
+        if let Some((path, end, start)) = self.last_line.replace(line)
+            && let Some(spent) = now.checked_sub(start)
+            && spent >= SLOW_LINE
+        {
+            self.slow_lines.push(SlowLine {
+                path,
+                end,
+                start,
+                spent,
+            });
         }
     }
 
@@ -694,6 +748,15 @@ impl Files {
         }
     }
 
+    /// Adds `line` to the inputs that `places` names, at an offset not yet read.
+    pub fn add_line(&mut self, line: &str, places: &Places) {
+        let added = Arc::new((line.to_owned(), places.clone()));
+        for file in self.inputs() {
+            file.add_line(&added);
+        }
+        self.added = Some(added);
+    }
+
     fn inputs(&mut self) -> impl Iterator<Item = &mut OpenFile> {
         self.descriptors
             .iter_mut()
@@ -744,6 +807,15 @@ impl Files {
             .iter()
             .filter(|(_, entry)| entry.kind == Kind::System)
             .map(|(path, entry)| (path.as_path(), (entry.consumed, entry.stamp)))
+    }
+
+    /// The slow lines in the form in which native engines report them.
+    pub fn report_slow_lines(&self, report: &mut String) {
+        let _ = write!(report, "{}\0", self.slow_lines.len());
+        for line in &self.slow_lines {
+            let (spent, start) = (line.spent.as_micros(), line.start.as_micros());
+            let _ = write!(report, "{spent}:{start}:{}:{}\0", line.end, line.path);
+        }
     }
 
     /// The outputs in the form in which native engines report them.
@@ -902,6 +974,31 @@ mod tests {
             fs::read(root.join("new.aux")).unwrap(),
             [b'x'; 3 * CHUNK / 2]
         );
+    }
+
+    #[test]
+    fn a_line_can_be_inserted() {
+        let (_directory, root) = project();
+        fs::write(root.join("main.tex"), "one\ntwo\n").unwrap();
+        let mut files = files(&root);
+        let input = files
+            .open(&format!("{}/main.tex", to_guest(&root)), READ)
+            .unwrap();
+        files.read(input, &mut [0; 100]).unwrap();
+        fs::write(root.join("main.tex"), "one\nTWO\nthree\n").unwrap();
+        files.reload().unwrap();
+        files.add_line("late\n", &vec![("main.tex".into(), 2)]);
+        files.add_line(
+            "new\n",
+            &vec![("other.tex".into(), 0), ("main.tex".into(), 8)],
+        );
+        assert_eq!(read_all(&mut files, input), ["TWO\n", "new\n", "three\n"]);
+
+        fs::write(root.join("other.tex"), "other\n").unwrap();
+        let other = files
+            .open(&format!("{}/other.tex", to_guest(&root)), READ)
+            .unwrap();
+        assert_eq!(read_all(&mut files, other), ["new\n", "other\n"]);
     }
 
     #[test]

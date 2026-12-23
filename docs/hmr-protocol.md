@@ -126,7 +126,8 @@ of the recent-revision retention window.
 Shows pages of a build that is still running. A native engine session sends drafts when a
 build takes longer than about half a second: `page_artifacts` holds the pages that are
 already finished, followed by the published pages behind them. References on the finished
-pages can still change.
+pages can still change. A draft can also have all pages, with slow pictures as an earlier build
+has drawn them. Then no published pages follow.
 
 A draft changes only what is on screen. The viewer keeps its applied revision, source
 snapshot, and source maps, and it ignores a draft whose `base_preview_rev` differs from its

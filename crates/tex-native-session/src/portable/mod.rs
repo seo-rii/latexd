@@ -29,7 +29,7 @@ use self::{
     wasi::{Exit, Host},
 };
 use crate::{
-    handles::{Draft, Frozen},
+    handles::{Draft, DraftText, Frozen},
     platform::to_guest,
     session::{Event, Mark},
 };
@@ -198,8 +198,12 @@ fn execute(run: Run, stop: &Arc<Stop>) -> anyhow::Result<Event> {
         None => Files::new(&session.root, &session.images, engine.installed.clone()),
         Some(from) => {
             let mut files = from.files.clone();
-            match &run.draft {
-                Some(draft) => files.replace_rest(draft.ending),
+            match run.draft.as_ref().map(|draft| &draft.text) {
+                Some(DraftText::Ending(text)) => files.replace_rest(text),
+                Some(DraftText::Line { text, places }) => {
+                    files.reload()?;
+                    files.add_line(text, places);
+                }
                 None => files.reload()?,
             }
             files
@@ -281,12 +285,18 @@ fn execute(run: Run, stop: &Arc<Stop>) -> anyhow::Result<Event> {
     let storing = stop.storing.lock();
     stop.check().map_err(anyhow::Error::msg)?;
     let stored = match &run.draft {
-        Some(draft) => files.store_one(&draft.output, &draft.target),
+        Some(draft) => {
+            if let Some((output, target)) = &draft.transcript {
+                let _ = files.store_one(output, target);
+            }
+            files.store_one(&draft.output, &draft.target)
+        }
         None => files.store(),
     };
     drop(storing);
     let status = if stored.is_ok() { status & 0xff } else { 96 };
     let mut fields = format!("F\0{status}\0{}\0{}\0", total.as_micros(), 0);
+    files.report_slow_lines(&mut fields);
     files.report_outputs(&mut fields);
     files.report_log(&mut fields);
     Ok(Event::Finished {

@@ -32,7 +32,8 @@ export class Drafts {
   private readonly from: number;
   private readonly expected: number | null;
   private pages: number;
-  private reached = false;
+  /** The engine has read all edits. */
+  reached = false;
   private notBefore: number;
 
   /** `from` is the time that the build saves by continuing from a checkpoint with `pages`. */

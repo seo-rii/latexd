@@ -16,6 +16,9 @@
  *    compares that log with the next revision to decide whether a checkpoint is
  *    still valid.
  *
+ *  - Lines after which the engine works for long are noted. The supervisor finds
+ *    slow figures with that.
+ *
  *  - Large streams that the engine compresses, which are images, are looked up in
  *    a directory of earlier results before zlib does the work again. The pixels
  *    of a PNG file whose streams are known are not unpacked at all.
@@ -140,14 +143,30 @@ static char *mark_path;
 static uint64_t mark_offset;
 static uint64_t finished_pages;
 
-/* A draft run ends the document where it was resumed. It leaves the project
- * alone and only stores the job's PDF, at a path chosen by the supervisor. */
-static char *draft_target, *draft_source;
+/* A draft run leaves the project alone and only stores the job's PDF, and its
+ * transcript if the supervisor needs it, at paths chosen by the supervisor. It
+ * either ends the document where it was resumed or goes on with a line of the
+ * supervisor in between. */
+static char *draft_target, *draft_source, *transcript_target, *transcript_source;
+static char *inserted_line, *inserted_places;
 
 static struct log_entry *log_entries;
 static size_t log_count, log_capacity;
 static size_t *log_index;
 static size_t log_index_size;
+
+/* Lines after which the engine worked for long before it read the next one. */
+struct slow_line {
+  char *path;
+  uint64_t end;
+  double start, seconds;
+};
+static struct slow_line *slow_lines;
+static size_t slow_count, slow_capacity;
+static char *last_line_path;
+static uint64_t last_line_end;
+static double last_line_time;
+#define SLOW_SECONDS 0.02
 
 static struct overlay **overlays;
 static size_t overlay_count, overlay_capacity;
@@ -385,8 +404,10 @@ static int store_outputs(void) {
   int failed = 0;
   fflush(NULL);
   if (draft_target) {
+    struct overlay *transcript = transcript_target ? overlay_find(transcript_source) : NULL;
+    if (transcript && transcript->exists) failed |= overlay_store(transcript, transcript_target);
     struct overlay *file = overlay_find(draft_source);
-    return file && file->exists ? overlay_store(file, draft_target) : -1;
+    return failed | (file && file->exists ? overlay_store(file, draft_target) : -1);
   }
   for (size_t index = 0; index < overlay_count; index++)
     failed |= overlay_store(overlays[index], disk_path(overlays[index]->path));
@@ -542,6 +563,29 @@ static void replace_rest(struct stream *stream, const char *text) {
   stream->length = stream->offset + length;
 }
 
+/* Adds the line where the list of "offset:path\n" names this input. */
+static void insert_line(struct stream *stream) {
+  if (!inserted_line) return;
+  const char *places = inserted_places;
+  size_t length = strlen(inserted_line), name = strlen(stream->path);
+  while (*places) {
+    char *path;
+    uint64_t offset = strtoull(places, &path, 10);
+    const char *end = strchr(path, '\n');
+    if (*path != ':' || !end) return;
+    path++;
+    if ((size_t)(end - path) == name && !memcmp(path, stream->path, name) && offset >= stream->offset &&
+        offset <= stream->length) {
+      stream->data = checked(realloc(stream->data, stream->length + length + 1));
+      memmove(stream->data + offset + length, stream->data + offset, stream->length - offset);
+      memcpy(stream->data + offset, inserted_line, length);
+      stream->length += length;
+      return;
+    }
+    places = end + 1;
+  }
+}
+
 /* Runs in the frozen child. Returns only in a process that resumes execution. */
 static void serve_checkpoint(int fd) {
   struct sigaction ignore = {.sa_handler = SIG_IGN}, previous;
@@ -567,26 +611,38 @@ static void serve_checkpoint(int fd) {
     char *target = path + strlen(path) + 1;
     char *source = target + strlen(target) + 1;
     char *ending = source + strlen(source) + 1;
+    char *line = ending + strlen(ending) + 1;
+    char *places = line + strlen(line) + 1;
+    char *log_target = places + strlen(places) + 1;
+    char *log_source = log_target + strlen(log_target) + 1;
     run_id = strtoull(command, NULL, 10);
     if (*target) {
       draft_target = checked(strdup(target));
       draft_source = checked(strdup(source));
-      ending = checked(strdup(ending));
+      if (*line) {
+        inserted_line = checked(strdup(line));
+        inserted_places = checked(strdup(places));
+      }
+      if (*log_target) {
+        transcript_target = checked(strdup(log_target));
+        transcript_source = checked(strdup(log_source));
+      }
     }
     free(mark_path);
     mark_offset = strtoull(offset, NULL, 10);
     mark_path = *path ? checked(strdup(path)) : NULL;
-    free(command);
     for (struct stream *stream = streams; stream; stream = stream->next) {
       if (!stream->text || stream->writable) continue;
-      if (draft_target) {
+      if (*ending) {
         replace_rest(stream, ending);
         continue;
       }
       free(stream->data);
       stream->data = load_file(stream->path, &stream->length);
       if (!stream->data || stream->length < stream->offset) die("latexd shim: resumed input disappeared\n");
+      insert_line(stream);
     }
+    free(command);
     announce_run();
     return;
   }
@@ -643,12 +699,24 @@ static size_t next_line(struct stream *stream) {
   return end ? (size_t)(end - start) + 1 : left;
 }
 
+static void note_slow_line(void) {
+  double seconds = cpu_now() - last_line_time;
+  if (!last_line_path || seconds < SLOW_SECONDS) return;
+  if (slow_count == slow_capacity) {
+    slow_capacity = slow_capacity * 2 + 64;
+    slow_lines = checked(realloc(slow_lines, slow_capacity * sizeof *slow_lines));
+  }
+  slow_lines[slow_count++] = (struct slow_line){checked(strdup(last_line_path)), last_line_end, last_line_time, seconds};
+}
+
 static ssize_t text_read(void *cookie, char *buffer, size_t size) {
   struct stream *stream = cookie;
   int saved = errno;
   size_t line = next_line(stream);
-  if (is_project(stream->path)) {
+  int project = is_project(stream->path);
+  if (project) {
     started_reading = 1;
+    note_slow_line();
     maybe_checkpoint(stream, line);
     line = next_line(stream); /* A resumed run has a new tail. */
   }
@@ -661,6 +729,14 @@ static ssize_t text_read(void *cookie, char *buffer, size_t size) {
       entry->kind = READ_WHOLE; /* The engine now knows where the file ends. */
     else if (stream->offset > entry->consumed)
       entry->consumed = stream->offset;
+  }
+  if (project) {
+    if (!last_line_path || strcmp(last_line_path, stream->path)) {
+      free(last_line_path);
+      last_line_path = checked(strdup(stream->path));
+    }
+    last_line_end = stream->offset;
+    last_line_time = cpu_now();
   }
   errno = saved;
   return (ssize_t)line;
@@ -824,6 +900,7 @@ static FILE *shim_fopen(const char *name, const char *mode) {
         stream->data = data;
         stream->length = length;
         stream->entry = log_observe(path, READ_PARTIAL);
+        insert_line(stream);
         result = open_stream(stream, mode, text_read, NULL);
       } else if (errno == ENOENT) {
         log_observe(path, PROBE_ABSENT);
@@ -1106,6 +1183,11 @@ static void on_engine_exit(int status, void *unused) {
   put_field(&done, "%d", failed ? 96 : status & 0xff);
   put_field(&done, "%llu", (unsigned long long)(cpu_now() * 1e6));
   put_field(&done, "%llu", (unsigned long long)subprocesses);
+  put_field(&done, "%zu", slow_count);
+  for (size_t index = 0; index < slow_count; index++)
+    put_field(&done, "%llu:%llu:%llu:%s", (unsigned long long)(slow_lines[index].seconds * 1e6),
+              (unsigned long long)(slow_lines[index].start * 1e6), (unsigned long long)slow_lines[index].end,
+              slow_lines[index].path);
   put_field(&done, "%zu", overlay_count);
   for (size_t index = 0; index < overlay_count; index++)
     put_field(&done, "%c%s", overlays[index]->exists ? '+' : '-', overlays[index]->path);

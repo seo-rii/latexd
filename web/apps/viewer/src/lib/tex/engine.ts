@@ -1,6 +1,7 @@
 /** Builds LaTeX documents with TeX engines, continuing from checkpoints of earlier runs. */
 import { Drafts, editsOf, PATIENCE_MS } from "./drafts.ts";
 import { ImageStore } from "./images.ts";
+import { CODE, installed, Pictures, SLOW_LINE_MS, WORTHWHILE_MS, type SlowLine } from "./pictures.ts";
 import { PROGRAMS, type TexProgram } from "./programs.ts";
 import {
   CARRIED, IMAGES, PROJECT, resolve, runTex, startTex, stillValid,
@@ -62,6 +63,10 @@ const INTERVAL_MS = 120;
 /** At places that matter, another checkpoint is taken after this time. */
 const AGAIN_MS = 5;
 const MAX_CHECKPOINTS = 10;
+/** Whoever waits for the rest of the document sees the first pages before. */
+const WHOLE_DELAY_MS = 300;
+/** Runs that nobody waits for look this often whether there is something else to do. */
+const SIDE_INTERVAL_MS = 250;
 /** An error in what the engine prints. */
 const ERROR = /^(?:[^:\n]+:\d+: |! )/m;
 /** What LuaTeX learns of fonts is written there, and saves the next runs that work. */
@@ -71,13 +76,23 @@ const BIBER_ENVIRONMENT = { LANG: "en_US.UTF-8", LC_ALL: "C.UTF-8", PERL_HASH_SE
 /** The exit code of an engine that cannot use what it remembers of an image. */
 const IMAGE_CHANGED = 97;
 
+type Kept = Checkpoint & { milliseconds: number; slow: SlowLine[] };
+type Stop = (broken: boolean) => Promise<boolean>;
+type Early = {
+  show: (draft: TexDraft) => void;
+  edits: ReturnType<typeof editsOf>;
+  delay: number;
+  /** Pages with earlier pictures are worth a run of their own. */
+  whole: boolean;
+};
+
 export class TexEngine {
   private readonly programs: TexPrograms;
   private readonly library: TexLibrary;
   /** What LuaTeX has written about fonts. */
   readonly cache = new Map<string, Uint8Array>();
   private program: TexProgram = "pdflatex";
-  private checkpoints: (Checkpoint & { milliseconds: number })[] = [];
+  private checkpoints: Kept[] = [];
   private carried = new Map<string, Uint8Array>();
   private bibliography: { inputs: Map<string, Uint8Array>; bbl: Uint8Array | null; log: string } | null = null;
   /** Biber after it has loaded its modules, which takes longer than most bibliographies. */
@@ -85,8 +100,12 @@ export class TexEngine {
   private entry = "";
   private document = 0;
   private images = new ImageStore();
+  private pictures = new Pictures();
+  private project: Map<string, Uint8Array> = new Map();
   /** Of the last complete run. */
-  private last: { reads: Set<string>; milliseconds: number } | null = null;
+  private last: {
+    reads: Set<string>; milliseconds: number; slow: SlowLine[]; broken: boolean; run: TexRun; job: string;
+  } | null = null;
   /** The project whose pages can be seen up to the last one. */
   private visible: Map<string, Uint8Array> | null = null;
   /** Whether the previous build was stopped before it showed anything. */
@@ -119,8 +138,11 @@ export class TexEngine {
       this.bibliography = null;
       this.last = null;
       this.visible = null;
+      this.pictures = new Pictures();
     }
     const project = this.mount(files);
+    this.pictures.update(this.project, project, this.carried);
+    this.project = project;
     const file = entry.slice(entry.lastIndexOf("/") + 1);
     const job = `${PROJECT}/${file.replace(/\.[^.]*$/, "")}`;
     const runs: TexBuild["runs"] = [];
@@ -144,7 +166,8 @@ export class TexEngine {
       const early = show && {
         show,
         edits: known ? editsOf(known, project, this.last!.reads) : [],
-        delay: known ? 0 : PATIENCE_MS
+        delay: known ? 0 : PATIENCE_MS,
+        whole: Boolean(known)
       };
       const run = await this.runOnce(inputs, file, job, now, early, stop);
       if (!run) {
@@ -309,8 +332,8 @@ export class TexEngine {
 
   private async runOnce(
     inputs: Map<string, Uint8Array>, entry: string, job: string, now: number,
-    early: { show: (draft: TexDraft) => void; edits: ReturnType<typeof editsOf>; delay: number } | undefined,
-    stop: (broken: boolean) => Promise<boolean>,
+    early: Early | undefined,
+    stop: Stop,
     images = true
   ): Promise<{ outcome: TexRunResult; line: number | null } | null> {
     const { kept, from, next } = this.checkpointFor(inputs);
@@ -325,13 +348,36 @@ export class TexEngine {
     const source = inputs.get(`${PROJECT}/${entry}`);
     const begin = new TextDecoder("latin1").decode(source).search(/^[ \t]*\\begin\{document\}/m);
     let preamble = false;
-    const drafts = early && new Drafts(
+    let drafts = early && new Drafts(
       early.edits, early.delay, last, from?.pages ?? 0, this.last?.milliseconds ?? null
     );
     let wantsDraft = false;
+    // A run with earlier pictures delays this one, so it has to be much shorter.
+    const slowBefore = new Set<string>();
+    let expected = 0;
+    for (const { text, start, milliseconds } of this.last?.slow ?? []) {
+      if (start >= last) {
+        slowBefore.add(text);
+        expected += milliseconds;
+      }
+    }
+    let whole = early?.whole && Math.min(expected, this.pictures.saved) >= WORTHWHILE_MS
+      && expected >= (this.last!.milliseconds - last) / 2;
+    let wantsWhole = false;
+    let reachedAt = Infinity;
+    const slow = [...(from?.slow ?? [])];
+    let current: { path: string; position: number; bytes: Uint8Array; start: number } | null = null;
     const onLine = (line: LineStart) => {
       const { path, position, bytes, finished } = line;
       const time = elapsed();
+      if (current && time - current.start >= SLOW_LINE_MS) {
+        const end = lineEnd(current.bytes, current.position);
+        slow.push({
+          path: current.path, end, start: current.start, milliseconds: time - current.start,
+          text: textOf(current.bytes, current.position, end)
+        });
+      }
+      current = { path, position, bytes, start: time };
       // The auxiliary files are read and written from the beginning of the document on.
       preamble = !line.outputs.has(`${job}.aux`);
       if (preamble) {
@@ -341,7 +387,17 @@ export class TexEngine {
       }
       wantsDraft = finished && (drafts?.wants(line, time) ?? false);
       if (wantsDraft) {
+        // The page with the edit comes first, and then all others.
+        wantsWhole = Boolean(whole);
         return true;
+      }
+      if (whole && drafts?.reached && finished) {
+        reachedAt = Math.min(reachedAt, time);
+        wantsWhole = time - reachedAt > WHOLE_DELAY_MS
+          || slowBefore.has(textOf(bytes, position, lineEnd(bytes, position)));
+        if (wantsWhole) {
+          return true;
+        }
       }
       const distance = edited?.path === path ? edited.position - position : -1;
       if (distance >= 0 && lineEnd(bytes, position) > edited!.position) {
@@ -377,7 +433,9 @@ export class TexEngine {
           this.images = new ImageStore();
           return this.runOnce(inputs, entry, job, now, early, stop, false);
         }
-        this.last = { reads: value.reads, milliseconds };
+        this.last = {
+          reads: value.reads, milliseconds, slow, broken: ERROR.test(value.terminal), run: { ...run, from: undefined }, job
+        };
         for (const [path, bytes] of value.outputs) {
           if (path.startsWith(CACHE)) {
             this.cache.set(path, bytes);
@@ -387,7 +445,7 @@ export class TexEngine {
         return { outcome: value, line };
       }
       const pause = performance.now();
-      const checkpoint = Object.assign(value, { milliseconds: elapsed(), preamble });
+      const checkpoint = Object.assign(value, { milliseconds: elapsed(), preamble, slow: [...slow] });
       if (preamble && this.checkpoints.at(-1)?.preamble) {
         // Later runs only need the last one before the auxiliary files are read.
         this.checkpoints.pop();
@@ -403,11 +461,81 @@ export class TexEngine {
         }
         drafts!.shown(draft?.pages ?? checkpoint.pages, checkpoint.milliseconds, performance.now() - pause);
       }
+      if (wantsWhole) {
+        wantsWhole = whole = false;
+        const shown = await this.withPictures(checkpoint, run, job, false, () => stop(false));
+        if (shown?.stopped) {
+          return null;
+        }
+        const pdf = shown?.usable ? this.print(shown.outputs, shown.inputs, job, now).pdf : null;
+        if (pdf) {
+          early!.show({
+            pdf, synctex: shown!.outputs.get(`${job}.synctex`) ?? null, pages: Infinity, complete: true
+          });
+          // There is nothing left to show early.
+          drafts = undefined;
+        }
+      }
       if (await stop(broken)) {
         return null;
       }
       paused += performance.now() - pause;
       last = checkpoint.milliseconds;
+    }
+  }
+
+  /**
+   * Runs the rest of the document from a checkpoint, either with earlier pictures or to record the
+   * ones that are not known yet. What is recorded until it is stopped can be used.
+   */
+  private async withPictures(
+    from: Checkpoint, run: TexRun, job: string, record: boolean, stop: () => Promise<boolean>
+  ) {
+    const inputs = this.pictures.inputs(from, new Map(run.inputs), this.library.read(CODE), record);
+    if (!inputs) {
+      return null;
+    }
+    const engine = this.programs.module(PROGRAMS[this.program].engine);
+    let last = performance.now();
+    const side: TexRun = {
+      ...run, inputs, from, timed: true, onLine: ({ finished }) => finished && performance.now() - last > SIDE_INTERVAL_MS
+    };
+    const steps = startTex(engine, this.library, side);
+    let result: TexRunResult;
+    let stopped = false;
+    for (;;) {
+      const { done, value } = steps.next();
+      if (done) {
+        result = value;
+        break;
+      }
+      if (await stop()) {
+        stopped = true;
+        result = runTex(engine, this.library, { ...side, from: value, onLine: undefined, ending: Drafts.ending });
+        break;
+      }
+      last = performance.now();
+    }
+    const { outputs, terminal } = result;
+    const log = outputs.get(`${job}.log`);
+    // The commands may have been read in a place where they do not work.
+    const usable = installed(log) && (stopped || this.last!.broken || !ERROR.test(terminal));
+    return { outputs, inputs, log, usable, stopped };
+  }
+
+  /** Records pictures that made the last build slow, so that later drafts have them. */
+  async record(outdated: () => Promise<boolean>) {
+    const begin = this.checkpoints.find(({ preamble }) => preamble);
+    if (!this.last || !begin) {
+      return;
+    }
+    const { run, slow, job } = this.last;
+    const places = this.pictures.unseen(slow, begin.milliseconds, run.inputs);
+    const recorded = places && await this.withPictures(begin, run, job, true, outdated);
+    if (recorded) {
+      const { outputs, inputs, log, usable, stopped } = recorded;
+      const pdf = usable ? this.print(outputs, inputs, job, run.now).pdf : null;
+      this.pictures.add(pdf, log, stopped ? [] : places, begin);
     }
   }
 
@@ -443,6 +571,10 @@ export class TexEngine {
 function lineEnd(bytes: Uint8Array, position: number) {
   const end = bytes.indexOf(10, position);
   return end < 0 ? bytes.length : end + 1;
+}
+
+function textOf(bytes: Uint8Array, start: number, end: number) {
+  return new TextDecoder("latin1").decode(bytes.subarray(start, end));
 }
 
 function lineNumber(bytes: Uint8Array, position: number) {
