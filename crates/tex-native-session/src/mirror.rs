@@ -30,6 +30,20 @@ pub struct FileVersion {
     pub bytes: Option<Arc<[u8]>>,
 }
 
+/// The figure from which epstopdf has made `path`. It can be in another folder.
+pub fn source_of_figure(path: &Utf8Path, files: &FileMap) -> Option<Utf8PathBuf> {
+    let (name, extension) = path
+        .as_str()
+        .strip_suffix("-converted-to.pdf")?
+        .rsplit_once('-')?;
+    let source = Utf8PathBuf::from(format!("{name}.{extension}"));
+    if files.contains_key(&source) {
+        return Some(source);
+    }
+    let same_name = |known: &&Utf8PathBuf| known.file_name() == source.file_name();
+    files.keys().find(same_name).cloned()
+}
+
 impl PartialEq for FileVersion {
     fn eq(&self, other: &Self) -> bool {
         self.hash == other.hash
@@ -126,7 +140,7 @@ impl Mirror {
     /// engine output that replaced a project file is kept until the project's
     /// own version of that file changes.
     pub fn sync(&mut self, sources: &[SourceFile]) -> Result<BTreeSet<Utf8PathBuf>> {
-        let mut changed = BTreeSet::new();
+        let (mut changed, mut edited) = (BTreeSet::new(), BTreeSet::new());
         let current = sources
             .iter()
             .map(|source| source.path.clone())
@@ -165,17 +179,40 @@ impl Mirror {
                 .get(&source.path)
                 .is_some_and(|known| known.hash == hash);
             if !mirrored {
-                // Not a second read, which could see a later save.
-                self.store(&source.path, |target| fs::write(target, &bytes))?;
+                let modified =
+                    fs::metadata(&source.source).and_then(|metadata| metadata.modified());
+                self.store(&source.path, |target| {
+                    // Not a second read, which could see a later save.
+                    fs::write(target, &bytes)?;
+                    // Packages compare the dates of a figure and of what was made from it.
+                    fs::File::options()
+                        .write(true)
+                        .open(target)?
+                        .set_modified(modified?)
+                })?;
             }
             let version = FileVersion::new(bytes);
-            self.project.insert(source.path.clone(), version.clone());
+            let earlier = self.project.insert(source.path.clone(), version.clone());
+            if earlier.is_some() {
+                edited.insert(source.path.clone());
+            }
             self.generated.remove(&source.path);
             if mirrored {
                 continue;
             }
             Arc::make_mut(&mut self.files).insert(source.path.clone(), version);
             changed.insert(source.path.clone());
+        }
+        // Dates do not tell apart what happens within a second.
+        let outdated = self.files.keys().filter(|path| {
+            !changed.contains(*path)
+                && source_of_figure(path, &self.files)
+                    .is_some_and(|source| edited.contains(&source))
+        });
+        for path in outdated.cloned().collect::<Vec<_>>() {
+            self.generated.remove(&path);
+            self.delete(&path)?;
+            changed.insert(path);
         }
         Ok(changed)
     }
@@ -368,6 +405,40 @@ mod tests {
             source: root.join(path),
             hash: None,
         }
+    }
+
+    #[test]
+    fn an_edited_figure_is_converted_again() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = Utf8Path::from_path(directory.path()).unwrap();
+        let mut mirror = Mirror::create(&root.join("mirror")).unwrap();
+        fs::create_dir(root.join("figures")).unwrap();
+        let shipped = source(root, "figures/b-eps-converted-to.pdf", "B");
+        let figures = |a: &str, b: &str| {
+            let figures = [("figures/a.eps", a), ("figures/b.eps", b)];
+            let figures = figures.map(|(path, text)| source(root, path, text));
+            [figures.to_vec(), vec![shipped.clone()]].concat()
+        };
+        mirror.sync(&figures("1", "1")).unwrap();
+        let modified = |path: &Utf8Path| fs::metadata(path).unwrap().modified().unwrap();
+        let copy = mirror.root().join(&shipped.path);
+        assert_eq!(modified(&copy), modified(&shipped.source));
+
+        let converted = Utf8Path::new("converted/a-eps-converted-to.pdf");
+        fs::create_dir(mirror.root().join("converted")).unwrap();
+        fs::write(mirror.root().join(converted), "A").unwrap();
+        mirror.absorb([converted]).unwrap();
+        let changed = mirror.sync(&figures("2", "1")).unwrap();
+        assert_eq!(
+            changed,
+            ["converted/a-eps-converted-to.pdf", "figures/a.eps"]
+                .map(Into::into)
+                .into()
+        );
+        assert!(!mirror.root().join(converted).exists() && copy.exists());
+
+        mirror.sync(&figures("2", "2")).unwrap();
+        assert!(!copy.exists());
     }
 
     #[test]

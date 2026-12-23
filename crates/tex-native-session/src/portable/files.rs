@@ -249,6 +249,8 @@ pub struct Files {
     slow_lines: Vec<SlowLine>,
     /// A line for a draft, and the inputs and offsets where it is added.
     added: Option<Arc<(String, Places)>>,
+    /// Another program ran during this run, and may have made files.
+    ran_program: bool,
 }
 
 /// Lines that took less are not noted.
@@ -288,6 +290,7 @@ impl Files {
             last_line: None,
             slow_lines: Vec::new(),
             added: None,
+            ran_program: false,
         }
     }
 
@@ -336,6 +339,13 @@ impl Files {
     /// Notes what the engine has learned, and never forgets a stronger observation.
     fn observe(&mut self, path: &Utf8Path, kind: Kind) {
         if let Some(entry) = self.log.get_mut(path) {
+            if entry.kind == Kind::Absent && kind != Kind::Absent && self.ran_program {
+                // It has made the file, and the engine cannot continue from here without it.
+                if self.root.join(path).is_file() {
+                    entry.kind = Kind::Whole;
+                }
+                return;
+            }
             if entry.kind == Kind::Present || (entry.kind == Kind::Prefix && kind == Kind::Whole) {
                 entry.kind = kind;
             }
@@ -799,6 +809,7 @@ impl Files {
     /// Another program will run. It sees what was written, and can read what the document has looked for.
     pub fn before_program(&mut self) -> io::Result<()> {
         self.store()?;
+        self.ran_program = true;
         for (path, entry) in &mut self.log {
             if entry.kind == Kind::Present && self.root.join(path).is_file() {
                 entry.kind = Kind::Whole;

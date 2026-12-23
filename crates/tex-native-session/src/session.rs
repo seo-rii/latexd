@@ -29,7 +29,7 @@ use crate::platform::{Listener, Stream};
 use crate::portable;
 use crate::{
     handles::{Draft, DraftText, Frozen, Running},
-    mirror::{FileMap, FileVersion},
+    mirror::{FileMap, FileVersion, source_of_figure},
     pictures::{self, Pictures},
     platform,
 };
@@ -132,6 +132,23 @@ struct Dependency {
     version: Option<FileVersion>,
 }
 
+/// A document that uses a converted figure depends on the figure, whether this run has converted it or
+/// an earlier one.
+fn add_sources_of_figures(entries: &mut HashMap<Utf8PathBuf, Dependency>, files: &FileMap) {
+    let read = |(path, dependency): (&Utf8PathBuf, &Dependency)| {
+        let read = !matches!(
+            dependency.observed,
+            Observation::Absent | Observation::Present
+        );
+        read.then(|| source_of_figure(path, files)).flatten()
+    };
+    for path in entries.iter().filter_map(read).collect::<Vec<_>>() {
+        let version = files.get(&path).cloned();
+        let observed = Observation::Whole;
+        entries.insert(path, Dependency { observed, version });
+    }
+}
+
 /// luaotfload keeps there what it has learned about fonts, and what it has found in its index. Another
 /// document may add to that at any time, which changes nothing for this one.
 pub fn is_font_cache(path: &Utf8Path) -> bool {
@@ -176,6 +193,7 @@ impl ReadLog {
             let version = inputs.get(&path).cloned();
             entries.insert(path, Dependency { observed, version });
         }
+        add_sources_of_figures(&mut entries, inputs);
         Ok(Self {
             entries,
             existing: None,
@@ -201,6 +219,19 @@ impl ReadLog {
             Observation::Present => dependency.version.is_none() || current.is_some(),
             Observation::Absent => current.is_none(),
             Observation::System(size, stamp) => system_stamp(path) == Some((size, stamp)),
+        }
+    }
+
+    /// Files that other programs have made in this run did not exist when it began.
+    fn adopt(&mut self, files: &FileMap) {
+        for (path, dependency) in &mut self.entries {
+            let read = matches!(
+                dependency.observed,
+                Observation::Prefix(_) | Observation::Whole
+            );
+            if read && dependency.version.is_none() {
+                dependency.version = files.get(path).cloned();
+            }
         }
     }
 
@@ -286,20 +317,6 @@ impl ReadLog {
     }
 }
 
-/// The figure from which epstopdf has made `path`. It can be in another folder.
-fn source_of_figure(path: &Utf8Path, files: &FileMap) -> Option<Utf8PathBuf> {
-    let (name, extension) = path
-        .as_str()
-        .strip_suffix("-converted-to.pdf")?
-        .rsplit_once('-')?;
-    let source = Utf8PathBuf::from(format!("{name}.{extension}"));
-    if files.contains_key(&source) {
-        return Some(source);
-    }
-    let same_name = |known: &&Utf8PathBuf| known.file_name() == source.file_name();
-    files.keys().find(same_name).cloned()
-}
-
 fn system_stamp(path: &Utf8Path) -> Option<(u64, u64)> {
     let metadata = fs::metadata(path).ok()?;
     let modified = metadata
@@ -312,6 +329,7 @@ fn system_stamp(path: &Utf8Path) -> Option<(u64, u64)> {
 
 struct Checkpoint {
     engine: Frozen,
+    run: u64,
     /// Set when it had to make room.
     ended: Arc<AtomicBool>,
     /// Engine CPU time needed to reach this point from a cold start.
@@ -383,6 +401,8 @@ impl SlowLine {
 
 #[derive(Debug, Clone)]
 pub struct FinishedRun {
+    /// The checkpoints of a run carry the same number.
+    id: u64,
     pub status: i32,
     /// Files present when the engine exited, and files it removed.
     pub written: BTreeSet<Utf8PathBuf>,
@@ -783,6 +803,18 @@ impl EngineSession {
         self.drain_events();
         self.checkpoints.clear();
         self.last = Default::default();
+    }
+
+    /// Tells what other programs have made in `run`, which now is in `files`.
+    pub fn adopt(&mut self, run: &mut FinishedRun, files: &FileMap) {
+        if run.subprocesses {
+            self.drain_events();
+            Arc::make_mut(&mut run.log).adopt(files);
+            let own = |checkpoint: &&mut Checkpoint| checkpoint.run == run.id;
+            for checkpoint in self.checkpoints.iter_mut().filter(own) {
+                checkpoint.log.adopt(files);
+            }
+        }
     }
 
     /// Re-evaluates checkpoints after `changed` files were updated.
@@ -1475,6 +1507,7 @@ impl EngineSession {
         let slow_lines = Arc::new(slow_lines);
         self.last = (status, slow_lines.clone());
         Ok(FinishedRun {
+            id: run,
             status,
             written,
             removed,
@@ -1522,6 +1555,7 @@ impl EngineSession {
                 };
                 self.checkpoints.push(Checkpoint {
                     engine,
+                    run,
                     ended: Arc::default(),
                     cost,
                     pages,
@@ -1743,17 +1777,11 @@ impl EngineSession {
                 entries.insert(path, Dependency { observed, version });
             }
         }
-        let converted = entries
-            .keys()
-            .filter_map(|path| source_of_figure(path, files));
-        for path in converted.collect::<Vec<_>>() {
-            let version = files.get(&path).cloned();
-            let observed = Observation::Whole;
-            entries.insert(path, Dependency { observed, version });
-        }
+        add_sources_of_figures(&mut entries, files);
         written.retain(|path| !path.is_absolute());
         let wall = start.elapsed();
         Ok(FinishedRun {
+            id: 0,
             status: status.code().unwrap_or(-1),
             written,
             removed: BTreeSet::new(),

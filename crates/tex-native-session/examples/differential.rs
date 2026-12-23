@@ -197,11 +197,12 @@ impl Random {
     }
 }
 
-/// Lines of ordinary prose, as (start, end) byte ranges.
+/// Lines of ordinary prose, as (start, end) byte ranges. Papers with commands or an indent in almost
+/// every line have lines that begin with ordinary words.
 fn body_lines(root: &Utf8Path, path: &Utf8Path) -> Option<Vec<(usize, usize)>> {
     let bytes = fs::read(root.join(path)).ok()?;
     let start = find(&bytes, b"\\begin{document}").unwrap_or(0);
-    let mut lines = Vec::new();
+    let (mut lines, mut mixed) = (Vec::new(), Vec::new());
     let mut offset = 0;
     for line in bytes.split_inclusive(|byte| *byte == b'\n') {
         let prose = line.len() > 60
@@ -211,12 +212,24 @@ fn body_lines(root: &Utf8Path, path: &Utf8Path) -> Option<Vec<(usize, usize)>> {
             && !line.contains(&b'%')
             && !line.contains(&b'&')
             && !line.contains(&b'{');
-        if prose && offset >= start {
-            lines.push((offset, offset + line.len()));
+        let indent = line.len() - line.trim_ascii_start().len();
+        let words = line[indent..].split(|byte| *byte == b' ').take(4);
+        let begins_with_words = line.len() - indent > 60
+            && !line.contains(&b'%')
+            && !line.contains(&b'&')
+            && words.flatten().all(u8::is_ascii_alphabetic);
+        if offset >= start {
+            let end = offset + line.len();
+            lines.extend(prose.then_some((offset, end)));
+            mixed.extend(begins_with_words.then_some((offset + indent, end)));
         }
         offset += line.len();
     }
-    Some(lines)
+    Some(if lines.len() < 5 && mixed.len() > lines.len() {
+        mixed
+    } else {
+        lines
+    })
 }
 
 const KINDS: [&str; 18] = [
@@ -494,8 +507,8 @@ fn same_output(left: &BuildReport, right: &BuildReport, other_program: bool) -> 
             return Ok(None);
         };
         let mut bytes = fs::read(pdf)?;
-        // `/ID [<..> <..>]` covers the time and the working directory.
-        while let Some(start) = find(&bytes, b"/ID [<") {
+        // `/ID [<..> <..>]` covers the time and the working directory. LuaTeX adds spaces.
+        while let Some(start) = find(&bytes, b"/ID [<").or_else(|| find(&bytes, b"/ID [ <")) {
             let end = bytes[start..]
                 .iter()
                 .position(|byte| *byte == b']')

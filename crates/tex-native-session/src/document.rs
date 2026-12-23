@@ -368,7 +368,7 @@ impl DocumentBuilder {
             if result.is_err() {
                 self.repair()?;
             }
-            let run = match result {
+            let mut run = match result {
                 Ok(run) => run,
                 // A resumed process may have hit a limit of its frozen parent.
                 Err(RunError::Crashed(detail)) if !retried => {
@@ -388,6 +388,7 @@ impl DocumentBuilder {
             let mut updated = self.absorb(&run)?;
             updated.extend(self.run_tools(&run, &mut tools, cancel)?);
             updated.extend(self.drop_stale_outputs(&run)?);
+            self.session.adopt(&mut run, self.mirror.files());
             self.session.note_changes(&updated, self.mirror.files());
             converged = run.log.mismatches(self.mirror.files()).is_empty();
             let produced = run.written.contains(&native);

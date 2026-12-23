@@ -303,7 +303,13 @@ fn postscript_figures_are_converted(engine: EngineKind) {
         )
     };
     let mut project = Project::new("main.tex");
-    write_article(&project, "\\usepackage{graphicx}");
+    // Otherwise the document tells when Ghostscript has converted each figure.
+    let without_dates = "\\ifdefined\\pdfsuppressptexinfo\\pdfsuppressptexinfo=8 \\fi\n\
+                         \\ifdefined\\pdfvariable\\pdfvariable suppressoptionalinfo 8 \\fi";
+    write_article(
+        &project,
+        &format!("\\usepackage{{graphicx}}\n{without_dates}"),
+    );
     project.replace(
         "main.tex",
         "\\begin{document}",
@@ -311,16 +317,27 @@ fn postscript_figures_are_converted(engine: EngineKind) {
     );
     project.write("figures/a.eps", figure("One"));
     project.write("figures/b.eps", figure("Two"));
-    let mut builder = project.builder(engine, |_| {});
+    // It also continues between a figure and the end of its page.
+    let mut builder = project.builder(engine, |config| {
+        config.limits.checkpoint_interval = Duration::from_millis(1);
+        config.limits.checkpoints = 200;
+    });
     let report = project.check(&mut builder);
     assert!(!report.has_errors(), "{:?}", report.messages);
     let before = fs::read(report.pdf.unwrap()).unwrap();
 
-    project.replace("main.tex", "Paragraph 40 explains", "Paragraph 40 states");
-    let report = project.check(&mut builder);
-    assert_eq!(resumed(&report), builder.wait_for_checkpoints());
+    for paragraph in [1, 40] {
+        let explains = format!("Paragraph {paragraph} explains");
+        let states = format!("Paragraph {paragraph} states");
+        project.replace("main.tex", &explains, &states);
+        let report = project.check(&mut builder);
+        assert_eq!(resumed(&report), builder.wait_for_checkpoints());
+        project.replace("main.tex", &states, &explains);
+    }
 
-    project.replace("main.tex", "Paragraph 40 states", "Paragraph 40 explains");
+    // Two changes within a second.
+    project.write("figures/b.eps", figure("Text"));
+    assert!(!project.build(&mut builder).has_errors());
     project.write("figures/b.eps", figure("Another text"));
     let report = project.check(&mut builder);
     let after = fs::read(report.pdf.unwrap()).unwrap();

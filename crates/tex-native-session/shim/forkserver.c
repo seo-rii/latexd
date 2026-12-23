@@ -300,6 +300,12 @@ static size_t log_observe(const char *path, char kind) {
   size_t entry = log_find(path);
   if (entry == SIZE_MAX) return log_add(path, kind);
   char previous = log_entries[entry].kind;
+  if (previous == PROBE_ABSENT && kind != PROBE_ABSENT && subprocesses) {
+    /* Another program has made it. The engine cannot continue from here without this file. */
+    struct stat st;
+    if (!real_stat(disk_path(path), &st) && S_ISREG(st.st_mode)) log_entries[entry].kind = READ_WHOLE;
+    return entry;
+  }
   if (previous == PROBE_PRESENT || (previous == READ_PARTIAL && kind == READ_WHOLE)) log_entries[entry].kind = kind;
   return entry;
 }
