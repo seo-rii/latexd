@@ -350,8 +350,8 @@ for (const program of Object.keys(PROGRAMS) as TexProgram[]) {
     const create = load();
     const engine = create();
     const picture = (colour: string) => [
-      "\\begin{figure}", "\\begin{tikzpicture}", "\\foreach \\i in {1,...,500} {",
-      `\\draw[${colour}] (0,0) -- (\\i pt/10,1);`, "}", "\\end{tikzpicture}", "\\caption{Many lines}", "\\end{figure}", "\\clearpage"
+      "\\begin{figure}", "\\begin{tikzpicture}", "\\foreach \\i in {1,...,1500} {",
+      `\\draw[${colour}] (0,0) -- (\\i pt/30,1);`, "}", "\\end{tikzpicture}", "\\caption{Many lines}", "\\end{figure}", "\\clearpage"
     ];
     let files: Record<string, Uint8Array> = { "main.tex": new TextEncoder().encode([
       "\\documentclass{article}", "\\usepackage{tikz}", "\\begin{document}", "First page.", "\\clearpage",

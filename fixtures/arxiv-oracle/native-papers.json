@@ -827,6 +827,519 @@
       "engine": "pdflatex",
       "license": "http://creativecommons.org/licenses/by/4.0/",
       "source_url": "https://export.arxiv.org/e-print/2606.10983v1"
+    },
+    {
+      "arxiv_id": "2606.15312",
+      "version": "v3",
+      "title": "Quantitative assessment of the infinite-domain approximation for elastic localization in finite structures and its implications for weakly nonlinear analysis",
+      "toplevel": "yu-2026-infinite-length-v23.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2606.15312v3"
+    },
+    {
+      "arxiv_id": "2607.21063",
+      "version": "v2",
+      "title": "QuantiBias: Benchmarking Quantization-Induced Bias in LLMs",
+      "toplevel": "main.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2607.21063v2"
+    },
+    {
+      "arxiv_id": "2608.13374",
+      "version": "v2",
+      "title": "Nearly sharp comparison results for sliced and max-sliced Wasserstein distances",
+      "toplevel": "main_ams.tex",
+      "engine": "pdflatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2608.13374v2"
+    },
+    {
+      "arxiv_id": "2611.21700",
+      "version": "v1",
+      "title": "Reflection Character Varieties in $\\mathrm{SL}_{\\pm}(n,\\mathbb{R})$ for $2$-Perfect Labeled Truncation Polytopes",
+      "toplevel": "Reflection_Character_Varieties_in_SLpm_n_R_for_2-Perfect_Labeled_Truncation_Polytopes.tex",
+      "engine": "pdflatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.21700v1"
+    },
+    {
+      "arxiv_id": "2611.24739",
+      "version": "v2",
+      "title": "Uneven gains in protein-RNA affinity and mutation-effect prediction",
+      "toplevel": "main_RAPD.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.24739v2"
+    },
+    {
+      "arxiv_id": "2611.24865",
+      "version": "v2",
+      "title": "The limits of inertia bounds on graph powers",
+      "toplevel": "main.tex",
+      "engine": "pdflatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.24865v2"
+    },
+    {
+      "arxiv_id": "2611.26115",
+      "version": "v2",
+      "title": "Rational multisections and unirationality of supersingular K3 surfaces",
+      "toplevel": "unirationality.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.26115v2"
+    },
+    {
+      "arxiv_id": "2611.37991",
+      "version": "v1",
+      "title": "ChemGuard-MS: Decoupling Action Classification from Molecular Screening to Prevent Dual-Use Chemical Misuse in Language Models",
+      "toplevel": "main.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.37991v1"
+    },
+    {
+      "arxiv_id": "2611.38014",
+      "version": "v1",
+      "title": "Naming places makes AI models fabricate disaster damage",
+      "toplevel": "main.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.38014v1"
+    },
+    {
+      "arxiv_id": "2611.38053",
+      "version": "v1",
+      "title": "Interpolation of Reciprocal Powers and Complete Exponential Bell Polynomials",
+      "toplevel": "article12.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.38053v1"
+    },
+    {
+      "arxiv_id": "2611.38068",
+      "version": "v1",
+      "title": "Regular Gravastar-Like Configurations in Quadratic Gauss--Bonnet Gravity",
+      "toplevel": "JFRMMM_MFGNT26B_gravastar.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.38068v1"
+    },
+    {
+      "arxiv_id": "2611.38156",
+      "version": "v1",
+      "title": "Nonperturbative ground-state energy from propagators for any interaction",
+      "toplevel": "main.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.38156v1"
+    },
+    {
+      "arxiv_id": "2611.38202",
+      "version": "v1",
+      "title": "Triaxiality in Mo and Ru nuclei",
+      "toplevel": "MoRu_pp.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.38202v1"
+    },
+    {
+      "arxiv_id": "2611.38332",
+      "version": "v1",
+      "title": "Cultural multilevel selection of institutions for sustainable social metabolism",
+      "toplevel": "main.tex",
+      "engine": "pdflatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.38332v1"
+    },
+    {
+      "arxiv_id": "2611.38409",
+      "version": "v1",
+      "title": "VCMC: A Python Monte Carlo Workflow for Optical Electron-Phonon Coupling on Crystalline Systems",
+      "toplevel": "Manuscript-2.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.38409v1"
+    },
+    {
+      "arxiv_id": "2611.38442",
+      "version": "v1",
+      "title": "When Visual Critique Helps and Hurts: Structured Feedback for Scientific Plot Generation",
+      "toplevel": "main.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.38442v1"
+    },
+    {
+      "arxiv_id": "2611.38481",
+      "version": "v1",
+      "title": "Exchange-hole model for modified SCAN meta-GGA functional: Real-space constraints and screened hybrid exchange",
+      "toplevel": "main.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.38481v1"
+    },
+    {
+      "arxiv_id": "2611.38597",
+      "version": "v1",
+      "title": "Using self-testing for semi-device-independent certification of qualitative properties: an analysis of asymmetry certification",
+      "toplevel": "main.tex",
+      "engine": "pdflatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.38597v1"
+    },
+    {
+      "arxiv_id": "2611.38599",
+      "version": "v1",
+      "title": "Global weak solutions of incompressible viscoelastic heat-conducting flows",
+      "toplevel": "20261128-incom-viscoelastic-nonisothermal-weak-arXiv.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.38599v1"
+    },
+    {
+      "arxiv_id": "2611.38621",
+      "version": "v1",
+      "title": "Auditing Current-Vector Selectivity in Cross-Model Residual Transfer",
+      "toplevel": "main.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.38621v1"
+    },
+    {
+      "arxiv_id": "2611.38668",
+      "version": "v1",
+      "title": "Multi-Head ProbeRM: Rubric-Guided Reward Modeling from Frozen Model Representations",
+      "toplevel": "sigconf.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.38668v1"
+    },
+    {
+      "arxiv_id": "2611.38736",
+      "version": "v1",
+      "title": "Degrees of Freedom of Planar Holographic MIMO Systems",
+      "toplevel": "DoF_Planar_Kanatas.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.38736v1"
+    },
+    {
+      "arxiv_id": "2611.38745",
+      "version": "v1",
+      "title": "Cone-Based Statistics for Characterizing the Local Morphology of High-Dimensional Point Clouds",
+      "toplevel": "main.tex",
+      "engine": "pdflatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.38745v1"
+    },
+    {
+      "arxiv_id": "2611.38907",
+      "version": "v1",
+      "title": "Global well-posedness of incompressible viscoelastic flows with large velocity oscillations",
+      "toplevel": "viscoelastic-261128-clean.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.38907v1"
+    },
+    {
+      "arxiv_id": "2611.38982",
+      "version": "v1",
+      "title": "Closing Open Shop up to constant factors",
+      "toplevel": "main.tex",
+      "engine": "pdflatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.38982v1"
+    },
+    {
+      "arxiv_id": "2611.39048",
+      "version": "v1",
+      "title": "An Empirical Study on the Impact of String Interpolation on Program Readability and Comprehension",
+      "toplevel": "main.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.39048v1"
+    },
+    {
+      "arxiv_id": "2611.39102",
+      "version": "v1",
+      "title": "Failure of endpoint integrability for orthogonal projections of Frostman measures",
+      "toplevel": "proyecciones_extremo_EN.tex",
+      "engine": "pdflatex",
+      "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.39102v1"
+    },
+    {
+      "arxiv_id": "2611.39144",
+      "version": "v1",
+      "title": "ZenMargin: Margin-Refined Two-Limb FP4 Attention for Long-Context Language Models",
+      "toplevel": "main.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.39144v1"
+    },
+    {
+      "arxiv_id": "2611.39156",
+      "version": "v1",
+      "title": "Diverse Safety-Critical Scenario Generation for Automated Vehicles: A Feature-Driven Optimization Approach",
+      "toplevel": "IEEET-IVCriticalSenarios-arxiv.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.39156v1"
+    },
+    {
+      "arxiv_id": "2611.39158",
+      "version": "v1",
+      "title": "Mic-drop: Bridging device gaps in acoustic scene classification via unsupervised domain adaptation",
+      "toplevel": "main.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.39158v1"
+    },
+    {
+      "arxiv_id": "2611.39173",
+      "version": "v1",
+      "title": "Nonsmooth bifurcations and delay-induced stability switching in a Filippov system with dynamic resource capacity",
+      "toplevel": "main.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.39173v1"
+    },
+    {
+      "arxiv_id": "2611.39191",
+      "version": "v1",
+      "title": "Extremum Seeking for Static Maps via Boundary Control of an Euler--Bernoulli PDE",
+      "toplevel": "main.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.39191v1"
+    },
+    {
+      "arxiv_id": "2611.39200",
+      "version": "v1",
+      "title": "Testing star formation models through compression and expansion with a local deforming patch",
+      "toplevel": "Testing_Star_Formation_Models_Through_Compression_Readable.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.39200v1"
+    },
+    {
+      "arxiv_id": "2611.39297",
+      "version": "v1",
+      "title": "QuantCortex: Auditing Financial ML Backtests with Evaluation Contracts and Executable Checks",
+      "toplevel": "main.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.39297v1"
+    },
+    {
+      "arxiv_id": "2611.39553",
+      "version": "v1",
+      "title": "AWAM-0: Agentic World Action Model for Embodied Intelligence",
+      "toplevel": "template.tex",
+      "engine": "pdflatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.39553v1"
+    },
+    {
+      "arxiv_id": "2611.39684",
+      "version": "v1",
+      "title": "\\textsc{PRCA-Net}: A Physics-Restored Cross-Attention Network for Breast Ultrasound Lesion Classification",
+      "toplevel": "ICMLDE_2026_CameraReady.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.39684v1"
+    },
+    {
+      "arxiv_id": "2611.39721",
+      "version": "v1",
+      "title": "A new proof of Merel's uniform boundedness theorem",
+      "toplevel": "main.tex",
+      "engine": "pdflatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.39721v1"
+    },
+    {
+      "arxiv_id": "2611.39727",
+      "version": "v1",
+      "title": "Constraining dark-matter-admixed hyperon stars with multimessenger observations: Implications for $f$-mode oscillations",
+      "toplevel": "En-tempalte-epjc.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.39727v1"
+    },
+    {
+      "arxiv_id": "2611.39853",
+      "version": "v1",
+      "title": "Quasilinear multiplication in Cayley-Dickson loop algebras",
+      "toplevel": "main.tex",
+      "engine": "pdflatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.39853v1"
+    },
+    {
+      "arxiv_id": "2611.39865",
+      "version": "v1",
+      "title": "Polarization characteristics of synchrotron rings in Finslerian Kerr black holes and their dependence on emission conditions",
+      "toplevel": "main.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.39865v1"
+    },
+    {
+      "arxiv_id": "2611.39873",
+      "version": "v1",
+      "title": "Probabilistic Pyramidal Optical Flow via Iterated Extended Kalman Filtering over Image Resolutions",
+      "toplevel": "thesis.tex",
+      "engine": "pdflatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.39873v1"
+    },
+    {
+      "arxiv_id": "2611.39934",
+      "version": "v1",
+      "title": "Structural pressure networks and the collective resolution of high-pressing sequences in football",
+      "toplevel": "main.tex",
+      "engine": "pdflatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.39934v1"
+    },
+    {
+      "arxiv_id": "2611.40000",
+      "version": "v1",
+      "title": "Some stably exotic non-orientable four-manifolds with small Euler characteristic",
+      "toplevel": "main.tex",
+      "engine": "pdflatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.40000v1"
+    },
+    {
+      "arxiv_id": "2611.40021",
+      "version": "v1",
+      "title": "Bayesian Functional Region Selection",
+      "toplevel": "region_selection_manuscript_revised.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.40021v1"
+    },
+    {
+      "arxiv_id": "2611.40131",
+      "version": "v1",
+      "title": "A full characterization of Pettis Integrable Multifunctions in Frechet Spaces",
+      "toplevel": "CHR_Pettis_Frechet.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.40131v1"
+    },
+    {
+      "arxiv_id": "2611.40236",
+      "version": "v1",
+      "title": "astrodatapy: a Python compilation of observational constraints for galaxy formation and reionization models",
+      "toplevel": "astrodatapy.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.40236v1"
+    },
+    {
+      "arxiv_id": "2611.40393",
+      "version": "v1",
+      "title": "Dimension bounds on skein modules",
+      "toplevel": "Dimensionbounds.tex",
+      "engine": "pdflatex",
+      "license": "http://creativecommons.org/licenses/by-sa/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.40393v1"
+    },
+    {
+      "arxiv_id": "2611.40932",
+      "version": "v1",
+      "title": "Effects of Prandtl number variation on turbulent forced convection over porous lattices",
+      "toplevel": "sn-article.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.40932v1"
+    },
+    {
+      "arxiv_id": "2611.41006",
+      "version": "v1",
+      "title": "Statistical Inference with LLM-Generated Synthetic Survey Data: A Review of Methods, Challenges, and Future Directions",
+      "toplevel": "main.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.41006v1"
+    },
+    {
+      "arxiv_id": "2611.41133",
+      "version": "v1",
+      "title": "Superstable graphs of every U-rank",
+      "toplevel": "Superstable_graphs_of_every_U-rank.tex",
+      "engine": "pdflatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.41133v1"
+    },
+    {
+      "arxiv_id": "2611.41227",
+      "version": "v1",
+      "title": "Spin correlations of primary fission fragments: zero-point transverse motion and the angular-momentum reservoir",
+      "toplevel": "main.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.41227v1"
+    },
+    {
+      "arxiv_id": "2611.41286",
+      "version": "v1",
+      "title": "When can we trust Bayesian cross-validation computation? Diagnostics and new methods",
+      "toplevel": "main.tex",
+      "engine": "pdflatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.41286v1"
+    },
+    {
+      "arxiv_id": "2611.41566",
+      "version": "v1",
+      "title": "Implications of Sub-Exponential Counting for Quantum Advantage",
+      "toplevel": "paper.tex",
+      "engine": "pdflatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.41566v1"
+    },
+    {
+      "arxiv_id": "2612.00732",
+      "version": "v1",
+      "title": "A Spatial Hierarchical Item Response Theory for Soccer Shot Outcomes",
+      "toplevel": "soccer-arxiv.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2612.00732v1"
+    },
+    {
+      "arxiv_id": "2612.01166",
+      "version": "v1",
+      "title": "Privacy-Preserving Hierarchical Forecasting",
+      "toplevel": "main.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2612.01166v1"
+    },
+    {
+      "arxiv_id": "2612.01384",
+      "version": "v1",
+      "title": "Reassessing the Measurement of Child Labor: Trends Across World Regions, 2000-2025",
+      "toplevel": "pdr_child_labor.tex",
+      "engine": "xelatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2612.01384v1"
+    },
+    {
+      "arxiv_id": "2612.01577",
+      "version": "v1",
+      "title": "Engression: Modeling Principles, Recent Advances, and Applications to Time Series Forecasting",
+      "toplevel": "Chapter.tex",
+      "engine": "pdflatex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2612.01577v1"
     }
   ]
 }

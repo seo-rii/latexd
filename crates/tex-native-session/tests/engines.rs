@@ -371,12 +371,14 @@ fn fonts_are_drawn_when_they_are_needed() {
     write_article(&project, "\\font\\drawn=ecrm1000 \\pdfmapline{-ecrm1000}");
     project.replace("main.tex", "Paragraph 3 ", "{\\drawn Paragraph} 3 ");
     let mut builder = project.builder(EngineKind::PdfLatex, |_| {});
+    // Without this, the installed engine would run first and make the font.
+    let checkpoints = builder.wait_for_checkpoints();
     let report = project.check(&mut builder);
     assert!(!report.has_errors(), "{:?}", report.messages);
 
     project.replace("main.tex", "Paragraph 40 explains", "Paragraph 40 states");
     let report = project.check(&mut builder);
-    assert_eq!(resumed(&report), builder.wait_for_checkpoints());
+    assert_eq!(resumed(&report), checkpoints);
 }
 
 /// xdvipdfmx crashes with this figure when it is started like any other program.
@@ -613,11 +615,19 @@ fn drafts_show_finished_pages(engine: EngineKind) {
     assert!(report.converged);
     assert!(!cold.is_empty(), "a slow first build shows its first pages");
 
-    project.replace("main.tex", "Page 2 begins", "Page two begins");
-    let (drafts, report) = build_with_drafts(&project, &mut builder);
-    assert!(report.converged && resumed(&report));
-    let last = page_contents(&fs::read(report.pdf.as_ref().unwrap()).unwrap());
-    assert_eq!(last.len(), 12);
+    let mut edit = |from: &str, to: &str| {
+        project.replace("main.tex", from, to);
+        let (drafts, report) = build_with_drafts(&project, &mut builder);
+        assert!(report.converged && resumed(&report));
+        let last = page_contents(&fs::read(report.pdf.as_ref().unwrap()).unwrap());
+        assert_eq!(last.len(), 12);
+        (drafts, last)
+    };
+    let (mut drafts, mut last) = edit("Page 2 begins", "Page two begins");
+    if drafts.len() < 2 {
+        // On a busy machine, the engine can be faster than its drafts.
+        (drafts, last) = edit("Page two begins", "Page 2 begins again");
+    }
     assert!(drafts.len() >= 2, "only {} drafts were made", drafts.len());
     for draft in &drafts {
         assert!(

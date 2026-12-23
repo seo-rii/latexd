@@ -72,7 +72,11 @@ jobs:
             scheme-small collection-latexextra collection-fontsrecommended collection-fontsextra
             collection-bibtexextra collection-pictures collection-plaingeneric collection-publishers
             collection-mathscience collection-langgreek collection-langitalian collection-langkorean
-            collection-xetex collection-luatex
+            collection-xetex collection-luatex epstopdf epstopdf-pkg
+
+      - name: Install Ghostscript for PostScript figures
+        if: runner.os == 'macOS'
+        run: brew install --quiet ghostscript
 
       - name: Restore papers
         uses: actions/cache@v4
@@ -137,7 +141,7 @@ jobs:
             texlive-pictures texlive-plain-generic texlive-pstricks texlive-publishers \
             texlive-science texlive-lang-greek texlive-lang-italian texlive-lang-korean \
             latex-cjk-common texlive-xetex texlive-luatex cm-super lmodern tex-gyre \
-            biber ghostscript
+            texlive-font-utils biber ghostscript
 
       - name: Restore papers
         uses: actions/cache@v4

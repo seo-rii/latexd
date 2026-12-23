@@ -480,6 +480,18 @@ impl Files {
     }
 
     pub fn open(&mut self, guest: &str, options: OpenOptions) -> Result<i32> {
+        if guest == "/dev/null" {
+            // Windows has no such file, and TeX makes no fonts without it.
+            self.written.push(Output::default());
+            return Ok(self.insert(Descriptor::File(OpenFile {
+                path: guest.into(),
+                source: Source::Output(self.written.len() - 1),
+                position: 0,
+                writable: options.writable,
+                append: false,
+                by_line: false,
+            })));
+        }
         let path = self.normalize(guest);
         let known = self.outputs.get(&path).copied();
         let on_disk = self.on_disk(&path);
@@ -1026,6 +1038,22 @@ mod tests {
             fs::read(root.join("new.aux")).unwrap(),
             [b'x'; 3 * CHUNK / 2]
         );
+    }
+
+    #[test]
+    fn the_null_device_exists_on_all_systems() {
+        let (_folder, root) = project();
+        let mut files = files(&root);
+        for writable in [true, false] {
+            let options = OpenOptions { writable, ..READ };
+            let descriptor = files.open("/dev/null", options).unwrap();
+            assert_eq!(files.write(descriptor, b"lost").is_ok(), writable);
+            files.close(descriptor).unwrap();
+        }
+        let descriptor = files.open("/dev/null", READ).unwrap();
+        assert_eq!(files.read(descriptor, &mut [0; 8]).unwrap(), 0);
+        assert!(files.output("/dev/null").is_none());
+        assert!(files.log.is_empty());
     }
 
     #[test]
