@@ -6,6 +6,8 @@
  * engine can be stopped, copied and continued later (see `Checkpoint`).
  */
 
+import type { ImageStore } from "./images.ts";
+
 /** Read-only files that are not part of the project, such as LaTeX packages. */
 export interface TexLibrary {
   /** The size of a file, or null when there is no such file. */
@@ -43,11 +45,20 @@ export type Checkpoint = {
   /** Folders of the project that were searched for names in another case, with what was in them. */
   listed: Map<string, string>;
   terminal: string;
+  /** Pages that are finished. */
+  pages: number;
   /** The line that is read next. */
   next: { path: string; position: number };
 };
 
-export type LineStart = { path: string; position: number; bytes: Uint8Array };
+export type LineStart = {
+  path: string;
+  position: number;
+  bytes: Uint8Array;
+  pages: number;
+  /** How far the engine has read the files of the project. */
+  readonly reads: ReadonlyMap<string, { until: number }>;
+};
 
 export type TexRun = {
   arguments: string[];
@@ -55,29 +66,36 @@ export type TexRun = {
   inputs: TexInputs;
   /** Milliseconds since 1970, constant during a run. */
   now: number;
-  /** Asked before each line of a source file. Returning true takes a checkpoint. */
+  images?: ImageStore;
+  /** Called before a line of a source file is read. True asks for a checkpoint. */
   onLine?: (line: LineStart) => boolean;
-  onCheckpoint?: (checkpoint: Checkpoint) => void;
   from?: Checkpoint;
+  /** Takes the place of all text that the engine has not read yet. */
+  ending?: Uint8Array;
 };
 
 export type TexRunResult = {
   exitCode: number;
   terminal: string;
   outputs: Map<string, Uint8Array>;
+  /** Files of the project that were read. */
+  reads: Set<string>;
+  pages: number;
 };
 
 const ERRNO = {
   success: 0, badf: 8, exist: 20, inval: 28, isdir: 31, noent: 44, nosys: 52, notdir: 54, spipe: 70
 };
 const FILETYPE = { character: 2, directory: 3, regular: 4 };
-const SOURCE = /\.(tex|ltx|bbl|aux|toc|lof|lot|out|sty|cls|cfg|def|clo|fd|bbx|cbx|lbx|txt|tikz|pgf|ind|gls)$/i;
+export const SOURCE = /\.(tex|ltx|bbl|aux|toc|lof|lot|out|sty|cls|cfg|def|clo|fd|bbx|cbx|lbx|txt|tikz|pgf|ind|gls)$/i;
 /** Files of one run that the next one reads. */
 export const CARRIED = /\.(aux|toc|lof|lot|out|nav|snm|vrb|loa|lol|bcf|run\.xml|thm)$/;
 const PAGE = 65536;
 const EMPTY_PAGE = new Uint8Array(PAGE);
 /** The folder that the engine is started in. */
 export const PROJECT = "/work";
+/** The folder of the pictures that are kept between runs. */
+export const IMAGES = "/images";
 
 class Exit extends Error {
   readonly code: number;
@@ -91,6 +109,7 @@ type EngineExports = {
   memory: WebAssembly.Memory;
   __stack_pointer: WebAssembly.Global;
   latexd_unwind: WebAssembly.Global;
+  totalpages?: WebAssembly.Global;
   _start(): void;
   asyncify_start_unwind(data: number): void;
   asyncify_stop_unwind(): void;
@@ -99,6 +118,17 @@ type EngineExports = {
 };
 
 export function runTex(module: WebAssembly.Module, library: TexLibrary, run: TexRun): TexRunResult {
+  const steps = startTex(module, library, run);
+  for (;;) {
+    const { done, value } = steps.next();
+    if (done) {
+      return value;
+    }
+  }
+}
+
+/** Stops at every checkpoint. The run goes on when the next step is asked for, and ends if it is not. */
+export function startTex(module: WebAssembly.Module, library: TexLibrary, run: TexRun) {
   return new System(library, run).start(module);
 }
 
@@ -122,7 +152,7 @@ class System {
     this.descriptors = [{ kind: "terminal" }, { kind: "terminal" }, { kind: "terminal" }, { kind: "folder", path: "/" }];
   }
 
-  start(module: WebAssembly.Module): TexRunResult {
+  *start(module: WebAssembly.Module): Generator<Checkpoint, TexRunResult, void> {
     const instance = new WebAssembly.Instance(module, { wasi_snapshot_preview1: this.imports() });
     this.engine = instance.exports as unknown as EngineExports;
     const { engine, run } = this;
@@ -136,7 +166,7 @@ class System {
       engine._start();
       while (this.phase === "saving") {
         engine.asyncify_stop_unwind();
-        run.onCheckpoint?.(this.save());
+        yield this.save();
         this.phase = "resuming";
         engine.asyncify_start_rewind(engine.latexd_unwind.value as number);
         engine._start();
@@ -153,7 +183,7 @@ class System {
         outputs.set(path, output.bytes.slice(0, output.size));
       }
     }
-    return { exitCode, terminal: this.terminal.join(""), outputs };
+    return { exitCode, terminal: this.terminal.join(""), outputs, reads: new Set(this.reads.keys()), pages: this.pages() };
   }
 
   private save(): Checkpoint {
@@ -186,8 +216,14 @@ class System {
       missing: new Set(this.missing),
       listed: new Map(this.listed),
       terminal: this.terminal.join(""),
+      pages: this.pages(),
       next: this.next!
     };
+  }
+
+  private pages() {
+    const address = this.engine.totalpages?.value as number | undefined;
+    return address === undefined ? 0 : this.view().getInt32(address, true);
   }
 
   private restore(from: Checkpoint) {
@@ -221,9 +257,12 @@ class System {
       if (descriptor?.kind !== "file") {
         return descriptor;
       }
+      const input = descriptor.input && (this.run.inputs.get(descriptor.path) ?? descriptor.input);
       return {
         ...descriptor,
-        input: descriptor.input && (this.run.inputs.get(descriptor.path) ?? descriptor.input),
+        input: input && descriptor.byLine && this.run.ending
+          ? joined(input.subarray(0, descriptor.position), this.run.ending)
+          : input,
         output: descriptor.output && (files.get(descriptor.output) ?? descriptor.output)
       };
     });
@@ -251,6 +290,10 @@ class System {
     const input = this.run.inputs.get(path);
     if (input) {
       return input.length;
+    }
+    const image = imageName(path);
+    if (image) {
+      return this.run.images?.size(image) ?? null;
     }
     const size = this.library.size(path);
     if (size === null) {
@@ -431,8 +474,8 @@ class System {
           this.engine.asyncify_stop_rewind();
           this.phase = "running";
         } else if (file?.byLine && file.input && run.onLine) {
-          const line = { path: file.path, position: file.position, bytes: file.input };
-          if (run.onLine(line)) {
+          const { path, position, input } = file;
+          if (run.onLine({ path, position, bytes: input, pages: this.pages(), reads: this.reads })) {
             this.next = { path: file.path, position: file.position };
             this.phase = "saving";
             this.engine.asyncify_start_unwind(this.engine.latexd_unwind.value as number);
@@ -491,6 +534,17 @@ class System {
           used += Math.min(entry.length, length - used);
         }
         this.view().setUint32(result, used, true);
+        return ERRNO.success;
+      },
+      fd_filestat_get: (descriptor: number, result: number) => {
+        const found = this.descriptors[descriptor];
+        if (!found) {
+          return ERRNO.badf;
+        }
+        const size = found.kind === "file" ? found.output?.size ?? found.input!.length : 0;
+        this.writeStat(result, {
+          terminal: FILETYPE.character, folder: FILETYPE.directory, file: FILETYPE.regular
+        }[found.kind], size);
         return ERRNO.success;
       },
       path_filestat_get: (_directory: number, _flags: number, start: number, length: number, result: number) => {
@@ -559,7 +613,14 @@ class System {
         }
         const old = this.outputs.get(from);
         const bytes = old ? old.bytes.slice(0, old.size) : this.contents(from).slice();
-        this.outputs.set(this.path(newStart, newLength), { bytes, size: bytes.length });
+        const to = this.path(newStart, newLength);
+        const image = imageName(to);
+        if (image) {
+          run.images?.write(image, bytes);
+          this.outputs.delete(from);
+          return ERRNO.success;
+        }
+        this.outputs.set(to, { bytes, size: bytes.length });
         this.outputs.set(from, null);
         return ERRNO.success;
       },
@@ -567,6 +628,12 @@ class System {
         const path = this.path(start, length);
         if (this.find(path) === null) {
           return ERRNO.noent;
+        }
+        const image = imageName(path);
+        if (image) {
+          run.images?.remove(image);
+          this.outputs.delete(path);
+          return ERRNO.success;
         }
         this.outputs.set(path, null);
         return ERRNO.success;
@@ -579,7 +646,8 @@ class System {
   }
 
   private contents(path: string) {
-    return this.run.inputs.get(path) ?? this.library.read(path);
+    const image = imageName(path);
+    return this.run.inputs.get(path) ?? (image ? this.run.images!.read(image) : this.library.read(path));
   }
 
   private open(descriptor: Descriptor, result: number) {
@@ -591,6 +659,17 @@ class System {
     this.view().setUint32(result, free, true);
     return ERRNO.success;
   }
+}
+
+function imageName(path: string) {
+  return path.startsWith(`${IMAGES}/`) ? path.slice(IMAGES.length + 1) : null;
+}
+
+function joined(start: Uint8Array, end: Uint8Array) {
+  const both = new Uint8Array(start.length + end.length);
+  both.set(start);
+  both.set(end, start.length);
+  return both;
 }
 
 /** Whether a run on `inputs` would have come to the checkpoint in the same state. */

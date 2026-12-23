@@ -3,8 +3,11 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { crc32, deflateSync } from "node:zlib";
 
-import { TexEngine } from "../src/lib/tex/engine.ts";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+
+import { TexEngine, type TexBuild, type TexDraft } from "../src/lib/tex/engine.ts";
 import { PackedLibrary, type TexIndex } from "../src/lib/tex/library.ts";
 import { SyncTex } from "../src/lib/tex/synctex.ts";
 
@@ -45,10 +48,34 @@ const change = (files: typeof paper, name: string, from: string, to: string) => 
   return { ...files, [name]: new TextEncoder().encode(text.replace(from, () => to)) };
 };
 
-test("edits continue from a checkpoint and give the PDF of a complete build", { skip: missing }, () => {
+/** A document with a page for each section, which needs a while to compute. */
+function slowPaper(pages: number, slowness: number) {
+  const sections = Array.from({ length: pages }, (_, index) => (
+    `\\section{Part ${index}}\\label{part:${index}}\nText ${index} of the paper, before page~\\pageref{part:${pages - 1}}.\n\\slow\n\\clearpage\n`
+  ));
+  return { "main.tex": new TextEncoder().encode([
+    "\\documentclass{article}", "\\newcount\\steps",
+    `\\newcommand{\\slow}{\\steps=0 \\loop\\ifnum\\steps<${slowness} \\advance\\steps by 1 \\repeat}`,
+    "\\begin{document}", ...sections, "\\end{document}", ""
+  ].join("\n")) };
+}
+
+async function pageTexts(pdf: Uint8Array) {
+  const task = getDocument({ data: pdf.slice(), verbosity: 0 });
+  const document = await task.promise;
+  const texts = [];
+  for (let number = 1; number <= document.numPages; number += 1) {
+    const { items } = await (await document.getPage(number)).getTextContent();
+    texts.push(items.map((item) => ("str" in item ? item.str : "")).join(""));
+  }
+  await task.destroy();
+  return texts;
+}
+
+test("edits continue from a checkpoint and give the PDF of a complete build", { skip: missing }, async () => {
   const create = load();
   const engine = create();
-  const first = engine.build(paper, "main.tex", NOW);
+  const first = (await engine.build(paper, "main.tex", { now: NOW }))!;
   assert.deepEqual(first.messages, []);
   assert.equal(first.runs[0].line, null);
   let files = paper;
@@ -63,8 +90,8 @@ test("edits continue from a checkpoint and give the PDF of a complete build", { 
     ["main.tex", "\\end{document}", "More text.\n\\end{document}", true]
   ] as const) {
     files = change(files, name, from, to);
-    const edited = engine.build(files, "main.tex", NOW);
-    const clean = create().build(files, "main.tex", NOW);
+    const edited = (await engine.build(files, "main.tex", { now: NOW }))!;
+    const clean = (await create().build(files, "main.tex", { now: NOW }))!;
     assert.ok(edited.pdf?.length, to);
     assert.equal(stable(edited.pdf) === stable(clean.pdf), true, `the PDF after ${to || "the correction"}`);
     assert.deepEqual(edited.messages, clean.messages);
@@ -73,7 +100,7 @@ test("edits continue from a checkpoint and give the PDF of a complete build", { 
   }
 });
 
-test("errors and pages lead to files of the project", { skip: missing }, () => {
+test("errors and pages lead to files of the project", { skip: missing }, async () => {
   const engine = load()();
   const files = {
     "paper/main.tex": new TextEncoder().encode([
@@ -81,7 +108,7 @@ test("errors and pages lead to files of the project", { skip: missing }, () => {
     ].join("\n")),
     "shared/text.tex": new TextEncoder().encode("First line.\n\nSecond \\wrong line.\n")
   };
-  const { messages, synctex, pdf } = engine.build(files, "paper/main.tex", NOW);
+  const { messages, synctex, pdf } = (await engine.build(files, "paper/main.tex", { now: NOW }))!;
   assert.ok(pdf);
   assert.deepEqual(messages, [
     { severity: "error", text: "Undefined control sequence.", file: "shared/text.tex", line: 3 }
@@ -96,7 +123,7 @@ test("errors and pages lead to files of the project", { skip: missing }, () => {
   );
 });
 
-test("a file is found when its name is written in another case, and a better one takes its place", { skip: missing }, () => {
+test("a file is found when its name is written in another case, and a better one takes its place", { skip: missing }, async () => {
   const engine = load()();
   const encode = (text: string) => new TextEncoder().encode(text);
   const lines = Array.from({ length: 60 }, (_, index) => `Paragraph ${index}.\n`).join("\n");
@@ -104,20 +131,115 @@ test("a file is found when its name is written in another case, and a better one
     "main.tex": encode(`\\documentclass{article}\n\\begin{document}\n\\input{Parts/One}\n${lines}\n\\end{document}`),
     "Parts/one.tex": encode("Lower case.")
   };
-  const find = (build: ReturnType<typeof engine.build>) => (
+  const find = (build: TexBuild) => (
     /\(\.\/Parts\/([Oo]ne\.tex)/.exec(build.log)?.[1]
   );
-  const first = engine.build(files, "main.tex", NOW);
+  const first = (await engine.build(files, "main.tex", { now: NOW }))!;
   assert.deepEqual([first.messages, find(first)], [[], "one.tex"]);
-  assert.equal(engine.build({ ...files }, "main.tex", NOW).runs[0].line !== null, true);
-  const second = engine.build({ ...files, "Parts/One.tex": encode("Upper case.") }, "main.tex", NOW);
+  assert.equal((await engine.build({ ...files }, "main.tex", { now: NOW }))!.runs[0].line !== null, true);
+  const second = (await engine.build({ ...files, "Parts/One.tex": encode("Upper case.") }, "main.tex", { now: NOW }))!;
   assert.deepEqual([second.messages, find(second)], [[], "One.tex"]);
 });
 
-test("a missing package is reported", { skip: missing }, () => {
-  const { pdf, messages } = load()().build({
+test("a missing package is reported", { skip: missing }, async () => {
+  const { pdf, messages } = (await load()().build({
     "main.tex": new TextEncoder().encode("\\documentclass{article}\n\\usepackage{nosuchpackage}\n\\begin{document}x\\end{document}")
-  }, "main.tex", NOW);
+  }, "main.tex", { now: NOW }))!;
   assert.equal(pdf, null);
   assert.match(messages[0].text, /File `nosuchpackage\.sty' not found/);
+});
+
+test("finished pages are shown before the end of a long build", { skip: missing }, async () => {
+  const create = load();
+  const engine = create();
+  const files = slowPaper(12, 200_000);
+  const build = async (project: typeof files, outdated?: () => Promise<boolean>) => {
+    const drafts: TexDraft[] = [];
+    const result = await engine.build(project, "main.tex", { now: NOW, onDraft: (draft) => drafts.push(draft), outdated });
+    return { drafts, result };
+  };
+  const cold = await build(files);
+  const finished = await pageTexts(cold.result!.pdf!);
+  assert.equal(finished.length, 12);
+  assert.ok(cold.drafts.length >= 2);
+  assert.ok(cold.drafts.some(({ complete }) => complete), "the pages of the first run are shown during the second one");
+  for (const { pdf, pages, complete } of cold.drafts) {
+    const texts = await pageTexts(pdf);
+    assert.equal(texts.length, complete ? 12 : pages);
+    texts.forEach((text, page) => assert.equal(text.replace("??", "12"), finished[page]));
+  }
+
+  const edited = change(files, "main.tex", "Text 3 of", "Text 3, which is new, of");
+  const next = await build(edited);
+  const [first] = next.drafts;
+  assert.ok(first.pages >= 4 && first.pages < 12, `the first draft has ${first.pages} pages`);
+  assert.match((await pageTexts(first.pdf))[3], /Text 3, which is new, of/);
+  assert.ok(new SyncTex(new TextDecoder().decode(first.synctex!)).place("/work/main.tex", 19));
+  assert.equal(next.result!.runs.length, 1);
+  assert.equal(stable(next.result!.pdf) === stable((await create().build(edited, "main.tex", { now: NOW }))!.pdf), true);
+});
+
+test("a build stops for a newer one, but only after it showed something or if the last one did", { skip: missing }, async () => {
+  const create = load();
+  const engine = create();
+  let files: Record<string, Uint8Array> = slowPaper(8, 200_000);
+  await engine.build(files, "main.tex", { now: NOW });
+  const outdated = async () => true;
+  const shown: string[] = [];
+  for (const words of ["One", "One two", "One two three", "One two three four"]) {
+    files = change(files, "main.tex", /Text 1.*of/.exec(new TextDecoder().decode(files["main.tex"]))![0], `Text 1. ${words} of`);
+    const drafts: TexDraft[] = [];
+    assert.equal(await engine.build(files, "main.tex", { now: NOW, onDraft: (draft) => drafts.push(draft), outdated }), null);
+    shown.push(...await Promise.all(drafts.map(async ({ pdf }) => /Text 1\. (.*) of/.exec((await pageTexts(pdf))[1])![1])));
+  }
+  assert.ok(shown.length >= 2, `shown: ${shown.join(", ")}`);
+  const last = (await engine.build(files, "main.tex", { now: NOW }))!;
+  assert.ok(last.runs[0].line !== null);
+  assert.equal(stable(last.pdf) === stable((await create().build(files, "main.tex", { now: NOW }))!.pdf), true);
+});
+
+test("a picture with transparency is compressed once", { skip: missing }, async () => {
+  const [width, height] = [600, 450];
+  const picture = (seed: number) => {
+    const rows = Buffer.alloc((width * 4 + 1) * height);
+    for (let index = 0, value = seed; index < rows.length; index += 1) {
+      value = (value * 1103515245 + 12345) & 0x7fffffff;
+      rows[index] = index % (width * 4 + 1) ? value >> 20 : 0;
+    }
+    const chunk = (type: string, data: Buffer) => {
+      const body = Buffer.concat([Buffer.from(type), data]);
+      const [length, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
+      length.writeUInt32BE(data.length);
+      sum.writeUInt32BE(crc32(body));
+      return Buffer.concat([length, body, sum]);
+    };
+    const header = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 8, 6, 0, 0, 0]);
+    header.writeUInt32BE(width, 0);
+    header.writeUInt32BE(height, 4);
+    return new Uint8Array(Buffer.concat([
+      Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), chunk("IHDR", header), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))
+    ]));
+  };
+  const create = load();
+  const engine = create();
+  let files: Record<string, Uint8Array> = {
+    "main.tex": new TextEncoder().encode([
+      "\\documentclass{article}", "\\usepackage{graphicx}", "\\begin{document}", "Some text.\n",
+      "\\includegraphics[width=4cm]{a}\\includegraphics[width=5cm]{b}", "\\end{document}"
+    ].join("\n")),
+    "a.png": picture(1),
+    "b.png": picture(2)
+  };
+  const kept = () => engine["images"]["files"].size;
+  const check = async () => {
+    const pdf = stable((await engine.build(files, "main.tex", { now: NOW }))!.pdf);
+    assert.equal(pdf === stable((await create().build(files, "main.tex", { now: NOW }))!.pdf), true);
+    return kept();
+  };
+  const first = await check();
+  assert.ok(first >= 4, `${first} files are kept`);
+  files = change(files, "main.tex", "Some text", "Some other text");
+  assert.equal(await check(), first);
+  files = { ...files, "b.png": picture(3) };
+  assert.ok(await check() > first);
 });

@@ -1,4 +1,4 @@
-import type { TexRequest, TexResponse, TexResult } from "./protocol.ts";
+import type { TexPreview, TexRequest, TexResponse, TexResult } from "./protocol.ts";
 import type { PagePlace, SourcePlace } from "./synctex.ts";
 
 export interface TexWorker {
@@ -8,14 +8,18 @@ export interface TexWorker {
   terminate(): void;
 }
 
-type Project = { files: Record<string, Uint8Array>; entry: string };
-type Build = Project & { resolve: (result: TexResult | null) => void; reject: (error: Error) => void };
+type Build = {
+  files: Record<string, Uint8Array>;
+  entry: string;
+  document: number;
+  onDraft?: (draft: TexPreview) => void;
+  resolve: (result: TexResult | null) => void;
+  reject: (error: Error) => void;
+};
 
 /**
- * Runs builds in a worker, one at a time.
- *
- * A build cannot be interrupted, and the worker is worth keeping: it has loaded packages, and
- * checkpoints of the document. Therefore a newer project waits, and replaces one that waits.
+ * Runs builds in a worker, which is worth keeping: it has loaded packages, and checkpoints of the
+ * document. A newer project is sent at once, and the worker decides whether to finish the old one.
  */
 export class TexClient {
   private readonly createWorker: () => TexWorker;
@@ -23,8 +27,12 @@ export class TexClient {
   private readonly timeoutMs: number;
   private worker: TexWorker | null = null;
   private ready: Promise<void> | null = null;
-  private running: { id: number; build: Build; timer: ReturnType<typeof setTimeout> } | null = null;
+  private readonly running = new Map<number, Build>();
+  /** Waits for the engine to load. */
   private waiting: Build | null = null;
+  private watchdog: ReturnType<typeof setTimeout> | undefined;
+  /** The files that the worker has. */
+  private sent: Record<string, Uint8Array> = {};
   private questions = new Map<number, (answer: any) => void>();
   private serial = 0;
   private closed = false;
@@ -37,15 +45,17 @@ export class TexClient {
     this.timeoutMs = timeoutMs;
   }
 
-  /** Resolves to null when a newer build took the place of this one before it started. */
-  build(files: Record<string, Uint8Array>, entry: string): Promise<TexResult | null> {
+  /** Resolves to null when a newer build took the place of this one. */
+  build(
+    files: Record<string, Uint8Array>, entry: string, document = 0, onDraft?: (draft: TexPreview) => void
+  ): Promise<TexResult | null> {
     return new Promise((resolve, reject) => {
       if (this.closed) {
         reject(new Error("the engine is closed"));
         return;
       }
       this.waiting?.resolve(null);
-      this.waiting = { files, entry, resolve, reject };
+      this.waiting = { files, entry, document, onDraft, resolve, reject };
       void this.next();
     });
   }
@@ -79,32 +89,47 @@ export class TexClient {
   }
 
   private async next() {
-    if (this.running || !this.waiting) {
+    if (!this.waiting) {
       return;
     }
-    const build = this.waiting;
-    this.waiting = null;
-    const id = ++this.serial;
-    const running = { id, build, timer: undefined as unknown as ReturnType<typeof setTimeout> };
-    this.running = running;
     try {
       this.ready ??= this.open();
       await this.ready;
     } catch (error) {
-      if (this.running === running) {
-        this.stop(error as Error);
+      const build = this.waiting;
+      this.waiting = null;
+      this.stop(error as Error);
+      build?.reject(error as Error);
+      return;
+    }
+    const build = this.waiting;
+    if (!build || !this.worker) {
+      return;
+    }
+    this.waiting = null;
+    const { files, entry, document } = build;
+    const id = ++this.serial;
+    this.running.set(id, build);
+    const names = Object.keys(files);
+    const changed = names.filter((name) => files[name] !== this.sent[name]);
+    this.sent = files;
+    this.worker.postMessage({
+      type: "build", id, document, names, files: Object.fromEntries(changed.map((name) => [name, files[name]])), entry
+    });
+    if (this.running.size === 1) {
+      this.watch();
+    }
+  }
+
+  /** Expects a sign of life from the worker while it has something to build. */
+  private watch() {
+    clearTimeout(this.watchdog);
+    if (this.running.size) {
+      this.watchdog = setTimeout(() => {
+        this.stop(new Error(`TeX did not finish within ${Math.round(this.timeoutMs / 1000)} seconds.`));
         void this.next();
-      }
-      return;
+      }, this.timeoutMs);
     }
-    if (this.running !== running) {
-      return;
-    }
-    running.timer = setTimeout(() => {
-      this.stop(new Error(`TeX did not finish within ${Math.round(this.timeoutMs / 1000)} seconds.`));
-      void this.next();
-    }, this.timeoutMs);
-    this.worker!.postMessage({ type: "build", id, files: build.files, entry: build.entry });
   }
 
   private open() {
@@ -131,16 +156,19 @@ export class TexClient {
           reject(new Error(data.error));
         } else if (data.type === "source" || data.type === "place") {
           this.answer(data.id, data.type === "source" ? data.source : data.place);
-        } else if (data.id === this.running?.id) {
-          const { build, timer } = this.running;
-          clearTimeout(timer);
-          this.running = null;
-          if (data.type === "built") {
-            build.resolve(data.result);
+        } else if (this.running.has(data.id)) {
+          const build = this.running.get(data.id)!;
+          if (data.type === "draft") {
+            build.onDraft?.(data.draft);
           } else {
-            build.reject(new Error(data.error));
+            this.running.delete(data.id);
+            if (data.type === "failed") {
+              build.reject(new Error(data.error));
+            } else {
+              build.resolve(data.type === "built" ? data.result : null);
+            }
           }
-          void this.next();
+          this.watch();
         } else if (data.type === "failed") {
           this.answer(data.id, null);
         }
@@ -163,14 +191,15 @@ export class TexClient {
       this.worker = null;
     }
     this.ready = null;
+    this.sent = {};
+    clearTimeout(this.watchdog);
     for (const id of [...this.questions.keys()]) {
       this.answer(id, null);
     }
-    const running = this.running;
-    this.running = null;
-    if (running) {
-      clearTimeout(running.timer);
-      running.build.reject(error);
+    const running = [...this.running.values()];
+    this.running.clear();
+    for (const build of running) {
+      build.reject(error);
     }
   }
 }

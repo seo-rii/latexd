@@ -9,7 +9,7 @@ runs:
       uses: actions/cache@v4
       with:
         path: web/apps/viewer/static/tex
-        key: browser-tex-${{ hashFiles('.github/actions/browser-tex/**', 'web/tex/**', 'web/scripts/build-tex.mjs', 'web/apps/viewer/src/lib/tex/*.ts', 'web/apps/viewer/src/lib/tex/example/**') }}
+        key: browser-tex-${{ hashFiles('.github/actions/browser-tex/**', 'web/tex/**', 'crates/tex-native-session/shim/images.h', 'web/scripts/build-tex.mjs', 'web/apps/viewer/src/lib/tex/*.ts', 'web/apps/viewer/src/lib/tex/example/**') }}
 
     - name: Install TeX Live and a compiler for WebAssembly
       if: steps.packs.outputs.cache-hit != 'true'

@@ -2,57 +2,74 @@
   import { onMount, tick, untrack } from "svelte";
   import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
   import { drawPdfPage, loadPdfEngine, pdfPageLayers, type PdfEngine } from "../pdf-page";
+  import type { TexPreview } from "./protocol.ts";
   import type { PagePlace } from "./synctex.ts";
 
-  let { pdf, zoom, onSource, onShown }: {
-    pdf: Uint8Array;
+  let { preview, zoom, onSource, onShown }: {
+    /** All pages, or the first ones, which are then shown before the others that are there. */
+    preview: TexPreview;
     /** One fits a page into the width. */
     zoom: number;
     onSource: (page: number, x: number, y: number) => void;
-    /** Called when the pages that can be seen are those of `pdf`. */
-    onShown: (pdf: Uint8Array) => void;
+    /** Called when the pages that can be seen are up to date with `preview`. */
+    onShown: (preview: TexPreview) => void;
   } = $props();
 
-  type Opened = { pdf: Uint8Array; task: PDFDocumentLoadingTask; document: PDFDocumentProxy; drawing: number };
+  type Size = { width: number; height: number };
+  type Opened = {
+    preview: TexPreview; task: PDFDocumentLoadingTask; document: PDFDocumentProxy; sizes: Size[]; drawing: number;
+  };
 
   let viewport: HTMLDivElement;
-  let sizes = $state.raw<{ width: number; height: number }[]>([]);
+  let sizes = $state.raw<Size[]>([]);
   let marker = $state.raw<(PagePlace & { key: number }) | null>(null);
   const holders: HTMLElement[] = [];
   const nearby = new Set<number>();
   const drawn = new Map<number, { source: Opened; width: number }>();
   let engine: Promise<PdfEngine> | null = null;
-  let current: Opened | null = null;
+  /** The newest comes first. A page is that of the first one that has it. */
+  let layers: Opened[] = [];
   let observer: IntersectionObserver | null = null;
   let pumping = false;
   let closed = false;
 
-  async function open(data: Uint8Array) {
+  async function open(data: TexPreview) {
     engine ??= loadPdfEngine();
     // pdf.js gives the data away to its worker.
-    const task = (await engine).open(data.slice());
+    const task = (await engine).open(data.pdf.slice());
     const document = await task.promise;
     const found = [];
     for (let number = 1; number <= document.numPages; number += 1) {
       const { width, height } = (await document.getPage(number)).getViewport({ scale: 1 });
       found.push({ width, height });
     }
-    if (closed || pdf !== data) {
+    if (closed || preview !== data) {
       void task.destroy();
       return;
     }
-    const previous = current;
-    current = { pdf: data, task, document, drawing: 0 };
-    sizes = found;
+    const covered = data.complete ? Infinity : found.length;
+    const hidden = layers.filter((layer) => layer.sizes.length <= covered);
+    layers = [
+      { preview: data, task, document, sizes: found, drawing: 0 },
+      ...layers.filter((layer) => layer.sizes.length > covered)
+    ];
+    // Every layer has more pages than those before it.
+    sizes = layers.reduce<Size[]>((above, layer) => [...above, ...layer.sizes.slice(above.length)], []);
     await tick();
-    for (const index of [...drawn.keys()].filter((index) => index >= found.length)) {
+    for (const index of [...drawn.keys()].filter((index) => index >= sizes.length)) {
       drawn.delete(index);
       nearby.delete(index);
     }
     await pump();
-    if (previous && !previous.drawing) {
-      void previous.task.destroy();
+    for (const layer of hidden) {
+      if (!layer.drawing) {
+        void layer.task.destroy();
+      }
     }
+  }
+
+  function layerOf(index: number) {
+    return layers.find((layer) => index < layer.sizes.length)!;
   }
 
   /** Draws the pages near the visible ones that are out of date. The old page stays until then. */
@@ -62,20 +79,22 @@
     }
     pumping = true;
     try {
-      while (!closed && current) {
-        const source = current;
+      while (!closed && layers.length) {
+        const { preview: newest } = layers[0];
         const next = [...nearby].filter((index) => index < sizes.length).filter((index) => {
           const done = drawn.get(index);
-          return done?.source !== source || Math.abs(done.width - holders[index].clientWidth) > 1;
+          return done?.source !== layerOf(index) || Math.abs(done.width - holders[index].clientWidth) > 1;
         }).sort((left, right) => distance(left) - distance(right))[0];
         if (next === undefined) {
-          onShown(source.pdf);
+          onShown(newest);
           break;
         }
-        await draw(source, next);
+        await draw(layerOf(next), next);
       }
     } catch (error) {
-      console.warn("latexd: cannot draw a page", error);
+      if (!closed) {
+        console.warn("latexd: cannot draw a page", error);
+      }
     } finally {
       pumping = false;
     }
@@ -103,14 +122,14 @@
       holder.style.setProperty("--scale-round-y", "1px");
       holder.replaceChildren(canvas);
       drawn.set(index, { source, width });
-      void pdfPageLayers(await engine!, page, size, (annotation) => link(source, annotation)).then((layers) => {
+      void pdfPageLayers(await engine!, page, size, (annotation) => link(source, annotation)).then((additions) => {
         if (canvas.parentNode === holder) {
-          holder.append(...layers);
+          holder.append(...additions);
         }
       }, () => {});
     } finally {
       source.drawing -= 1;
-      if (source !== current && !source.drawing) {
+      if (!layers.includes(source) && !source.drawing) {
         void source.task.destroy();
       }
     }
@@ -208,13 +227,15 @@
       clearTimeout(settled);
       observer?.disconnect();
       resized.disconnect();
-      void current?.task.destroy();
+      for (const layer of layers) {
+        void layer.task.destroy();
+      }
       void engine?.then((loaded) => loaded.destroy(), () => {});
     };
   });
 
   $effect(() => {
-    const data = pdf;
+    const data = preview;
     untrack(() => void open(data).catch((error) => console.warn("latexd: cannot open the PDF", error)));
   });
 

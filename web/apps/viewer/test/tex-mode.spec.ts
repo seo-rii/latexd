@@ -75,6 +75,37 @@ test("the example is typeset by pdfTeX, and edits continue from a checkpoint", a
   await expect(page.getByText("Undefined control sequence")).toHaveCount(0);
 });
 
+test("a long document shows an edit before all pages are typeset", async ({ page }) => {
+  await open(page);
+  const parts = Array.from({ length: 14 }, (_, index) => `\\section{Part ${index}}\nText ${index} of the paper.\n\\slow\n\\clearpage`);
+  await page.locator('input[accept*=".zip"]').setInputFiles({
+    name: "main.tex",
+    mimeType: "text/x-tex",
+    buffer: Buffer.from(paper(parts.join("\n")).replace("\\begin", [
+      "\\newcount\\steps",
+      "\\newcommand{\\slow}{\\steps=0 \\loop\\ifnum\\steps<200000 \\advance\\steps by 1 \\repeat}",
+      "\\begin"
+    ].join("\n")))
+  });
+  await expect(status(page)).toHaveText("Typesetting the other pages…");
+  await expect(status(page)).toHaveText(/^Typeset in /, { timeout: 30_000 });
+  await expect(pages(page)).toHaveAttribute("data-pages", "14");
+
+  await caretBehind(page, "Text 0");
+  await page.keyboard.type(" is new");
+  await expect(pages(page)).toContainText("Text 0 is new of the paper");
+  await expect(status(page)).toHaveText(/^Updated in .* Typesetting the other pages…$/);
+  await expect(pages(page)).toHaveAttribute("data-pages", "14");
+  await expect(status(page)).toHaveText(/^Updated in .*, all pages in .*, continuing at line \d+\.$/, { timeout: 30_000 });
+
+  // Every key starts a build, and stops the one before.
+  const typed = page.keyboard.type(" and it is still growing while it is read", { delay: 130 });
+  await expect(pages(page)).toContainText("Text 0 is new and");
+  await expect(editor(page)).not.toContainText("while it is read");
+  await typed;
+  await expect(pages(page)).toContainText("while it is read of the paper");
+});
+
 test("a click on a page finds the source", async ({ page }) => {
   await open(page);
   await pages(page).getByText("The Gaussian integral has a closed form").click();

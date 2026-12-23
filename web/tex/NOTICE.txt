@@ -9,9 +9,10 @@ texlive-bin, zlib and libpng1.6 of Ubuntu 24.04, which nothing here modifies:
     https://launchpad.net/ubuntu/noble/+source/zlib
     https://launchpad.net/ubuntu/noble/+source/libpng1.6
 
-together with the scripts and the few lines that connect it to a browser, in web/tex of this project:
+together with the scripts and the code that connects it to a browser and remembers pictures, in this project:
 
     https://github.com/seo-rii/latexd/tree/main/web/tex
+    https://github.com/seo-rii/latexd/blob/main/crates/tex-native-session/shim/images.h
 
 The *.txt files hold LaTeX packages and fonts of TeX Live, one file after another. index.json says where
 each one is. They are unmodified and come with their own licenses, most often the LaTeX Project Public

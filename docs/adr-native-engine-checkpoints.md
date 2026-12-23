@@ -81,14 +81,19 @@ pdf.js and exchanges only the pages that changed.
   everything behind it. When the state after a page equals that of the previous build, the
   rest could be taken from there. An unmodified engine does not offer its state for a
   comparison, and its raw memory also differs where it does not matter, for example in
-  addresses and buffers. Drafts show the edited page early instead.
+  addresses and buffers. The gain would also be small: when the document is the same again,
+  the later pages that can be seen are already right. Drafts show the edited page early
+  instead.
 
 ### In the browser
 
 The browser-only viewer cannot start programs, so it runs pdfTeX and BibTeX compiled for
 WebAssembly, also unmodified. A worker plays the operating system. At the start of an input
 line it can stop the engine with Binaryen's Asyncify, copy its memory, and later continue
-from the copy, so the same rules for checkpoints and passes apply.
+from the copy, so the same rules for checkpoints, passes, drafts, and images apply. The
+worker looks for messages at each checkpoint. A newer version of the project stops the
+running build, unless neither it nor the build before has shown a page. Someone who types
+without a pause therefore still sees pages change.
 [`web/tex/README.md`](../web/tex/README.md) describes the parts. pdfTeX is licensed under
 the GPL. It is a separate program next to the viewer, and
 [`NOTICE.txt`](../web/tex/NOTICE.txt) points to its sources.
@@ -131,7 +136,12 @@ sizes that tools like `top` show is about ten times as large.
 
 The browser's engine built the first 48 papers without errors. In Node.js, 92 of 92 edits
 were identical to clean builds, and an edit took 0.9 seconds in the median, 4.1 in nine of
-ten cases, and 7.5 at most.
+ten cases, and 7.5 at most. After drafts and the reuse of images were added, we repeated
+this with 42 edits of 14 papers. All were identical again, and no draft had a page that
+differed from the finished document of its pass. The first pages came after 0.35 seconds in
+the median and after 0.51 in nine of ten cases, and the complete document after 0.43 and
+1.31. In a paper with large images, an edit near the start took 1.5 to 1.9 seconds, where
+one pass from the beginning takes 53, and the edited page came after 0.13 to 0.32.
 
 On macOS and Windows, CI compares repeated builds of small documents with clean builds, and
 tests what the daemon publishes. We have not measured papers there.
@@ -150,9 +160,10 @@ The [`Papers`](../.github/workflows/papers.yml) workflow runs the first check ev
 
 In the order in which we expect it to matter:
 
-1. **The rest of a long document.** An edit near the start still typesets everything behind
-   it. The edited page appears early, but later pages and references follow only when the
-   build ends.
+1. **Slow figures in a long document.** An edit near the start still typesets everything
+   behind it. Finished pages appear at least every second, but nothing appears while TeX
+   computes a figure. In one of the papers, two plots take nine seconds. The `external`
+   library of TikZ avoids this, and needs shell escape.
 2. **Checkpoints on macOS and Windows.** They need a preloaded library and `fork`.
    Windows has no `fork`, and macOS does not preload libraries into programs that are signed
    with the hardened runtime. The way of the browser, an engine that can be stopped and

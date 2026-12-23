@@ -1,4 +1,4 @@
-import type { TexMessage } from "./engine.ts";
+import type { TexDraft, TexMessage } from "./engine.ts";
 import type { PagePlace, SourcePlace } from "./synctex.ts";
 
 export type TexResult = {
@@ -10,9 +10,14 @@ export type TexResult = {
   milliseconds: number;
 };
 
+export type TexPreview = Pick<TexDraft, "pdf" | "complete">;
+
 export type TexRequest =
   | { type: "open"; assets: string }
-  | { type: "build"; id: number; files: Record<string, Uint8Array>; entry: string }
+  /** `names` are all files of the project, and `files` those that differ from the last request. */
+  | {
+    type: "build"; id: number; document: number; names: string[]; files: Record<string, Uint8Array>; entry: string;
+  }
   | { type: "source"; id: number; page: number; x: number; y: number }
   | { type: "place"; id: number; source: SourcePlace };
 
@@ -22,7 +27,11 @@ export type TexResponse =
   | { type: "fetching" }
   | { type: "ready" }
   | { type: "broken"; error: string }
+  /** Pages of a build that goes on. */
+  | { type: "draft"; id: number; draft: TexPreview }
   | { type: "built"; id: number; result: TexResult }
+  /** The build was stopped because a newer one was asked for. */
+  | { type: "outdated"; id: number }
   | { type: "failed"; id: number; error: string }
   | { type: "source"; id: number; source: SourcePlace | null }
   | { type: "place"; id: number; place: PagePlace | null };

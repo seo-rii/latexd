@@ -8,7 +8,9 @@ import { gzipSync } from "node:zlib";
 
 import { unpack, zip } from "../src/lib/tex/archive.ts";
 import { TexClient, type TexWorker } from "../src/lib/tex/client.ts";
+import { Drafts, editsOf } from "../src/lib/tex/drafts.ts";
 import { messagesOf } from "../src/lib/tex/engine.ts";
+import { ImageStore } from "../src/lib/tex/images.ts";
 import { PackedLibrary } from "../src/lib/tex/library.ts";
 import { decode, encode, entriesOf, isEditable, isIgnored } from "../src/lib/tex/project.ts";
 import type { TexRequest, TexResponse, TexResult } from "../src/lib/tex/protocol.ts";
@@ -159,25 +161,58 @@ class FakeWorker implements TexWorker {
 
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 
-test("a newer project replaces the one that waits, and the engine is kept", async () => {
+test("a newer project is sent at once, and only with the files that changed", async () => {
   FakeWorker.all = [];
   const client = new TexClient(() => new FakeWorker(), "/tex");
-  const first = client.build({ "main.tex": bytes("1") }, "main.tex");
+  const picture = bytes("picture");
+  const drafts: string[] = [];
+  const first = client.build({ "main.tex": bytes("1"), "a.png": picture }, "main.tex", 1, ({ pdf }) => drafts.push(text(pdf)));
   await turn();
-  const second = client.build({ "main.tex": bytes("2") }, "main.tex");
-  const third = client.build({ "main.tex": bytes("3") }, "main.tex");
-  assert.equal(await second, null);
+  const second = client.build({ "main.tex": bytes("2"), "a.png": picture }, "main.tex");
+  await turn();
   const [worker] = FakeWorker.all;
-  assert.equal(worker.builds().length, 1);
-  worker.finish("first");
-  assert.equal((await first)?.log, "first");
-  assert.equal(worker.builds().length, 2);
-  assert.equal(text(worker.builds()[1].files["main.tex"]), "3");
-  worker.finish("third");
-  assert.equal((await third)?.log, "third");
+  assert.deepEqual(worker.builds().map(({ names, files }) => [names, Object.keys(files)]), [
+    [["main.tex", "a.png"], ["main.tex", "a.png"]],
+    [["main.tex", "a.png"], ["main.tex"]]
+  ]);
+  worker.reply({ type: "draft", id: worker.builds()[0].id, draft: { pdf: bytes("page 1"), complete: false } });
+  worker.reply({ type: "outdated", id: worker.builds()[0].id });
+  assert.equal(await first, null);
+  assert.deepEqual(drafts, ["page 1"]);
+  worker.finish("second");
+  assert.equal((await second)?.log, "second");
   assert.equal(FakeWorker.all.length, 1);
   client.destroy();
   assert.ok(worker.terminated);
+});
+
+test("while the engine loads, only the newest project waits for it", async () => {
+  FakeWorker.all = [];
+  const client = new TexClient(() => new FakeWorker(), "/tex");
+  const first = client.build({ "main.tex": bytes("1") }, "main.tex");
+  const second = client.build({ "main.tex": bytes("2") }, "main.tex");
+  assert.equal(await first, null);
+  await turn();
+  const [worker] = FakeWorker.all;
+  assert.deepEqual(worker.builds().map(({ files }) => text(files["main.tex"])), ["2"]);
+  worker.finish("second");
+  assert.equal((await second)?.log, "second");
+  client.destroy();
+});
+
+test("a build may take long as long as pages arrive", async () => {
+  FakeWorker.all = [];
+  const client = new TexClient(() => new FakeWorker(), "/tex", 60);
+  const build = client.build({}, "main.tex");
+  await turn();
+  const [worker] = FakeWorker.all;
+  for (let page = 0; page < 4; page += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    worker.reply({ type: "draft", id: worker.builds()[0].id, draft: { pdf: bytes("page"), complete: false } });
+  }
+  worker.finish("done");
+  assert.equal((await build)?.log, "done");
+  client.destroy();
 });
 
 test("a build that does not end is given up, and the next one gets a new engine", async () => {
@@ -185,8 +220,9 @@ test("a build that does not end is given up, and the next one gets a new engine"
   const client = new TexClient(() => new FakeWorker(), "/tex", 20);
   await assert.rejects(client.build({}, "main.tex"), /did not finish/);
   assert.ok(FakeWorker.all[0].terminated);
-  const next = client.build({}, "main.tex");
+  const next = client.build({ "main.tex": bytes("text") }, "main.tex");
   await turn();
+  assert.deepEqual(Object.keys(FakeWorker.all[1].builds()[0].files), ["main.tex"]);
   FakeWorker.all[1].finish("again");
   assert.equal((await next)?.log, "again");
   client.destroy();
@@ -204,6 +240,44 @@ test("an engine that breaks does not leave questions open", async () => {
   assert.equal(await question, null);
   client.destroy();
   await assert.rejects(client.build({}, "main.tex"), /closed/);
+});
+
+test("the first draft shows the last change, and later ones follow at least every second", () => {
+  const lines = (count: number) => bytes(Array.from({ length: count }, (_, line) => `line ${line}\n`).join(""));
+  const [before, after] = [lines(100), lines(100)];
+  after.set(bytes("LINE"), 200);
+  const old = new Map([["/work/main.tex", before], ["/work/a.png", bytes("1")], ["/work/unread.tex", bytes("1")]]);
+  const now = new Map([["/work/main.tex", after], ["/work/a.png", bytes("2")], ["/work/unread.tex", bytes("2")]]);
+  const edits = editsOf(old, now, new Set(["/work/main.tex", "/work/a.png"]));
+  assert.deepEqual(edits, [{ path: "/work/main.tex", end: 204 }, { path: "/work/a.png", end: 0 }]);
+
+  const reads = new Map([["/work/main.tex", { until: 150 }], ["/work/a.png", { until: 1 }]]);
+  const drafts = new Drafts(edits, 0, 100, 2, 60_000);
+  assert.equal(drafts.wants({ pages: 4, reads }, 200), false);
+  reads.set("/work/main.tex", { until: 230 });
+  assert.equal(drafts.wants({ pages: 4, reads }, 210), false);
+  assert.equal(drafts.wants({ pages: 5, reads }, 220), true);
+  drafts.shown(5, 220, 10);
+  assert.equal(drafts.wants({ pages: 6, reads }, 330), false);
+  assert.equal(drafts.wants({ pages: 6, reads }, 340), true);
+  drafts.shown(6, 5000, 10);
+  assert.equal(drafts.wants({ pages: 7, reads }, 5900), false);
+  assert.equal(drafts.wants({ pages: 6, reads }, 7000), false);
+  assert.equal(drafts.wants({ pages: 7, reads }, 6000), true);
+  assert.equal(drafts.wants({ pages: 7, reads }, 59_700), false);
+  assert.equal(drafts.wants({ pages: 7, reads }, 90_000), false);
+  assert.equal(drafts.wants({ pages: 7, reads }, 90_400), true, "the document is much longer now");
+});
+
+test("compressed pictures that were not used for longest are dropped", () => {
+  const images = new ImageStore(10);
+  images.write("a", bytes("1234"));
+  images.write("b", bytes("1234"));
+  assert.equal(text(images.read("a")), "1234");
+  images.write("c", bytes("1234"));
+  assert.deepEqual(["a", "b", "c"].map((name) => images.size(name)), [4, null, 4]);
+  images.write("a", bytes("123456"));
+  assert.deepEqual(["a", "c"].map((name) => images.size(name)), [6, 4]);
 });
 
 test("packages are fetched together before the engine asks for them", async () => {

@@ -253,7 +253,7 @@ const samples = [
   { "main.tex": readFileSync(path.join(settings, "common.tex")) }
 ];
 for (const sample of samples) {
-  const build = new TexEngine(programs).build(sample, "main.tex");
+  const build = await new TexEngine(programs).build(sample, "main.tex");
   const errors = build.messages.filter(({ severity }) => severity === "error");
   if (!build.pdf || errors.length) {
     throw new Error(`cannot build a sample: ${JSON.stringify(errors)}\n${build.log.slice(-2000)}`);

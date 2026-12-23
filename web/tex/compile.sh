@@ -111,7 +111,7 @@ for name in adler32 compress crc32 deflate infback inffast inflate inftrees tree
 done
 for name in png pngerror pngget pngmem pngpread pngread pngrio pngrtran pngrutil pngset pngtrans \
   pngwio pngwrite pngwtran pngwutil; do
-  compile clang -Oz "pdftex/libpng-$name" "$libpng/$name.c" -I"$zlib" -I"$libpng" -I"$include/png"
+  compile clang -O2 "pdftex/libpng-$name" "$libpng/$name.c" -I"$zlib" -I"$libpng" -I"$include/png"
 done
 compile clang -Oz bibtex/bibtex "$native/texk/web2c/bibtex.c" "${tex[@]}"
 for name in basechsuffix chartostring coredump eofeoln fprintreal input2int inputint main openclose \
@@ -123,6 +123,7 @@ for name in $(sed -n '/^libkpathsea_la_SOURCES = /,/^$/p' "$texlive/texk/kpathse
   compile clang -O2 "kpathsea/${name%.c}" "$texlive/texk/kpathsea/$name" "${kpathsea[@]}" -DMAKE_KPSE_DLL
 done
 compile clang -Oz kpathsea/system "$here/system.c"
+compile clang -O2 kpathsea/images "$here/images.c" -I"$here/../../crates/tex-native-session/shim"
 wait
 if [ -f "$failed" ]; then
   echo "cannot compile:" >&2
@@ -134,13 +135,21 @@ for library in web2c kpathsea; do
   llvm-ar-18 rcs "$objects/$library.a" "$objects/$library"/*.o 2>/dev/null \
     || llvm-ar rcs "$objects/$library.a" "$objects/$library"/*.o
 done
-link() { # <name>
-  clang++ --target=wasm32-wasi -o "$objects/$1.wasm" "$objects/$1"/*.o "$objects/kpathsea/system.o" \
+link() { # <name> <flags...>
+  local name=$1
+  shift
+  clang++ --target=wasm32-wasi -o "$objects/$name.wasm" "$objects/$name"/*.o "$objects/kpathsea/system.o" "$@" \
     "$objects/web2c.a" "$objects/kpathsea.a" -mmutable-globals \
     -Wl,--gc-sections -Wl,-z,stack-size=4194304 -Wl,--export=__stack_pointer -Wl,--export=latexd_unwind \
     -lwasi-emulated-signal -lwasi-emulated-process-clocks -lwasi-emulated-getpid
 }
-link pdftex
+# Pictures that were compressed in an earlier run are not compressed again.
+images=("$objects/kpathsea/images.o")
+for name in deflate deflateInit_ deflateReset deflateEnd compress2 png_read_update_info png_read_row \
+  png_read_image png_set_gamma png_destroy_read_struct png_get_image_height; do
+  images+=("-Wl,--wrap=$name")
+done
+link pdftex "${images[@]}" -Wl,--export=totalpages
 link bibtex
 # Asyncify lets the engine stop in the middle of reading a file, which is where checkpoints are taken.
 features=(--enable-mutable-globals --enable-bulk-memory --enable-sign-ext --enable-nontrapping-float-to-int)

@@ -6,7 +6,7 @@
   import exampleBibliography from "./example/references.bib?raw";
   import exampleDocument from "./example/main.tex?raw";
   import { decode, encode, entriesOf, isEditable, isIgnored } from "./project.ts";
-  import type { TexResult } from "./protocol.ts";
+  import type { TexPreview, TexResult } from "./protocol.ts";
   import TexEditor from "./TexEditor.svelte";
   import TexPages from "./TexPages.svelte";
 
@@ -35,26 +35,38 @@
   let unsaved = $state(false);
   let progress = $state<{ loaded: number; total: number } | null>(null);
   let result = $state.raw<TexResult | null>(null);
-  let pdf = $state.raw<Uint8Array | null>(null);
+  let preview = $state.raw<TexPreview | null>(null);
   let failure = $state("");
+  /** Milliseconds until the last change could be seen, and until all pages were up to date. */
   let shownAfter = $state<number | null>(null);
+  let doneAfter = $state<number | null>(null);
 
   let client: TexClient;
   let changedAt = 0;
+  /** Whether the pages show the last change. */
+  let current = $state(false);
   let edited: { file: string; line: number } | null = null;
   let pause: ReturnType<typeof setTimeout> | undefined;
   let errorPause: ReturnType<typeof setTimeout> | undefined;
   let serial = 0;
+  /** Counts the documents that were opened. */
+  let documents = 0;
 
   const names = $derived(Object.keys(files).filter(isEditable).sort((left, right) => left.localeCompare(right)));
   const errors = $derived(result?.messages.filter(({ severity }) => severity === "error") ?? []);
   const warnings = $derived(result?.messages.filter(({ severity }) => severity === "warning") ?? []);
   const errorLines = $derived(errors.flatMap(({ file, line }) => (file === active && line ? [line] : [])));
   const title = $derived(entry.replace(/^.*\/|\.[^.]*$/g, ""));
-  const pdfUrl = $derived(pdf ? URL.createObjectURL(new Blob([pdf as BlobPart], { type: "application/pdf" })) : "");
+  const pdfUrl = $derived(result?.pdf
+    ? URL.createObjectURL(new Blob([result.pdf as BlobPart], { type: "application/pdf" }))
+    : "");
   const status = $derived.by(() => {
     if (failure) {
       return failure;
+    }
+    if (building && current && preview) {
+      return shownAfter === null ? "Typesetting the other pages…"
+        : `Updated in ${seconds(shownAfter)}. Typesetting the other pages…`;
     }
     if (!result) {
       return "Loading TeX…";
@@ -67,10 +79,15 @@
     }
     const { line } = result.runs[0];
     const passes = result.runs.length > 1 ? `, ${result.runs.length} passes` : "";
-    if (line === null) {
-      return `Typeset in ${seconds(shownAfter ?? result.milliseconds)}${passes}.`;
+    const all = doneAfter ?? result.milliseconds;
+    if (line === null && shownAfter === null) {
+      return `Typeset in ${seconds(all)}${passes}.`;
     }
-    return `Updated in ${seconds(shownAfter ?? result.milliseconds)}, continuing at line ${line}${passes}.`;
+    const rest = shownAfter !== null && doneAfter !== null && doneAfter > shownAfter
+      ? `, all pages in ${seconds(doneAfter)}`
+      : "";
+    const from = line === null ? "" : `, continuing at line ${line}`;
+    return `Updated in ${seconds(shownAfter ?? all)}${rest}${from}${passes}.`;
   });
 
   function seconds(milliseconds: number) {
@@ -78,12 +95,13 @@
   }
 
   function load(project: Record<string, Uint8Array>, example: boolean) {
+    documents += 1;
     files = project;
     isExample = example;
     entries = entriesOf(project);
     entry = entries[0];
     result = null;
-    pdf = null;
+    preview = null;
     failure = "";
     openFile(entry);
     void tick().then(() => editor?.reset());
@@ -191,26 +209,45 @@
     unsaved = !isExample;
     edited = { file: active, line: editor?.caretLine() ?? 1 };
     changedAt = performance.now();
+    current = false;
     clearTimeout(pause);
     pause = setTimeout(() => void build(), PAUSE_MS);
   }
 
   async function build() {
     const request = ++serial;
-    const requested = changedAt;
+    const change = changedAt;
+    const document = documents;
     clearTimeout(errorPause);
     building = true;
     fetching = false;
+    current = false;
+    shownAfter = null;
+    doneAfter = null;
     try {
-      const next = await client.build(files, entry);
-      if (!next || request !== serial) {
+      const next = await client.build(files, entry, document, (draft) => {
+        if (document === documents) {
+          // Pages of a build that was overtaken by the next key are better than older ones.
+          current = request === serial && change === changedAt;
+          progress = null;
+          failure = "";
+          preview = draft;
+        }
+      });
+      if (!next || document !== documents) {
         return;
       }
       const broken = next.messages.some(({ severity }) => severity === "error");
-      if (broken && pdf) {
-        errorPause = setTimeout(() => publish(next, requested), ERROR_PAUSE_MS);
+      if (request !== serial) {
+        if (next.pdf && !broken) {
+          preview = { pdf: next.pdf, complete: true };
+        }
+        return;
+      }
+      if (broken && preview) {
+        errorPause = setTimeout(() => publish(next), ERROR_PAUSE_MS);
       } else {
-        publish(next, requested);
+        publish(next);
       }
     } catch (error) {
       if (request === serial) {
@@ -220,27 +257,32 @@
     }
   }
 
-  function publish(next: TexResult, requested: number) {
+  function publish(next: TexResult) {
     result = next;
     failure = "";
     building = false;
+    current = true;
     progress = null;
-    shownAfter = null;
-    changedAt = requested;
-    pdf = next.pdf ?? pdf;
+    preview = next.pdf ? { pdf: next.pdf, complete: true } : preview;
   }
 
-  async function shown(drawn: Uint8Array) {
-    if (drawn !== pdf || building) {
+  async function shown(drawn: TexPreview) {
+    if (drawn !== preview || !current) {
       return;
     }
     if (changedAt) {
-      shownAfter = performance.now() - changedAt;
-      changedAt = 0;
+      const elapsed = performance.now() - changedAt;
+      shownAfter ??= elapsed;
+      if (!building) {
+        doneAfter ??= elapsed;
+      }
     }
     if (edited) {
-      const place = await client.place(edited);
-      edited = null;
+      const wanted = edited;
+      const place = await client.place(wanted);
+      if (edited === wanted && (place || !building)) {
+        edited = null;
+      }
       if (place) {
         pages?.reveal(place);
       }
@@ -266,9 +308,11 @@
   }
 
   function chooseEntry(name: string) {
+    documents += 1;
     entry = name;
     result = null;
-    pdf = null;
+    preview = null;
+    changedAt = 0;
     openFile(name);
     void build();
   }
@@ -420,8 +464,8 @@
           <button type="button" aria-label="Larger" disabled={zoom >= 3} onclick={() => { zoom = Math.min(3, zoom + 0.25); }}>+</button>
         </div>
       </div>
-      {#if pdf}
-        <TexPages bind:this={pages} {pdf} {zoom} onSource={(page, x, y) => void showSource(page, x, y)} onShown={(drawn) => void shown(drawn)} />
+      {#if preview}
+        <TexPages bind:this={pages} {preview} {zoom} onSource={(page, x, y) => void showSource(page, x, y)} onShown={(drawn) => void shown(drawn)} />
       {:else}
         <div class="waiting">
           {#if failure}

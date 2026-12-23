@@ -1,6 +1,9 @@
 /** Builds LaTeX documents with pdfTeX, continuing from checkpoints of earlier runs. */
+import { Drafts, editsOf, PATIENCE_MS } from "./drafts.ts";
+import { ImageStore } from "./images.ts";
 import {
-  CARRIED, PROJECT, resolve, runTex, stillValid, type Checkpoint, type LineStart, type TexLibrary, type TexRunResult
+  CARRIED, IMAGES, PROJECT, resolve, runTex, startTex, stillValid,
+  type Checkpoint, type LineStart, type TexLibrary, type TexRun, type TexRunResult
 } from "./system.ts";
 import type { SourcePlace } from "./synctex.ts";
 
@@ -21,6 +24,24 @@ export type TexBuild = {
   runs: { milliseconds: number; line: number | null }[];
 };
 
+/** Pages of a build that is not finished. */
+export type TexDraft = {
+  pdf: Uint8Array;
+  synctex: Uint8Array | null;
+  pages: number;
+  /** All pages, where only references can still change. Otherwise the first ones. */
+  complete: boolean;
+};
+
+export type TexBuildOptions = {
+  /** Another number means that the project is another one than before, and not a changed one. */
+  document?: number;
+  now?: number;
+  onDraft?: (draft: TexDraft) => void;
+  /** Asked now and then. The build stops when it is true, unless nothing has been shown for a while. */
+  outdated?: () => Promise<boolean>;
+};
+
 export type TexPrograms = {
   tex: WebAssembly.Module;
   bibtex: () => WebAssembly.Module;
@@ -32,14 +53,26 @@ const MAX_RUNS = 6;
 /** A checkpoint takes about 20 ms, so they are at least this far apart. */
 const INTERVAL_MS = 120;
 const MAX_CHECKPOINTS = 10;
+/** An error in what the engine prints. */
+const ERROR = /^(?:[^:\n]+:\d+: |! )/m;
+/** The exit code of an engine that cannot use what it remembers of an image. */
+const IMAGE_CHANGED = 97;
 
 export class TexEngine {
   private readonly programs: TexPrograms;
   private bibtex: WebAssembly.Module | null = null;
-  private checkpoints: Checkpoint[] = [];
+  private checkpoints: (Checkpoint & { milliseconds: number })[] = [];
   private carried = new Map<string, Uint8Array>();
   private bibliography: { inputs: Map<string, Uint8Array>; bbl: Uint8Array | null; log: string } | null = null;
   private entry = "";
+  private document = 0;
+  private images = new ImageStore();
+  /** Of the last complete run. */
+  private last: { reads: Set<string>; milliseconds: number } | null = null;
+  /** The project whose pages can be seen up to the last one. */
+  private visible: Map<string, Uint8Array> | null = null;
+  /** Whether the previous build was stopped before it showed anything. */
+  private stoppedEarly = false;
   /** Names of project files by the path that the engine sees. */
   private names = new Map<string, string>();
 
@@ -47,23 +80,51 @@ export class TexEngine {
     this.programs = programs;
   }
 
-  build(files: Record<string, Uint8Array>, entry: string, now = Date.now()): TexBuild {
-    if (entry !== this.entry) {
+  /** Resolves to null when the build was stopped because it is outdated. */
+  async build(
+    files: Record<string, Uint8Array>, entry: string,
+    { document = 0, now = Date.now(), onDraft, outdated }: TexBuildOptions = {}
+  ): Promise<TexBuild | null> {
+    if (entry !== this.entry || document !== this.document) {
       this.entry = entry;
+      this.document = document;
       this.checkpoints = [];
       this.carried = new Map();
       this.bibliography = null;
+      this.last = null;
+      this.visible = null;
     }
     const project = this.mount(files);
     const file = entry.slice(entry.lastIndexOf("/") + 1);
     const job = `${PROJECT}/${file.replace(/\.[^.]*$/, "")}`;
     const runs: TexBuild["runs"] = [];
+    let shown = false;
+    const show = onDraft && ((draft: TexDraft) => {
+      shown = true;
+      onDraft(draft);
+    });
+    // Whoever types faster than the first page comes sees at least every second build.
+    const stop = async (broken: boolean) => (
+      Boolean(await outdated?.()) && (shown || broken || !this.stoppedEarly)
+    );
     let result: TexRunResult;
     let settled = false;
     do {
       const inputs = new Map([...project, ...this.carried]);
       const started = performance.now();
-      const { outcome, line } = this.runOnce(inputs, file, job, now);
+      // Changes of the user are shown first, and what later runs correct is less urgent.
+      const known = runs.length ? null : this.last && this.visible;
+      const early = show && {
+        show,
+        edits: known ? editsOf(known, project, this.last!.reads) : [],
+        delay: known ? 0 : PATIENCE_MS
+      };
+      const run = await this.runOnce(inputs, file, job, now, early, stop);
+      if (!run) {
+        this.stoppedEarly = !shown;
+        return null;
+      }
+      const { outcome, line } = run;
       runs.push({ milliseconds: performance.now() - started, line });
       result = outcome;
       const carried = new Map(Array.from(outcome.outputs).filter(([path]) => CARRIED.test(path)));
@@ -73,7 +134,18 @@ export class TexEngine {
       }
       settled = sameFiles(carried, this.carried);
       this.carried = carried;
+      if (!settled && show && runs.length < MAX_RUNS) {
+        const next = this.checkpointFor(new Map([...project, ...carried])).from;
+        const pdf = outcome.outputs.get(`${job}.pdf`);
+        if (pdf?.length && !ERROR.test(outcome.terminal)
+          && this.last!.milliseconds - (next?.milliseconds ?? 0) >= PATIENCE_MS) {
+          this.visible = project;
+          show({ pdf, synctex: outcome.outputs.get(`${job}.synctex`) ?? null, pages: Infinity, complete: true });
+        }
+      }
     } while (!settled && runs.length < MAX_RUNS);
+    this.stoppedEarly = false;
+    this.visible = project;
     const log = new TextDecoder("latin1").decode(result.outputs.get(`${job}.log`) ?? new Uint8Array());
     const pdf = result.outputs.get(`${job}.pdf`);
     return {
@@ -146,46 +218,104 @@ export class TexEngine {
     return this.bibliography.bbl;
   }
 
-  private runOnce(inputs: Map<string, Uint8Array>, entry: string, job: string, now: number) {
-    const previous = this.checkpoints;
-    const usable = previous.findIndex((checkpoint) => !stillValid(checkpoint, inputs));
-    const kept = usable < 0 ? previous : previous.slice(0, usable);
-    const from = kept.at(-1);
+  private checkpointFor(inputs: Map<string, Uint8Array>) {
+    const invalid = this.checkpoints.findIndex((checkpoint) => !stillValid(checkpoint, inputs));
+    const kept = invalid < 0 ? this.checkpoints : this.checkpoints.slice(0, invalid);
+    return { kept, from: kept.at(-1), next: this.checkpoints[kept.length] };
+  }
+
+  private async runOnce(
+    inputs: Map<string, Uint8Array>, entry: string, job: string, now: number,
+    early: { show: (draft: TexDraft) => void; edits: ReturnType<typeof editsOf>; delay: number } | undefined,
+    stop: (broken: boolean) => Promise<boolean>,
+    images = true
+  ): Promise<{ outcome: TexRunResult; line: number | null } | null> {
+    const { kept, from, next } = this.checkpointFor(inputs);
     // Text is usually edited where it was edited last, so the best checkpoint is just before it.
-    const edited = previous[kept.length] ? firstDifference(previous[kept.length], inputs) : null;
+    const edited = next ? firstDifference(next, inputs) : null;
     this.checkpoints = kept;
-    let last = performance.now();
+    /** What is not part of the build: checkpoints, drafts, and other work of the page. */
+    let paused = 0;
+    const started = performance.now() - (from?.milliseconds ?? 0);
+    const elapsed = () => performance.now() - started - paused;
+    let last = elapsed();
     let inBody = kept.length > 0;
-    const wanted = ({ path, position, bytes }: LineStart) => {
-      const isEntry = path === `${PROJECT}/${entry}`;
+    const drafts = early && new Drafts(
+      early.edits, early.delay, last, from?.pages ?? 0, this.last?.milliseconds ?? null
+    );
+    let wantsDraft = false;
+    const onLine = (line: LineStart) => {
+      const { path, position, bytes } = line;
       if (!inBody) {
-        inBody = isEntry && startsWith(bytes, position, "\\begin{document}");
+        inBody = path === `${PROJECT}/${entry}` && startsWith(bytes, position, "\\begin{document}");
         return inBody;
       }
-      const now = performance.now();
+      const time = elapsed();
+      wantsDraft = drafts?.wants(line, time) ?? false;
+      if (wantsDraft) {
+        return true;
+      }
       if (edited?.path === path && lineEnd(bytes, position) > edited.position && position <= edited.position) {
         return position !== from?.next.position || path !== from.next.path;
       }
-      return isEntry && now - last > INTERVAL_MS;
+      return time - last > INTERVAL_MS;
     };
-    const outcome = runTex(this.programs.tex, this.programs.library, {
+    const run: TexRun = {
       arguments: [
         "/bin/pdftex", "-fmt=pdflatex", "-progname=pdflatex", "-interaction=nonstopmode",
         "-file-line-error", "-synctex=-1", `-jobname=${job.slice(PROJECT.length + 1)}`, entry
       ],
-      environment: this.programs.environment,
+      environment: { ...this.programs.environment, ...(images && { LATEXD_SESSION_PACKED: IMAGES }) },
       inputs,
       now,
+      images: this.images,
       from,
-      onLine: wanted,
-      onCheckpoint: (checkpoint) => {
-        this.checkpoints.push(checkpoint);
-        this.thinOut();
-        last = performance.now();
+      onLine
+    };
+    const steps = startTex(this.programs.tex, this.programs.library, run);
+    for (;;) {
+      const { done, value } = steps.next();
+      if (done) {
+        const milliseconds = elapsed();
+        if (images && value.exitCode === IMAGE_CHANGED) {
+          this.checkpoints = [];
+          this.images = new ImageStore();
+          return this.runOnce(inputs, entry, job, now, early, stop, false);
+        }
+        this.last = { reads: value.reads, milliseconds };
+        const line = from ? lineNumber(inputs.get(from.next.path)!, from.next.position) : null;
+        return { outcome: value, line };
       }
+      const pause = performance.now();
+      const checkpoint = Object.assign(value, { milliseconds: elapsed() });
+      this.checkpoints.push(checkpoint);
+      this.thinOut();
+      const broken = ERROR.test(checkpoint.terminal);
+      if (wantsDraft) {
+        // The ending causes errors of its own, so only those before it count.
+        const draft = broken ? null : this.draft(checkpoint, run, job);
+        if (draft) {
+          early!.show(draft);
+        }
+        drafts!.shown(draft?.pages ?? checkpoint.pages, checkpoint.milliseconds, performance.now() - pause);
+      }
+      if (await stop(broken)) {
+        return null;
+      }
+      paused += performance.now() - pause;
+      last = checkpoint.milliseconds;
+    }
+  }
+
+  /** The pages that are finished at a checkpoint. */
+  private draft(from: Checkpoint, run: TexRun, job: string): TexDraft | null {
+    const { outputs, pages } = runTex(this.programs.tex, this.programs.library, {
+      ...run, from, onLine: undefined, ending: Drafts.ending
     });
-    const line = from ? lineNumber(inputs.get(from.next.path)!, from.next.position) : null;
-    return { outcome, line };
+    const pdf = outputs.get(`${job}.pdf`);
+    return pdf?.length
+      ? { pdf, synctex: outputs.get(`${job}.synctex`) ?? null, pages, complete: false }
+      : null;
   }
 
   /** Removes the checkpoint that is closest to its neighbours, but not the first or last one. */

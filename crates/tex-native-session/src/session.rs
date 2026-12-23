@@ -454,10 +454,10 @@ impl<'a> Drafts<'a> {
         pages > shown
             && self.active.is_none()
             && cost >= self.not_before
-            && self
-                .request
-                .expected
-                .is_none_or(|total| total >= cost + Self::MIN_DELAY)
+            && self.request.expected.is_none_or(|total| {
+                // A run that is much longer than the last one can take any time.
+                total >= cost + Self::MIN_DELAY || cost >= total + total / 2 + Self::MIN_DELAY
+            })
     }
 
     /// Stops a draft that hangs, or that a finished run made pointless.
