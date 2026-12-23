@@ -99,10 +99,11 @@ always typeset by an engine that knows nothing of this.
 
 Windows has no `fork`, macOS does not preload libraries into programs that are signed with
 the hardened runtime, and a browser starts no programs at all. There, the engine itself runs
-as WebAssembly: pdfTeX in the daemon with [wasmtime](https://wasmtime.dev), and pdfTeX,
-XeTeX, or LuaTeX in the browser-only viewer in a worker. The host plays the operating system and hands out input files line by line. All
-that such an engine knows is one block of memory, so a copy of it is a checkpoint, together
-with the open files. Checkpoints share the parts that are equal.
+as WebAssembly: pdfTeX, XeTeX, or LuaTeX, in the daemon with
+[wasmtime](https://wasmtime.dev), and in the browser-only viewer in a worker. The host plays
+the operating system and hands out input files line by line. All that such an engine knows is
+one block of memory, so a copy of it is a checkpoint, together with the open files.
+Checkpoints share the parts that are equal.
 
 A copy of the memory does not include the stack of calls. We first unwound and rewound it
 with Binaryen's Asyncify, which made TeX more than twice as slow. Now the main loop of TeX
@@ -114,11 +115,23 @@ when no such call is active. No checkpoint is possible while TeX
 collects the argument of a macro, so an edit there continues from a line before the macro.
 The same rules for passes, drafts, and images apply as on Linux.
 
-The daemon uses the packages, fonts, and settings of the installed TeX Live, and only pdfTeX
-is that of TeX Live 2023. The first document waits for nothing: until the engine is compiled
-and has its LaTeX format, which happens once, documents are typeset with the installed
-engine. A document that starts another program, such as `kpsewhich` through `\input|`, goes
-back to the installed engine too. BibTeX and biber are always the installed ones.
+The daemon uses the packages, fonts, and settings of the installed TeX Live, and only the
+engines are those of TeX Live 2023. The first document waits for nothing: until the engine
+is compiled and has its LaTeX format, which happens once, documents are typeset with the
+installed engine. A document that starts another program, such as `kpsewhich` through
+`\input|`, goes back to the installed engine too. BibTeX, biber, and `xdvipdfmx` are always
+the installed ones.
+
+Fonts have to be the ones that the installed engines would find:
+
+- XeTeX finds them by name with Core Text on macOS and with fontconfig on Windows. The daemon
+  lists the fonts in the same folders, with the names in their files, and the engine searches
+  this list. XeTeX for macOS lets Core Text typeset fonts without OpenType tables. A document
+  with such a font, or with a name that is not in the list, goes back to the installed engine.
+- LuaLaTeX has an index of all fonts, which luaotfload makes when it runs for the first time.
+  The daemon copies the index of the installed one. When luaotfload misses a font and begins to
+  make a new index, the installed engine does the run. What luaotfload learns about a font is
+  kept in a folder of the daemon, because compiled Lua code differs between the engines.
 
 In the browser, XeTeX is followed by `xdvipdfmx`, and a document with BibLaTeX by Biber.
 Biber is a Perl program, so the site has Perl with the compiled parts of Biber's modules in
@@ -214,9 +227,13 @@ at a time, a run took 0.66 seconds in the median and 2.8 in nine of ten cases. T
 
 For macOS and Windows, we ran 24 papers with 6 edits each through the daemon's own copy of
 pdfTeX on Linux. All 144 edits were identical to clean builds and took 0.65 seconds in the
-median and 2.2 in nine of ten cases. On the systems themselves, CI compares edits of small
-documents with clean builds, requires that they continue from checkpoints, and tests what the
-daemon publishes. We have not measured papers there.
+median and 2.2 in nine of ten cases. With 12 papers that were written for pdfLaTeX but also
+build with the others, we compared 45 edits with XeLaTeX and 48 with LuaLaTeX with clean
+builds of the installed engines. The documents were the same, apart from the name of the
+version, and from the size of the previous PDF, which one package writes into the metadata.
+The final PDF took 2.5 seconds in the median with XeLaTeX and 1.7 with LuaLaTeX, and a clean
+build 5.7 and 8.6. On the systems themselves, CI compares edits of small documents with clean
+builds, requires that they continue from checkpoints, and tests what the daemon publishes.
 
 The papers are not in the repository. To repeat the checks:
 
@@ -227,14 +244,6 @@ python3 -I scripts/check_native_preview.py CORPUS/sources --edits 3
 ```
 
 The [`Papers`](../.github/workflows/papers.yml) workflow runs the first check every week.
-
-## What is missing
-
-In the order in which we expect it to matter:
-
-1. **Other engines for WebAssembly in the daemon.** XeLaTeX and LuaLaTeX start from the
-   beginning on macOS and Windows. The engines of the browser would have to find the fonts of
-   the system there.
 
 ## Known limits
 

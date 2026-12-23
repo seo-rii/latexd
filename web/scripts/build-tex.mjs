@@ -488,7 +488,9 @@ const modules = Object.fromEntries(MODULES.map((name) => {
 writeFileSync(path.join(output, "index.json"), JSON.stringify({ modules, environment, cores, packs }));
 // For the daemon, which looks for engines under these names.
 mkdirSync(path.join(output, "engines"));
-writeFileSync(path.join(output, "engines", "pdftex.wasm"), readFileSync(path.join(engine, "pdftex.wasm")));
+for (const name of readdirSync(path.join(engine, "daemon"))) {
+  writeFileSync(path.join(output, "engines", name), readFileSync(path.join(engine, "daemon", name)));
+}
 writeFileSync(path.join(output, "README.txt"), readFileSync(path.join(settings, "NOTICE.txt")));
 writeFileSync(path.join(output, "perl-copyright.txt"), perlLicenses);
 const total = packs.reduce((sum, pack) => sum + pack.size, 0);

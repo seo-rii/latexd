@@ -52,7 +52,7 @@ tower-http = { version = "0.6", features = ["trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 unicode-normalization = "0.1"
-wasmtime = { version = "46", default-features = false, features = ["anyhow", "cranelift", "parallel-compilation", "runtime", "std"] }
+wasmtime = { version = "46", default-features = false, features = ["anyhow", "cranelift", "gc", "gc-drc", "parallel-compilation", "runtime", "std"] }
 which = "8.0"
 proptest = "1.9"
 

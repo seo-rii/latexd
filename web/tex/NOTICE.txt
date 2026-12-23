@@ -2,16 +2,17 @@ Files in this directory
 
 These programs of TeX Live 2023 are compiled for WebAssembly:
 
-    pdftex-*.wasm, engines/pdftex.wasm   pdfTeX, with parts of Xpdf          GPL, version 2 or later
-    luahbtex-*.wasm                      LuaTeX, with Lua, pplib, MetaPost   GPL, version 2 or later
-                                         and parts of FontForge
-    xetex-*.wasm                         XeTeX                               MIT-style license
-    xdvipdfmx-*.wasm                     xdvipdfmx                           GPL, version 2 or later
-    bibtex-*.wasm                        BibTeX                              Knuth's license for TeX
+    pdftex-*.wasm, engines/pdftex.wasm      pdfTeX, with parts of Xpdf          GPL, version 2 or later
+    luahbtex-*.wasm, engines/luahbtex.wasm  LuaTeX, with Lua, pplib, MetaPost   GPL, version 2 or later
+                                            and parts of FontForge
+    xetex-*.wasm, engines/xetex.wasm        XeTeX                               MIT-style license
+    engines/icudt74l.dat                    data of ICU for XeTeX               Unicode License
+    xdvipdfmx-*.wasm                        xdvipdfmx                           GPL, version 2 or later
+    bibtex-*.wasm                           BibTeX                              Knuth's license for TeX
 
 This one runs Biber 2.19 (Artistic License 2.0):
 
-    biber-*.wasm                         Perl 5.38, with modules             Artistic License or GPL, version 1 or later
+    biber-*.wasm                            Perl 5.38, with modules             Artistic License or GPL, version 1 or later
 
 The first ones are linked with kpathsea (LGPL), libpng and zlib. XeTeX is also linked with ICU (Unicode License), HarfBuzz (MIT),
 Graphite2 (LGPL, version 2.1 or later), FreeType (FreeType License) and TECkit (LGPL, version 2.1 or later), and LuaTeX

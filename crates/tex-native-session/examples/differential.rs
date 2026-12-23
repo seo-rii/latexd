@@ -143,7 +143,7 @@ fn main() -> Result<()> {
                 let start = Instant::now();
                 let clean = DocumentBuilder::new(configuration("clean"))?
                     .build(&inputs, &Cancel::default())?;
-                let same = same_output(&report, &clean)?;
+                let same = same_output(&report, &clean, plain)?;
                 matched += usize::from(same);
                 if !same && let Some(directory) = &keep {
                     for (name, report) in [("live", &report), ("clean", &clean)] {
@@ -483,7 +483,8 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
         .position(|window| window == needle)
 }
 
-fn same_output(left: &BuildReport, right: &BuildReport) -> Result<bool> {
+/// `other_program` tells that another program of the same engine has made one of them.
+fn same_output(left: &BuildReport, right: &BuildReport, other_program: bool) -> Result<bool> {
     let read = |report: &BuildReport| -> Result<Option<Vec<u8>>> {
         let Some(pdf) = &report.pdf else {
             return Ok(None);
@@ -496,6 +497,10 @@ fn same_output(left: &BuildReport, right: &BuildReport) -> Result<bool> {
                 .position(|byte| *byte == b']')
                 .context("unterminated document ID")?;
             bytes.drain(start..=start + end);
+        }
+        // The version may be written in another way. Only the table of all objects is behind it.
+        if other_program && let Some(start) = find(&bytes, b"/PTEX.FullBanner (") {
+            bytes.truncate(start);
         }
         Ok(Some(bytes))
     };

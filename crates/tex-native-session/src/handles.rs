@@ -1,12 +1,13 @@
 //! Engines that run, and those that wait at a checkpoint.
 
-use std::{fmt::Write as _, io, sync::mpsc::Sender};
 #[cfg(unix)]
 use std::{
+    fmt::Write as _,
     io::{Read, Write},
     net::Shutdown,
     time::Duration,
 };
+use std::{io, sync::mpsc::Sender};
 
 use camino::Utf8PathBuf;
 

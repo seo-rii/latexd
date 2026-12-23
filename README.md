@@ -98,25 +98,27 @@ tracked in [`docs/math-rendering-plan.md`](./docs/math-rendering-plan.md).
 
 ## Checkpoints on macOS and Windows
 
-These systems cannot copy a running process, so the daemon runs pdfTeX itself, compiled
-for WebAssembly, with the packages and fonts of your TeX Live. That engine is a separate
-program under the GPL and not part of latexd. Put it where the daemon looks for it, on
-macOS with
+These systems cannot copy a running process, so the daemon runs the engines itself, compiled
+for WebAssembly, with the packages and fonts of your TeX Live and of the system. They are
+separate programs with [their own licenses](./web/tex/NOTICE.txt) and not part of latexd. Put
+them where the daemon looks for them, on macOS with
 
 ```bash
-curl --create-dirs -o "$HOME/Library/Application Support/latexd/engines/pdftex.wasm" https://seorii.page/latexd/tex/engines/pdftex.wasm
+curl --create-dirs --output-dir "$HOME/Library/Application Support/latexd/engines" -O "https://seorii.page/latexd/tex/engines/{pdftex.wasm,luahbtex.wasm,xetex.wasm,icudt74l.dat}"
 ```
 
 and on Windows with
 
 ```powershell
-curl.exe --create-dirs -o "$env:LOCALAPPDATA/latexd/engines/pdftex.wasm" https://seorii.page/latexd/tex/engines/pdftex.wasm
+curl.exe --create-dirs --output-dir "$env:LOCALAPPDATA/latexd/engines" -O "https://seorii.page/latexd/tex/engines/{pdftex.wasm,luahbtex.wasm,xetex.wasm,icudt74l.dat}"
 ```
 
+The first is for pdfLaTeX, the second for LuaLaTeX, and the last two are for XeLaTeX.
 `engines/` next to the daemon and the directory in `LATEXD_ENGINES` work as well.
-[`web/tex`](./web/tex) tells how to compile it. Without the engine, with MiKTeX, and for
+[`web/tex`](./web/tex) tells how to compile them. Without an engine, with MiKTeX, and for
 documents that start other programs, the installed engine typesets every edit from the
-start.
+start. On macOS, that is also so for XeLaTeX with fonts that need Core Text, which are those
+without OpenType tables.
 
 ## Quick Start
 

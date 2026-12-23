@@ -4,8 +4,8 @@ This document tracks the milestone order for `latexd` and records what each stag
 prove.
 
 These milestones lead to the internal engine. Previews of real papers use checkpoints of
-installed TeX engines since December 2026; their open work is listed in
-[the decision record](./adr-native-engine-checkpoints.md#what-is-missing).
+installed TeX engines since December 2026; their limits are listed in
+[the decision record](./adr-native-engine-checkpoints.md#known-limits).
 
 ## 구현 순서
 

@@ -58,8 +58,8 @@ must be the final ones.
 [`native_engine_tests.rs`](../crates/latexd/src/native_engine_tests.rs) checks what the
 daemon publishes from such sessions. Both are ignored by default because they need TeX
 Live. They run in the `native-engine` job of the CI workflow. `other-systems` runs them on
-macOS and Windows, with the installed engines alone and then with pdfTeX for WebAssembly,
-which that system needs for checkpoints. `portable-engine` does the latter on Linux:
+macOS and Windows, with the installed engines alone and then with those for WebAssembly,
+which these systems need for checkpoints. `portable-engine` does the latter on Linux:
 `LATEXD_WITHOUT_CHECKPOINTS=1 LATEXD_ENGINES=<directory> cargo test -p tex-native-session
 --features portable`. `LATEXD_REQUIRE_CHECKPOINTS=1` makes a test fail when that engine
 cannot be used, instead of typesetting every edit from the start.

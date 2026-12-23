@@ -16,6 +16,7 @@ import pathlib
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from statistics import median
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "fixtures" / "arxiv-oracle" / "native-papers.json"
@@ -41,7 +42,7 @@ def check(case, options):
     return json.loads(run.stdout)
 
 
-def problem(result):
+def problem(result, options):
     """Says why a paper does not count as checked."""
     if "error" in result:
         return result["error"]
@@ -49,6 +50,8 @@ def problem(result):
         return f"no PDF: {[message['text'] for message in result['messages']]}"
     if not result["edits"]:
         return "nothing to edit"
+    if options.with_checkpoints and not result["with_checkpoints"]:
+        return "every edit starts from the beginning"
     different = [
         f"{index} ({step['kind']})"
         for index, step in enumerate(result["steps"])
@@ -69,6 +72,7 @@ def main():
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--timeout", type=int, default=1800, help="seconds for one paper")
     parser.add_argument("--differential", default="target/release/examples/differential")
+    parser.add_argument("--with-checkpoints", action="store_true", help="fail when a system has none")
     parser.add_argument("--report", type=pathlib.Path)
     options = parser.parse_args()
 
@@ -92,8 +96,10 @@ def main():
         for case, result in zip(cases, pool.map(lambda case: check(case, options), cases)):
             results[case["arxiv_id"]] = result
             same = f"{result.get('matched', 0)}/{result.get('edits', 0)} same"
-            print(case["arxiv_id"], case["engine"], same, problem(result) or "", flush=True)
-    failed = [paper for paper, result in results.items() if problem(result)]
+            wall = sorted(step["wall_ms"] for step in result.get("steps", []) if "wall_ms" in step)
+            time = f"{median(wall):.0f} ms, at most {wall[-1]:.0f}" if wall else ""
+            print(case["arxiv_id"], case["engine"], same, time, problem(result, options) or "", flush=True)
+    failed = [paper for paper, result in results.items() if problem(result, options)]
     summary = {
         "papers": len(results),
         "edits": sum(result.get("edits", 0) for result in results.values()),

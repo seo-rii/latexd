@@ -17,7 +17,7 @@ use wasmtime::{Config, InstancePre, Linker, Module};
 use super::{
     Engine, STACK_BYTES,
     files::stamp,
-    run_once,
+    fonts, run_once,
     wasi::{self, Host},
 };
 use crate::{platform::to_guest, session::remove_least_recent};
@@ -32,7 +32,7 @@ struct Recipe {
     initial: &'static [&'static str],
 }
 
-const RECIPES: [Recipe; 2] = [
+const RECIPES: [Recipe; 4] = [
     Recipe {
         program: "pdflatex",
         engine: "pdftex",
@@ -42,6 +42,16 @@ const RECIPES: [Recipe; 2] = [
         program: "latex",
         engine: "pdftex",
         initial: &["-etex", "-translate-file=cp227.tcx", "*latex.ini"],
+    },
+    Recipe {
+        program: "xelatex",
+        engine: "xetex",
+        initial: &["-etex", "xelatex.ini"],
+    },
+    Recipe {
+        program: "lualatex",
+        engine: "luahbtex",
+        initial: &["lualatex.ini"],
     },
 ];
 
@@ -211,6 +221,8 @@ fn runtime() -> Result<&'static wasmtime::Engine> {
             let mut config = Config::new();
             config.epoch_interruption(true);
             config.max_wasm_stack(STACK_BYTES);
+            // C code jumps out of functions with them.
+            config.wasm_exceptions(true);
             wasmtime::Engine::new(&config)
                 .inspect_err(|error| tracing::warn!("WebAssembly is not available: {error:?}"))
                 .ok()
@@ -245,18 +257,30 @@ fn prepare(recipe: &'static Recipe, source: &PathBuf, program: &Utf8Path) -> Res
         .parent()
         .map(Utf8Path::to_owned)
         .context("the engine has no directory")?;
-    let configuration = configuration_path(recipe, &directory)?;
-    let environment = environment(env::vars_os(), &configuration);
+    let installation = Installation::of(recipe, directory)?;
+    let configuration = installation.configuration_path()?;
+    let mut environment = environment(env::vars_os(), &configuration);
+    // What the engine needs in addition, and the files that this depends on.
+    let (variables, needed) = match recipe.engine {
+        "xetex" => prepare_xetex(source, &installation, &cache)?,
+        "luahbtex" => prepare_luatex(&installation, &cache)?,
+        _ => Default::default(),
+    };
+    for (name, value) in variables {
+        environment.retain(|(known, _)| known != name);
+        environment.push((name.to_owned(), value));
+    }
     let arguments = |rest: &[String]| {
         let mut arguments = vec![to_guest(&resolved), format!("-progname={}", recipe.program)];
         arguments.extend_from_slice(rest);
         arguments
     };
 
+    let directory = &installation.programs;
     let key = blake3::hash(format!("{digest}\0{directory}\0{configuration}").as_bytes()).to_hex();
     let format = cache.join(format!("{}-{key:.32}.fmt", recipe.program));
     let record = format.with_extension("inputs");
-    let inputs = match read_record(&record) {
+    let mut inputs = match read_record(&record) {
         Some(inputs) if format.is_file() && hold(&inputs) => {
             for file in [&format, &record] {
                 touch(file);
@@ -278,6 +302,7 @@ fn prepare(recipe: &'static Recipe, source: &PathBuf, program: &Utf8Path) -> Res
             inputs
         }
     };
+    inputs.extend(needed);
     remove_least_recent(cache.as_std_path(), CACHE_BYTES, fs::Metadata::accessed);
     Ok(State::Ready {
         engine: Arc::new(Engine {
@@ -320,7 +345,7 @@ fn touch(path: &Utf8Path) {
     }
 }
 
-fn replace(path: &Utf8Path, bytes: &[u8]) -> Result<()> {
+pub fn replace(path: &Utf8Path, bytes: &[u8]) -> Result<()> {
     let directory = path.parent().context("the cache has no directory")?;
     let mut file = tempfile::NamedTempFile::new_in(directory)?;
     io::Write::write_all(&mut file, bytes)?;
@@ -329,25 +354,157 @@ fn replace(path: &Utf8Path, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
-/// The directories of `texmf.cnf`, as the installed TeX Live finds them.
-fn configuration_path(recipe: &Recipe, directory: &Utf8Path) -> Result<String> {
-    let next_to = which::which_in("kpsewhich", Some(directory), directory);
-    let kpsewhich = next_to
-        .or_else(|_| which::which("kpsewhich"))
-        .context("`kpsewhich` is not installed")?;
-    let output = std::process::Command::new(kpsewhich)
-        .args(["-all", "-progname", recipe.program, "texmf.cnf"])
-        .output()?;
-    let found = String::from_utf8(output.stdout).context("paths of TeX Live are not UTF-8")?;
-    let directories = found
-        .lines()
-        .filter_map(|line| Utf8Path::new(line.trim()).parent())
-        .map(to_guest)
-        .collect::<Vec<_>>();
-    if directories.is_empty() {
-        bail!("only TeX Live is supported, and it has no `texmf.cnf`");
+/// Variables for an engine, and files that they depend on.
+type Needs = (Vec<(&'static str, String)>, Inputs);
+
+/// XeTeX needs data of ICU, which are next to the engine, and the fonts that it can find by name.
+fn prepare_xetex(
+    source: &std::path::Path,
+    installation: &Installation,
+    cache: &Utf8Path,
+) -> Result<Needs> {
+    let directory = source
+        .parent()
+        .and_then(Utf8Path::from_path)
+        .context("the path of the engine is not UTF-8")?;
+    let is_data = |name: &str| name.starts_with("icudt") && name.ends_with(".dat");
+    if !directory
+        .read_dir_utf8()?
+        .flatten()
+        .any(|entry| is_data(entry.file_name()))
+    {
+        bail!("there is no `icudt*.dat` in {directory}");
     }
-    Ok(directories.join(":"))
+    let trees = ["TEXMFDIST", "TEXMFLOCAL"]
+        .iter()
+        .filter_map(|name| installation.variable(name).ok())
+        .map(Utf8PathBuf::from)
+        .collect::<Vec<_>>();
+    let list = cache.join("fonts.txt");
+    let inputs = fonts::list(&list, &trees)?;
+    let mut variables = vec![
+        ("ICU_DATA", to_guest(directory)),
+        ("LATEXD_FONTS", to_guest(&list)),
+    ];
+    if cfg!(target_os = "macos") {
+        variables.push(("LATEXD_CORE_TEXT", "1".into()));
+    }
+    Ok((variables, inputs))
+}
+
+/// The index that luaotfload makes of all fonts.
+const FONT_INDEX: &str = "luatex-cache/generic/names/luaotfload-names.lua.gz";
+
+/// LuaTeX remembers what it has learned about fonts. Its compiled form differs from that of the
+/// installed program, so there is another place for it, with a copy of the installed one's index.
+fn prepare_luatex(installation: &Installation, cache: &Utf8Path) -> Result<Needs> {
+    let own = cache.join("luatex");
+    let installed = installation.variable("TEXMFCACHE")?;
+    let separator = if cfg!(windows) { ';' } else { ':' };
+    let caches = installed
+        .split(separator)
+        .filter(|path| !path.is_empty())
+        .map(Utf8PathBuf::from)
+        .collect::<Vec<_>>();
+    let find = || {
+        caches
+            .iter()
+            .filter_map(|cache| {
+                let index = cache.join(FONT_INDEX);
+                let known = fs::metadata(&index).ok().as_ref().and_then(stamp)?;
+                Some((index, known))
+            })
+            .max_by_key(|(_, (_, modified))| *modified)
+    };
+    let index = match find() {
+        Some(index) => index,
+        None => {
+            // The first document with this engine would make it, too.
+            let made = std::process::Command::new(installation.find("luaotfload-tool")?)
+                .arg("--update")
+                .output()?;
+            find().with_context(|| {
+                let said = String::from_utf8_lossy(&made.stderr).trim().to_owned();
+                format!("luaotfload has no index of the fonts: {said}")
+            })?
+        }
+    };
+    let copy = own.join(FONT_INDEX);
+    let directory = copy.parent().context("the index has no directory")?;
+    fs::create_dir_all(directory)?;
+    let current = fs::read(&index.0)?;
+    if fs::read(&copy).ok().as_ref() != Some(&current) {
+        // What luaotfload has found with the previous index may be wrong now.
+        for name in ["luaotfload-lookup-cache.lua", "luaotfload-lookup-cache.luc"] {
+            let _ = fs::remove_file(directory.join(name));
+        }
+        replace(&copy, &current)?;
+    }
+    let caches = std::iter::once(&own).chain(&caches);
+    let variables = vec![(
+        "TEXMFCACHE",
+        caches
+            .map(|path| to_guest(path))
+            .collect::<Vec<_>>()
+            .join(":"),
+    )];
+    Ok((variables, vec![index]))
+}
+
+/// The TeX Live that a program belongs to.
+struct Installation {
+    program: &'static str,
+    /// Directory of its programs.
+    programs: Utf8PathBuf,
+    kpsewhich: PathBuf,
+}
+
+impl Installation {
+    fn of(recipe: &Recipe, programs: Utf8PathBuf) -> Result<Self> {
+        let mut installation = Self {
+            program: recipe.program,
+            programs,
+            kpsewhich: PathBuf::new(),
+        };
+        installation.kpsewhich = installation.find("kpsewhich")?;
+        Ok(installation)
+    }
+
+    fn find(&self, name: &str) -> Result<PathBuf> {
+        which::which_in(name, Some(&self.programs), &self.programs)
+            .or_else(|_| which::which(name))
+            .with_context(|| format!("`{name}` is not installed"))
+    }
+
+    fn ask(&self, arguments: &[&str]) -> Result<String> {
+        let output = std::process::Command::new(&self.kpsewhich)
+            .args(["-progname", self.program])
+            .args(arguments)
+            .output()?;
+        String::from_utf8(output.stdout).context("paths of TeX Live are not UTF-8")
+    }
+
+    fn variable(&self, name: &str) -> Result<String> {
+        let value = self.ask(&["-var-value", name])?.trim().to_owned();
+        if value.is_empty() {
+            bail!("TeX Live does not know `{name}`");
+        }
+        Ok(value)
+    }
+
+    /// The directories of `texmf.cnf`, as the installed TeX Live finds them.
+    fn configuration_path(&self) -> Result<String> {
+        let found = self.ask(&["-all", "texmf.cnf"])?;
+        let directories = found
+            .lines()
+            .filter_map(|line| Utf8Path::new(line.trim()).parent())
+            .map(to_guest)
+            .collect::<Vec<_>>();
+        if directories.is_empty() {
+            bail!("only TeX Live is supported, and it has no `texmf.cnf`");
+        }
+        Ok(directories.join(":"))
+    }
 }
 
 /// The engine sees the user's variables, with paths in its own form.
@@ -378,7 +535,7 @@ fn environment(
     environment
 }
 
-type Inputs = Vec<(Utf8PathBuf, (u64, u64))>;
+pub type Inputs = Vec<(Utf8PathBuf, (u64, u64))>;
 
 fn create_format(
     recipe: &Recipe,

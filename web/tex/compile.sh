@@ -5,7 +5,8 @@
 #
 # An engine is the name of a script in `engines`; without any, all are compiled. <sources> holds what
 # `apt-get source` unpacks for the packages in `sources.txt`. This needs clang and lld with wasi-libc,
-# binaryen, the tools of ICU, and a native C and C++ compiler for the programs that write C code.
+# binaryen, the tools of ICU, and a native C and C++ compiler for the programs that write C code. What
+# the daemon uses is in <output>/daemon. For that, npm has to fetch a newer binaryen.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -136,14 +137,15 @@ archives() { # <name...>
     echo "$objects/$name.a"
   done
 }
+features=(--enable-mutable-globals --enable-bulk-memory --enable-sign-ext --enable-nontrapping-float-to-int
+  --enable-exception-handling)
 link() { # <program> <optimization> <libraries and flags...>
   local name=$1 level=$2
   shift 2
   clang++ --target=wasm32-wasi -o "$objects/$name.wasm" "$objects/$name"/*.o "$@" \
     -mmutable-globals -Wl,--gc-sections -Wl,--error-limit=0 -Wl,-z,stack-size=4194304 -Wl,--export=__stack_pointer \
     -lwasi-emulated-signal -lwasi-emulated-process-clocks -lwasi-emulated-getpid
-  { wasm-opt --enable-mutable-globals --enable-bulk-memory --enable-sign-ext \
-    --enable-nontrapping-float-to-int --enable-exception-handling "$level" --strip-debug --strip-producers \
+  { wasm-opt "${features[@]}" "$level" --strip-debug --strip-producers \
     -o "$out/$name.wasm" "$objects/$name.wasm" 2>> "$objects/log" || echo "$name.wasm" >> "$failed"; } &
 }
 
@@ -179,4 +181,18 @@ for step in "${links[@]}"; do
   "$step"
 done
 finish
-ls -l "$out"/*.wasm
+
+# Clang 18 throws exceptions in a form that browsers run. The runtime of the daemon only knows the
+# one that became the standard.
+mkdir -p "$out/daemon"
+for engine in pdftex xetex luahbtex; do
+  [ -f "$out/$engine.wasm" ] || continue
+  if [ "$engine" = pdftex ]; then
+    cp "$out/$engine.wasm" "$out/daemon/"
+  else
+    npx --yes --package=binaryen@134.0.0 wasm-opt "${features[@]}" --enable-reference-types \
+      --translate-to-exnref -O1 -o "$out/daemon/$engine.wasm" "$out/$engine.wasm"
+  fi
+done
+[ ! -f "$out/xetex.wasm" ] || mv "$out"/icudt*.dat "$out/daemon/"
+ls -l "$out"/*.wasm "$out"/daemon

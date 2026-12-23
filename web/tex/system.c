@@ -13,17 +13,17 @@
 /* Programs cannot be started. TeX then behaves as if shell escape were off. A daemon that has other
    engines installed asks for this status instead, and lets one of them do the run. */
 #define EXIT_PROGRAM_NEEDED 96
-static void need_program(void) {
+void latexd_need_program(void) {
   const char *wanted = getenv("LATEXD_PROGRAMS");
   if (wanted && !strcmp(wanted, "stop")) {
     _exit(EXIT_PROGRAM_NEEDED);
   }
   errno = ENOSYS;
 }
-int system(const char *command) { (void)command; need_program(); return -1; }
-FILE *popen(const char *command, const char *mode) { (void)command; (void)mode; need_program(); return NULL; }
+int system(const char *command) { (void)command; latexd_need_program(); return -1; }
+FILE *popen(const char *command, const char *mode) { (void)command; (void)mode; latexd_need_program(); return NULL; }
 int pclose(FILE *stream) { (void)stream; return -1; }
-int pipe(int ends[2]) { (void)ends; need_program(); return -1; }
+int pipe(int ends[2]) { (void)ends; latexd_need_program(); return -1; }
 int fork(void) { errno = ENOSYS; return -1; }
 int wait(int *status) { (void)status; errno = ECHILD; return -1; }
 int waitpid(int process, int *status, int options) { (void)process; (void)options; return wait(status); }

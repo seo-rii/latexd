@@ -1,13 +1,25 @@
 /* The fonts that XeTeX finds by name. Fontconfig would open every font to list them. Here, a list
    that was made with the packs of fonts has a line for each, with the fields of `names` separated
    by tabs, and the byte 31 after each of several values. The names of the font include the one that
-   PostScript uses. */
+   PostScript uses. A daemon makes such a list of the fonts of its system. */
 #include <fontconfig/fontconfig.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define LIST "/texmf/fonts.txt"
+static const char *list(void) {
+  const char *given = getenv("LATEXD_FONTS");
+  return given ? given : "/texmf/fonts.txt";
+}
+
+/* Names a file as the installed programs do: the path `/drive-c/texlive` is that of `C:/texlive`. */
+void latexd_name_for_programs(char *path) {
+  if (strncmp(path, "/drive-", 7) == 0 && path[7] != 0 && path[8] == '/') {
+    path[0] = path[7];
+    path[1] = ':';
+    memmove(path + 2, path + 8, strlen(path + 8) + 1);
+  }
+}
 
 static const char *const names[] = {FC_FILE,   FC_INDEX, FC_WEIGHT,  FC_WIDTH,
                                     FC_SLANT, FC_FAMILY, FC_STYLE, FC_FULLNAME};
@@ -53,7 +65,7 @@ FcObjectSet *FcObjectSetBuild(const char *first, ...) { return NULL; }
 void FcObjectSetDestroy(FcObjectSet *objects) {}
 
 FcFontSet *FcFontList(FcConfig *config, FcPattern *pattern, FcObjectSet *objects) {
-  FILE *file = fonts.nfont == 0 ? fopen(LIST, "rb") : NULL;
+  FILE *file = fonts.nfont == 0 ? fopen(list(), "rb") : NULL;
   if (file == NULL) return &fonts;
   fseek(file, 0, SEEK_END);
   long size = ftell(file);

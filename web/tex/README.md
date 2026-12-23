@@ -1,7 +1,7 @@
 # TeX for WebAssembly
 
 The browser-only viewer builds documents with pdfTeX, XeTeX, LuaTeX, BibTeX and Biber themselves, compiled for WebAssembly. The
-daemon uses the same pdfTeX on macOS and Windows, where it cannot copy a running process. This directory holds what is needed
+daemon uses the same engines on macOS and Windows, where it cannot copy a running process. This directory holds what is needed
 to compile it. The result is not part of the repository.
 
 On Ubuntu 24.04:
@@ -35,8 +35,9 @@ node web/scripts/build-tex.mjs target/tex/engine
 
 The last step writes `web/apps/viewer/static/tex`. A viewer that is built for the browser only
 (`VITE_LATEXD_BROWSER_ONLY=true`) uses it when it is there, and otherwise the internal compiler of latexd.
-`.github/actions/browser-tex` does the same for GitHub Pages and for the test in CI. The daemon only needs
-`pdftex.wasm` from the engine directory (see [its README](../../README.md#checkpoints-on-macos-and-windows)).
+`.github/actions/browser-tex` does the same for GitHub Pages and for the test in CI. The daemon needs the files in
+`daemon` in the engine directory (see [its README](../../README.md#checkpoints-on-macos-and-windows)). Its runtime
+knows exceptions only in their standard form, so `compile.sh` lets npm fetch a newer Binaryen, which translates them.
 
 ## How it works
 
@@ -48,7 +49,8 @@ The last step writes `web/apps/viewer/static/tex`. A viewer that is built for th
   a file. There, everything that TeX knows is in global variables, so a copy of the memory is a checkpoint.
   `checkpoint.c` enters the main loop again after a host has restored such a copy. `engines/luahbtex.sh` and
   `include/latexd-lines.h` do the same for LuaTeX, whose main loop is written in C.
-- `fonts.c` replaces fontconfig. XeTeX finds fonts by their names in a list that `build-tex.mjs` makes. `luatex.c`
+- `fonts.c` replaces fontconfig. XeTeX finds fonts by their names in a list that `build-tex.mjs` makes, or for the
+  daemon `crates/tex-native-session/src/portable/fonts.rs`. `luatex.c`
   replaces the parts of LuaTeX that need sockets or call functions of other programs.
 - XeTeX does not write PDF. xdvipdfmx makes it from the output. It leaves out PostScript figures, because there is
   no Ghostscript.

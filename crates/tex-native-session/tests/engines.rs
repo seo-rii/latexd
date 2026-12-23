@@ -93,8 +93,7 @@ impl Project {
         // Compared builds have to use the same engine.
         let checkpoints = builder.wait_for_checkpoints();
         let required = std::env::var_os("LATEXD_REQUIRE_CHECKPOINTS").is_some()
-            && builder.config().limits.use_checkpoints
-            && matches!(engine, EngineKind::PdfLatex | EngineKind::LatexDvips);
+            && builder.config().limits.use_checkpoints;
         assert!(checkpoints || !required, "the engine cannot be used");
         builder
     }
@@ -229,6 +228,64 @@ fn xelatex_edits_match_clean_builds() {
 #[ignore = "requires installed lualatex"]
 fn lualatex_edits_match_clean_builds() {
     edits_match_clean_builds(EngineKind::LuaLatex, "\\usepackage{fontspec}");
+}
+
+fn fonts_of_the_system_are_found(engine: EngineKind) {
+    let font = if cfg!(target_os = "linux") {
+        "DejaVu Serif"
+    } else {
+        "Times New Roman"
+    };
+    let mut project = Project::new("main.tex");
+    write_article(
+        &project,
+        &format!("\\usepackage{{fontspec}}\\setmainfont{{{font}}}"),
+    );
+    project.replace(
+        "main.tex",
+        "\\begin{document}",
+        "\\begin{document}{\\bfseries Bold} and {\\itshape italic}.\n",
+    );
+    let mut builder = project.builder(engine, |_| {});
+    let same_as_installed = |project: &mut Project, report: &BuildReport| {
+        let mut installed = project.builder(engine, |config| {
+            config.limits.use_checkpoints = false;
+        });
+        let installed = project.build(&mut installed);
+        assert_eq!(report.has_errors(), installed.has_errors());
+        let contents = |report: &BuildReport| page_contents(&document_bytes(report));
+        assert!(contents(report) == contents(&installed), "other fonts");
+    };
+    let report = project.build(&mut builder);
+    assert!(!report.has_errors());
+    same_as_installed(&mut project, &report);
+
+    project.replace("main.tex", "Paragraph 40 explains", "Paragraph 40 states");
+    let report = project.build(&mut builder);
+    assert_eq!(resumed(&report), builder.wait_for_checkpoints());
+    same_as_installed(&mut project, &report);
+
+    // Only the installed engine knows for sure that there is no such font.
+    project.replace(
+        "main.tex",
+        "Paragraph 40 states",
+        "\\IfFontExistsTF{No Such Font}{Yes}{No}, paragraph 40 states",
+    );
+    let report = project.build(&mut builder);
+    assert!(!report.has_errors());
+    same_as_installed(&mut project, &report);
+}
+
+#[test]
+#[ignore = "requires installed xelatex"]
+fn xelatex_finds_fonts_of_the_system() {
+    fonts_of_the_system_are_found(EngineKind::XeLatex);
+}
+
+#[test]
+#[ignore = "requires installed lualatex"]
+fn lualatex_finds_fonts_of_the_system() {
+    fonts_of_the_system_are_found(EngineKind::LuaLatex);
 }
 
 #[test]

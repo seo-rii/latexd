@@ -30,6 +30,7 @@ pub enum Error {
     Failed = 29,
     IsDirectory = 31,
     NotFound = 44,
+    NotSupported = 52,
     NotDirectory = 54,
     NotSeekable = 70,
 }
@@ -240,6 +241,8 @@ pub struct Files {
     log: HashMap<Utf8PathBuf, Observed>,
     /// The first line of the project has been read.
     pub started_reading: bool,
+    /// LuaTeX looks for the folders of all fonts, to make a new index of them.
+    pub wants_font_index: bool,
     /// The last line that was read, by the end of it.
     last_line: Option<(Utf8PathBuf, usize, Duration)>,
     /// Lines after which the engine worked for long before it read the next one.
@@ -281,6 +284,7 @@ impl Files {
             outputs: BTreeMap::new(),
             log: HashMap::new(),
             started_reading: false,
+            wants_font_index: false,
             last_line: None,
             slow_lines: Vec::new(),
             added: None,
@@ -289,14 +293,20 @@ impl Files {
 
     /// A path relative to the project, or an absolute one of this system.
     fn normalize(&self, guest: &str) -> Utf8PathBuf {
-        let mut parts = Vec::new();
+        let mut parts = Vec::<String>::new();
         for part in guest.split('/') {
             match part {
                 "" | "." => {}
                 ".." => {
                     parts.pop();
                 }
-                name => parts.push(name),
+                // Installed programs have written this path.
+                #[cfg(windows)]
+                drive if drive.as_bytes().get(1) == Some(&b':') => {
+                    let path = to_guest(drive.into());
+                    parts = path.split('/').skip(1).map(str::to_owned).collect();
+                }
+                name => parts.push(name.to_owned()),
             }
         }
         let absolute = format!("/{}", parts.join("/"));
@@ -408,7 +418,27 @@ impl Files {
         }
     }
 
+    /// Gives an open file another number.
+    pub fn renumber(&mut self, from: i32, to: i32) -> Result<()> {
+        let moved = self.descriptor(from)?.clone();
+        self.descriptor(to)?;
+        self.descriptors[from as usize] = None;
+        self.descriptors[to as usize] = Some(moved);
+        Ok(())
+    }
+
+    pub fn create_folder(&mut self, guest: &str) -> Result<()> {
+        let path = self.normalize(guest);
+        fs::create_dir(self.on_disk(&path)).map_err(|error| match error.kind() {
+            io::ErrorKind::AlreadyExists => Error::Exists,
+            io::ErrorKind::NotFound => Error::NotFound,
+            _ => Error::Failed,
+        })
+    }
+
     pub fn stat(&mut self, guest: &str) -> Result<Stat> {
+        // luaotfload reads it for nothing else.
+        self.wants_font_index |= guest.ends_with("/etc/fonts/fonts.conf");
         let path = self.normalize(guest);
         if let Some(output) = self.outputs.get(&path) {
             return output.map_or(Err(Error::NotFound), |index| {

@@ -7,6 +7,7 @@
 //! stack that it needs again, so copies of the memory and of the open files are a checkpoint.
 
 mod files;
+mod fonts;
 mod prepare;
 mod wasi;
 
@@ -521,8 +522,9 @@ impl Machine {
         let stack = instance
             .get_global(&mut *store, "__stack_pointer")
             .ok_or_else(|| missing("__stack_pointer"))?;
-        let pages = instance
-            .get_global(&mut *store, "totalpages")
+        let pages = ["totalpages", "total_pages"]
+            .into_iter()
+            .find_map(|name| instance.get_global(&mut *store, name))
             .and_then(|address| address.get(&mut *store).i32())
             .map(|address| address as u32 as usize);
         let mut function = |name: &str| {

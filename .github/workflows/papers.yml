@@ -12,6 +12,7 @@ on:
       - "crates/tex-native-session/**"
       - "fixtures/arxiv-oracle/native-papers.json"
       - "scripts/check_native_papers.py"
+      - "web/tex/**"
 
 permissions:
   contents: read
@@ -21,6 +22,90 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  tex-engines:
+    name: Compile TeX Engines for WebAssembly
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Compile the engines
+        uses: ./.github/actions/tex-engines
+
+      - name: Hand them to the other jobs
+        uses: actions/upload-artifact@v4
+        with:
+          name: tex-engines
+          path: target/tex/engine/daemon
+          retention-days: 7
+
+  # A running process cannot be copied there, so the engines run as WebAssembly.
+  other-systems:
+    name: Edit papers (${{ matrix.os }}, ${{ matrix.shard }})
+    needs: tex-engines
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '["1/16"]' || '["1/4","2/4","3/4","4/4"]') }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.94.0
+
+      - name: Restore Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install TeX Live
+        uses: TeX-Live/setup-texlive-action@v3
+        with:
+          # The archive of these would take most of the space for all caches of the repository.
+          cache: false
+          packages: >-
+            scheme-small collection-latexextra collection-fontsrecommended collection-fontsextra
+            collection-bibtexextra collection-pictures collection-plaingeneric collection-publishers
+            collection-mathscience collection-langgreek collection-langitalian collection-langkorean
+            collection-xetex collection-luatex
+
+      - name: Restore papers
+        uses: actions/cache@v4
+        with:
+          path: target/papers
+          enableCrossOsArchive: true
+          key: papers-other-${{ matrix.shard }}-${{ hashFiles('fixtures/arxiv-oracle/native-papers.json') }}
+
+      - name: Build comparison
+        run: cargo build --release -p tex-native-session --example differential
+
+      - name: Get the engines for WebAssembly
+        uses: actions/download-artifact@v4
+        with:
+          name: tex-engines
+          path: target/tex/engine
+
+      - name: Compare incremental builds with clean builds
+        shell: bash
+        env:
+          LATEXD_ENGINES: ${{ github.workspace }}/target/tex/engine
+        run: |
+          python3 -I scripts/check_native_papers.py target/papers --fetch --edits 6 \
+            --shard ${{ matrix.shard }} --workers 2 --with-checkpoints --report target/papers-report.json
+
+      - name: Keep the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: papers-${{ matrix.os }}-${{ strategy.job-index }}
+          path: target/papers-report.json
+          if-no-files-found: ignore
+
   native-papers:
     name: Edit papers (${{ matrix.shard }})
     # The papers need the packages of this TeX Live.

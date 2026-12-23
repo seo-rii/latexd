@@ -30,7 +30,25 @@ compile xetex/XeTeXFontMgr_FC "$objects/source/XeTeXFontMgr_FC.cpp" -O2 "${xetex
 for name in XeTeXFontInst XeTeXFontMgr XeTeXLayoutInterface XeTeXOTMath hz pdfimage; do
   compile "xetex/$name" "$xetexdir/$name.cpp" -O2 "${xetex[@]}"
 done
-for name in XeTeX_ext XeTeX_pic trans image/bmpimage image/jpegimage image/mfileio image/numbers image/pngimage; do
+# On macOS, XeTeX leaves fonts without OpenType tables to Core Text. In a daemon, the installed program
+# has to do that, and it looks for names that are not in the list. The file of a font is named as that
+# program would name it.
+sed -E '/^#include <w2c\/config.h>$/a\
+extern void latexd_need_program(void);\
+extern void latexd_name_for_programs(char *);
+s/^    filenameLen = strlen\(filename\);$/    latexd_name_for_programs(filename);\n&/
+/^        fontRef = findFontByName\(nameString,/a\
+        if (fontRef == 0 \&\& getenv("LATEXD_FONTS")) latexd_need_program();
+/^                rval = loadOTfont\(fontRef,/i\
+                if (getenv("LATEXD_CORE_TEXT") \&\& (getReqEngine() == '"'A'"' || (getReqEngine() == 0 \&\&\
+                    getFontTablePtr(font, kGSUB) == NULL \&\& getFontTablePtr(font, kGPOS) == NULL)))\
+                  latexd_need_program();' "$xetexdir/XeTeX_ext.c" > "$objects/source/XeTeX_ext.c"
+if [ "$(grep -c 'latexd_\(need\|name_for\)_programs\?(' "$objects/source/XeTeX_ext.c")" != 5 ]; then
+  echo "XeTeX_ext.c does not have the expected form" >&2
+  exit 1
+fi
+compile xetex/XeTeX_ext "$objects/source/XeTeX_ext.c" -O2 "${xetex[@]}"
+for name in XeTeX_pic trans image/bmpimage image/jpegimage image/mfileio image/numbers image/pngimage; do
   compile "xetex/${name#*/}" "$xetexdir/$name.c" -O2 "${xetex[@]}"
 done
 for file in "$icu"/*.cpp; do
@@ -69,6 +87,10 @@ for name in "$out/icu/$icu_package"/*; do
     *) rm -r "$name" ;;
   esac
 done
+
+# The daemon has them in one file.
+icupkg -l "$icu_data" | grep -v -E '(^|/)brkitr/|\.cnv$|cnvalias\.icu$|\.nrm$' > "$objects/icu-unused.txt"
+icupkg -r "$objects/icu-unused.txt" "$icu_data" "$out/$icu_package.dat"
 
 link_xetex() {
   link xetex -O2 "${base_libraries[@]}" $(archives freetype teckit harfbuzz pplib icu libpng zlib) \

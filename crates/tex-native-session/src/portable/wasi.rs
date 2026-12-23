@@ -3,7 +3,7 @@
 use wasmtime::{Caller, Linker};
 
 use super::{
-    Pacing, Parts, Recorder, before_line,
+    EXIT_PROGRAM_NEEDED, Pacing, Parts, Recorder, before_line,
     files::{Error, FileKind, Files, OpenOptions, Stat},
 };
 
@@ -155,7 +155,11 @@ fn answer(
         return Err(wasmtime::Error::msg("the engine has no memory"));
     };
     let (bytes, host) = parts.memory.data_and_store_mut(caller);
-    Ok(match call(host, &mut Bytes(bytes)) {
+    let result = call(host, &mut Bytes(bytes));
+    if host.files.wants_font_index {
+        return Err(wasmtime::Error::new(Exit(EXIT_PROGRAM_NEEDED)));
+    }
+    Ok(match result {
         Ok(()) => 0,
         Err(error) => error as i32,
     })
@@ -349,6 +353,14 @@ pub fn define(linker: &mut Linker<Host>) -> wasmtime::Result<()> {
             })
         },
     )?;
+    linker.func_wrap(
+        WASI,
+        "fd_renumber",
+        |mut engine: Engine<'_>, from: i32, to: i32| {
+            answer(&mut engine, |host, _| host.files.renumber(from, to))
+        },
+    )?;
+    linker.func_wrap(WASI, "fd_sync", |_descriptor: i32| 0i32)?;
     linker.func_wrap("latexd", "checkpoint", before_line)?;
     linker.func_wrap(
         WASI,
@@ -381,6 +393,50 @@ pub fn define(linker: &mut Linker<Host>) -> wasmtime::Result<()> {
                 list(host, bytes, (descriptor, buffer, length, cookie, result))
             })
         },
+    )?;
+    linker.func_wrap(
+        WASI,
+        "path_create_directory",
+        |mut engine: Engine<'_>, _folder: i32, start: i32, length: i32| {
+            answer(&mut engine, |host, bytes| {
+                host.files.create_folder(&bytes.path(start, length)?)
+            })
+        },
+    )?;
+    // The time of a file is that at which the run ends.
+    linker.func_wrap(
+        WASI,
+        "path_filestat_set_times",
+        |_folder: i32,
+         _lookup: i32,
+         _start: i32,
+         _length: i32,
+         _accessed: i64,
+         _modified: i64,
+         _flags: i32| 0i32,
+    )?;
+    linker.func_wrap(
+        WASI,
+        "path_link",
+        |_folder: i32,
+         _lookup: i32,
+         _start: i32,
+         _length: i32,
+         _new_folder: i32,
+         _new_start: i32,
+         _new_length: i32| Error::NotSupported as i32,
+    )?;
+    linker.func_wrap(
+        WASI,
+        "path_symlink",
+        |_start: i32, _length: i32, _folder: i32, _new_start: i32, _new_length: i32| {
+            Error::NotSupported as i32
+        },
+    )?;
+    linker.func_wrap(
+        WASI,
+        "poll_oneoff",
+        |_events: i32, _results: i32, _count: i32, _result: i32| Error::NotSupported as i32,
     )?;
     linker.func_wrap(
         WASI,

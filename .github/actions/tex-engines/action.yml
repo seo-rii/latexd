@@ -1,5 +1,5 @@
 name: Compile TeX engines for WebAssembly
-description: Compiles the engines of TeX Live into target/tex/engine.
+description: Compiles the engines of TeX Live into target/tex/engine, and those for the daemon into its folder `daemon`.
 
 runs:
   using: composite
@@ -10,6 +10,7 @@ runs:
       with:
         path: |
           target/tex/engine/*.wasm
+          target/tex/engine/daemon
           target/tex/engine/icu
           target/tex/engine/perl
         key: tex-engines-${{ hashFiles('.github/actions/tex-engines/**', 'web/tex/**', 'crates/tex-native-session/shim/images.h') }}
