@@ -2172,6 +2172,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tracing",
+ "tracing-subscriber",
  "wasmtime",
  "which",
 ]

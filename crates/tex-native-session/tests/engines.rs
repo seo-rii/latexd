@@ -72,6 +72,11 @@ impl Project {
         engine: EngineKind,
         configure: impl FnOnce(&mut DocumentConfig),
     ) -> DocumentBuilder {
+        // It says why an engine cannot be used.
+        let _ = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::INFO)
+            .with_writer(std::io::stderr)
+            .try_init();
         self.builds += 1;
         let workspace = self
             .directory
