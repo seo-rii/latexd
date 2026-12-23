@@ -363,6 +363,22 @@ fn lualatex_converts_postscript_figures() {
     postscript_figures_are_converted(EngineKind::LuaLatex);
 }
 
+/// TeX Live has no outlines of this font, so another program draws it when it is first used.
+#[test]
+#[ignore = "requires installed pdflatex and metafont"]
+fn fonts_are_drawn_when_they_are_needed() {
+    let mut project = Project::new("main.tex");
+    write_article(&project, "\\font\\drawn=ecrm1000 \\pdfmapline{-ecrm1000}");
+    project.replace("main.tex", "Paragraph 3 ", "{\\drawn Paragraph} 3 ");
+    let mut builder = project.builder(EngineKind::PdfLatex, |_| {});
+    let report = project.check(&mut builder);
+    assert!(!report.has_errors(), "{:?}", report.messages);
+
+    project.replace("main.tex", "Paragraph 40 explains", "Paragraph 40 states");
+    let report = project.check(&mut builder);
+    assert_eq!(resumed(&report), builder.wait_for_checkpoints());
+}
+
 /// xdvipdfmx crashes with this figure when it is started like any other program.
 #[test]
 #[cfg(all(target_os = "linux", target_env = "gnu"))]

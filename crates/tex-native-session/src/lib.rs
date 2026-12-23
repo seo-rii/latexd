@@ -13,6 +13,7 @@
 
 pub mod diagnostics;
 pub mod document;
+mod figures;
 mod handles;
 pub mod mirror;
 mod pictures;

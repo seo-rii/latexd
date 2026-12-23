@@ -28,6 +28,7 @@ use crate::platform::{Listener, Stream};
 #[cfg(portable_checkpoints)]
 use crate::portable;
 use crate::{
+    figures::Converted,
     handles::{Draft, DraftText, Frozen, Running},
     mirror::{FileMap, FileVersion, source_of_figure},
     pictures::{self, Pictures},
@@ -689,6 +690,7 @@ pub struct EngineSession {
     current: Arc<FileMap>,
     system: HashMap<Utf8PathBuf, (u64, u64)>,
     pictures: Pictures,
+    figures: Converted,
     recording: Option<Recording>,
     /// Exit status and slow places of the last complete run.
     last: (i32, Arc<Vec<SlowLine>>),
@@ -725,6 +727,7 @@ impl EngineSession {
         fs::write(runtime.path().join("forkserver.so"), SHIM)?;
         fs::create_dir(runtime.path().join(PACKED))?;
         fs::create_dir(runtime.path().join(PICTURES))?;
+        let figures = Converted::new(runtime.path().join("figures"))?;
         let (sender, events) = channel();
         let closing = Arc::new(AtomicBool::new(false));
         // The socket also marks the directory as being in use. It gets its name when
@@ -766,6 +769,7 @@ impl EngineSession {
             current: Arc::default(),
             system: HashMap::new(),
             pictures: Pictures::default(),
+            figures,
             recording: None,
             last: Default::default(),
             next_run: 1,
@@ -947,7 +951,7 @@ impl EngineSession {
         #[cfg(portable_checkpoints)]
         if let Some(portable) = &mut self.portable {
             portable.refused += 1;
-            tracing::debug!(portable.refused, "the installed engine has to do this run");
+            tracing::info!(portable.refused, "the installed engine has to do this run");
         }
         self.run_cold(files, start, None, cancel)
     }
@@ -969,6 +973,11 @@ impl EngineSession {
         };
         kept.ok()?;
         Utf8PathBuf::from_path_buf(path).ok()
+    }
+
+    /// Figures that a converter of this session has converted before.
+    pub fn converted_figures(&self) -> Converted {
+        self.figures.clone()
     }
 
     /// Lets a converter reuse compressed images, as the engines do.

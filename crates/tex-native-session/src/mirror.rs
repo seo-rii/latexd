@@ -140,6 +140,7 @@ impl Mirror {
     /// engine output that replaced a project file is kept until the project's
     /// own version of that file changes.
     pub fn sync(&mut self, sources: &[SourceFile]) -> Result<BTreeSet<Utf8PathBuf>> {
+        let is_first = self.project.is_empty();
         let (mut changed, mut edited) = (BTreeSet::new(), BTreeSet::new());
         let current = sources
             .iter()
@@ -179,16 +180,19 @@ impl Mirror {
                 .get(&source.path)
                 .is_some_and(|known| known.hash == hash);
             if !mirrored {
-                let modified =
-                    fs::metadata(&source.source).and_then(|metadata| metadata.modified());
+                let modified = is_first
+                    .then(|| fs::metadata(&source.source)?.modified())
+                    .transpose()?;
                 self.store(&source.path, |target| {
                     // Not a second read, which could see a later save.
                     fs::write(target, &bytes)?;
-                    // Packages compare the dates of a figure and of what was made from it.
-                    fs::File::options()
-                        .write(true)
-                        .open(target)?
-                        .set_modified(modified?)
+                    // Programs compare the dates of a figure and of what was made from it. What
+                    // comes later is newer, whatever its own date is.
+                    if let Some(modified) = modified {
+                        let copy = fs::File::options().write(true).open(target)?;
+                        copy.set_modified(modified)?;
+                    }
+                    Ok(())
                 })?;
             }
             let version = FileVersion::new(bytes);

@@ -13,6 +13,7 @@ use camino::{Utf8Path, Utf8PathBuf};
 
 use crate::{
     diagnostics::{Message, Severity, parse_transcript},
+    figures::Lent,
     mirror::{FileMap, Mirror, SourceFile},
     session::{
         Cancel, Converter, DraftDocument, DraftRequest, EngineCommand, EngineSession, FinishedRun,
@@ -819,6 +820,7 @@ impl DocumentBuilder {
         };
         let directory = self.mirror.root().join(&self.config.directory);
         let environment = self.session.converter_environment();
+        let figures = self.session.converted_figures();
         Some(Arc::new(move |native, cancel| {
             // The names of these files can end up in the PDF.
             let native = native.strip_prefix(&directory).unwrap_or(native);
@@ -826,7 +828,9 @@ impl DocumentBuilder {
             let _ = fs::remove_file(directory.join(native.with_extension("pdf")));
             for (program, arguments) in steps {
                 let mut command = Command::new(program);
+                let mut lent = None;
                 if *program == "xdvipdfmx" {
+                    lent = figures.lend(&mut command).ok();
                     // It can read past the end of large object streams in figures. That is harmless
                     // where glibc puts them between other data, and not in pages of their own.
                     command.env("MALLOC_MMAP_THRESHOLD_", (32 << 20).to_string());
@@ -845,6 +849,9 @@ impl DocumentBuilder {
                     return Err(RunError::Other(anyhow::anyhow!(
                         "`{program}` could not convert the engine output to PDF"
                     )));
+                }
+                if let Some(Err(error)) = lent.map(Lent::give_back) {
+                    tracing::warn!("converted figures are not kept: {error}");
                 }
             }
             if steps.len() > 1 {
