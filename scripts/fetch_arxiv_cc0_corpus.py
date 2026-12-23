@@ -7,6 +7,7 @@ import gzip
 import json
 import lzma
 import shutil
+import sys
 import tarfile
 import tempfile
 import time
@@ -147,6 +148,8 @@ def main() -> None:
     parser.add_argument("--force", action="store_true", help="redownload and re-extract")
     parser.add_argument("--delay", type=float, default=3.0, help="delay between arXiv requests")
     args = parser.parse_args()
+    # Titles can have letters that the encoding of Windows has not.
+    sys.stdout.reconfigure(errors="backslashreplace")
 
     cases = read_manifest(args.manifest)
     selected = set(args.case)

@@ -115,14 +115,24 @@ impl Project {
         assert!(report.converged && clean.converged);
         assert_eq!(report.has_errors(), clean.has_errors());
         assert_eq!(report.inputs, clean.inputs);
-        let (live, cold) = (document_bytes(&report), document_bytes(&clean));
+        let [live, cold] = [&report, &clean].map(|report| {
+            if engine == EngineKind::LatexDvips && !cfg!(target_os = "linux") {
+                // There, Ghostscript writes the time in many forms.
+                let pdf = fs::read(report.pdf.as_ref().expect("no PDF was produced")).unwrap();
+                return page_contents(&pdf).join(&b'\n');
+            }
+            document_bytes(report)
+        });
         if live != cold {
             if let Some(directory) = std::env::var_os("DIFFERENTIAL_KEEP") {
                 let directory = std::path::PathBuf::from(directory);
                 fs::write(directory.join("live.pdf"), &live).unwrap();
                 fs::write(directory.join("clean.pdf"), &cold).unwrap();
             }
-            panic!("the incremental PDF differs from a clean build");
+            let at = live.iter().zip(&cold).take_while(|(a, b)| a == b).count();
+            let [live, cold] = [&live, &cold]
+                .map(|bytes| bytes[at.saturating_sub(80)..bytes.len().min(at + 80)].escape_ascii());
+            panic!("the incremental PDF differs from a clean build at {at}: {live} and {cold}");
         }
         report
     }
@@ -131,11 +141,6 @@ impl Project {
 /// The PDF without its random identifier.
 fn document_bytes(report: &BuildReport) -> Vec<u8> {
     let mut bytes = fs::read(report.pdf.as_ref().expect("no PDF was produced")).unwrap();
-    let from_postscript = report.tools.iter().any(|tool| tool.program == "dvips");
-    if from_postscript && !cfg!(target_os = "linux") {
-        // There, Ghostscript writes the time in many forms.
-        return page_contents(&bytes).join(&b'\n');
-    }
     while let Some(start) = bytes.windows(4).position(|window| window == b"/ID ") {
         let length = bytes[start..]
             .iter()

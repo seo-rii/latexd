@@ -34,7 +34,7 @@ def check(case, options):
     command = [options.differential, paper, case["toplevel"], case["engine"]]
     command += [str(options.edits), str(options.seed)]
     try:
-        run = subprocess.run(command, capture_output=True, text=True, timeout=options.timeout)
+        run = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace", timeout=options.timeout)
     except subprocess.TimeoutExpired:
         return {"error": f"not finished after {options.timeout} seconds"}
     if run.returncode:
@@ -76,7 +76,7 @@ def main():
     parser.add_argument("--report", type=pathlib.Path)
     options = parser.parse_args()
 
-    cases = json.loads(options.manifest.read_text())["cases"]
+    cases = json.loads(options.manifest.read_text(encoding="utf-8"))["cases"]
     if options.papers:
         cases = [case for case in cases if case["arxiv_id"] in options.papers]
     index, count = options.shard
@@ -108,7 +108,7 @@ def main():
     }
     print(json.dumps(summary))
     if options.report:
-        options.report.write_text(json.dumps({"summary": summary, "papers": results}, indent=1))
+        options.report.write_text(json.dumps({"summary": summary, "papers": results}, indent=1), encoding="utf-8")
     return 1 if failed or not results else 0
 
 
