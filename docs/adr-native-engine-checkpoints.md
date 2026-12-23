@@ -49,7 +49,8 @@ save ─► snapshot of the project ─► last valid checkpoint ─► engine c
 Three more things are kept between runs, outside the engine:
 
 - **Images.** pdfTeX and LuaTeX unpack a PNG file with transparency and compress it again in
-  every run that places it, and `xdvipdfmx` compresses every picture. The library recognizes
+  every run that places it, and `xdvipdfmx` compresses every picture, although with the lowest
+  level that zlib has, because the PDF is only a preview. The library recognizes
   long streams by a hash of their contents and answers from a cache. It also remembers which
   streams a PNG file leads to, so that the engine does not even unpack a file that it has
   seen. The output stays the same byte for byte.
@@ -119,8 +120,10 @@ The daemon uses the packages, fonts, and settings of the installed TeX Live, and
 engines are those of TeX Live 2023. The first document waits for nothing: until the engine
 is compiled and has its LaTeX format, which happens once, documents are typeset with the
 installed engine. A document that starts another program, such as `kpsewhich` through
-`\input|`, goes back to the installed engine too. BibTeX, biber, and `xdvipdfmx` are always
-the installed ones.
+`\input|`, goes back to the installed engine too. BibTeX and biber are always the installed ones.
+`xdvipdfmx` runs like the engines, because the installed one would compress all images and
+convert all figures again after each edit. For figures it starts the installed Ghostscript. The
+installed `xdvipdfmx` takes over when it cannot convert a document.
 
 Fonts have to be the ones that the installed engines would find:
 
@@ -148,9 +151,10 @@ under the GPL. All of these are separate programs next to the daemon and the vie
 ## Evidence
 
 The decision was made with the 48 papers above. The checks below also use 44 more papers,
-chosen in the same way with another seed. All 92 are listed in
-[`native-papers.json`](../fixtures/arxiv-oracle/native-papers.json). They build with the
-number of pages that the PDFs on arXiv have.
+chosen in the same way with another seed. Those for other engines and for BibLaTeX
+[follow below](#papers-for-other-engines). All are listed in
+[`native-papers.json`](../fixtures/arxiv-oracle/native-papers.json). The first 92 build with
+the number of pages that the PDFs on arXiv have.
 
 Every incremental PDF must equal the PDF of an independent clean build byte for byte,
 apart from the document ID. There are 18 kinds of edits: words and letters, formulas,
@@ -221,7 +225,7 @@ cores in Node.js:
 Biber in the browser wrote the same `.bbl` files, byte for byte, as the installed one: for the
 54 control files in the tests of Biber 2.19, and for 152 documents that we made from the 76
 different `.bib` files of the papers, each with two of six styles. In 10 of them both stopped
-with the same errors. None of the papers uses BibLaTeX itself. With four
+with the same errors. With four
 at a time, a run took 0.66 seconds in the median and 2.8 in nine of ten cases. The longest took
 81 seconds, for a database of 3.3 MB of which every entry was cited.
 
@@ -233,7 +237,84 @@ builds of the installed engines. The documents were the same, apart from the nam
 version, and from the size of the previous PDF, which one package writes into the metadata.
 The final PDF took 2.5 seconds in the median with XeLaTeX and 1.7 with LuaLaTeX, and a clean
 build 5.7 and 8.6. On the systems themselves, CI compares edits of small documents with clean
-builds, requires that they continue from checkpoints, and tests what the daemon publishes.
+builds, requires that they continue from checkpoints, and tests what the daemon publishes. It
+also edits [some of the papers](#on-macos-and-windows).
+
+### Papers for other engines
+
+All but two of these 92 papers are for pdfLaTeX, and none of them uses BibLaTeX itself. To find
+others, we looked at the PDFs of 1,346 recent papers under open licenses. arXiv had made 1,302
+of them from their sources: 1,236 with pdfLaTeX, 39 with XeLaTeX, 27 with LaTeX and dvips, and
+none with LuaLaTeX. We took all of the 66 that are not for pdfLaTeX, apart from three that need
+packages which were not installed, and 19 for pdfLaTeX that use BibLaTeX. Ten of the papers for
+XeLaTeX load `fontspec` and also build with LuaLaTeX, and stand in for the papers that we did
+not find.
+
+Every edit was compared with a clean build, three papers at a time on four virtual cores. All
+were identical, with six edits of each paper for the installed engines, and with four for the
+daemon's own engines, which ran on Linux here:
+
+| Installed engines, seconds | Edits | Median and 90% | Longest | First build, median |
+| --- | --- | --- | --- | --- |
+| XeLaTeX, 38 papers | 228 | 0.71 and 2.4 | 5.6 | 2.7 |
+| pdfLaTeX with BibLaTeX, 19 papers | 114 | 0.70 and 2.1 | 3.9 | 4.9 |
+| LaTeX with dvips, 25 papers | 150 | 0.89 and 2.1 | 9.4 | 1.8 |
+| LuaLaTeX, 10 papers | 60 | 2.4 and 6.2 | 12.5 | 7.4 |
+
+| Engines for macOS and Windows, seconds | Edits | Median and 90% | Longest | First build, median |
+| --- | --- | --- | --- | --- |
+| XeLaTeX, 38 papers | 152 | 1.4 and 4.2 | 11.3 | 5.2 |
+| pdfLaTeX with BibLaTeX, 19 papers | 76 | 0.86 and 2.7 | 7.5 | 8.3 |
+| LaTeX with dvips, 25 papers | 100 | 0.89 and 2.2 | 14.3 | 2.0 |
+| LuaLaTeX, 10 papers | 40 | 2.4 and 9.9 | 15.6 | 11.7 |
+
+The browser's engine got up to three edits of each paper in Node.js. All were identical to clean
+builds again. The last row has the papers with BibLaTeX, two of them for XeLaTeX, without the
+`.bbl` files that they come with, so that Biber runs:
+
+| Browser engine, seconds | Edits | First pages, median and 90% | Complete document, median and 90% | Longest | Clean build, median |
+| --- | --- | --- | --- | --- | --- |
+| XeLaTeX, 38 papers | 111 | 0.94 and 2.6 | 1.3 and 4.0 | 12.2 | 6.8 |
+| pdfLaTeX with BibLaTeX, 19 papers | 57 | 0.43 and 0.65 | 0.96 and 2.3 | 3.8 | 7.9 |
+| LuaLaTeX, 10 papers | 30 | 1.1 and 5.9 | 2.8 and 11.3 | 38.8 | 17.7 |
+| With Biber, 17 papers | 51 | 0.46 and 0.68 | 1.0 and 2.0 | 2.8 | 8.1 |
+
+LuaLaTeX needs the most memory. In a paper with fonts for Chinese, Japanese, and Korean, the
+engine occupied 324 MB and its checkpoints another 532.
+
+These papers led to several corrections. Checkpoints behind a converted PostScript figure
+expected a file that the next run had dropped. XeTeX as WebAssembly repeated its greeting when it
+continued, which became text inside of a `filecontents` environment. Edits of such an environment
+were not followed at all, and in the browser, BibTeX did not see databases that a document
+writes. `xdvipdfmx` converted all PostScript figures again after each edit. Now it keeps them, and
+an edit of a paper with 48 of them takes 0.8 to 1.3 seconds, and a clean build 7.9. On macOS and
+Windows, the installed `xdvipdfmx` would compress all images again. For one paper that takes 28
+seconds on Linux. With the daemon's own, a whole edit takes 3.4 to 4.1. There, checkpoints of
+XeTeX also ended whenever the daemon wrote its list of fonts again, even without a change.
+
+### On macOS and Windows
+
+In pull requests, the `Papers` workflow edits a sixteenth of the papers on the virtual machines
+of GitHub, with TeX Live 2026: seven for pdfLaTeX, three for XeLaTeX, and one for LaTeX with dvips.
+On both systems, all 66 edits were identical to clean builds. 64 of them continued from a
+checkpoint, and the others started at the beginning. In milliseconds:
+
+| Paper | macOS, median and longest | Clean build | Windows, median and longest | Clean build |
+| --- | --- | --- | --- | --- |
+| 2601.15960 | 1,061 and 1,719 | 8,813 | 778 and 1,524 | 5,878 |
+| 2605.31405 | 488 and 1,133 | 2,940 | 426 and 870 | 2,688 |
+| 2606.09973 | 1,504 and 3,951 | 15,868 | 1,082 and 2,585 | 9,027 |
+| 2606.10256 | 355 and 900 | 2,646 | 224 and 561 | 1,574 |
+| 2606.10476 | 393 and 716 | 1,172 | 142 and 310 | 603 |
+| 2606.10744 | 494 and 1,745 | 2,788 | 264 and 1,053 | 2,245 |
+| 2608.13374 | 4,049 and 7,114 | 14,349 | 1,648 and 3,598 | 8,278 |
+| 2611.38156, XeLaTeX | 845 and 1,227 | 2,449 | 450 and 677 | 1,851 |
+| 2611.39048, XeLaTeX | 35,935 and 85,672 | 123,179 | 17,991 and 42,757 | 65,785 |
+| 2611.39684, XeLaTeX | 1,923 and 2,290 | 6,255 | 896 and 1,308 | 4,829 |
+| 2611.40558, dvips | 2,048 and 2,658 | 3,266 | 2,306 and 2,624 | 3,256 |
+
+2611.39048 makes a tagged PDF, for which this version of LaTeX does much more than that of 2023:
+one pass takes 16 seconds on Windows. LuaLaTeX runs there only with small documents.
 
 The papers are not in the repository. To repeat the checks:
 
@@ -260,5 +341,7 @@ The [`Papers`](../.github/workflows/papers.yml) workflow runs the first check ev
   one that converts PostScript figures. Documents that need more (`minted` before its
   version 3, for example) build only if they ship the generated files. On macOS and Windows,
   and in the browser, only PostScript figures are converted without the installed engine.
+- LuaLaTeX was only measured with papers that were written for other engines, and on macOS and
+  Windows only with small documents. In the browser, it takes the longest and needs the most memory.
 - The preview requires the same packages as a build on the command line. Missing
   packages are reported as diagnostics.
