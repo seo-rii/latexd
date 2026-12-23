@@ -76,14 +76,16 @@ test("errors name a place in the document, and errors in packages do not", () =>
     "/texmf/tex/latex/base/size10.clo:4: Missing number, treated as zero.",
     "Package hyperref Warning: Token not allowed in a PDF string",
     "(hyperref)                (Unicode).",
-    "! Emergency stop."
+    "! Emergency stop.",
+    "!pdfTeX error: pdftex (file bbm10): Font bbm10 at 600 not found"
   ].join("\n");
   assert.deepEqual(messagesOf(log, (path) => (path === "./main.tex" ? "main.tex" : null)), [
     { severity: "warning", text: "Citation `a' on page 1 undefined on input line 12.", file: null, line: 12 },
     { severity: "error", text: "Undefined control sequence.", file: "main.tex", line: 7 },
     { severity: "error", text: "Missing number, treated as zero.", file: null, line: null },
     { severity: "warning", text: "Token not allowed in a PDF string (Unicode).", file: null, line: null },
-    { severity: "error", text: "Emergency stop.", file: null, line: null }
+    { severity: "error", text: "Emergency stop.", file: null, line: null },
+    { severity: "error", text: "pdfTeX error: pdftex (file bbm10): Font bbm10 at 600 not found", file: null, line: null }
   ]);
 });
 

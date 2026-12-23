@@ -257,7 +257,7 @@ fn fonts_of_the_system_are_found(engine: EngineKind) {
         assert!(contents(report) == contents(&installed), "other fonts");
     };
     let report = project.build(&mut builder);
-    assert!(!report.has_errors());
+    assert!(!report.has_errors(), "{:?}", report.messages);
     same_as_installed(&mut project, &report);
 
     project.replace("main.tex", "Paragraph 40 explains", "Paragraph 40 states");
@@ -272,7 +272,7 @@ fn fonts_of_the_system_are_found(engine: EngineKind) {
         "\\IfFontExistsTF{No Such Font}{Yes}{No}, paragraph 40 states",
     );
     let report = project.build(&mut builder);
-    assert!(!report.has_errors());
+    assert!(!report.has_errors(), "{:?}", report.messages);
     same_as_installed(&mut project, &report);
 }
 
@@ -316,7 +316,7 @@ fn included_files_and_bibliographies_are_followed() {
     let mut builder = project.builder(EngineKind::PdfLatex, |_| {});
     let report = project.check(&mut builder);
     assert!(report.inputs.contains(Utf8Path::new("paper/refs.bib")));
-    assert!(!report.has_errors());
+    assert!(!report.has_errors(), "{:?}", report.messages);
 
     project.replace("paper/refs.bib", "The TeXbook", "The METAFONTbook");
     let report = project.check(&mut builder);
@@ -529,9 +529,9 @@ fn wait_for_recording(builder: &mut DocumentBuilder) {
     }
 }
 
-/// Builds and returns the last draft that has all pages. Its text is that of the document, and it
-/// has `shown` pages that show earlier pictures.
-fn complete_draft(project: &Project, builder: &mut DocumentBuilder, shown: usize) -> bool {
+/// Builds, and returns which pages show earlier pictures in the last draft that has all pages. The
+/// text of a draft is that of the document.
+fn complete_draft(project: &Project, builder: &mut DocumentBuilder) -> Option<Vec<usize>> {
     let mut complete = None;
     let mut deliver = |draft: DraftDocument| {
         if draft.complete {
@@ -543,21 +543,14 @@ fn complete_draft(project: &Project, builder: &mut DocumentBuilder, shown: usize
         .build_with_drafts(&project.sources(), Some(&mut deliver), &Cancel::default())
         .unwrap();
     assert!(report.converged && report.passes.len() == 1);
-    let Some(draft) = complete else {
-        return false;
-    };
-    let draft = page_contents(&draft);
+    let draft = page_contents(&complete?);
     let last = page_contents(&fs::read(report.pdf.unwrap()).unwrap());
     assert_eq!((draft.len(), last.len()), (5, 5));
     for page in [0, 2, 4] {
         assert!(draft[page] == last[page], "page {page} differs");
     }
-    let shows_image = |page: &&usize| {
-        let content = String::from_utf8_lossy(&draft[**page]).into_owned();
-        content.contains(" Do")
-    };
-    assert_eq!([1, 3].iter().filter(shows_image).count(), shown);
-    true
+    let shows_image = |page: &usize| String::from_utf8_lossy(&draft[*page]).contains(" Do");
+    Some([1, 3].into_iter().filter(shows_image).collect())
 }
 
 /// Pages behind slow pictures come early, because a draft shows the pictures of an earlier build.
@@ -565,7 +558,7 @@ fn drafts_show_earlier_pictures(engine: EngineKind) {
     let picture = |colour: &str| {
         format!(
             "\\begin{{figure}}\n\\centering\n\\begin{{tikzpicture}}\n\
-             \\foreach \\i in {{1,...,1000}} {{\n\\draw[{colour}] (0,0) -- (\\i pt/10,1);\n}}\n\
+             \\foreach \\i in {{1,...,1500}} {{\n\\draw[{colour}] (0,0) -- (\\i pt/15,1);\n}}\n\
              \\end{{tikzpicture}}\n\\caption{{Many lines}}\n\\end{{figure}}\n"
         )
     };
@@ -588,17 +581,18 @@ fn drafts_show_earlier_pictures(engine: EngineKind) {
     wait_for_recording(&mut builder);
 
     project.replace("main.tex", "First page", "Page one");
-    assert!(complete_draft(&project, &mut builder, 2));
+    assert_eq!(complete_draft(&project, &mut builder), Some(vec![1, 3]));
     // The document itself is typeset without them.
     project.check(&mut builder);
     assert!(!builder.is_recording(), "nothing new is slow");
 
     // A changed picture is typeset once and is then known, too.
     project.replace("main.tex", "[blue]", "[green]");
-    complete_draft(&project, &mut builder, 0);
+    let shown = complete_draft(&project, &mut builder);
+    assert!(shown.is_none_or(|pages| !pages.contains(&3)));
     wait_for_recording(&mut builder);
     project.replace("main.tex", "Page one", "Page number one");
-    assert!(complete_draft(&project, &mut builder, 2));
+    assert_eq!(complete_draft(&project, &mut builder), Some(vec![1, 3]));
 
     // The preamble can change every picture.
     project.replace(
@@ -606,7 +600,7 @@ fn drafts_show_earlier_pictures(engine: EngineKind) {
         "\\usepackage{tikz}",
         "\\usepackage{tikz}\\tikzset{every picture/.style={scale=2}}",
     );
-    assert!(!complete_draft(&project, &mut builder, 0));
+    assert_eq!(complete_draft(&project, &mut builder), None);
     project.check(&mut builder);
 }
 

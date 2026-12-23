@@ -68,7 +68,7 @@ const WHOLE_DELAY_MS = 300;
 /** Runs that nobody waits for look this often whether there is something else to do. */
 const SIDE_INTERVAL_MS = 250;
 /** An error in what the engine prints. */
-const ERROR = /^(?:[^:\n]+:\d+: |! )/m;
+const ERROR = /^(?:[^:\n]+:\d+: |! |!pdfTeX error: )/m;
 /** What LuaTeX learns of fonts is written there, and saves the next runs that work. */
 const CACHE = "/texmf-var/";
 /** Sorts as in English unless the document has another language, and in the same order every time. */
@@ -625,8 +625,9 @@ export function messagesOf(log: string, nameOf: (path: string) => string | null)
       messages.push({ severity: "error", text: error[3], file, line: file ? Number(error[2]) : null });
       continue;
     }
-    if (text.startsWith("! ")) {
-      messages.push({ severity: "error", text: text.slice(2), file: null, line: null });
+    const other = /^!(?: |(?=pdfTeX error: ))(.*)$/.exec(text);
+    if (other) {
+      messages.push({ severity: "error", text: other[1], file: null, line: null });
       continue;
     }
     const warning = /^(?:LaTeX|Package \S+|Class \S+)(?: Font)? Warning: (.*)$/.exec(text);

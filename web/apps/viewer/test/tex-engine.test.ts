@@ -203,6 +203,27 @@ test("BibLaTeX gets its bibliography from Biber", { skip: missing }, async () =>
   }]);
 });
 
+for (const program of Object.keys(PROGRAMS) as TexProgram[]) {
+  test(`words are divided as in their language with ${program}`, { skip: missing }, async () => {
+    const words = {
+      english: "hy-phen-ation", ngerman: "Sil-ben-tren-nungs-al-go-rith-mus", french: "consti-tu-tion-nel-le-ment",
+      spanish: "in-de-pen-dien-te-men-te", polish: "nie-pod-le-glego", czech: "nej-ne-ob-hos-po-da-ro-va-tel-nej-simu"
+    };
+    const { log, messages } = (await load()().build({
+      "main.tex": new TextEncoder().encode([
+        "\\documentclass{article}", `\\usepackage[${Object.keys(words).join(",")}]{babel}`, "\\begin{document}",
+        ...Object.entries(words).map(([language, word]) => (
+          `\\selectlanguage{${language}}\\showhyphens{${word.replaceAll("-", "")}}`
+        )), "x", "\\end{document}", ""
+      ].join("\n"))
+    }, "main.tex", { now: NOW, program }))!;
+    assert.deepEqual(messages.filter(({ severity }) => severity === "error"), []);
+    for (const word of Object.values(words)) {
+      assert.ok(log.includes(` ${word}\n`), word);
+    }
+  });
+}
+
 test("a missing package is reported", { skip: missing }, async () => {
   const { pdf, messages } = (await load()().build({
     "main.tex": new TextEncoder().encode("\\documentclass{article}\n\\usepackage{nosuchpackage}\n\\begin{document}x\\end{document}")

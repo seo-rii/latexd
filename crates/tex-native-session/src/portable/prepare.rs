@@ -20,7 +20,10 @@ use super::{
     fonts, run_once,
     wasi::{self, Host},
 };
-use crate::{platform::to_guest, session::remove_least_recent};
+use crate::{
+    platform::to_guest,
+    session::{is_font_cache, remove_least_recent},
+};
 
 /// Compiled engines and formats that are kept.
 const CACHE_BYTES: u64 = 256 << 20;
@@ -566,7 +569,7 @@ fn create_format(
     let mut inputs = files
         .installed_files()
         // They only tell which files exist, and change with every package that is installed.
-        .filter(|(path, _)| path.file_name() != Some("ls-R"))
+        .filter(|(path, _)| path.file_name() != Some("ls-R") && !is_font_cache(path))
         .map(|(path, stamp)| (path.to_owned(), stamp))
         .collect::<Vec<_>>();
     inputs.sort();

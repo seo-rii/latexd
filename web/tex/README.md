@@ -13,6 +13,7 @@ sudo apt-get install --no-install-recommends clang lld llvm wasi-libc libclang-r
   texlive-fonts-recommended texlive-fonts-extra texlive-plain-generic \
   texlive-lang-korean texlive-lang-european texlive-lang-french texlive-lang-german \
   texlive-lang-italian texlive-lang-portuguese texlive-lang-spanish \
+  texlive-lang-greek texlive-lang-cyrillic texlive-lang-czechslovak texlive-lang-polish \
   texlive-xetex texlive-luatex biber cm-super lmodern tex-gyre fonts-lmodern fonts-texgyre fonts-texgyre-math \
   texlive-fonts-extra-links fontconfig
 ```
@@ -61,7 +62,8 @@ knows exceptions only in their standard form, so `compile.sh` lets npm fetch a n
   is the start of all runs, so only the first one takes longer.
 - `build-tex.mjs` generates the LaTeX formats and puts packages and fonts into packs. The core packs have what the
   example, `common.tex` and `common-unicode.tex` use. The others are fetched when a document first asks for a file
-  in them. LuaLaTeX prepares every font before its first use. The results for common fonts are in the packs.
+  in them. LuaLaTeX prepares every font before its first use. The results for common fonts are in the packs. Words are
+  divided in the languages for which TeX Live has patterns installed here.
 - `web/apps/viewer/src/lib/tex/system.ts` is the operating system that the engine sees. It hands out project
   files line by line, so the engine never holds text that it has not used yet. In the daemon,
   `crates/tex-native-session/src/portable` does this.

@@ -39,7 +39,11 @@ pub fn parse_transcript(transcript: &str, directory: &Utf8Path) -> Vec<Message> 
                 line: Some(number),
                 text: text.to_owned(),
             }
-        } else if let Some(text) = line.strip_prefix("! ") {
+        } else if let Some(text) = line.strip_prefix("! ").or_else(|| {
+            // Errors for which there is no PDF, such as a font that cannot be found.
+            line.strip_prefix('!')
+                .filter(|text| text.starts_with("pdfTeX error: "))
+        }) {
             Message {
                 severity: Severity::Error,
                 file: None,
@@ -114,7 +118,8 @@ mod tests {
              Package hyperref Warning: Token not allowed in a PDF string:\n\
              (hyperref)                removing `math shift' on input line 7.\n\
              LaTeX Warning: Reference `a' on page 1 undefined on input line 9.\n\
-             LaTeX Font Warning: ignored\nTime: 12:30: noise\n! Emergency stop.\n",
+             LaTeX Font Warning: ignored\nTime: 12:30: noise\n! Emergency stop.\n\
+             !pdfTeX error: pdflatex (file bbm10): Font bbm10 at 600 not found\n",
             Utf8Path::new("paper"),
         );
         assert_eq!(
@@ -130,6 +135,7 @@ mod tests {
                 (Severity::Error, Some("paper/sections/intro.tex"), Some(12)),
                 (Severity::Warning, None, Some(7)),
                 (Severity::Warning, None, Some(9)),
+                (Severity::Error, None, None),
                 (Severity::Error, None, None),
             ]
         );

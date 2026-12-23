@@ -29,7 +29,8 @@ if (!engine) {
  */
 const LARGE_PACKAGE = 700_000;
 const LARGE_PACKAGES = new Set([
-  "babel", "base", "beamer", "biblatex", "caption", "circuitikz", "doclicense", "glossaries", "hyperref",
+  "babel", "base", "beamer", "biblatex", "caption", "circuitikz", "dehyph-exptl", "doclicense", "glossaries", "hyperref",
+  "hyph-utf8",
   "koma-script", "l3kernel", "libertine", "lualibs", "luaotfload", "mhchem", "pdfx", "pgf", "pgfplots", "polyglossia",
   "ucs", "unicode-data", "xypic"
 ]);
@@ -263,16 +264,11 @@ generate("/texmf-var/latexd/pictures.tex", readFileSync(path.join(web, "../crate
 const configuration = execFileSync("kpsewhich", ["pdftexconfig.tex"], { encoding: "utf8" }).trim();
 generate("/texmf-var/tex/generic/config/pdftexconfig.tex", readFileSync(configuration));
 generate("/texmf-var/dvipdfmx/dvipdfmx.cfg", "V 5\nz 1\nf pdftex.map\n");
-generate("/texmf-var/tex/generic/config/language.dat", "english hyphen.tex\n=usenglish\n=USenglish\n=american\nnohyphenation zerohyph.tex\n");
-generate("/texmf-var/tex/generic/config/language.def", "\\addlanguage{USenglish}{hyphen}{}{2}{3}\n\\addlanguage{nohyphenation}{zerohyph}{}{2}{3}\n\\uselanguage{USenglish}\n");
-generate("/texmf-var/tex/generic/config/language.dat.lua", `return {
-  ["english"] = {
-    loader = "hyphen.tex", special = "language0", lefthyphenmin = 2, righthyphenmin = 3,
-    synonyms = { "usenglish", "USenglish", "american" }
-  },
-  ["nohyphenation"] = { loader = "zerohyph.tex", patterns = "", hyphenation = "", synonyms = {}, lefthyphenmin = 2, righthyphenmin = 3 }
+// Which languages are hyphenated, and with which files.
+for (const name of ["language.dat", "language.def", "language.dat.lua"]) {
+  const absolute = execFileSync("kpsewhich", [name], { encoding: "utf8" }).trim();
+  files.set(`/texmf-var/tex/generic/config/${name}`, { absolute, size: statSync(absolute).size });
 }
-`);
 for (const [name, absolute, size] of walk(path.join(engine, "icu"))) {
   files.set(`/icu/${name}`, { absolute, size });
 }

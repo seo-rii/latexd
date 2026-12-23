@@ -39,7 +39,8 @@ max_print_line = 1000
 error_line = 254
 half_error_line = 238
 
-% A checkpoint compares and copies the memory, so unlike in TeX Live nothing here is oversized.
+% A checkpoint compares and copies the memory, so unlike in TeX Live nothing here is oversized. Only the
+% format has the patterns for all languages, and it takes what they need.
 main_memory = 4000000
 font_mem_size = 3000000
 font_max = 3000
@@ -49,7 +50,7 @@ string_vacancies = 90000
 max_strings = 300000
 pool_free = 47500
 buf_size = 200000
-trie_size = 200000
+trie_size = 1100000
 hyph_size = 8191
 nest_size = 1000
 max_in_open = 15

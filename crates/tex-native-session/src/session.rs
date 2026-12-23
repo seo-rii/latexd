@@ -132,6 +132,16 @@ struct Dependency {
     version: Option<FileVersion>,
 }
 
+/// luaotfload keeps there what it has learned about fonts, and what it has found in its index. Another
+/// document may add to that at any time, which changes nothing for this one.
+pub fn is_font_cache(path: &Utf8Path) -> bool {
+    path.components()
+        .any(|part| part.as_str() == "luatex-cache")
+        && !path
+            .file_name()
+            .is_some_and(|name| name.starts_with("luaotfload-names."))
+}
+
 /// Everything a point in the execution has learned about the file system.
 #[derive(Debug, Clone)]
 pub struct ReadLog {
@@ -160,6 +170,9 @@ impl ReadLog {
                 'S' => Observation::System(consumed, stamp),
                 other => bail!("unknown read log entry `{other}`"),
             };
+            if matches!(observed, Observation::System(..)) && is_font_cache(&path) {
+                continue;
+            }
             let version = inputs.get(&path).cloned();
             entries.insert(path, Dependency { observed, version });
         }
@@ -1698,7 +1711,7 @@ impl EngineSession {
             } else if let Some(path) = line.strip_prefix("INPUT ") {
                 let path = relative(path);
                 // Reading back an output of this run is not a dependency.
-                if written.contains(&path) || entries.contains_key(&path) {
+                if written.contains(&path) || entries.contains_key(&path) || is_font_cache(&path) {
                     continue;
                 }
                 let observed = if path.is_absolute() {
@@ -1989,6 +2002,27 @@ mod tests {
         assert_eq!(eviction_order(&long, 80, 24)[0], 0);
         long[0].uses = 3;
         assert_ne!(eviction_order(&long, 80, 24)[0], 0);
+    }
+
+    #[test]
+    fn caches_of_fonts_are_not_followed() {
+        let cache = "/var/luatex-cache/generic";
+        assert!(is_font_cache(
+            format!("{cache}/fonts/otl/lmroman10-regular.luc")
+                .as_str()
+                .into()
+        ));
+        assert!(is_font_cache(
+            format!("{cache}/names/luaotfload-lookup-cache.luc")
+                .as_str()
+                .into()
+        ));
+        assert!(!is_font_cache(
+            format!("{cache}/names/luaotfload-names.lua.gz")
+                .as_str()
+                .into()
+        ));
+        assert!(!is_font_cache("/usr/share/fonts/a.otf".into()));
     }
 
     #[test]
