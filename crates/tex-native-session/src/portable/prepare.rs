@@ -369,7 +369,12 @@ fn touch(path: &Utf8Path) {
     }
 }
 
+/// A file that is right already keeps its time, because checkpoints end when a file that they have
+/// read is newer.
 pub fn replace(path: &Utf8Path, bytes: &[u8]) -> Result<()> {
+    if fs::read(path).is_ok_and(|known| known == bytes) {
+        return Ok(());
+    }
     let directory = path.parent().context("the cache has no directory")?;
     let mut file = tempfile::NamedTempFile::new_in(directory)?;
     io::Write::write_all(&mut file, bytes)?;

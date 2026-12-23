@@ -298,5 +298,12 @@ mod tests {
         );
         fs::write(&path, &font[..40]).unwrap();
         assert!(describe(&path).unwrap_or_default().is_empty());
+
+        // Checkpoints would end if the list looked newer than it is.
+        let target = path.with_file_name("fonts.txt");
+        let made = list(&target, &[]).unwrap();
+        assert!(made.iter().any(|(path, _)| *path == target));
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        assert_eq!(list(&target, &[]).unwrap(), made);
     }
 }

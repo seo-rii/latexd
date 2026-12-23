@@ -59,8 +59,10 @@ const MAX_RUNS = 6;
 /** Checkpoints are closer together this far before an edit. */
 const NEAR_BYTES = 4096;
 const NEAR_BEGIN_BYTES = 200;
-/** A checkpoint takes about 20 ms, so they are at least this far apart. */
+/** Checkpoints are at least this far apart, */
 const INTERVAL_MS = 120;
+/** and this many times as far as one of them takes. That is between 10 and 100 ms. */
+const INTERVAL_SHARE = 6;
 /** At places that matter, another checkpoint is taken after this time. */
 const AGAIN_MS = 5;
 const MAX_CHECKPOINTS = 10;
@@ -356,6 +358,8 @@ export class TexEngine {
     const started = performance.now() - (from?.milliseconds ?? 0);
     const elapsed = () => performance.now() - started - paused;
     let last = elapsed();
+    let interval = INTERVAL_MS;
+    let asked = 0;
     const source = inputs.get(`${PROJECT}/${entry}`);
     const begin = new TextDecoder("latin1").decode(source).search(/^[ \t]*\\begin\{document\}/m);
     let preamble = false;
@@ -378,7 +382,7 @@ export class TexEngine {
     let reachedAt = Infinity;
     const slow = [...(from?.slow ?? [])];
     let current: { path: string; position: number; bytes: Uint8Array; start: number } | null = null;
-    const onLine = (line: LineStart) => {
+    const wantsCheckpoint = (line: LineStart) => {
       const { path, position, bytes, finished } = line;
       const time = elapsed();
       if (current && time - current.start >= SLOW_LINE_MS) {
@@ -394,7 +398,7 @@ export class TexEngine {
       if (preamble) {
         // TeX looks for an argument behind the last package, so it may be too late at the beginning.
         const near = path === `${PROJECT}/${entry}` && begin >= 0 && begin - position < NEAR_BEGIN_BYTES;
-        return time - last > (near ? AGAIN_MS : INTERVAL_MS);
+        return time - last > (near ? AGAIN_MS : interval);
       }
       wantsDraft = finished && (drafts?.wants(line, time) ?? false);
       if (wantsDraft) {
@@ -417,7 +421,11 @@ export class TexEngine {
       // The edited line may be inside of a macro, where no checkpoint can be taken. The end of a
       // line is a better place than its beginning, because less has to be done again.
       const near = distance >= 0 && distance < NEAR_BYTES;
-      return time - last > INTERVAL_MS * (near ? 1 / 3 : finished ? 1 : 2);
+      return time - last > interval * (near ? 1 / 3 : finished ? 1 : 2);
+    };
+    const onLine = (line: LineStart) => {
+      asked = performance.now();
+      return wantsCheckpoint(line);
     };
     const recipe = PROGRAMS[this.program];
     const engine = this.programs.module(recipe.engine);
@@ -457,6 +465,8 @@ export class TexEngine {
         return { outcome: value, line };
       }
       const pause = performance.now();
+      interval = Math.max(interval, (pause - asked) * INTERVAL_SHARE);
+      paused += pause - asked;
       const checkpoint = Object.assign(value, { milliseconds: elapsed(), preamble, slow: [...slow] });
       if (preamble && this.checkpoints.at(-1)?.preamble) {
         // Later runs only need the last one before the auxiliary files are read.
