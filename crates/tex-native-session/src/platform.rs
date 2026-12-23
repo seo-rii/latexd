@@ -44,6 +44,16 @@ pub fn plain(path: Utf8PathBuf) -> Utf8PathBuf {
     }
 }
 
+/// Paths in reports are shown to people and compared by the viewer, so they have
+/// forward slashes everywhere.
+pub fn slashes(path: Utf8PathBuf) -> Utf8PathBuf {
+    if cfg!(windows) {
+        path.as_str().replace('\\', "/").into()
+    } else {
+        path
+    }
+}
+
 #[cfg(unix)]
 pub use std::os::unix::net::{UnixListener as Listener, UnixStream as Stream};
 
@@ -52,6 +62,36 @@ pub fn kill(pid: i32) {
     if let Some(pid) = rustix::process::Pid::from_raw(pid) {
         let _ = rustix::process::kill_process(pid, rustix::process::Signal::KILL);
     }
+}
+
+/// Memory of a process in bytes: all of it with shared pages split between
+/// their users, and the part that nobody shares.
+pub fn memory(pid: i32) -> Option<(u64, u64)> {
+    let summary = std::fs::read_to_string(format!("/proc/{pid}/smaps_rollup")).ok()?;
+    let field = |name: &str| {
+        summary
+            .lines()
+            .find_map(|line| {
+                line.strip_prefix(name)?
+                    .strip_suffix("kB")?
+                    .trim()
+                    .parse()
+                    .ok()
+            })
+            .map(|kilobytes: u64| kilobytes * 1024)
+    };
+    let private = field("Private_Clean:")? + field("Private_Dirty:")?;
+    Some((field("Pss:")?, private))
+}
+
+/// The size of the main memory, if the system tells.
+pub fn main_memory() -> Option<u64> {
+    let summary = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let line = summary
+        .lines()
+        .find_map(|line| line.strip_prefix("MemTotal:"))?;
+    let kilobytes = line.trim().strip_suffix("kB")?.trim().parse::<u64>().ok()?;
+    Some(kilobytes * 1024)
 }
 
 #[cfg(not(unix))]
@@ -70,6 +110,14 @@ mod without_checkpoints {
     impl Stream {
         pub fn set_read_timeout(&self, _timeout: Option<Duration>) -> Result<()> {
             Err(Error::from(ErrorKind::Unsupported))
+        }
+
+        pub fn try_clone(&self) -> Result<Self> {
+            Err(Error::from(ErrorKind::Unsupported))
+        }
+
+        pub fn shutdown(&self, _how: std::net::Shutdown) -> Result<()> {
+            Ok(())
         }
     }
 

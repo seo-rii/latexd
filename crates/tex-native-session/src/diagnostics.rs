@@ -2,6 +2,8 @@
 
 use camino::{Utf8Path, Utf8PathBuf};
 
+use crate::platform;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Severity {
@@ -31,7 +33,9 @@ pub fn parse_transcript(transcript: &str, directory: &Utf8Path) -> Vec<Message> 
         let message = if let Some((file, number, text)) = split_file_line(line) {
             Message {
                 severity: Severity::Error,
-                file: Some(project_path(file, directory)),
+                file: Some(platform::slashes(
+                    directory.join(file.strip_prefix("./").unwrap_or(file)),
+                )),
                 line: Some(number),
                 text: text.to_owned(),
             }
@@ -97,13 +101,6 @@ fn split_file_line(line: &str) -> Option<(&str, u32, &str)> {
         }
     }
     None
-}
-
-fn project_path(file: &str, directory: &Utf8Path) -> Utf8PathBuf {
-    if file.starts_with('/') {
-        return file.into();
-    }
-    directory.join(file.strip_prefix("./").unwrap_or(file))
 }
 
 #[cfg(test)]

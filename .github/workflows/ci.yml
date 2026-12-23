@@ -224,7 +224,7 @@ jobs:
       - name: Install TeX Live
         uses: TeX-Live/setup-texlive-action@v3
         with:
-          packages: scheme-basic xetex lm
+          packages: scheme-basic xetex fontspec lm
 
       - name: Compare repeated builds with clean builds
         run: cargo test -p tex-native-session -- --include-ignored --skip dvips
@@ -234,7 +234,8 @@ jobs:
 
   web:
     name: Web Test
-    runs-on: ubuntu-latest
+    # Playwright supports new Ubuntu releases later than the runners do.
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Check out repository

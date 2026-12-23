@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 
 use camino::{Utf8Path, Utf8PathBuf};
 
+use crate::platform;
+
 /// Scaled points per PostScript point.
 const SCALED_POINTS: f64 = 65_781.76;
 
@@ -194,10 +196,9 @@ fn project_path(path: &str, root: &Utf8Path) -> Option<Utf8PathBuf> {
         }
     }
     if resolved.is_absolute() {
-        resolved.strip_prefix(root).ok().map(Utf8Path::to_owned)
-    } else {
-        Some(resolved)
+        resolved = resolved.strip_prefix(root).ok()?.to_owned();
     }
+    Some(platform::slashes(resolved))
 }
 
 #[cfg(test)]
@@ -206,13 +207,16 @@ mod tests {
 
     #[test]
     fn typeset_lines_are_split_by_source_line_and_absorb_inner_boxes() {
-        let contents = b"SyncTeX Version:1\nInput:1:/work/./a.tex\nInput:2:/usr/share/x.sty\n\
-            Output:pdf\nMagnification:1000\nUnit:1\nX Offset:0\nY Offset:65781\nContent:\n!10\n{1\n\
+        let root = if cfg!(windows) { "C:/work" } else { "/work" };
+        let contents = format!(
+            "SyncTeX Version:1\nInput:1:{root}/./a.tex\nInput:2:/usr/share/x.sty\n\
+            Output:pdf\nMagnification:1000\nUnit:1\nX Offset:0\nY Offset:65781\nContent:\n!10\n{{1\n\
             [1,9:0,0:9,9,9\n(1,4:657818,1315635:6578176,657818,65782\n\
             h1,3:657818,1315635:65782,0,0\nx1,3:1315635,1315635\n\
             (1,4:1315635,1315635:65782,1315635,0\nx1,4:1973453,1315635\n)\n\
-            x2,7:2000000,1315635\n)\n]\n}1\n!10\n{2\n}2\nPostamble:\n";
-        let pages = parse_synctex(contents, Utf8Path::new("/work"));
+            x2,7:2000000,1315635\n)\n]\n}}1\n!10\n{{2\n}}2\nPostamble:\n"
+        );
+        let pages = parse_synctex(contents.as_bytes(), Utf8Path::new(root));
         assert_eq!(pages.len(), 2);
         assert!(pages[1].is_empty());
         let rounded = pages[0]

@@ -1,9 +1,10 @@
 //! Engine processes and their fork checkpoints.
 
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
     fs,
     io::{self, Read, Write},
+    net::Shutdown,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
@@ -72,6 +73,8 @@ pub struct EngineCommand {
 pub struct SessionLimits {
     /// Checkpoints kept alive across builds.
     pub checkpoints: usize,
+    /// Memory that they may take together.
+    pub checkpoint_bytes: u64,
     /// Wall-clock budget of one engine run.
     pub run_timeout: Duration,
     /// Minimum engine CPU time between checkpoints.
@@ -83,6 +86,8 @@ impl Default for SessionLimits {
     fn default() -> Self {
         Self {
             checkpoints: 24,
+            checkpoint_bytes: platform::main_memory()
+                .map_or(512 << 20, |memory| (memory / 8).min(1 << 30)),
             run_timeout: Duration::from_secs(120),
             checkpoint_interval: Duration::from_millis(30),
             use_checkpoints: true,
@@ -250,7 +255,10 @@ fn system_stamp(path: &Utf8Path) -> Option<(u64, u64)> {
 }
 
 struct Checkpoint {
+    pid: i32,
     stream: Stream,
+    /// Set when it had to make room.
+    ended: Arc<AtomicBool>,
     /// Engine CPU time needed to reach this point from a cold start.
     cost: Duration,
     /// Pages finished before this point.
@@ -269,6 +277,7 @@ enum Event {
     },
     Checkpoint {
         run: u64,
+        pid: i32,
         cost: Duration,
         pages: u64,
         stream: Stream,
@@ -480,6 +489,7 @@ pub struct EngineSession {
     next_run: u64,
     clock: u64,
     use_checkpoints: bool,
+    measuring: Arc<AtomicBool>,
 }
 
 impl EngineSession {
@@ -524,6 +534,7 @@ impl EngineSession {
             system: HashMap::new(),
             next_run: 1,
             clock: 0,
+            measuring: Arc::default(),
         })
     }
 
@@ -539,7 +550,8 @@ impl EngineSession {
     }
 
     pub fn checkpoint_count(&self) -> usize {
-        self.checkpoints.len()
+        let alive = |checkpoint: &&Checkpoint| !checkpoint.ended.load(Ordering::Relaxed);
+        self.checkpoints.iter().filter(alive).count()
     }
 
     /// Discards all checkpoints; the next run starts cold.
@@ -820,12 +832,13 @@ impl EngineSession {
                 }
                 Event::Checkpoint {
                     run: source,
+                    pid,
                     cost,
                     pages,
                     stream,
                     fields,
                 } => {
-                    let registered = self.register(source, cost, pages, stream, &fields);
+                    let registered = self.register(source, pid, cost, pages, stream, &fields);
                     if registered
                         && source == run
                         && let Some(drafts) = &mut drafts
@@ -882,6 +895,7 @@ impl EngineSession {
             let _ = child.wait();
         }
         self.enforce_limit();
+        self.enforce_memory_limit();
         remove_least_recent(&self.runtime.path().join(PACKED), PACKED_BYTES);
         result
     }
@@ -940,6 +954,7 @@ impl EngineSession {
     fn register(
         &mut self,
         run: u64,
+        pid: i32,
         cost: Duration,
         pages: u64,
         stream: Stream,
@@ -960,7 +975,9 @@ impl EngineSession {
                     log.mismatches(&self.current).into_iter().collect()
                 };
                 self.checkpoints.push(Checkpoint {
+                    pid,
                     stream,
+                    ended: Arc::default(),
                     cost,
                     pages,
                     log,
@@ -977,16 +994,19 @@ impl EngineSession {
     }
 
     fn drain_events(&mut self) {
+        self.checkpoints
+            .retain(|checkpoint| !checkpoint.ended.load(Ordering::Relaxed));
         while let Ok(event) = self.events.try_recv() {
             match event {
                 Event::Checkpoint {
                     run,
+                    pid,
                     cost,
                     stream,
                     fields,
                     pages,
                 } => {
-                    self.register(run, cost, pages, stream, &fields);
+                    self.register(run, pid, cost, pages, stream, &fields);
                     if self.checkpoints.len() > self.limits.checkpoints * 2 {
                         self.enforce_limit();
                     }
@@ -1002,37 +1022,57 @@ impl EngineSession {
         }
     }
 
-    /// Keeps a spread of checkpoints: stale branches go first, then whichever
-    /// checkpoint saves the least time over its predecessor. Recently used and
-    /// recently created ones are near the cursor and count for more.
+    /// Keeps a spread of checkpoints within the limit on their number.
     fn enforce_limit(&mut self) {
-        while self.checkpoints.len() > self.limits.checkpoints {
-            let stale = self
-                .checkpoints
-                .iter()
-                .enumerate()
-                .filter(|(_, checkpoint)| !checkpoint.mismatched.is_empty())
-                .min_by_key(|(_, checkpoint)| checkpoint.last_used)
-                .map(|(index, _)| index);
-            let victim = stale.unwrap_or_else(|| {
-                self.checkpoints.sort_by_key(|checkpoint| checkpoint.cost);
-                let newest = self.clock;
-                (0..self.checkpoints.len())
-                    .min_by(|&left, &right| {
-                        let value = |index: usize| {
-                            let before = index
-                                .checked_sub(1)
-                                .map_or(Duration::ZERO, |previous| self.checkpoints[previous].cost);
-                            let gap = self.checkpoints[index].cost.saturating_sub(before);
-                            let age = newest - self.checkpoints[index].last_used;
-                            gap.as_secs_f64() / (1.0 + age as f64 / self.limits.checkpoints as f64)
-                        };
-                        value(left).total_cmp(&value(right))
-                    })
-                    .unwrap_or(0)
-            });
-            self.checkpoints.remove(victim);
+        let excess = self
+            .checkpoints
+            .len()
+            .saturating_sub(self.limits.checkpoints);
+        if excess == 0 {
+            return;
         }
+        let victims = self.eviction_order().into_iter().take(excess);
+        let victims = victims.collect::<HashSet<_>>();
+        let mut index = 0;
+        self.checkpoints.retain(|_| {
+            index += 1;
+            !victims.contains(&(index - 1))
+        });
+    }
+
+    fn eviction_order(&self) -> Vec<usize> {
+        let standings = self.checkpoints.iter().map(|checkpoint| Standing {
+            cost: checkpoint.cost,
+            last_used: checkpoint.last_used,
+            stale: !checkpoint.mismatched.is_empty(),
+        });
+        eviction_order(
+            &standings.collect::<Vec<_>>(),
+            self.clock,
+            self.limits.checkpoints,
+        )
+    }
+
+    /// Ends checkpoints until the others fit into the memory limit. Adding up
+    /// their memory takes a while, so the finished build does not wait for it.
+    fn enforce_memory_limit(&mut self) {
+        if self.measuring.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        let candidates = self
+            .eviction_order()
+            .into_iter()
+            .filter_map(|index| {
+                let checkpoint = &self.checkpoints[index];
+                let stream = checkpoint.stream.try_clone().ok()?;
+                Some((checkpoint.pid, stream, checkpoint.ended.clone()))
+            })
+            .collect();
+        let (limit, measuring) = (self.limits.checkpoint_bytes, self.measuring.clone());
+        std::thread::spawn(move || {
+            end_until_they_fit(candidates, limit);
+            measuring.store(false, Ordering::Relaxed);
+        });
     }
 
     /// Fallback without checkpoints: a recorded run on the plain file system.
@@ -1138,6 +1178,67 @@ impl Drop for EngineSession {
         }
         self.drain_events();
         self.checkpoints.clear();
+    }
+}
+
+/// What decides how useful a checkpoint is.
+struct Standing {
+    cost: Duration,
+    last_used: u64,
+    /// The project has changed before it.
+    stale: bool,
+}
+
+/// Sorts checkpoints so that the least useful ones come first: stale branches,
+/// then whichever one saves the least time over its predecessor. Recently used
+/// and recently created ones are near the cursor and count for more.
+fn eviction_order(standings: &[Standing], newest: u64, limit: usize) -> Vec<usize> {
+    let (mut order, mut current) =
+        (0..standings.len()).partition::<Vec<_>, _>(|index| standings[*index].stale);
+    order.sort_by_key(|index| standings[*index].last_used);
+    current.sort_by_key(|index| standings[*index].cost);
+    while !current.is_empty() {
+        let value = |position: usize| {
+            let standing = &standings[current[position]];
+            let before = position
+                .checked_sub(1)
+                .map_or(Duration::ZERO, |previous| standings[current[previous]].cost);
+            let gap = standing.cost.saturating_sub(before);
+            let age = newest.saturating_sub(standing.last_used);
+            gap.as_secs_f64() / (1.0 + age as f64 / limit.max(1) as f64)
+        };
+        let least = (0..current.len())
+            .min_by(|&left, &right| value(left).total_cmp(&value(right)))
+            .unwrap_or(0);
+        order.push(current.remove(least));
+    }
+    order
+}
+
+/// The last one always stays.
+fn end_until_they_fit(mut candidates: VecDeque<(i32, Stream, Arc<AtomicBool>)>, limit: u64) {
+    loop {
+        let sizes = candidates
+            .iter()
+            .map(|(pid, ..)| platform::memory(*pid).unwrap_or_default())
+            .collect::<Vec<_>>();
+        let mut total = sizes.iter().map(|(shared, _)| shared).sum::<u64>();
+        if total <= limit || candidates.len() <= 1 {
+            return;
+        }
+        // What the others share with it stays, so measure again after this round.
+        for (_, private) in &sizes[..sizes.len() - 1] {
+            if total <= limit {
+                break;
+            }
+            if let Some((_, stream, ended)) = candidates.pop_front() {
+                ended.store(true, Ordering::Relaxed);
+                // A checkpoint exits when its connection ends.
+                let _ = stream.shutdown(Shutdown::Both);
+            }
+            total = total.saturating_sub((*private).max(1));
+        }
+        std::thread::sleep(Duration::from_millis(50));
     }
 }
 
@@ -1263,6 +1364,7 @@ fn accept_engines(listener: &Listener, events: &Sender<Event>, closing: &AtomicB
         let event = if frame.starts_with(b"C\0") {
             Event::Checkpoint {
                 run,
+                pid: number(4) as i32,
                 cost: Duration::from_micros(number(3)),
                 pages: number(5),
                 stream,
@@ -1303,13 +1405,36 @@ mod tests {
     use super::*;
 
     #[test]
+    fn checkpoints_that_save_little_go_first() {
+        let standing = |cost, last_used, stale| Standing {
+            cost: Duration::from_millis(cost),
+            last_used,
+            stale,
+        };
+        let standings = [
+            standing(1000, 5, false),
+            standing(1010, 5, false), // Next to the one before it.
+            standing(2000, 4, true),
+            standing(2000, 3, true),
+            standing(3000, 5, false),
+        ];
+        assert_eq!(eviction_order(&standings, 5, 24), [3, 2, 1, 0, 4]);
+        // After a neighbour is gone, the next one is worth more.
+        let even = [100, 200, 300, 400].map(|cost| standing(cost, 1, false));
+        let order = eviction_order(&even, 1, 24);
+        assert!(order[0].abs_diff(order[1]) > 1, "{order:?}");
+    }
+
+    #[test]
     fn files_that_were_used_last_are_kept() {
         let directory = tempfile::tempdir().unwrap();
         let start = SystemTime::now() - Duration::from_secs(60);
         for (name, age) in [("old", 0), ("new", 20), ("middle", 10)] {
             let path = directory.path().join(name);
             fs::write(&path, [0; 100]).unwrap();
-            fs::File::open(&path)
+            fs::OpenOptions::new()
+                .write(true)
+                .open(&path)
                 .unwrap()
                 .set_modified(start + Duration::from_secs(age))
                 .unwrap();

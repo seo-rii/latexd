@@ -541,6 +541,30 @@ fn slow_passes_are_shown_before_references_settle() {
     }
 }
 
+#[test]
+#[ignore = "requires installed pdflatex"]
+fn checkpoints_stay_within_the_memory_limit() {
+    if !checkpoints_supported() {
+        return;
+    }
+    let mut project = Project::new("main.tex");
+    project.write("main.tex", slow_article(12, false));
+    let mut free = project.builder(EngineKind::PdfLatex, |_| {});
+    project.build(&mut free);
+    let mut builder = project.builder(EngineKind::PdfLatex, |config| {
+        config.limits.checkpoint_bytes = 1 << 20;
+    });
+    project.build(&mut builder);
+    let start = Instant::now();
+    while builder.checkpoint_count() > 1 && start.elapsed() < Duration::from_secs(10) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(builder.checkpoint_count(), 1);
+    assert!(free.checkpoint_count() > 1);
+    project.replace("main.tex", "Page 7 begins", "Page 7 starts");
+    project.check(&mut builder);
+}
+
 /// A PNG with transparency, whose pixels pdfTeX has to unpack and compress again.
 fn transparent_png(width: u32, height: u32) -> Vec<u8> {
     fn crc(bytes: &[u8]) -> u32 {
