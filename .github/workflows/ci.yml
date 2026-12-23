@@ -227,9 +227,10 @@ jobs:
           packages: scheme-basic xetex fontspec lm
 
       - name: Compare repeated builds with clean builds
-        run: cargo test -p tex-native-session -- --include-ignored --skip dvips
+        run: cargo test -p tex-native-session --no-fail-fast -- --include-ignored --skip dvips
 
       - name: Test live previews of native engines
+        if: ${{ !cancelled() }}
         run: cargo test -p latexd --lib native_ -- --include-ignored
 
   web:

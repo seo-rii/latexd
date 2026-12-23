@@ -195,7 +195,8 @@ fn project_path(path: &str, root: &Utf8Path) -> Option<Utf8PathBuf> {
             component => resolved.push(component),
         }
     }
-    if resolved.is_absolute() {
+    // On Windows, a path without a drive is not absolute.
+    if resolved.has_root() {
         resolved = resolved.strip_prefix(root).ok()?.to_owned();
     }
     Some(platform::slashes(resolved))

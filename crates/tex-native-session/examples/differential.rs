@@ -187,7 +187,10 @@ impl Document<'_> {
             "repair" => self.replace(self.target, b"\\undefinedcommand ", b"")?,
             "revert" => {
                 for path in &self.inputs {
-                    fs::copy(self.original.join(path), self.live.join(path))?;
+                    // Runs also read files that they have generated.
+                    if self.original.join(path).exists() {
+                        fs::copy(self.original.join(path), self.live.join(path))?;
+                    }
                 }
                 true
             }
