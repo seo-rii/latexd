@@ -165,7 +165,8 @@ def main() -> None:
         download(str(case["source_url"]), raw_source, args.force)
         if args.delay and index + 1 < len(cases):
             time.sleep(args.delay)
-        download(str(case["pdf_url"]), pdf, args.force)
+        if "pdf_url" in case:
+            download(str(case["pdf_url"]), pdf, args.force)
         extract_source(
             raw_source,
             args.output / "sources" / arxiv_id,

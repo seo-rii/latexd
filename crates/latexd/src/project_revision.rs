@@ -167,7 +167,12 @@ impl ProjectRevision {
                     if relative.as_str().is_empty() && matches!(name.as_str(), ".latexd" | ".git") {
                         continue;
                     }
-                    let path = relative.join(name);
+                    // The viewer sees these names, so Windows separators must not appear.
+                    let path = if relative.as_str().is_empty() {
+                        name.into()
+                    } else {
+                        Utf8PathBuf::from(format!("{relative}/{name}"))
+                    };
                     let input = root.join(&path);
                     let metadata = match fs::metadata(&input) {
                         Ok(metadata) => metadata,

@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Edit real papers and compare every incremental build with a clean build.
+
+    cargo build --release -p tex-native-session --example differential
+    python3 -I scripts/check_native_papers.py CORPUS --fetch
+
+The PDFs must be the same byte for byte, apart from the document ID. `--fetch`
+downloads the papers that CORPUS does not have yet from arXiv, and `--shard 2/8`
+takes the second eighth of them. It needs a TeX distribution with the packages
+that the papers use.
+"""
+
+import argparse
+import json
+import pathlib
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+MANIFEST = ROOT / "fixtures" / "arxiv-oracle" / "native-papers.json"
+
+
+def shard(text):
+    index, count = map(int, text.split("/"))
+    if not 1 <= index <= count:
+        raise argparse.ArgumentTypeError("expected INDEX/COUNT")
+    return index, count
+
+
+def check(case, options):
+    paper = options.corpus / "sources" / case["arxiv_id"]
+    command = [options.differential, paper, case["toplevel"], case["engine"]]
+    command += [str(options.edits), str(options.seed)]
+    try:
+        run = subprocess.run(command, capture_output=True, text=True, timeout=options.timeout)
+    except subprocess.TimeoutExpired:
+        return {"error": f"not finished after {options.timeout} seconds"}
+    if run.returncode:
+        return {"error": run.stderr.strip()[-500:] or f"exit code {run.returncode}"}
+    return json.loads(run.stdout)
+
+
+def problem(result):
+    """Says why a paper does not count as checked."""
+    if "error" in result:
+        return result["error"]
+    if not result["pdf"]:
+        return f"no PDF: {[message['text'] for message in result['messages']]}"
+    if not result["edits"]:
+        return "nothing to edit"
+    different = [
+        f"{index} ({step['kind']})"
+        for index, step in enumerate(result["steps"])
+        if not step["same"]
+    ]
+    return f"different after edits {', '.join(different)}" if different else None
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("corpus", type=pathlib.Path)
+    parser.add_argument("papers", nargs="*", help="arXiv ids; all papers by default")
+    parser.add_argument("--manifest", type=pathlib.Path, default=MANIFEST)
+    parser.add_argument("--fetch", action="store_true", help="download missing papers first")
+    parser.add_argument("--shard", type=shard, default=(1, 1), metavar="INDEX/COUNT")
+    parser.add_argument("--edits", type=int, default=18, help="18 covers every kind of edit")
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--workers", type=int, default=2)
+    parser.add_argument("--timeout", type=int, default=1800, help="seconds for one paper")
+    parser.add_argument("--differential", default="target/release/examples/differential")
+    parser.add_argument("--report", type=pathlib.Path)
+    options = parser.parse_args()
+
+    cases = json.loads(options.manifest.read_text())["cases"]
+    if options.papers:
+        cases = [case for case in cases if case["arxiv_id"] in options.papers]
+    index, count = options.shard
+    cases = cases[index - 1 :: count]
+    missing = [
+        case["arxiv_id"]
+        for case in cases
+        if not (options.corpus / "sources" / case["arxiv_id"]).is_dir()
+    ]
+    if options.fetch and missing:
+        command = [sys.executable, ROOT / "scripts" / "fetch_arxiv_cc0_corpus.py"]
+        command += ["--manifest", options.manifest, "--output", options.corpus]
+        command += [argument for paper in missing for argument in ("--case", paper)]
+        subprocess.run(command, check=True)
+    results = {}
+    with ThreadPoolExecutor(options.workers) as pool:
+        for case, result in zip(cases, pool.map(lambda case: check(case, options), cases)):
+            results[case["arxiv_id"]] = result
+            same = f"{result.get('matched', 0)}/{result.get('edits', 0)} same"
+            print(case["arxiv_id"], case["engine"], same, problem(result) or "", flush=True)
+    failed = [paper for paper, result in results.items() if problem(result)]
+    summary = {
+        "papers": len(results),
+        "edits": sum(result.get("edits", 0) for result in results.values()),
+        "same": sum(result.get("matched", 0) for result in results.values()),
+        "failed": failed,
+    }
+    print(json.dumps(summary))
+    if options.report:
+        options.report.write_text(json.dumps({"summary": summary, "papers": results}, indent=1))
+    return 1 if failed or not results else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

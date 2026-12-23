@@ -16,10 +16,19 @@ pub(crate) async fn reserve_revision(build_root: &Utf8Path, rev: u64) -> Result<
     tokio::task::spawn_blocking(move || {
         fs::create_dir(build_root.join(format!("rev-{rev}")))
             .context("failed to reserve unique build revision")?;
-        fs::File::open(build_root)?.sync_all()?;
+        sync_directory(&build_root)?;
         Ok(())
     })
     .await?
+}
+
+/// Makes created and renamed files in a directory survive a crash of the system.
+/// Windows does this by itself, and cannot open a directory like a file.
+fn sync_directory(directory: &Utf8Path) -> std::io::Result<()> {
+    if cfg!(windows) {
+        return Ok(());
+    }
+    fs::File::open(directory)?.sync_all()
 }
 
 pub(crate) async fn published_page_metadata(
@@ -67,7 +76,7 @@ impl PreparedPreview {
             .context("failed to atomically publish preview manifest")?;
         // Rename is the commit point. A directory fsync failure cannot roll it
         // back; report it while keeping live and durable ownership consistent.
-        if let Err(error) = fs::File::open(&self.build_root).and_then(|dir| dir.sync_all()) {
+        if let Err(error) = sync_directory(&self.build_root) {
             tracing::warn!("preview committed but directory sync failed: {error}");
         }
         Ok(())

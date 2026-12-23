@@ -61,7 +61,13 @@ fn main() -> Result<()> {
             live: &live,
             toplevel: &toplevel,
             target: &target,
-            inputs: cold.inputs.iter().cloned().collect(),
+            // Runs also read files that they have generated.
+            inputs: cold
+                .inputs
+                .iter()
+                .filter(|path| project.join(path).exists())
+                .cloned()
+                .collect(),
         };
         for step in 0..edits {
             let kind = document.edit(step, &mut random)?;
@@ -187,10 +193,7 @@ impl Document<'_> {
             "repair" => self.replace(self.target, b"\\undefinedcommand ", b"")?,
             "revert" => {
                 for path in &self.inputs {
-                    // Runs also read files that they have generated.
-                    if self.original.join(path).exists() {
-                        fs::copy(self.original.join(path), self.live.join(path))?;
-                    }
+                    fs::copy(self.original.join(path), self.live.join(path))?;
                 }
                 true
             }

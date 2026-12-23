@@ -26,7 +26,9 @@ impl Daemon {
         let directory = tempfile::tempdir().unwrap();
         let root = Utf8PathBuf::from_path_buf(directory.path().to_owned()).unwrap();
         for (path, contents) in files {
-            fs::write(root.join(path), contents).unwrap();
+            let path = root.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, contents).unwrap();
         }
         let build_root = root.join(".latexd/build");
         let artifacts_root = root.join(".latexd/artifacts");
@@ -233,6 +235,27 @@ async fn native_builds_with_errors_are_published_with_their_location() {
     let live = daemon.state.live.read().await;
     assert_eq!(live.snapshot.last_applied_rev, commit.rev);
     assert!(!live.snapshot.diagnostics.is_empty());
+}
+
+#[tokio::test]
+#[ignore = "requires installed pdflatex"]
+async fn native_builds_name_files_in_directories_like_urls() {
+    let source = "\\documentclass{article}\\begin{document}\\input{parts/one}\\end{document}\n";
+    let mut daemon = Daemon::start(&[("main.tex", source), ("parts/one.tex", "Text.\n")]);
+    daemon.save("parts/one.tex", "Text.\n\n\\oops\n");
+    let commit = daemon.committed().await;
+    let error = commit
+        .diagnostics
+        .iter()
+        .find(|item| item.level == DiagnosticLevel::Error)
+        .expect("the error is reported");
+    assert_eq!(
+        (error.file.as_deref(), error.line),
+        (Some("parts/one.tex"), Some(3))
+    );
+    let live = daemon.state.live.read().await;
+    let snapshot = &live.snapshot.source_snapshot;
+    assert!(snapshot.iter().any(|file| file.file == "parts/one.tex"));
 }
 
 #[tokio::test]

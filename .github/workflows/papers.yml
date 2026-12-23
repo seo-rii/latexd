@@ -1,0 +1,75 @@
+name: Papers
+
+# Edits real papers from arXiv, and compares every incremental build with a clean
+# build. A pull request that changes the engine sessions checks a few of them.
+on:
+  schedule:
+    - cron: "23 3 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/papers.yml"
+      - "crates/tex-native-session/**"
+      - "fixtures/arxiv-oracle/native-papers.json"
+      - "scripts/check_native_papers.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: papers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-papers:
+    name: Edit papers (${{ matrix.shard }})
+    # The papers need the packages of this TeX Live.
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.94.0
+
+      - name: Restore Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install TeX Live
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            texlive-latex-base texlive-latex-recommended texlive-latex-extra \
+            texlive-fonts-recommended texlive-fonts-extra texlive-bibtex-extra \
+            texlive-pictures texlive-plain-generic texlive-pstricks texlive-publishers \
+            texlive-science texlive-lang-greek texlive-xetex texlive-luatex \
+            cm-super lmodern biber ghostscript
+
+      - name: Restore papers
+        uses: actions/cache@v4
+        with:
+          path: target/papers
+          key: papers-${{ matrix.shard }}-${{ hashFiles('fixtures/arxiv-oracle/native-papers.json') }}
+
+      - name: Build comparison
+        run: cargo build --release -p tex-native-session --example differential
+
+      - name: Compare incremental builds with clean builds
+        run: |
+          python3 -I scripts/check_native_papers.py target/papers --fetch \
+            --shard ${{ matrix.shard }} --workers 3 --report target/papers-report.json
+
+      - name: Keep the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: papers-${{ strategy.job-index }}
+          path: target/papers-report.json
+          if-no-files-found: ignore
