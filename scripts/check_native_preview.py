@@ -7,8 +7,10 @@
 CORPUS holds one directory per paper. Papers are copied and never changed. For
 each edit the script records when the edited pages were first visible and when
 the build was published, and then compares each page of the preview with the same
-page of the complete PDF, pixel by pixel. It needs `mutool` and a TeX
-distribution with the packages that the papers use.
+page of the complete PDF, pixel by pixel. With `--references DIR`, the number of
+pages is also compared with DIR/<paper>.pdf, for example the PDF that arXiv
+offers. It needs `mutool` and a TeX distribution with the packages that the
+papers use.
 """
 
 import argparse
@@ -127,6 +129,14 @@ def rasters(data, scratch):
         return [hashlib.sha256(page.read_bytes()).hexdigest() for page in pages]
 
 
+def page_count(path):
+    if not path.is_file():
+        return None
+    output = subprocess.run(["mutool", "info", str(path)], capture_output=True, text=True).stdout
+    count = re.search(r"(?m)^Pages: (\d+)", output)
+    return int(count[1]) if count else None
+
+
 def edited(text, kind, choices):
     """Changes one word of a paragraph, or makes the paragraph longer."""
     lines = text.split("\n")
@@ -174,6 +184,7 @@ def edit_paper(daemon, project, scratch, choices, edits, result):
     start = time.monotonic()
     state = daemon.published(0)
     result["first_build_ms"] = (time.monotonic() - start) * 1e3
+    result["pages"] = len(state["page_artifacts"])
     daemon.listen()
     time.sleep(0.1)
     sources = [file["file"] for file in state["source_snapshot"] if file["file"].endswith(".tex")]
@@ -227,6 +238,7 @@ def main():
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--workers", type=int, default=1, help="more than one distorts the times")
     parser.add_argument("--latexd", default="target/release/latexd")
+    parser.add_argument("--references", type=pathlib.Path)
     parser.add_argument("--report", type=pathlib.Path)
     options = parser.parse_args()
     papers = [options.corpus / name for name in options.papers] or sorted(
@@ -236,6 +248,8 @@ def main():
     with ThreadPoolExecutor(options.workers) as pool:
         for result in pool.map(lambda paper: check(paper, options), papers):
             results.append(result)
+            if options.references:
+                result["expected_pages"] = page_count(options.references / f"{result['paper']}.pdf")
             steps = result["steps"]
             print(
                 result["paper"],
@@ -243,6 +257,7 @@ def main():
                 f"published {[round(step['published_ms']) for step in steps]}",
                 f"reused {[f'''{step['reused']}/{step['pages']}''' for step in steps]}",
                 f"wrong {sum(len(step['wrong']) for step in steps)}",
+                f"pages {result.get('pages')} of {result.get('expected_pages', '?')}",
                 result.get("error") or result.get("note") or "",
                 flush=True,
             )
@@ -250,6 +265,13 @@ def main():
     wrong = sum(len(step["wrong"]) for step in steps)
     failed = [result["paper"] for result in results if "error" in result]
     summary = {"papers": len(results), "edits": len(steps), "wrong_pages": wrong, "failed": failed}
+    if options.references:
+        # Another TeX distribution can break pages elsewhere, so this does not fail.
+        summary["other_page_count"] = {
+            result["paper"]: [result.get("pages"), result["expected_pages"]]
+            for result in results
+            if result.get("pages") != result["expected_pages"]
+        }
     for name in ("visible_ms", "published_ms"):
         times = sorted(step[name] for step in steps)
         if times:

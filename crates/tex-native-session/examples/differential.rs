@@ -3,7 +3,9 @@
 //! ID, which hashes the working directory.
 //!
 //! Usage: differential <project> <toplevel> <pdflatex|xelatex|lualatex|latex> <edits> [seed]
-//! Prints one JSON object. The project itself is only read.
+//! Prints one JSON object. The project itself is only read. `DIFFERENTIAL_KEEP`
+//! names a directory for PDFs that differ, and `DIFFERENTIAL_ONLY_TIME=1` skips
+//! the clean builds.
 
 use std::{fs, time::Instant};
 
@@ -26,6 +28,7 @@ fn main() -> Result<()> {
     };
     let edits: usize = args.get(4).context("missing edit count")?.parse()?;
     let mut random = Random(args.get(5).map_or(Ok(1), |seed| seed.parse())?);
+    let only_time = std::env::var_os("DIFFERENTIAL_ONLY_TIME").is_some();
 
     let scratch = tempfile::tempdir()?;
     let base = Utf8Path::from_path(scratch.path()).context("temporary path is not UTF-8")?;
@@ -53,36 +56,46 @@ fn main() -> Result<()> {
     if let Some((_, target)) = target
         && cold.pdf.is_some()
     {
-        let original = fs::read(live.join(&target))?;
+        let document = Document {
+            original: &project,
+            live: &live,
+            toplevel: &toplevel,
+            target: &target,
+            inputs: cold.inputs.iter().cloned().collect(),
+        };
         for step in 0..edits {
-            let (kind, content) = edit(&live, &target, &original, step, &mut random)?;
-            fs::write(live.join(&target), content)?;
+            let kind = document.edit(step, &mut random)?;
             let inputs = sources(&live)?;
             let start = Instant::now();
             let report = builder.build(&inputs, &Cancel::default())?;
             let wall_ms = elapsed(start);
-            let start = Instant::now();
-            let clean =
-                DocumentBuilder::new(configuration("clean"))?.build(&inputs, &Cancel::default())?;
-            let clean_ms = elapsed(start);
-            let same = same_output(&report, &clean)?;
-            matched += usize::from(same);
-            if !same && let Some(directory) = std::env::var_os("DIFFERENTIAL_KEEP") {
-                let directory = std::path::PathBuf::from(directory);
-                for (name, report) in [("live", &report), ("clean", &clean)] {
-                    if let Some(pdf) = &report.pdf {
-                        fs::copy(pdf, directory.join(format!("{step}-{name}.pdf")))?;
+            let mut result = serde_json::json!({
+                "kind": kind, "wall_ms": wall_ms, "passes": report.passes,
+                "tools": report.tools, "errors": report.has_errors(),
+                "converged": report.converged, "checkpoints": builder.checkpoint_count(),
+            });
+            if !only_time {
+                let start = Instant::now();
+                let clean = DocumentBuilder::new(configuration("clean"))?
+                    .build(&inputs, &Cancel::default())?;
+                let same = same_output(&report, &clean)?;
+                matched += usize::from(same);
+                if !same && let Some(directory) = std::env::var_os("DIFFERENTIAL_KEEP") {
+                    let directory = std::path::PathBuf::from(directory);
+                    for (name, report) in [("live", &report), ("clean", &clean)] {
+                        if let Some(pdf) = &report.pdf {
+                            fs::copy(pdf, directory.join(format!("{step}-{name}.pdf")))?;
+                        }
                     }
+                    let kept = directory.join(format!("{step}-project"));
+                    copy_tree(&live, Utf8Path::from_path(&kept).context("path")?)?;
                 }
-                fs::copy(live.join(&target), directory.join(format!("{step}.tex")))?;
+                result["same"] = same.into();
+                result["clean_ms"] = elapsed(start).into();
+                result["clean_passes"] = clean.passes.len().into();
+                result["clean_converged"] = clean.converged.into();
             }
-            steps.push(serde_json::json!({
-                "kind": kind, "same": same, "wall_ms": wall_ms, "clean_ms": clean_ms,
-                "passes": report.passes, "tools": report.tools,
-                "clean_passes": clean.passes.len(), "errors": report.has_errors(),
-                "converged": report.converged, "clean_converged": clean.converged,
-                "checkpoints": builder.checkpoint_count(),
-            }));
+            steps.push(result);
         }
     }
     println!(
@@ -135,65 +148,258 @@ fn body_lines(root: &Utf8Path, path: &Utf8Path) -> Option<Vec<(usize, usize)>> {
     Some(lines)
 }
 
-/// Produces the next revision of `target` from its original bytes.
-fn edit(
-    root: &Utf8Path,
-    target: &Utf8Path,
-    original: &[u8],
-    step: usize,
-    random: &mut Random,
-) -> Result<(&'static str, Vec<u8>)> {
-    let current = fs::read(root.join(target))?;
-    let lines = body_lines(root, target).unwrap_or_default();
-    if lines.is_empty() {
-        let mut next = current;
-        next.extend_from_slice(b"% trailing comment\n");
-        return Ok(("comment", next));
-    }
-    let (start, end) = lines[random.below(lines.len())];
-    let insert = |offset: usize, text: &str| {
-        let mut next = current[..offset].to_vec();
-        next.extend_from_slice(text.as_bytes());
-        next.extend_from_slice(&current[offset..]);
-        next
-    };
-    let space = current[start..end]
-        .iter()
-        .position(|byte| *byte == b' ')
-        .map_or(start, |position| start + position + 1);
-    Ok(match step % 8 {
-        0 | 1 => ("word", insert(space, &format!("edited{step} "))),
-        2 => ("math", insert(space, "$x_{1}+y^{2}=\\alpha$ ")),
-        3 => (
-            "paragraph",
-            insert(
-                start,
-                &format!(
-                    "An inserted paragraph number {step} with enough words to fill more \
-                     than one line of the page, so that later text moves down.\n\n"
-                ),
-            ),
-        ),
-        4 => (
-            "section",
-            insert(
-                start,
-                &format!(
-                    "\n\\section{{Inserted {step}}}\\label{{ins:{step}}}\nSee Section~\\ref{{ins:{step}}}.\n\n"
-                ),
-            ),
-        ),
-        5 => ("error", insert(space, "\\undefinedcommand ")),
-        6 => {
-            let needle = b"\\undefinedcommand ";
-            let mut next = current.clone();
-            if let Some(position) = find(&next, needle) {
-                next.drain(position..position + needle.len());
+const KINDS: [&str; 18] = [
+    "word",
+    "letter",
+    "math",
+    "paragraph",
+    "section",
+    "error",
+    "repair",
+    "citation",
+    "reference",
+    "footnote",
+    "figure size",
+    "image",
+    "delete",
+    "bibliography",
+    "macro",
+    "layout",
+    "package",
+    "revert",
+];
+
+struct Document<'a> {
+    original: &'a Utf8Path,
+    live: &'a Utf8Path,
+    toplevel: &'a Utf8Path,
+    /// The file that holds most of the body.
+    target: &'a Utf8Path,
+    inputs: Vec<Utf8PathBuf>,
+}
+
+impl Document<'_> {
+    /// Changes one file, and returns how.
+    fn edit(&self, step: usize, random: &mut Random) -> Result<&'static str> {
+        let kind = KINDS[step % KINDS.len()];
+        let done = match kind {
+            "error" => self.insert_in_prose(random, "\\undefinedcommand ")?,
+            "repair" => self.replace(self.target, b"\\undefinedcommand ", b"")?,
+            "revert" => {
+                for path in &self.inputs {
+                    fs::copy(self.original.join(path), self.live.join(path))?;
+                }
+                true
             }
-            ("repair", next)
+            "letter" => self.insert_in_word(random)?,
+            "math" => self.insert_in_prose(random, "$x_{1}+y^{2}=\\alpha$ ")?,
+            "paragraph" => self.insert_before_prose(
+                random,
+                &format!(
+                    "An inserted paragraph number {step} with enough words to fill more than one \
+                     line of the page, so that later text moves down.\n\n"
+                ),
+            )?,
+            "section" => self.insert_before_prose(
+                random,
+                &format!(
+                    "\n\\section{{Inserted {step}}}\\label{{ins:{step}}}\nSee \
+                     Section~\\ref{{ins:{step}}}.\n\n"
+                ),
+            )?,
+            "footnote" => self.insert_in_prose(random, "\\footnote{An added remark.} ")?,
+            "citation" => self.repeat_command(random, &["\\citep{", "\\citet{", "\\cite{"])?,
+            "reference" => self.repeat_command(random, &["\\cref{", "\\eqref{", "\\ref{"])?,
+            "figure size" => self.shrink_figure(random)?,
+            "image" => self.exchange_images(random)?,
+            "delete" => self.delete_prose(random)?,
+            "bibliography" => self.edit_bibliography(random)?,
+            "macro" => self.insert_in_preamble("\\newcommand{\\latexdgate}[1]{#1}\n")?,
+            "layout" => self.insert_in_preamble("\\addtolength{\\textheight}{-12pt}\n")?,
+            "package" => self.insert_in_preamble("\\usepackage{textcomp}\n")?,
+            _ => false,
+        };
+        if done {
+            return Ok(kind);
         }
-        _ => ("revert", original.to_vec()),
-    })
+        // Not every paper has every construct.
+        if self.insert_in_prose(random, &format!("edited{step} "))? {
+            return Ok("word");
+        }
+        let mut next = self.read(self.target)?;
+        next.extend_from_slice(b"% trailing comment\n");
+        fs::write(self.live.join(self.target), next)?;
+        Ok("comment")
+    }
+
+    fn read(&self, path: &Utf8Path) -> Result<Vec<u8>> {
+        Ok(fs::read(self.live.join(path))?)
+    }
+
+    fn insert(&self, path: &Utf8Path, offset: usize, text: &[u8]) -> Result<bool> {
+        let mut bytes = self.read(path)?;
+        bytes.splice(offset..offset, text.iter().copied());
+        fs::write(self.live.join(path), bytes)?;
+        Ok(true)
+    }
+
+    fn replace(&self, path: &Utf8Path, from: &[u8], to: &[u8]) -> Result<bool> {
+        let mut bytes = self.read(path)?;
+        let Some(offset) = find(&bytes, from) else {
+            return Ok(false);
+        };
+        bytes.splice(offset..offset + from.len(), to.iter().copied());
+        fs::write(self.live.join(path), bytes)?;
+        Ok(true)
+    }
+
+    fn prose(&self, random: &mut Random) -> Option<(usize, usize)> {
+        let lines = body_lines(self.live, self.target)?;
+        lines.get(random.below(lines.len())).copied()
+    }
+
+    fn insert_before_prose(&self, random: &mut Random, text: &str) -> Result<bool> {
+        match self.prose(random) {
+            Some((start, _)) => self.insert(self.target, start, text.as_bytes()),
+            None => Ok(false),
+        }
+    }
+
+    /// Inserts `text` after the first word of a line.
+    fn insert_in_prose(&self, random: &mut Random, text: &str) -> Result<bool> {
+        let Some((start, end)) = self.prose(random) else {
+            return Ok(false);
+        };
+        let line = &self.read(self.target)?[start..end];
+        let word = line.iter().position(|byte| *byte == b' ').unwrap_or(0);
+        self.insert(self.target, start + word + 1, text.as_bytes())
+    }
+
+    fn insert_in_word(&self, random: &mut Random) -> Result<bool> {
+        let Some((start, _)) = self.prose(random) else {
+            return Ok(false);
+        };
+        let letter = [b'a' + random.below(26) as u8];
+        self.insert(self.target, start + 1, &letter)
+    }
+
+    fn delete_prose(&self, random: &mut Random) -> Result<bool> {
+        let Some((start, end)) = self.prose(random) else {
+            return Ok(false);
+        };
+        let mut bytes = self.read(self.target)?;
+        bytes.drain(start..end);
+        fs::write(self.live.join(self.target), bytes)?;
+        Ok(true)
+    }
+
+    /// Copies a citation or reference of the document to another place.
+    fn repeat_command(&self, random: &mut Random, commands: &[&str]) -> Result<bool> {
+        let bytes = self.read(self.target)?;
+        for command in commands {
+            let found = find_all(&bytes, command.as_bytes());
+            let Some(start) = found.get(random.below(found.len())) else {
+                continue;
+            };
+            let rest = &bytes[*start..];
+            let Some(end) = rest.iter().take(200).position(|byte| *byte == b'}') else {
+                continue;
+            };
+            let copied = String::from_utf8_lossy(&rest[..=end]);
+            return self.insert_in_prose(random, &format!("{copied} "));
+        }
+        Ok(false)
+    }
+
+    fn shrink_figure(&self, random: &mut Random) -> Result<bool> {
+        let bytes = self.read(self.target)?;
+        let found = find_all(&bytes, b"\\includegraphics[width=");
+        match found.get(random.below(found.len())) {
+            Some(start) => {
+                let offset = start + b"\\includegraphics[width=".len();
+                let value = &bytes[offset..];
+                if value.starts_with(b"0.") {
+                    self.insert(self.target, offset + 2, b"3")
+                } else if value.starts_with(b".") {
+                    self.insert(self.target, offset + 1, b"3")
+                } else if value.starts_with(b"\\") {
+                    self.insert(self.target, offset, b"0.7")
+                } else {
+                    self.insert(self.target, offset, b"1.")
+                }
+            }
+            None => Ok(false),
+        }
+    }
+
+    /// Saves one image of the document over another one.
+    fn exchange_images(&self, random: &mut Random) -> Result<bool> {
+        for extension in ["png", "pdf", "jpg", "eps"] {
+            let images = self
+                .inputs
+                .iter()
+                .filter(|path| path.extension() == Some(extension))
+                .collect::<Vec<_>>();
+            if images.len() < 2 {
+                continue;
+            }
+            let first = random.below(images.len());
+            let second = (first + 1 + random.below(images.len() - 1)) % images.len();
+            fs::copy(
+                self.live.join(images[first]),
+                self.live.join(images[second]),
+            )?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    /// Changes a title in the database, or in a finished bibliography.
+    fn edit_bibliography(&self, random: &mut Random) -> Result<bool> {
+        for (extension, needle) in [
+            ("bib", &b"title"[..]),
+            ("bbl", b"\\newblock "),
+            ("tex", b"\\newblock "),
+        ] {
+            for path in &self.inputs {
+                if path.extension() != Some(extension) {
+                    continue;
+                }
+                let bytes = self.read(path)?;
+                let found = find_all(&bytes, needle);
+                let Some(start) = found.get(random.below(found.len())) else {
+                    continue;
+                };
+                let mut offset = start + needle.len();
+                if extension == "bib" {
+                    let opening = bytes[offset..]
+                        .iter()
+                        .take(12)
+                        .position(|byte| matches!(byte, b'{' | b'"'));
+                    let Some(opening) = opening else { continue };
+                    offset += opening + 1;
+                }
+                return self.insert(path, offset, b"Revised ");
+            }
+        }
+        Ok(false)
+    }
+
+    fn insert_in_preamble(&self, text: &str) -> Result<bool> {
+        match find(&self.read(self.toplevel)?, b"\n\\begin{document}") {
+            Some(offset) => self.insert(self.toplevel, offset + 1, text.as_bytes()),
+            None => Ok(false),
+        }
+    }
+}
+
+fn find_all(haystack: &[u8], needle: &[u8]) -> Vec<usize> {
+    haystack
+        .windows(needle.len())
+        .enumerate()
+        .filter(|(_, window)| *window == needle)
+        .map(|(offset, _)| offset)
+        .collect()
 }
 
 fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {

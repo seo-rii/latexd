@@ -178,6 +178,47 @@ impl Mirror {
         Ok(changed)
     }
 
+    /// The project's own version of each input.
+    pub fn project(&self) -> &FileMap {
+        &self.project
+    }
+
+    /// The current version of each file that the engine or a tool wrote.
+    pub fn generated(&self) -> FileMap {
+        self.generated
+            .iter()
+            .filter_map(|path| Some((path.clone(), self.files.get(path)?.clone())))
+            .collect()
+    }
+
+    /// Brings back an earlier set of written files, and returns the paths that
+    /// changed. Nothing happens if the content of one of them was not kept.
+    pub fn restore_generated(
+        &mut self,
+        earlier: &FileMap,
+    ) -> Result<Option<BTreeSet<Utf8PathBuf>>> {
+        let changed = earlier
+            .iter()
+            .filter(|(path, version)| self.files.get(*path) != Some(version))
+            .map(|(path, version)| (path.clone(), version.clone()))
+            .collect::<Vec<_>>();
+        if changed.iter().any(|(_, version)| version.bytes.is_none()) {
+            return Ok(None);
+        }
+        let mut paths = self.retain_generated(&earlier.keys().cloned().collect())?;
+        for (path, version) in changed {
+            self.write(&path, version)?;
+            paths.insert(path);
+        }
+        self.generated.extend(earlier.keys().cloned());
+        Ok(Some(paths))
+    }
+
+    /// Copies a file that is not tracked, such as a finished PDF, into place.
+    pub fn place(&self, path: &Utf8Path, source: &Utf8Path) -> Result<()> {
+        self.store(path, |target| fs::copy(source, target).map(|_| ()))
+    }
+
     pub fn has_project_file(&self, path: &Utf8Path) -> bool {
         self.project.contains_key(path)
     }
@@ -296,6 +337,43 @@ mod tests {
             source: root.join(path),
             hash: None,
         }
+    }
+
+    #[test]
+    fn earlier_outputs_come_back() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = Utf8PathBuf::from_path_buf(directory.path().join("work")).unwrap();
+        let mut mirror = Mirror::create(&root).unwrap();
+        let write = |mirror: &mut Mirror, path: &str, bytes: &[u8]| {
+            fs::write(root.join(path), bytes).unwrap();
+            mirror.absorb([Utf8Path::new(path)]).unwrap();
+        };
+        write(&mut mirror, "main.aux", b"first");
+        write(&mut mirror, "same.toc", b"same");
+        let earlier = mirror.generated();
+        write(&mut mirror, "main.aux", b"second");
+        write(&mut mirror, "new.out", b"new");
+        let later = mirror.generated();
+
+        let changed = mirror.restore_generated(&earlier).unwrap().unwrap();
+        assert_eq!(
+            changed,
+            BTreeSet::from(["main.aux".into(), "new.out".into()])
+        );
+        assert_eq!(mirror.generated(), earlier);
+        assert_eq!(fs::read(root.join("main.aux")).unwrap(), b"first");
+        assert!(!root.join("new.out").exists());
+
+        mirror.restore_generated(&later).unwrap().unwrap();
+        assert_eq!(fs::read(root.join("new.out")).unwrap(), b"new");
+
+        // Binary files are not kept in memory, so nothing can be brought back.
+        write(&mut mirror, "figure.pdf", b"\0binary");
+        let binary = mirror.generated();
+        write(&mut mirror, "figure.pdf", b"\0other");
+        write(&mut mirror, "main.aux", b"third");
+        assert!(mirror.restore_generated(&binary).unwrap().is_none());
+        assert_eq!(fs::read(root.join("main.aux")).unwrap(), b"third");
     }
 
     #[test]

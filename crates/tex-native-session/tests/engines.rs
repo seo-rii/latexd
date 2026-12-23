@@ -179,6 +179,23 @@ fn edits_match_clean_builds(engine: EngineKind, preamble: &str) {
 
     let report = project.build(&mut builder);
     assert!(report.unchanged && report.passes.is_empty());
+
+    // An undo brings the earlier build back, and later edits start from it.
+    project.replace(
+        "main.tex",
+        "\\section{Between}\\label{between}\n\\section{Second}",
+        "\\section{Second}",
+    );
+    let report = project.check(&mut builder);
+    assert!(!report.unchanged && report.passes.is_empty());
+    project.replace("main.tex", "Paragraph 50 explains", "Paragraph 50 tells");
+    let report = project.check(&mut builder);
+    assert_eq!(resumed(&report), checkpoints_supported());
+    assert_eq!(
+        report.passes.len(),
+        1,
+        "the auxiliary files are those of the undo"
+    );
 }
 
 #[test]
@@ -433,6 +450,18 @@ fn drafts_show_finished_pages(engine: EngineKind) {
 }
 
 #[test]
+#[ignore = "requires installed xelatex"]
+fn xelatex_drafts_show_finished_pages() {
+    drafts_show_finished_pages(EngineKind::XeLatex);
+}
+
+#[test]
+#[ignore = "requires installed latex, dvips and ps2pdf"]
+fn dvips_drafts_show_finished_pages() {
+    drafts_show_finished_pages(EngineKind::LatexDvips);
+}
+
+#[test]
 #[ignore = "requires installed pdflatex"]
 fn pdflatex_drafts_show_finished_pages() {
     drafts_show_finished_pages(EngineKind::PdfLatex);
@@ -511,4 +540,82 @@ fn slow_passes_are_shown_before_references_settle() {
                 .any(|draft| draft.len() == last.len() && *draft != last)
         );
     }
+}
+
+/// A PNG with transparency, whose pixels pdfTeX has to unpack and compress again.
+fn transparent_png(width: u32, height: u32) -> Vec<u8> {
+    fn crc(bytes: &[u8]) -> u32 {
+        !bytes.iter().fold(!0, |sum, byte| {
+            (0..8).fold(sum ^ u32::from(*byte), |sum, _| {
+                (sum >> 1) ^ (0xedb8_8320 * (sum & 1))
+            })
+        })
+    }
+    let mut pixels = Vec::new();
+    let mut noise = 1_u32;
+    for y in 0..height {
+        pixels.push(0);
+        for x in 0..width {
+            noise = noise.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            pixels.extend([
+                x as u8,
+                y as u8,
+                (noise >> 24) as u8 & 15,
+                (x * 255 / width) as u8,
+            ]);
+        }
+    }
+    let (low, high) = pixels.iter().fold((1_u32, 0_u32), |(low, high), byte| {
+        let low = (low + u32::from(*byte)) % 65_521;
+        (low, (high + low) % 65_521)
+    });
+    let mut stored = vec![0x78, 0x01];
+    let mut blocks = pixels.chunks(65_535).peekable();
+    while let Some(block) = blocks.next() {
+        let length = block.len() as u16;
+        stored.push(u8::from(blocks.peek().is_none()));
+        stored.extend(length.to_le_bytes());
+        stored.extend((!length).to_le_bytes());
+        stored.extend(block);
+    }
+    stored.extend((high << 16 | low).to_be_bytes());
+    let mut header = [width.to_be_bytes(), height.to_be_bytes()].concat();
+    header.extend([8, 6, 0, 0, 0]);
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    for (name, data) in [(b"IHDR", header), (b"IDAT", stored), (b"IEND", Vec::new())] {
+        png.extend((data.len() as u32).to_be_bytes());
+        let chunk = [name.as_slice(), &data].concat();
+        png.extend(&chunk);
+        png.extend(crc(&chunk).to_be_bytes());
+    }
+    png
+}
+
+#[test]
+#[ignore = "needs TeX Live"]
+fn images_that_are_not_compressed_again_are_those_of_the_plain_engine() {
+    let mut project = Project::new("main.tex");
+    project.write("large.png", transparent_png(700, 500));
+    project.write("other.png", transparent_png(500, 700));
+    project.write(
+        "main.tex",
+        "\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\nFirst.\n\n\
+         \\includegraphics[width=5cm]{large}\n\n\\includegraphics[width=4cm]{other}\n\n\
+         \\newpage Last.\n\\end{document}\n",
+    );
+    let mut builder = project.builder(EngineKind::PdfLatex, |_| {});
+    for edit in [None, Some(("First.", "Start.")), Some(("5cm", "6cm"))] {
+        if let Some((from, to)) = edit {
+            project.replace("main.tex", from, to);
+        }
+        let report = project.check(&mut builder);
+        let mut plain = project.builder(EngineKind::PdfLatex, |config| {
+            config.limits.use_checkpoints = false;
+        });
+        let plain = project.build(&mut plain);
+        assert!(document_bytes(&report) == document_bytes(&plain));
+        assert!(document_bytes(&report).len() > 500_000);
+    }
+    project.write("large.png", transparent_png(701, 500));
+    project.check(&mut builder);
 }

@@ -17,7 +17,7 @@ use tex_native_session::{
     BuildReport, Cancel, DocumentBuilder, DocumentConfig, EngineKind, RunError, SourceFile,
     SyncItem, diagnostics::Severity, local_epoch, parse_synctex,
 };
-use tex_world::{CompilerMode, ProjectManifest, SourceUsage};
+use tex_world::CompilerMode;
 
 use crate::{
     compiler::{ArtifactSyncSpan, CompileRequest, PageArtifactMeta, PageSyncMapArtifact},
@@ -129,8 +129,7 @@ impl NativeEngines {
         pdf_path: &Utf8Path,
         context: &NativeContext,
     ) -> Result<NativeOutcome, NativeFailure> {
-        let sources =
-            project_sources(&request.root, &request.manifest, &request.toplevel, context)?;
+        let sources = project_sources(&request.root, &request.toplevel, context)?;
         let key = DocumentKey {
             build_root: request.build_root.clone(),
             toplevel: request.toplevel.clone(),
@@ -185,6 +184,8 @@ fn build_with_drafts(
         let report = document.builder.build(sources, &context.cancel);
         return (report, Vec::new());
     };
+    // Ghostscript renames glyphs, so only direct engine output qualifies.
+    let engine_fonts = document.key.engine != EngineKind::LatexDvips;
     let (sender, receiver) = mpsc::channel::<Utf8PathBuf>();
     let finished = AtomicBool::new(false);
     std::thread::scope(|scope| {
@@ -207,9 +208,9 @@ fn build_with_drafts(
                 if stopped.load(Ordering::Relaxed) || context.cancel.is_cancelled() {
                     continue;
                 }
-                let shown = bytes
-                    .context("failed to read a draft")
-                    .and_then(|bytes| draft_pages(&bytes, request, context, &mut pages));
+                let shown = bytes.context("failed to read a draft").and_then(|bytes| {
+                    draft_pages(&bytes, request, context, engine_fonts, &mut pages)
+                });
                 match shown {
                     Ok(shown) => {
                         let next = shown
@@ -244,6 +245,7 @@ fn draft_pages(
     pdf: &[u8],
     request: &CompileRequest,
     context: &NativeContext,
+    engine_fonts: bool,
     known: &mut Vec<PageArtifactMeta>,
 ) -> Result<Vec<PagePreviewArtifact>> {
     let previous = [context.previous_pages.as_slice(), known.as_slice()].concat();
@@ -253,7 +255,7 @@ fn draft_pages(
         request.rev,
         &ExtractionOptions {
             links: LinkTarget::Latest,
-            engine_fonts: true,
+            engine_fonts,
             partial: true,
             previous: &previous,
         },
@@ -447,9 +449,10 @@ const JOB_FILES: &[&str] = &[
     "xdv",
 ];
 
+/// Lists what the engine may read. A manifest also calls files ignored that the
+/// document does need, such as the figures that TikZ made in advance.
 fn project_sources(
     root: &Utf8Path,
-    manifest: &ProjectManifest,
     toplevel: &Utf8Path,
     context: &NativeContext,
 ) -> Result<Vec<SourceFile>> {
@@ -483,12 +486,6 @@ fn project_sources(
             }
         }
     }
-    let ignored = manifest
-        .sources
-        .iter()
-        .filter(|source| source.usage == SourceUsage::Ignore)
-        .map(|source| &source.path)
-        .collect::<BTreeSet<_>>();
     let job = toplevel.with_extension("");
     let is_job_file = |path: &Utf8Path| {
         path.as_str()
@@ -502,7 +499,7 @@ fn project_sources(
         .any(|(path, _)| *path == job.with_extension("log") || *path == job.with_extension("fls"));
     Ok(paths
         .into_iter()
-        .filter(|(path, _)| !ignored.contains(path) && !(built_in_place && is_job_file(path)))
+        .filter(|(path, _)| !(built_in_place && is_job_file(path)))
         .map(|(path, hash)| SourceFile {
             source: root.join(&path),
             path,

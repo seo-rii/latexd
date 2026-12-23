@@ -1,7 +1,7 @@
 //! Builds one document until its auxiliary files settle.
 
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     fs,
     process::{Command, Stdio},
     sync::Arc,
@@ -15,8 +15,8 @@ use crate::{
     diagnostics::{Message, Severity, parse_transcript},
     mirror::{FileMap, Mirror, SourceFile},
     session::{
-        Cancel, DraftRequest, EngineCommand, EngineSession, FinishedRun, Mark, ReadLog, RunError,
-        SessionLimits,
+        Cancel, Converter, DraftRequest, EngineCommand, EngineSession, FinishedRun, Mark, ReadLog,
+        RunError, SessionLimits,
     },
 };
 
@@ -24,6 +24,13 @@ const TOOL_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// A pass shorter than this is not worth publishing before the next one ends.
 const MIN_DRAFT_PASS: Duration = Duration::from_millis(400);
+
+/// Outputs that the engine never reads back.
+const PRESENTATION: [&str; 6] = ["pdf", "log", "synctex", "xdv", "dvi", "fls"];
+
+/// Finished builds that an undo can bring back without running the engine.
+const EARLIER_BUILDS: usize = 8;
+const EARLIER_BUILD_BYTES: u64 = 256 << 20;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -132,10 +139,31 @@ impl BuildReport {
     }
 }
 
+#[derive(Clone)]
 struct ToolState {
     request: blake3::Hash,
     outputs: Vec<Utf8PathBuf>,
     success: bool,
+}
+
+/// Everything a finished build left behind.
+struct EarlierBuild {
+    project: FileMap,
+    generated: FileMap,
+    tools: BTreeMap<Utf8PathBuf, ToolState>,
+    run: FinishedRun,
+    report: BuildReport,
+    /// Outputs that are not tracked, and where this build's versions are.
+    outputs: Vec<(Utf8PathBuf, Utf8PathBuf)>,
+    bytes: u64,
+}
+
+impl Drop for EarlierBuild {
+    fn drop(&mut self) {
+        for (_, kept) in &self.outputs {
+            let _ = fs::remove_file(kept);
+        }
+    }
 }
 
 pub struct DocumentBuilder {
@@ -147,6 +175,10 @@ pub struct DocumentBuilder {
     last: Option<(FinishedRun, BuildReport)>,
     /// What the last finished pass read, and its engine CPU time.
     finished: Option<(Arc<ReadLog>, Duration)>,
+    /// How long the last conversion to PDF took.
+    conversion: Duration,
+    /// The most recent one comes first.
+    earlier: VecDeque<EarlierBuild>,
 }
 
 impl DocumentBuilder {
@@ -210,6 +242,8 @@ impl DocumentBuilder {
             tools: BTreeMap::new(),
             last: None,
             finished: None,
+            conversion: Duration::ZERO,
+            earlier: VecDeque::new(),
         })
     }
 
@@ -252,16 +286,15 @@ impl DocumentBuilder {
         let changed = self.mirror.sync(sources)?;
         self.session.note_changes(&changed, self.mirror.files());
         self.session.check_installed_files();
+        if !changed.is_empty()
+            && let Some(report) = self.recall()?
+        {
+            return Ok(report);
+        }
         let mark = first_edit(&before, self.mirror.files(), &changed);
         let (mut passes, mut tools) = (Vec::new(), Vec::new());
         let mut edited = changed.clone();
-        // Other engines need another program to turn their output into a PDF.
-        if !matches!(
-            self.config.engine,
-            EngineKind::PdfLatex | EngineKind::LuaLatex
-        ) {
-            deliver = None;
-        }
+        let native = self.job_file(self.config.engine.output_extension());
         if let Some((run, report)) = self.last.take() {
             // The engine never sees a bibliography database, only its result.
             let updated = self.run_tools(&run, &mut tools, cancel);
@@ -286,7 +319,10 @@ impl DocumentBuilder {
         }
 
         // Drafts wait for edits, but not for files that the engine never reads.
-        let expected = self.finished.as_ref().map(|(_, total)| *total);
+        let expected = self
+            .finished
+            .as_ref()
+            .map(|(_, total)| *total + self.conversion / 2);
         edited.retain(|path| {
             self.finished
                 .as_ref()
@@ -301,7 +337,8 @@ impl DocumentBuilder {
                 .as_deref_mut()
                 .filter(|_| passes.is_empty())
                 .map(|deliver| DraftRequest {
-                    pdf: self.job_file("pdf"),
+                    output: native.clone(),
+                    converter: self.converter(),
                     edits: edit_ends(&before, self.mirror.files(), &edited),
                     expected,
                     deliver,
@@ -331,11 +368,9 @@ impl DocumentBuilder {
             updated.extend(self.drop_stale_outputs(&run)?);
             self.session.note_changes(&updated, self.mirror.files());
             converged = run.log.mismatches(self.mirror.files()).is_empty();
-            let produced = run
-                .written
-                .contains(&self.job_file(self.config.engine.output_extension()));
+            let produced = run.written.contains(&native);
             self.finished = Some((run.log.clone(), run.total));
-            let slow = run.total.saturating_sub(run.resumed_at) >= MIN_DRAFT_PASS;
+            let slow = run.total.saturating_sub(run.resumed_at) + self.conversion >= MIN_DRAFT_PASS;
             last_run = Some(run);
             if converged || !produced {
                 break;
@@ -343,20 +378,122 @@ impl DocumentBuilder {
             if slow
                 && passes.len() < self.config.max_passes
                 && let Some(deliver) = &mut deliver
-                && let Some(draft) = self.session.keep_draft(&self.job_file("pdf"))
+                && let Some(draft) = self.session.keep(&native)
             {
-                deliver(draft);
+                let converted = match self.converter() {
+                    None => true,
+                    Some(converter) => {
+                        let converted = converter(&draft, cancel);
+                        let _ = fs::remove_file(&draft);
+                        converted.is_ok()
+                    }
+                };
+                if converted {
+                    deliver(draft.with_extension("pdf"));
+                }
             }
         }
         let run = last_run.context("the document was never executed")?;
-        let report = self.report(&run, passes, tools, converged, cancel)?;
+        if run.written.contains(&native)
+            && let Some(converter) = self.converter()
+        {
+            let start = Instant::now();
+            converter(&self.mirror.root().join(&native), cancel)?;
+            self.conversion = start.elapsed();
+            tools.push(ToolReport {
+                program: match self.config.engine {
+                    EngineKind::LatexDvips => "dvips",
+                    _ => "xdvipdfmx",
+                }
+                .to_owned(),
+                wall_ms: self.conversion.as_secs_f64() * 1e3,
+                success: true,
+            });
+        }
+        let report = self.report(&run, passes, tools, converged);
+        if converged {
+            self.remember(&run, &report);
+        }
         self.last = converged.then(|| (run, report.clone()));
         Ok(report)
     }
 
+    /// Keeps a finished build for the case that its sources come back.
+    fn remember(&mut self, run: &FinishedRun, report: &BuildReport) {
+        let project = self.mirror.project().clone();
+        self.earlier.retain(|build| build.project != project);
+        let mut build = EarlierBuild {
+            project,
+            generated: self.mirror.generated(),
+            tools: self.tools.clone(),
+            run: run.clone(),
+            report: report.clone(),
+            outputs: Vec::new(),
+            bytes: 0,
+        };
+        for extension in PRESENTATION {
+            let output = self.job_file(extension);
+            if let Ok(metadata) = fs::metadata(self.mirror.root().join(&output)) {
+                let Some(kept) = self.session.keep(&output) else {
+                    return;
+                };
+                build.outputs.push((output, kept));
+                build.bytes += metadata.len();
+            }
+        }
+        self.earlier.push_front(build);
+        let mut bytes = 0;
+        let count = self
+            .earlier
+            .iter()
+            .take_while(|build| {
+                bytes += build.bytes;
+                bytes <= EARLIER_BUILD_BYTES
+            })
+            .count();
+        self.earlier.truncate(count.min(EARLIER_BUILDS));
+    }
+
+    /// Returns to an earlier build of exactly these sources.
+    fn recall(&mut self) -> Result<Option<BuildReport>, RunError> {
+        let position = self
+            .earlier
+            .iter()
+            .position(|build| build.project == *self.mirror.project());
+        let Some(build) = position.and_then(|position| self.earlier.remove(position)) else {
+            return Ok(None);
+        };
+        if !build.run.log.installed_files_hold(self.mirror.files()) {
+            return Ok(None);
+        }
+        let Some(restored) = self.mirror.restore_generated(&build.generated)? else {
+            return Ok(None);
+        };
+        self.session.note_changes(&restored, self.mirror.files());
+        for extension in PRESENTATION {
+            let output = self.job_file(extension);
+            match build.outputs.iter().find(|(path, _)| *path == output) {
+                Some((_, kept)) => self.mirror.place(&output, kept)?,
+                None => {
+                    let _ = fs::remove_file(self.mirror.root().join(&output));
+                }
+            }
+        }
+        self.tools = build.tools.clone();
+        self.finished = Some((build.run.log.clone(), build.run.total));
+        self.last = Some((build.run.clone(), build.report.clone()));
+        let report = BuildReport {
+            passes: Vec::new(),
+            tools: Vec::new(),
+            ..build.report.clone()
+        };
+        self.earlier.push_front(build);
+        Ok(Some(report))
+    }
+
     /// Presentation outputs are never read back, and hashing them is not free.
     fn is_presentation(&self, path: &Utf8Path) -> bool {
-        ["pdf", "log", "synctex", "xdv", "dvi", "fls"]
+        PRESENTATION
             .iter()
             .any(|extension| path == self.job_file(extension))
     }
@@ -570,36 +707,15 @@ impl DocumentBuilder {
         &self,
         run: &FinishedRun,
         passes: Vec<PassReport>,
-        mut tools: Vec<ToolReport>,
+        tools: Vec<ToolReport>,
         converged: bool,
-        cancel: &Cancel,
-    ) -> Result<BuildReport, RunError> {
+    ) -> BuildReport {
         let root = self.mirror.root();
         let native = self.job_file(self.config.engine.output_extension());
-        let mut pdf = None;
-        if run.written.contains(&native) {
-            for (program, args) in self.converters() {
-                let start = Instant::now();
-                let success = run_command(
-                    Command::new(program)
-                        .args(args)
-                        .env("SOURCE_DATE_EPOCH", self.session.epoch().to_string())
-                        .current_dir(root.join(&self.config.directory)),
-                    cancel,
-                )?;
-                tools.push(ToolReport {
-                    program: program.to_owned(),
-                    wall_ms: start.elapsed().as_secs_f64() * 1e3,
-                    success,
-                });
-                if !success {
-                    return Err(RunError::Other(anyhow::anyhow!(
-                        "`{program}` could not convert the engine output to PDF"
-                    )));
-                }
-            }
-            pdf = Some(root.join(self.job_file("pdf")));
-        }
+        let pdf = run
+            .written
+            .contains(&native)
+            .then(|| root.join(self.job_file("pdf")));
         let transcript = fs::read(root.join(self.job_file("log")))
             .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
             .unwrap_or_default();
@@ -638,7 +754,7 @@ impl DocumentBuilder {
                 inputs.insert(path.clone());
             }
         }
-        Ok(BuildReport {
+        BuildReport {
             pdf,
             synctex: synctex.exists().then_some(synctex),
             messages,
@@ -648,26 +764,48 @@ impl DocumentBuilder {
             tools,
             converged,
             unchanged: false,
-        })
+        }
     }
 
-    fn converters(&self) -> Vec<(&'static str, Vec<String>)> {
-        let stem = self.config.toplevel.file_stem().unwrap_or("texput");
-        let file = |extension: &str| format!("{stem}.{extension}");
-        match self.config.engine {
-            EngineKind::PdfLatex | EngineKind::LuaLatex => Vec::new(),
-            EngineKind::XeLatex => vec![(
-                "xdvipdfmx",
-                vec!["-q".into(), "-o".into(), file("pdf"), file("xdv")],
-            )],
-            EngineKind::LatexDvips => vec![
-                (
-                    "dvips",
-                    vec!["-q".into(), "-o".into(), file("ps"), file("dvi")],
-                ),
-                ("ps2pdf", vec![file("ps"), file("pdf")]),
+    /// Other engines need another program to turn their output into a PDF.
+    fn converter(&self) -> Option<Converter> {
+        let steps: &[(&str, &[&str])] = match self.config.engine {
+            EngineKind::PdfLatex | EngineKind::LuaLatex => return None,
+            EngineKind::XeLatex => &[("xdvipdfmx", &["-q", "-o", ".pdf", ".xdv"])],
+            EngineKind::LatexDvips => &[
+                ("dvips", &["-q", "-o", ".ps", ".dvi"]),
+                ("ps2pdf", &[".ps", ".pdf"]),
             ],
-        }
+        };
+        let directory = self.mirror.root().join(&self.config.directory);
+        let environment = self.session.converter_environment();
+        Some(Arc::new(move |native, cancel| {
+            // The names of these files can end up in the PDF.
+            let native = native.strip_prefix(&directory).unwrap_or(native);
+            // The programs truncate in place, and the file may be kept elsewhere.
+            let _ = fs::remove_file(directory.join(native.with_extension("pdf")));
+            for (program, arguments) in steps {
+                let mut command = Command::new(program);
+                command
+                    .current_dir(&directory)
+                    .envs(environment.iter().map(|(name, value)| (name, value)));
+                for argument in *arguments {
+                    match argument.strip_prefix('.') {
+                        Some(extension) => command.arg(native.with_extension(extension)),
+                        None => command.arg(argument),
+                    };
+                }
+                if !run_command(&mut command, cancel)? {
+                    return Err(RunError::Other(anyhow::anyhow!(
+                        "`{program}` could not convert the engine output to PDF"
+                    )));
+                }
+            }
+            if steps.len() > 1 {
+                let _ = fs::remove_file(directory.join(native.with_extension("ps")));
+            }
+            Ok(())
+        }))
     }
 }
 

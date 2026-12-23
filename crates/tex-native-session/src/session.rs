@@ -5,7 +5,7 @@ use std::{
     fs,
     io::{self, Read, Write},
     os::unix::net::{UnixListener, UnixStream},
-    path::Path,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
         Arc,
@@ -179,6 +179,14 @@ impl ReadLog {
             .collect()
     }
 
+    /// Whether every installed file is still the one that was read.
+    pub fn installed_files_hold(&self, files: &FileMap) -> bool {
+        self.entries
+            .iter()
+            .filter(|(_, dependency)| matches!(dependency.observed, Observation::System(..)))
+            .all(|(path, _)| self.holds(path, files))
+    }
+
     /// Project files whose content was read, relative to the project root.
     pub fn project_inputs(&self) -> impl Iterator<Item = &Utf8Path> {
         self.entries.iter().filter_map(|(path, dependency)| {
@@ -269,6 +277,11 @@ enum Event {
     Closed {
         run: u64,
     },
+    /// The PDF of a draft whose engine needs a converter.
+    Converted {
+        run: u64,
+        pdf: Option<Utf8PathBuf>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -336,13 +349,22 @@ const DRAFT_ENDING: &str = "\\global\\output{\\setbox0\\box255 \\deadcycles0 }\n
     \\endgroup\\egroup\\endgroup\\egroup\\csname @@end\\endcsname\n\
     \\endgroup\\egroup\\endgroup\\egroup\\endgroup\\egroup\\csname @@end\\endcsname\n";
 
+/// Directory of the compressed images that engines keep for later runs.
+const PACKED: &str = "packed";
+const PACKED_BYTES: u64 = 256 << 20;
+
 /// A draft run only writes the pages it inherits.
 const DRAFT_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// Turns the output of an engine into a PDF next to it.
+pub type Converter = Arc<dyn Fn(&Utf8Path, &Cancel) -> Result<(), RunError> + Send + Sync>;
+
 /// Asks a run for its first pages while it is still working on later ones.
 pub struct DraftRequest<'a> {
-    /// The PDF that the engine writes, relative to the project root.
-    pub pdf: Utf8PathBuf,
+    /// The document that the engine writes, relative to the project root.
+    pub output: Utf8PathBuf,
+    /// Needed if that is not a PDF.
+    pub converter: Option<Converter>,
     /// Edited files and the ends of their edited ranges. No draft is made before
     /// all of them have been read.
     pub edits: Vec<(Utf8PathBuf, usize)>,
@@ -369,6 +391,8 @@ struct ActiveDraft {
     path: Utf8PathBuf,
     deadline: Instant,
     process: Option<(Pid, UnixStream)>,
+    /// Stops the conversion.
+    cancel: Cancel,
 }
 
 impl<'a> Drafts<'a> {
@@ -426,6 +450,8 @@ impl<'a> Drafts<'a> {
             if let Some((pid, _)) = draft.process {
                 let _ = rustix::process::kill_process(pid, Signal::KILL);
             }
+            // A conversion removes its own files.
+            draft.cancel.cancel();
             let _ = fs::remove_file(&draft.path);
         }
     }
@@ -439,6 +465,7 @@ pub struct EngineSession {
     // Holds the socket and shim for as long as any engine process can need them.
     runtime: tempfile::TempDir,
     events: Receiver<Event>,
+    sender: Sender<Event>,
     acceptor: Option<JoinHandle<()>>,
     closing: Arc<AtomicBool>,
     checkpoints: Vec<Checkpoint>,
@@ -462,10 +489,11 @@ impl EngineSession {
             .context("failed to create engine control socket")?;
         #[cfg(native_checkpoints)]
         fs::write(runtime.path().join("forkserver.so"), SHIM)?;
+        fs::create_dir(runtime.path().join(PACKED))?;
         let (sender, events) = channel();
         let closing = Arc::new(AtomicBool::new(false));
         let acceptor = {
-            let closing = closing.clone();
+            let (closing, sender) = (closing.clone(), sender.clone());
             std::thread::Builder::new()
                 .name("latexd-engine-events".into())
                 .spawn(move || accept_engines(&listener, &sender, &closing))?
@@ -478,6 +506,7 @@ impl EngineSession {
             epoch: local_epoch(),
             runtime,
             events,
+            sender,
             acceptor: Some(acceptor),
             closing,
             checkpoints: Vec::new(),
@@ -575,14 +604,15 @@ impl EngineSession {
         self.run_cold(files, start, drafts, cancel)
     }
 
-    /// Keeps the output of a finished pass, which the next one would replace.
-    pub fn keep_draft(&mut self, pdf: &Utf8Path) -> Option<Utf8PathBuf> {
+    /// Keeps an output of a finished pass, which the next one would replace.
+    pub fn keep(&mut self, output: &Utf8Path) -> Option<Utf8PathBuf> {
+        let extension = output.extension().unwrap_or_default();
         let path = self
             .runtime
             .path()
-            .join(format!("draft-{}.pdf", self.next_run));
+            .join(format!("kept-{}.{extension}", self.next_run));
         self.next_run += 1;
-        let source = self.root.join(pdf);
+        let source = self.root.join(output);
         // Checkpointed engines replace outputs by renaming.
         let kept = if self.use_checkpoints {
             fs::hard_link(&source, &path).or_else(|_| fs::copy(&source, &path).map(|_| ()))
@@ -591,6 +621,16 @@ impl EngineSession {
         };
         kept.ok()?;
         Utf8PathBuf::from_path_buf(path).ok()
+    }
+
+    /// Lets a converter reuse compressed images, as the engines do.
+    pub fn converter_environment(&self) -> Vec<(&'static str, PathBuf)> {
+        let mut environment = vec![("SOURCE_DATE_EPOCH", self.epoch.to_string().into())];
+        if self.use_checkpoints {
+            environment.push(("LD_PRELOAD", self.runtime.path().join("forkserver.so")));
+            environment.push(("LATEXD_SESSION_PACKED", self.runtime.path().join(PACKED)));
+        }
+        environment
     }
 
     fn deepest_valid(&self) -> Option<usize> {
@@ -637,6 +677,7 @@ impl EngineSession {
                 .env("LD_PRELOAD", self.runtime.path().join("forkserver.so"))
                 .env("LATEXD_SESSION_SOCKET", self.runtime.path().join("socket"))
                 .env("LATEXD_SESSION_ROOT", &self.root)
+                .env("LATEXD_SESSION_PACKED", self.runtime.path().join(PACKED))
                 .env("LATEXD_SESSION_RUN", run.to_string())
                 .env(
                     "LATEXD_SESSION_INTERVAL",
@@ -740,12 +781,32 @@ impl EngineSession {
                     if let Some(drafts) = &mut drafts
                         && let Some(draft) = drafts.active.take_if(|draft| draft.run == ended)
                     {
-                        // The engine writes no PDF after a fatal error.
+                        // The engine writes no document after a fatal error.
                         let usable = draft.path.is_file();
                         tracing::debug!(usable, "a draft run ended");
                         if usable {
-                            (drafts.request.deliver)(draft.path);
+                            match &drafts.request.converter {
+                                None => (drafts.request.deliver)(draft.path),
+                                Some(converter) => {
+                                    convert_draft(converter, &draft, &self.sender);
+                                    drafts.active = Some(ActiveDraft {
+                                        process: None,
+                                        ..draft
+                                    });
+                                }
+                            }
                         }
+                    }
+                }
+                Event::Converted { run: ended, pdf } => {
+                    if let Some(drafts) = &mut drafts
+                        && drafts.active.take_if(|draft| draft.run == ended).is_some()
+                    {
+                        if let Some(pdf) = pdf {
+                            (drafts.request.deliver)(pdf);
+                        }
+                    } else if let Some(pdf) = pdf {
+                        let _ = fs::remove_file(pdf);
                     }
                 }
                 Event::Checkpoint {
@@ -764,17 +825,16 @@ impl EngineSession {
                     {
                         let draft = self.next_run;
                         self.next_run += 1;
+                        let output = &drafts.request.output;
+                        let extension = output.extension().unwrap_or_default();
                         let path = Utf8PathBuf::from_path_buf(
-                            self.runtime.path().join(format!("draft-{draft}.pdf")),
+                            self.runtime
+                                .path()
+                                .join(format!("draft-{draft}.{extension}")),
                         );
                         if let Ok(path) = path
-                            && resume(
-                                &mut checkpoint.stream,
-                                draft,
-                                None,
-                                Some((&path, &drafts.request.pdf)),
-                            )
-                            .is_ok()
+                            && resume(&mut checkpoint.stream, draft, None, Some((&path, output)))
+                                .is_ok()
                         {
                             tracing::debug!(pages, ?cost, "started a draft run");
                             // Each draft shows about twice the progress of the last,
@@ -787,6 +847,7 @@ impl EngineSession {
                                 path,
                                 deadline: Instant::now() + DRAFT_TIMEOUT,
                                 process: None,
+                                cancel: Cancel::default(),
                             });
                         }
                     }
@@ -812,6 +873,7 @@ impl EngineSession {
             let _ = child.wait();
         }
         self.enforce_limit();
+        remove_least_recent(&self.runtime.path().join(PACKED), PACKED_BYTES);
         result
     }
 
@@ -925,7 +987,10 @@ impl EngineSession {
                         let _ = rustix::process::kill_process(pid, Signal::KILL);
                     }
                 }
-                Event::Finished { .. } | Event::Closed { .. } => {}
+                Event::Converted { pdf: Some(pdf), .. } => {
+                    let _ = fs::remove_file(pdf);
+                }
+                Event::Finished { .. } | Event::Closed { .. } | Event::Converted { .. } => {}
             }
         }
     }
@@ -1080,6 +1145,25 @@ impl Drop for EngineSession {
     }
 }
 
+/// Converts a finished draft next to the run that goes on.
+fn convert_draft(converter: &Converter, draft: &ActiveDraft, events: &Sender<Event>) {
+    let (converter, events) = (converter.clone(), events.clone());
+    let (run, path, cancel) = (draft.run, draft.path.clone(), draft.cancel.clone());
+    std::thread::spawn(move || {
+        let result = converter(&path, &cancel);
+        let pdf = path.with_extension("pdf");
+        let _ = fs::remove_file(path);
+        let usable = result.is_ok() && !cancel.is_cancelled();
+        if !usable {
+            let _ = fs::remove_file(&pdf);
+        }
+        let _ = events.send(Event::Converted {
+            run,
+            pdf: usable.then_some(pdf),
+        });
+    });
+}
+
 /// Continues from a checkpoint, or ends the document there and stores its PDF
 /// at the first path of `draft`.
 fn resume(
@@ -1115,6 +1199,27 @@ fn read_frame(stream: &mut UnixStream) -> io::Result<Vec<u8>> {
     let mut frame = vec![0; length];
     stream.read_exact(&mut frame)?;
     Ok(frame)
+}
+
+/// Removes the files that were not used for longest, until the others fit.
+fn remove_least_recent(directory: &Path, limit: u64) {
+    let mut files = fs::read_dir(directory)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let metadata = entry.metadata().ok()?;
+            Some((metadata.modified().ok()?, metadata.len(), entry.path()))
+        })
+        .collect::<Vec<_>>();
+    files.sort_by(|left, right| right.cmp(left));
+    let mut total = 0;
+    for (_, size, path) in files {
+        total += size;
+        if total > limit {
+            let _ = fs::remove_file(path);
+        }
+    }
 }
 
 /// Removes the directories of sessions whose process was killed. Nothing listens
@@ -1197,6 +1302,27 @@ fn accept_engines(listener: &UnixListener, events: &Sender<Event>, closing: &Ato
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn files_that_were_used_last_are_kept() {
+        let directory = tempfile::tempdir().unwrap();
+        let start = SystemTime::now() - Duration::from_secs(60);
+        for (name, age) in [("old", 0), ("new", 20), ("middle", 10)] {
+            let path = directory.path().join(name);
+            fs::write(&path, [0; 100]).unwrap();
+            fs::File::open(&path)
+                .unwrap()
+                .set_modified(start + Duration::from_secs(age))
+                .unwrap();
+        }
+        let exists = |name: &str| directory.path().join(name).exists();
+        remove_least_recent(directory.path(), 300);
+        assert!(exists("old") && exists("middle") && exists("new"));
+        remove_least_recent(directory.path(), 250);
+        assert!(!exists("old") && exists("middle") && exists("new"));
+        remove_least_recent(directory.path(), 99);
+        assert!(!exists("middle") && !exists("new"));
+    }
 
     #[test]
     fn only_runtimes_without_a_listener_are_removed() {

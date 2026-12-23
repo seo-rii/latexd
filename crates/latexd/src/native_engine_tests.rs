@@ -237,6 +237,25 @@ async fn native_builds_with_errors_are_published_with_their_location() {
 
 #[tokio::test]
 #[ignore = "requires installed pdflatex"]
+async fn native_builds_read_files_that_a_manifest_calls_ignored() {
+    let manifest = r#"{"spec_version": 1, "sources": [
+        {"filename": "paper.tex", "usage": "toplevel"},
+        {"filename": "figure.md5", "usage": "ignore"}
+    ], "process": {"compiler": "pdflatex"}}"#;
+    let source = "\\documentclass{article}\\begin{document}One.\n\
+                  \\IfFileExists{figure.md5}{\\newpage Two.}{}\\end{document}\n";
+    let mut daemon = Daemon::start(&[
+        ("00README.json", manifest),
+        ("paper.tex", source),
+        ("figure.md5", "made in advance"),
+    ]);
+    daemon.save("paper.tex", source);
+    daemon.committed().await;
+    assert_eq!(daemon.state.live.read().await.page_metadata.len(), 2);
+}
+
+#[tokio::test]
+#[ignore = "requires installed pdflatex"]
 async fn native_builds_stop_when_their_input_changes_again() {
     let source = linked_pages(3);
     let mut daemon = Daemon::start(&[("main.tex", &source)]);
