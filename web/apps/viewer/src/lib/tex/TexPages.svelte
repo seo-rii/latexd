@@ -122,16 +122,22 @@
       holder.style.setProperty("--scale-round-y", "1px");
       holder.replaceChildren(canvas);
       drawn.set(index, { source, width });
+      source.drawing += 1;
       void pdfPageLayers(await engine!, page, size, (annotation) => link(source, annotation)).then((additions) => {
         if (canvas.parentNode === holder) {
           holder.append(...additions);
         }
-      }, () => {});
+      }, () => {}).finally(() => release(source));
     } finally {
-      source.drawing -= 1;
-      if (!layers.includes(source) && !source.drawing) {
-        void source.task.destroy();
-      }
+      release(source);
+    }
+  }
+
+  /** Closes a document that is no longer shown when the last page of it is done. */
+  function release(source: Opened) {
+    source.drawing -= 1;
+    if (!layers.includes(source) && !source.drawing) {
+      void source.task.destroy();
     }
   }
 

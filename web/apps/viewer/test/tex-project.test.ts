@@ -9,10 +9,10 @@ import { gzipSync } from "node:zlib";
 import { unpack, zip } from "../src/lib/tex/archive.ts";
 import { TexClient, type TexWorker } from "../src/lib/tex/client.ts";
 import { Drafts, editsOf } from "../src/lib/tex/drafts.ts";
-import { messagesOf } from "../src/lib/tex/engine.ts";
+import { bibliographyMessages, messagesOf } from "../src/lib/tex/engine.ts";
 import { ImageStore } from "../src/lib/tex/images.ts";
 import { PackedLibrary } from "../src/lib/tex/library.ts";
-import { programOf } from "../src/lib/tex/programs.ts";
+import { programOf, usesBiber } from "../src/lib/tex/programs.ts";
 import { decode, encode, entriesOf, isEditable, isIgnored } from "../src/lib/tex/project.ts";
 import type { TexRequest, TexResponse, TexResult } from "../src/lib/tex/protocol.ts";
 import { SyncTex } from "../src/lib/tex/synctex.ts";
@@ -83,6 +83,35 @@ test("errors name a place in the document, and errors in packages do not", () =>
     { severity: "error", text: "Missing number, treated as zero.", file: null, line: null },
     { severity: "warning", text: "Token not allowed in a PDF string (Unicode).", file: null, line: null },
     { severity: "error", text: "Emergency stop.", file: null, line: null }
+  ]);
+});
+
+test("Biber is expected for BibLaTeX, unless it is told to use BibTeX", () => {
+  const uses = (preamble: string, more: Record<string, Uint8Array> = { "refs.bib": bytes("") }) => (
+    usesBiber({ "main.tex": bytes(preamble), ...more })
+  );
+  assert.equal(uses("\\usepackage{biblatex}"), true);
+  assert.equal(uses("\\usepackage[backend = biber,\n  style=apa]{csquotes, biblatex}"), true);
+  assert.equal(uses("\\input{preamble}", { "refs.bib": bytes(""), "my.sty": bytes("\\RequirePackage{biblatex}") }), true);
+  assert.equal(uses("\\usepackage[backend=bibtex]{biblatex}"), false);
+  assert.equal(uses("\\usepackage{natib} % or biblatex"), false);
+  assert.equal(uses("\\usepackage{biblatex}", {}), false);
+});
+
+test("problems of a bibliography are shown where they are", () => {
+  const nameOf = (path: string) => (path === "sources/refs.bib" ? "sources/refs.bib" : null);
+  assert.deepEqual(bibliographyMessages("The style file: plain.bst\nWarning--empty year in knuth", nameOf), [
+    { severity: "warning", text: "BibTeX: empty year in knuth", file: null, line: null }
+  ]);
+  assert.deepEqual(bibliographyMessages([
+    "INFO - Reading 'main.bcf'",
+    "WARN - I didn't find a database entry for 'nobody' (section 0)",
+    "INFO - Found BibTeX data source 'sources/refs.bib'",
+    "ERROR - BibTeX subsystem: /work/biber_tmp_x/1a2b_42.utf8, line 12, syntax error: found \"(\", expected \",\"",
+    "INFO - ERRORS: 1"
+  ].join("\n"), nameOf), [
+    { severity: "warning", text: "Biber: I didn't find a database entry for 'nobody' (section 0)", file: null, line: null },
+    { severity: "error", text: "Biber: syntax error: found \"(\", expected \",\"", file: "sources/refs.bib", line: 12 }
   ]);
 });
 

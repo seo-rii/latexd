@@ -1,6 +1,6 @@
 # TeX for WebAssembly
 
-The browser-only viewer builds documents with pdfTeX, XeTeX and LuaTeX themselves, compiled for WebAssembly. The
+The browser-only viewer builds documents with pdfTeX, XeTeX, LuaTeX, BibTeX and Biber themselves, compiled for WebAssembly. The
 daemon uses the same pdfTeX on macOS and Windows, where it cannot copy a running process. This directory holds what is needed
 to compile it. The result is not part of the repository.
 
@@ -13,7 +13,7 @@ sudo apt-get install --no-install-recommends clang lld llvm wasi-libc libclang-r
   texlive-fonts-recommended texlive-fonts-extra texlive-plain-generic \
   texlive-lang-korean texlive-lang-european texlive-lang-french texlive-lang-german \
   texlive-lang-italian texlive-lang-portuguese texlive-lang-spanish \
-  texlive-xetex texlive-luatex cm-super lmodern tex-gyre fonts-lmodern fonts-texgyre fonts-texgyre-math \
+  texlive-xetex texlive-luatex biber cm-super lmodern tex-gyre fonts-lmodern fonts-texgyre fonts-texgyre-math \
   texlive-fonts-extra-links fontconfig
 ```
 
@@ -52,6 +52,11 @@ The last step writes `web/apps/viewer/static/tex`. A viewer that is built for th
   replaces the parts of LuaTeX that need sockets or call functions of other programs.
 - XeTeX does not write PDF. xdvipdfmx makes it from the output. It leaves out PostScript figures, because there is
   no Ghostscript.
+- `engines/biber.sh` compiles Perl with the modules of Biber that have parts in C into one program. It builds Perl for
+  this machine first, which writes some of the C code, and changes the configuration with `biber/config.sh`. The parts
+  in Perl are those of the installed packages, without their manuals. `biber/lib` replaces modules that call other
+  programs or make numbers from the time. `biber/start.pl` loads what every bibliography needs. The memory after that
+  is the start of all runs, so only the first one takes longer.
 - `build-tex.mjs` generates the LaTeX formats and puts packages and fonts into packs. The core packs have what the
   example, `common.tex` and `common-unicode.tex` use. The others are fetched when a document first asks for a file
   in them. LuaLaTeX prepares every font before its first use. The results for common fonts are in the packs.
@@ -60,7 +65,7 @@ The last step writes `web/apps/viewer/static/tex`. A viewer that is built for th
   `crates/tex-native-session/src/portable` does this.
 - `web/apps/viewer/src/lib/tex/programs.ts` decides which program a document needs, by the same rules as the daemon.
 - `web/apps/viewer/src/lib/tex/engine.ts` decides when to take checkpoints and which one still fits the
-  edited project, and runs TeX and BibTeX until the references are settled. A long build shows its finished
+  edited project, and runs TeX and BibTeX or Biber until the references are settled. A long build shows its finished
   pages early. `drafts.ts` decides when, and a copy of the engine that is told to end the document there writes them.
 
 The page never waits for the engine, which runs in a worker. At every checkpoint the worker looks for a newer

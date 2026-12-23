@@ -7,8 +7,8 @@ export type TexIndex = {
   /** Compiled programs by their name, such as `pdftex`. */
   modules: Record<string, { name: string; size: number }>;
   environment: Record<string, string>;
-  /** The packs with the format, and with what common documents use. They are loaded at the start. */
-  cores: Record<TexProgram, number[]>;
+  /** The packs with what a program needs for common documents. They are loaded with it. */
+  cores: Record<TexProgram | "biber", number[]>;
   packs: { name: string; size: number; directories: [string, (string | number)[]][] }[];
 };
 

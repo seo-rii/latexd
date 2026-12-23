@@ -88,9 +88,9 @@ pdf.js and exchanges only the pages that changed.
 ### Where a process cannot be copied
 
 Windows has no `fork`, macOS does not preload libraries into programs that are signed with
-the hardened runtime, and a browser starts no programs at all. There, pdfTeX itself runs as
-WebAssembly: in the daemon with [wasmtime](https://wasmtime.dev), in the browser-only viewer
-in a worker. The host plays the operating system and hands out input files line by line. All
+the hardened runtime, and a browser starts no programs at all. There, the engine itself runs
+as WebAssembly: pdfTeX in the daemon with [wasmtime](https://wasmtime.dev), and pdfTeX,
+XeTeX, or LuaTeX in the browser-only viewer in a worker. The host plays the operating system and hands out input files line by line. All
 that such an engine knows is one block of memory, so a copy of it is a checkpoint, together
 with the open files. Checkpoints share the parts that are equal.
 
@@ -98,7 +98,9 @@ A copy of the memory does not include the stack of calls. We first unwound and r
 with Binaryen's Asyncify, which made TeX more than twice as slow. Now the main loop of TeX
 calls the host when it has read a line. There, TeX keeps everything in global variables, so
 nothing on the stack is needed again. This call is the only change to pdfTeX
-([`between_lines.sed`](../web/tex/between_lines.sed)). No checkpoint is possible while TeX
+([`between_lines.sed`](../web/tex/between_lines.sed)). XeTeX has the same main loop. That of
+LuaTeX is written in C, and Lua code can run TeX inside of a call, so it calls the host only
+when no such call is active. No checkpoint is possible while TeX
 collects the argument of a macro, so an edit there continues from a line before the macro.
 The same rules for passes, drafts, and images apply as on Linux.
 
@@ -108,11 +110,16 @@ and has its LaTeX format, which happens once, documents are typeset with the ins
 engine. A document that starts another program, such as `kpsewhich` through `\input|`, goes
 back to the installed engine too. BibTeX and biber are always the installed ones.
 
+In the browser, XeTeX is followed by `xdvipdfmx`, and a document with BibLaTeX by Biber.
+Biber is a Perl program, so the site has Perl with the compiled parts of Biber's modules in
+one WebAssembly file. Loading the modules takes longer than most bibliographies. The memory
+after that is kept, and every run starts from it.
+
 The worker in the browser looks for messages at each checkpoint. A newer version of the
 project stops the running build, unless neither it nor the build before has shown a page.
 Someone who types without a pause therefore still sees pages change.
-[`web/tex/README.md`](../web/tex/README.md) describes the parts. pdfTeX is licensed under
-the GPL. It is a separate program next to the daemon and the viewer, and
+[`web/tex/README.md`](../web/tex/README.md) describes the parts. pdfTeX and LuaTeX are licensed
+under the GPL. All of these are separate programs next to the daemon and the viewer, and
 [`NOTICE.txt`](../web/tex/NOTICE.txt) points to its sources.
 
 ## Evidence
@@ -160,8 +167,14 @@ the median and after 0.51 in nine of ten cases, and the complete document after 
 1.31. In a paper with large images, an edit near the start took 1.5 to 1.9 seconds, where
 one pass from the beginning takes 53, and the edited page came after 0.13 to 0.32.
 
-On macOS and Windows, CI compares repeated builds of small documents with clean builds, and
-tests what the daemon publishes. We have not measured papers there.
+Biber in the browser wrote the same `.bbl` files, byte for byte, as the installed one for the
+54 control files in the tests of Biber 2.19. None of the papers uses BibLaTeX.
+
+For macOS and Windows, we ran 24 papers with 6 edits each through the daemon's own copy of
+pdfTeX on Linux. All 144 edits were identical to clean builds and took 0.65 seconds in the
+median and 2.2 in nine of ten cases. On the systems themselves, CI compares edits of small
+documents with clean builds, requires that they continue from checkpoints, and tests what the
+daemon publishes. We have not measured papers there.
 
 The papers are not in the repository. To repeat the checks:
 
@@ -181,8 +194,9 @@ In the order in which we expect it to matter:
    behind it. Finished pages appear at least every second, but nothing appears while TeX
    computes a figure. In one of the papers, two plots take nine seconds. The `external`
    library of TikZ avoids this, and needs shell escape.
-2. **Other engines for WebAssembly.** XeLaTeX and LuaLaTeX start from the beginning on macOS
-   and Windows, and they and biber are missing in the browser.
+2. **Other engines for WebAssembly in the daemon.** XeLaTeX and LuaLaTeX start from the
+   beginning on macOS and Windows. The engines of the browser would have to find the fonts of
+   the system there.
 
 ## Known limits
 
@@ -193,5 +207,8 @@ In the order in which we expect it to matter:
   `latex` and dvips, such as one with PSTricks, is recognized only by the first two.
 - Shell escape stays off, so documents that need it (`minted`, for example) build
   only if they ship the generated files.
+- In the browser, only English is hyphenated by patterns, XeLaTeX leaves out PostScript
+  figures, because there is no Ghostscript, and Biber does not read databases in the older
+  encodings of Chinese, Japanese, and Korean.
 - The preview requires the same packages as a build on the command line. Missing
   packages are reported as diagnostics.

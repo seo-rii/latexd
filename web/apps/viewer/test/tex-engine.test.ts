@@ -165,6 +165,44 @@ test("a file is found when its name is written in another case, and a better one
   assert.deepEqual([second.messages, find(second)], [[], "One.tex"]);
 });
 
+test("BibLaTeX gets its bibliography from Biber", { skip: missing }, async () => {
+  const create = load();
+  const encode = (text: string) => new TextEncoder().encode(text);
+  const files = (body: string, year: number, more = "") => ({
+    "main.tex": encode([
+      "\\documentclass{article}", "\\usepackage[T1]{fontenc}",
+      "\\usepackage[backend=biber,style=authoryear]{biblatex}", "\\addbibresource{refs.bib}",
+      "\\begin{document}", body, "\\printbibliography", "\\end{document}"
+    ].join("\n")),
+    "refs.bib": encode([
+      `@book{knuth, author = {Donald E. Knuth}, title = {The {\\TeX}book}, publisher = {Addison-Wesley}, year = ${year}}`,
+      `@article{lamport, author = {Leslie Lamport and Éva Müller}, title = {On “Time”}, journal = {J. ACM}, date = {1978-07}}${more}`
+    ].join("\n"))
+  });
+  const engine = create();
+  const build = async (project: ReturnType<typeof files>) => {
+    const built = (await engine.build(project, "main.tex", { now: NOW }))!;
+    const clean = (await create().build(project, "main.tex", { now: NOW }))!;
+    assert.equal(stable(built.pdf) === stable(clean.pdf), true);
+    return { ...built, text: (await pageTexts(built.pdf!)).join(" ") };
+  };
+  const first = await build(files("See \\textcite{knuth}.", 1984));
+  assert.deepEqual(first.messages, []);
+  assert.match(first.text, /See Knuth \(1984\)\..*Knuth, Donald E\. \(1984\)\. The TEXbook\. Addison-Wesley\./);
+  // Another citation, and then another database.
+  const second = await build(files("See \\textcite{knuth} and \\textcite{lamport}.", 1984));
+  assert.match(second.text, /and Lamport and Müller \(1978\)\..*Lamport, Leslie and Éva Müller \(July 1978\)/);
+  const third = await build(files("See \\textcite{knuth} and \\textcite{lamport}.", 1986));
+  assert.match(third.text, /See Knuth \(1986\)/);
+  const { messages } = await build(files("See \\textcite{knuth}.", 1986, "\n@book{broken, title = {No end}"));
+  assert.deepEqual(messages.filter(({ severity }) => severity === "error"), [{
+    severity: "error",
+    text: 'Biber: syntax error: at end of input, expected end of entry ("}" or ")") (skipping to next "@")',
+    file: "refs.bib",
+    line: 3
+  }]);
+});
+
 test("a missing package is reported", { skip: missing }, async () => {
   const { pdf, messages } = (await load()().build({
     "main.tex": new TextEncoder().encode("\\documentclass{article}\n\\usepackage{nosuchpackage}\n\\begin{document}x\\end{document}")

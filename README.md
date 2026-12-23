@@ -20,7 +20,7 @@ the other engines typeset every edit from the start. See
 [the decision and its measurements](./docs/adr-native-engine-checkpoints.md).
 
 The [viewer on GitHub Pages](https://seorii.page/latexd/) does the same without
-any installation, with pdfTeX compiled for WebAssembly.
+any installation, with pdfTeX, XeTeX, LuaTeX, BibTeX, and Biber compiled for WebAssembly.
 
 The internal compiler needs no TeX installation. It can process a growing subset
 of arXiv-like projects, but it remains a structured compatibility renderer
@@ -51,8 +51,8 @@ tracked in [`docs/math-rendering-plan.md`](./docs/math-rendering-plan.md).
 - Browser preview shell with WebSocket updates and source-preview bridge flows.
 - Incremental previews with unmodified TeX engines, including BibTeX and biber,
   that show finished pages while a slow build is still running.
-- Browser-only editor and preview with pdfTeX, BibTeX, and the packages of TeX
-  Live in WebAssembly.
+- Browser-only editor and preview with pdfLaTeX, XeLaTeX, LuaLaTeX, BibTeX, Biber,
+  and the packages of TeX Live in WebAssembly.
 - Internal TeX lexer, token model, VM, mini LaTeX bootstrap, semantic aux scan,
   Document IR, page layout, and structured PDF/SVG output.
 - Checkpoint and page-reuse infrastructure for incremental rebuild work.

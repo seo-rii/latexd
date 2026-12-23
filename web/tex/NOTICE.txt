@@ -9,9 +9,15 @@ These programs of TeX Live 2023 are compiled for WebAssembly:
     xdvipdfmx-*.wasm                     xdvipdfmx                           GPL, version 2 or later
     bibtex-*.wasm                        BibTeX                              Knuth's license for TeX
 
-They are linked with kpathsea (LGPL), libpng and zlib. XeTeX is also linked with ICU (Unicode License), HarfBuzz (MIT),
+This one runs Biber 2.19 (Artistic License 2.0):
+
+    biber-*.wasm                         Perl 5.38, with modules             Artistic License or GPL, version 1 or later
+
+The first ones are linked with kpathsea (LGPL), libpng and zlib. XeTeX is also linked with ICU (Unicode License), HarfBuzz (MIT),
 Graphite2 (LGPL, version 2.1 or later), FreeType (FreeType License) and TECkit (LGPL, version 2.1 or later), and LuaTeX
-with HarfBuzz and Graphite2. The complete source code is that of the source packages of Ubuntu 24.04:
+with HarfBuzz and Graphite2. Perl is linked with libxml2 (MIT), btparse (LGPL, version 2 or later), sombok (Artistic
+License or GPL) and the compiled parts of modules that have the license of Perl, of DateTime (Artistic License 2.0)
+and of List::MoreUtils (Apache License 2.0). The complete source code is that of the source packages of Ubuntu 24.04:
 
     https://launchpad.net/ubuntu/noble/+source/texlive-bin
     https://launchpad.net/ubuntu/noble/+source/zlib
@@ -21,6 +27,15 @@ with HarfBuzz and Graphite2. The complete source code is that of the source pack
     https://launchpad.net/ubuntu/noble/+source/graphite2
     https://launchpad.net/ubuntu/noble/+source/freetype
     https://launchpad.net/ubuntu/noble/+source/teckit
+    https://launchpad.net/ubuntu/noble/+source/perl
+    https://launchpad.net/ubuntu/noble/+source/biber
+    https://launchpad.net/ubuntu/noble/+source/libxml2
+    https://launchpad.net/ubuntu/noble/+source/sombok
+    https://launchpad.net/ubuntu/noble/+source/libtext-bibtex-perl
+
+and of the packages with names that end with -perl in this list,
+
+    https://github.com/seo-rii/latexd/blob/main/web/tex/sources.txt
 
 together with the scripts and the code that connects it to a browser and remembers pictures, in this project.
 The scripts there also make the changes to these programs. The main loop of TeX tells when it has read a line,
@@ -31,6 +46,8 @@ xdvipdfmx goes on without a picture that it cannot convert, and XeTeX reads a li
 
 The *.txt files hold LaTeX packages and fonts of TeX Live and data of ICU, one file after another. index.json says
 where each one is. The packages are unmodified and come with their own licenses, most often the LaTeX Project Public
-License. The license of a package is stated in its files and at https://ctan.org.
+License. The license of a package is stated in its files and at https://ctan.org. The packs core-biber-*.txt and
+perl-*.txt hold Biber and Perl modules of Ubuntu 24.04. Their manuals are left out, and four modules are replaced by
+those in web/tex/biber/lib. perl-copyright.txt has the authors and licenses.
 
 These programs are separate from latexd, which starts them and reads the files that they write.

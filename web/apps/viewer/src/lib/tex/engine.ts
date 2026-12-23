@@ -45,6 +45,8 @@ export type TexBuildOptions = {
 };
 
 export type TexPrograms = {
+  /** Loads a program that only some documents need. Without it, `module` does that. */
+  prepare?: (name: "biber") => Promise<void>;
   /** A program by the name of its file, such as `pdftex` or `bibtex`. */
   module: (name: string) => WebAssembly.Module;
   library: TexLibrary;
@@ -64,6 +66,8 @@ const MAX_CHECKPOINTS = 10;
 const ERROR = /^(?:[^:\n]+:\d+: |! )/m;
 /** What LuaTeX learns of fonts is written there, and saves the next runs that work. */
 const CACHE = "/texmf-var/";
+/** Sorts as in English unless the document has another language, and in the same order every time. */
+const BIBER_ENVIRONMENT = { LANG: "en_US.UTF-8", LC_ALL: "C.UTF-8", PERL_HASH_SEED: "0" };
 /** The exit code of an engine that cannot use what it remembers of an image. */
 const IMAGE_CHANGED = 97;
 
@@ -76,6 +80,8 @@ export class TexEngine {
   private checkpoints: (Checkpoint & { milliseconds: number })[] = [];
   private carried = new Map<string, Uint8Array>();
   private bibliography: { inputs: Map<string, Uint8Array>; bbl: Uint8Array | null; log: string } | null = null;
+  /** Biber after it has loaded its modules, which takes longer than most bibliographies. */
+  private biber: Checkpoint | null = null;
   private entry = "";
   private document = 0;
   private images = new ImageStore();
@@ -149,7 +155,7 @@ export class TexEngine {
       runs.push({ milliseconds: performance.now() - started, line });
       result = outcome;
       const carried = new Map(Array.from(outcome.outputs).filter(([path]) => CARRIED.test(path)));
-      const bbl = this.makeBibliography(new Map([...inputs, ...carried]), job, now);
+      const bbl = await this.makeBibliography(new Map([...inputs, ...carried]), carried, job, now);
       if (bbl) {
         carried.set(`${job}.bbl`, bbl);
       }
@@ -171,15 +177,16 @@ export class TexEngine {
     } while (!settled && runs.length < MAX_RUNS);
     this.stoppedEarly = false;
     this.visible = project;
+    const nameOf = (path: string) => this.names.get(resolve(path)) ?? null;
     const log = new TextDecoder("latin1").decode(result.outputs.get(`${job}.log`) ?? new Uint8Array());
     return {
       pdf: printed!.pdf,
       synctex: result.outputs.get(`${job}.synctex`) ?? null,
       log,
       messages: [
-        ...messagesOf(log, (path) => this.names.get(resolve(path)) ?? null),
+        ...messagesOf(log, nameOf),
         ...printed!.messages,
-        ...bibliographyMessages(this.bibliography?.log ?? "")
+        ...bibliographyMessages(this.bibliography?.log ?? "", nameOf)
       ],
       runs
     };
@@ -217,29 +224,55 @@ export class TexEngine {
     return null;
   }
 
-  /** Runs BibTeX when the document asks for it and its input is new. */
-  private makeBibliography(inputs: Map<string, Uint8Array>, job: string, now: number) {
+  /** Runs BibTeX or Biber when the document asks for it and its input is new. */
+  private async makeBibliography(inputs: Map<string, Uint8Array>, written: Map<string, Uint8Array>, job: string, now: number) {
+    const databases = Array.from(inputs.keys()).filter((path) => /\.(bib|bst)$|\/biber\.conf$/.test(path));
+    const control = written.get(`${job}.bcf`);
     const texts = Array.from(inputs).filter(([path]) => path.endsWith(".aux"))
       .map(([, bytes]) => new TextDecoder("latin1").decode(bytes));
     const asked = texts.join("\n").match(/^\\(citation|bibdata|bibstyle)\{.*\}/gm) ?? [];
-    const databases = Array.from(inputs.keys()).filter((path) => /\.(bib|bst)$/.test(path));
-    if (!asked.some((line) => line.startsWith("\\bibdata")) || !databases.length) {
+    if (!(control || asked.some((line) => line.startsWith("\\bibdata"))) || !databases.length) {
       return null;
     }
     const read = new Map(databases.map((path) => [path, inputs.get(path)!]));
-    read.set("asked", new TextEncoder().encode(asked.join("\n")));
+    read.set("asked", control ?? new TextEncoder().encode(asked.join("\n")));
     if (!this.bibliography || !sameFiles(read, this.bibliography.inputs)) {
-      const result = runTex(this.programs.module("bibtex"), this.library, {
-        arguments: ["/bin/bibtex", job.slice(PROJECT.length + 1)],
-        environment: this.programs.environment,
-        inputs,
-        now
-      });
+      const name = job.slice(PROJECT.length + 1);
+      const result = control
+        ? await this.runBiber(name, inputs, now)
+        : runTex(this.programs.module("bibtex"), this.library, {
+          arguments: ["/bin/bibtex", name], environment: this.programs.environment, inputs, now
+        });
       this.bibliography = {
-        inputs: read, bbl: result.outputs.get(`${job}.bbl`) ?? null, log: result.terminal
+        inputs: read,
+        bbl: result.outputs.get(`${job}.bbl`) ?? null,
+        // The terminal has a character for each byte.
+        log: new TextDecoder().decode(Uint8Array.from(result.terminal, (character) => character.charCodeAt(0)))
       };
     }
     return this.bibliography.bbl;
+  }
+
+  private async runBiber(name: string, inputs: Map<string, Uint8Array>, now: number) {
+    await this.programs.prepare?.("biber");
+    const module = this.programs.module("biber");
+    const run: TexRun = {
+      arguments: ["/bin/biber", name], environment: { ...this.programs.environment, ...BIBER_ENVIRONMENT }, inputs, now
+    };
+    if (!this.biber) {
+      const { value, done } = startTex(module, this.library, { ...run, inputs: new Map(), onStart: () => true }).next();
+      if (done) {
+        throw new Error(`cannot start Biber: ${value.terminal}`);
+      }
+      this.biber = value;
+    }
+    const result = runTex(module, this.library, { ...run, from: this.biber });
+    if (result.exitCode === 0 || result.exitCode === 2) {
+      // It ends with 2 after errors that it has reported.
+      return result;
+    }
+    const reason = result.terminal.trimEnd().split("\n").at(-1);
+    return { ...result, terminal: `${result.terminal}\nERROR - ${reason} (exit code ${result.exitCode})\n` };
   }
 
   /** The PDF of a run. Some engines leave it to another program. */
@@ -480,8 +513,25 @@ function converterMessages(terminal: string): TexMessage[] {
   ));
 }
 
-function bibliographyMessages(terminal: string): TexMessage[] {
-  return Array.from(terminal.matchAll(/^Warning--(.*)$/gm), ([, text]) => (
-    { severity: "warning", text: `BibTeX: ${text}`, file: null, line: null }
-  ));
+/** Warnings of BibTeX, and what Biber reports. */
+export function bibliographyMessages(terminal: string, nameOf: (path: string) => string | null): TexMessage[] {
+  const messages: TexMessage[] = [];
+  let database = "";
+  for (const line of terminal.split("\n")) {
+    database = /^INFO - Found BibTeX data source '(.*)'$/.exec(line)?.[1] ?? database;
+    const [, level, text] = /^(?:Warning--|(WARN|ERROR) - )(.*)$/.exec(line) ?? [];
+    if (text === undefined) {
+      continue;
+    }
+    // Biber reads a copy of the database with the same lines.
+    const [, number, problem] = /^BibTeX subsystem: \S+, line (\d+), (.*)$/.exec(text) ?? [];
+    const file = number ? nameOf(database) : null;
+    messages.push({
+      severity: level === "ERROR" ? "error" : "warning",
+      text: `${level ? "Biber" : "BibTeX"}: ${problem ?? text}`,
+      file,
+      line: file ? Number(number) : null
+    });
+  }
+  return messages;
 }

@@ -8,6 +8,7 @@
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <wasi/libc.h>
 
 /* Programs cannot be started. TeX then behaves as if shell escape were off. A daemon that has other
    engines installed asks for this status instead, and lets one of them do the run. */
@@ -40,8 +41,19 @@ int mkstemp(char *name) {
 char *mktemp(char *name) { *name = 0; errno = ENOSYS; return name; }
 char *tmpnam(char *name) { (void)name; return NULL; }
 FILE *tmpfile(void) { errno = ENOSYS; return NULL; }
-int dup(int descriptor) { (void)descriptor; errno = ENOSYS; return -1; }
-int dup2(int from, int to) { (void)from; (void)to; errno = ENOSYS; return -1; }
+
+/* WASI has no second descriptor for an open file. The browser offers one under this name. */
+int dup(int descriptor) {
+  char name[24];
+  snprintf(name, sizeof(name), "/dev/fd/%d", descriptor);
+  return open(name, O_RDWR);
+}
+int dup2(int from, int to) {
+  if (from == to) return to;
+  int copy = dup(from);
+  return copy < 0 || __wasilibc_fd_renumber(copy, to) ? -1 : to;
+}
+
 unsigned getuid(void) { return 0; }
 struct passwd *getpwnam(const char *name) { (void)name; return NULL; }
 struct passwd *getpwuid(unsigned id) { (void)id; return NULL; }

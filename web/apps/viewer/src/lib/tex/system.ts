@@ -494,7 +494,7 @@ class System {
         return ERRNO.success;
       },
       fd_renumber: (from: number, to: number) => {
-        if (!this.descriptors[from] || !this.descriptors[to]) {
+        if (!this.descriptors[from]) {
           return ERRNO.badf;
         }
         this.descriptors[to] = this.descriptors[from];
@@ -622,6 +622,11 @@ class System {
         const path = this.path(start, length);
         const [create, directory, exclusive, truncate] = [1, 2, 4, 8].map((flag) => (flags & flag) !== 0);
         const writing = (rights & 64n) !== 0n;
+        const [, original] = /^\/dev\/fd\/(\d+)$/.exec(path) ?? [];
+        if (original) {
+          const found = this.descriptors[Number(original)];
+          return found ? this.open(found, result) : ERRNO.badf;
+        }
         const size = this.find(path);
         if (size === null && this.isDirectory(path)) {
           if (writing) {

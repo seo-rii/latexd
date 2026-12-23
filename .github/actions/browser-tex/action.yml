@@ -25,7 +25,7 @@ runs:
           texlive-fonts-recommended texlive-fonts-extra texlive-plain-generic \
           texlive-lang-korean texlive-lang-european texlive-lang-french texlive-lang-german \
           texlive-lang-italian texlive-lang-portuguese texlive-lang-spanish \
-          texlive-xetex texlive-luatex cm-super lmodern tex-gyre \
+          texlive-xetex texlive-luatex biber cm-super lmodern tex-gyre \
           fonts-lmodern fonts-texgyre fonts-texgyre-math texlive-fonts-extra-links fontconfig
 
     - name: Pack packages and fonts

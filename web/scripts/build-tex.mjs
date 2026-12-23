@@ -56,6 +56,19 @@ const TYPES = {
   fonts: /\.(tfm|vf|pfb|enc|map|otf|ttf|ttc|tec)$|glyphlist\.txt$/,
   bibtex: /\.(bst|bib|csf)$/
 };
+/** Where Debian keeps Perl modules, in the order of the search. */
+const PERL_ROOTS = [
+  /^\/usr\/lib\/[^/]+\/perl5\/[\d.]+\/(.+)/, /^\/usr\/share\/perl5\/(.+)/, /^\/usr\/lib\/[^/]+\/perl-base\/(.+)/,
+  /^\/usr\/lib\/[^/]+\/perl\/[\d.]+\/(.+)/, /^\/usr\/share\/perl\/[\d.]+\/(.+)/
+];
+const PERL_FILES = /\.(pm|pl|al|ix|txt|conf|xml|allkeys)$|^unicore\/version$/;
+/** Modules that build and test other modules, talk to other programs, or know places and languages for dates. */
+const PERL_UNUSED = new RegExp(`^(${[
+  "App", "Archive", "CORE", "CPAN", "Compress", "DBM_Filter", "DateTime/Locale/(?!Base|Catalog|Data|FromData|Util|en)",
+  "DateTime/TimeZone/(Africa|America|Antarctica|Asia|Atlantic|Australia|Europe|Indian|Pacific)/", "Devel/PPPort",
+  "Encode/(CN|JP|KR|TW)", "ExtUtils", "HTTP/Tiny", "IO/Compress", "IO/Uncompress", "JSON", "Module/CoreList", "Net/",
+  "Perl/OSType", "Pod/(?!Usage)", "TAP", "Test", "Thread", "autodie", "perl5db", "pod/"
+].join("|")})|\\.pod$`);
 const PACK_BYTES = 400_000;
 /** Fonts are large and documents use few of the ones in a family. */
 const FONT_PACK_BYTES = 120_000;
@@ -184,6 +197,56 @@ function collect() {
   return files;
 }
 
+let perlLicenses = "";
+/** Biber and the Perl modules that it can load, as they are installed here, without their manuals. */
+function perlModules() {
+  const field = (line) => line.split("\t");
+  const installed = new Map(execFileSync("dpkg-query", ["-W", "-f", "${Package}\t${Depends}\n"], {
+    encoding: "utf8", maxBuffer: 1 << 26
+  }).split("\n").map(field));
+  // The compiled part of Encode is that of Perl itself, and the last ones fetch data from the network.
+  const packages = new Set(["biber", "libencode-perl", "libwww-perl", "libio-socket-ssl-perl", "libnet-ssleay-perl"]);
+  const wanted = ["biber"];
+  for (const name of wanted) {
+    for (const [, needed] of (installed.get(name) ?? "").matchAll(/(?:^|[,|]) *((?:lib)?perl[a-z0-9.-]*|lib[a-z0-9.+-]*-perl)\b/g)) {
+      if (installed.has(needed) && !packages.has(needed)) {
+        packages.add(needed);
+        wanted.push(needed);
+      }
+    }
+  }
+  perlLicenses = wanted.map((name) => [name, `/usr/share/doc/${name}/copyright`]).filter(([, file]) => existsSync(file))
+    .map(([name, file]) => `==== ${name} ====\n\n${readFileSync(file, "utf8")}\n`).join("\n");
+  const listed = execFileSync("dpkg-query", ["-L", ...wanted], { encoding: "utf8", maxBuffer: 1 << 26 }).split("\n");
+  const modules = new Map([["/perl/start.pl", readFileSync(path.join(settings, "biber/start.pl"))]]);
+  const offer = (name, content) => {
+    if (!modules.has(name)) {
+      modules.set(name, withoutManual(content));
+    }
+  };
+  offer("/perl/biber", readFileSync("/usr/bin/biber"));
+  for (const directory of [path.join(settings, "biber/lib"), path.join(engine, "perl")]) {
+    for (const [name, absolute] of walk(directory)) {
+      offer(`/perl/lib/${name}`, readFileSync(absolute));
+    }
+  }
+  for (const root of PERL_ROOTS) {
+    for (const line of listed) {
+      const [, name] = root.exec(line) ?? [];
+      if (name && PERL_FILES.test(name) && !PERL_UNUSED.test(name) && statSync(line).isFile()) {
+        offer(`/perl/lib/${name}`, readFileSync(line));
+      }
+    }
+  }
+  return modules;
+}
+
+function withoutManual(content) {
+  const text = content.toString("latin1");
+  const code = /^__DATA__$/m.test(text) ? text : text.replace(/^__END__\n[^]*/m, "__END__\n");
+  return Buffer.from(code.replace(/^=[a-z][^]*?(?:^=cut\b.*\n|$(?![^]))/gim, "\n"), "latin1");
+}
+
 const files = collect();
 const generated = new Map();
 const generate = (name, content) => {
@@ -192,8 +255,8 @@ const generate = (name, content) => {
   files.set(name, { size: bytes.length });
 };
 generate("/cnf/texmf.cnf", readFileSync(path.join(settings, "texmf.cnf")));
-const MODULES = ["pdftex", "xetex", "xdvipdfmx", "luahbtex", "bibtex"];
-for (const name of MODULES) {
+const MODULES = ["pdftex", "xetex", "xdvipdfmx", "luahbtex", "bibtex", "biber"];
+for (const name of MODULES.filter((name) => name !== "biber")) {
   generate(`/bin/${name}`, "");
 }
 const configuration = execFileSync("kpsewhich", ["pdftexconfig.tex"], { encoding: "utf8" }).trim();
@@ -211,6 +274,9 @@ generate("/texmf-var/tex/generic/config/language.dat.lua", `return {
 `);
 for (const [name, absolute, size] of walk(path.join(engine, "icu"))) {
   files.set(`/icu/${name}`, { absolute, size });
+}
+for (const [name, content] of perlModules()) {
+  generate(name, content);
 }
 const available = new Set(Array.from(files.keys(), (name) => name.slice(name.lastIndexOf("/") + 1)));
 const map = readFileSync(execFileSync("kpsewhich", ["pdftex.map"], { encoding: "utf8" }).trim(), "latin1");
@@ -336,6 +402,13 @@ learn(await build("lualatex", [{
 generate("/texmf-var/tex/luatex/luaotfload.conf", "[db]\n  update-live = false\n");
 refresh();
 
+// Documents with BibLaTeX start with these parts of Biber.
+used.clear();
+await build("pdflatex", [{
+  "main.tex": readFileSync(path.join(settings, "biber/common.tex")), "common.bib": readFileSync(path.join(settings, "biber/common.bib"))
+}]);
+const perlUsed = new Set([...used].filter((name) => name.startsWith("/perl/")));
+
 const example = path.join(web, "apps/viewer/src/lib/tex/example");
 const exampleFiles = Object.fromEntries(readdirSync(example).map((name) => [name, readFileSync(path.join(example, name))]));
 /** The programs that need a file for these documents. It is loaded at the start, everything else on demand. */
@@ -383,11 +456,13 @@ for (const programs of new Set(Array.from(users.values(), String))) {
   }
   addPack(`core-${programs.replaceAll(",", "-")}`, [...files.keys()].filter((name) => String(users.get(name)) === programs).sort(byDirectory));
 }
+cores.biber = [packs.length];
+addPack("core-biber", [...perlUsed].sort(byDirectory));
 const groups = new Map();
-for (const name of [...files.keys()].filter((name) => !users.has(name)).sort(byDirectory)) {
+for (const name of [...files.keys()].filter((name) => !users.has(name) && !perlUsed.has(name)).sort(byDirectory)) {
   // The package that a file belongs to, such as `tex/latex/siunitx`.
   const parts = name.split("/").slice(2);
-  const key = name.startsWith("/icu/") ? "icu" : parts.slice(0, parts[0] === "fonts" ? 4 : 3).join("-");
+  const key = /^\/(icu|perl)\//.test(name) ? name.split("/")[1] : parts.slice(0, parts[0] === "fonts" ? 4 : 3).join("-");
   groups.set(key, [...(groups.get(key) ?? []), name]);
 }
 for (const [key, names] of groups) {
@@ -414,9 +489,11 @@ writeFileSync(path.join(output, "index.json"), JSON.stringify({ modules, environ
 mkdirSync(path.join(output, "engines"));
 writeFileSync(path.join(output, "engines", "pdftex.wasm"), readFileSync(path.join(engine, "pdftex.wasm")));
 writeFileSync(path.join(output, "README.txt"), readFileSync(path.join(settings, "NOTICE.txt")));
+writeFileSync(path.join(output, "perl-copyright.txt"), perlLicenses);
 const total = packs.reduce((sum, pack) => sum + pack.size, 0);
 console.log(`${files.size} files in ${packs.length} packs, ${(total / 1e6).toFixed(1)} MB`);
 for (const [program, core] of Object.entries(cores)) {
-  const size = core.reduce((sum, pack) => sum + packs[pack].size, modules[PROGRAMS[program].engine].size);
-  console.log(`${PROGRAMS[program].title} starts with ${(size / 1e6).toFixed(1)} MB`);
+  const { engine: name, title } = PROGRAMS[program] ?? { engine: program, title: "Biber" };
+  const size = core.reduce((sum, pack) => sum + packs[pack].size, modules[name].size);
+  console.log(`${title} starts with ${(size / 1e6).toFixed(1)} MB`);
 }

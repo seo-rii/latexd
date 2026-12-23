@@ -186,6 +186,25 @@ for (const [name, title, preamble, body] of [
   });
 }
 
+test("the bibliography of a document with BibLaTeX is made by Biber", async ({ page }) => {
+  await open(page);
+  await page.locator('input[accept*=".zip"]').setInputFiles({
+    name: "paper.zip",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zip({
+      "main.tex": text(paper("An old sentence cites \\textcite{knuth}.\n\n\\printbibliography").replace(
+        "\\begin", () => "\\usepackage[style=authoryear]{biblatex}\n\\addbibresource{refs.bib}\n\\begin"
+      )),
+      "refs.bib": text("@book{knuth, author = {Donald E. Knuth}, title = {A Book}, publisher = {Addison-Wesley}, year = 1984}\n")
+    }))
+  });
+  await expect(pages(page)).toContainText("An old sentence cites Knuth (1984).", { timeout: 45_000 });
+  await expect(pages(page)).toContainText("Knuth, Donald E. (1984). A Book. Addison-Wesley.");
+  await caretBehind(page, "An old");
+  await page.keyboard.type(" but good");
+  await expect(pages(page)).toContainText("An old but good sentence cites Knuth (1984).");
+});
+
 test("a phone shows the source or pages that fit its width", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("./");

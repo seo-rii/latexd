@@ -1,6 +1,6 @@
 import { TexEngine } from "./engine.ts";
 import { PackedLibrary, type TexIndex } from "./library.ts";
-import { PROGRAMS, type TexProgram } from "./programs.ts";
+import { PROGRAMS, usesBiber, type TexProgram } from "./programs.ts";
 import type { TexRequest, TexResponse } from "./protocol.ts";
 import { SyncTex, type PagePlace } from "./synctex.ts";
 
@@ -90,7 +90,16 @@ async function open(assets: string): Promise<Opened> {
   };
   const library = new PackedLibrary(index, fetchNow);
   const modules = new Map<string, WebAssembly.Module>();
+  let biber: Promise<void> | null = null;
+  const prepare = () => {
+    biber ??= loadAll(["biber"], index.cores.biber).catch((error) => {
+      biber = null;
+      throw error;
+    });
+    return biber;
+  };
   const engine = new TexEngine({
+    prepare,
     module(name) {
       const module = modules.get(name) ?? new WebAssembly.Module(fetchNow(index.modules[name].name) as BufferSource);
       modules.set(name, module);
@@ -99,10 +108,13 @@ async function open(assets: string): Promise<Opened> {
     library,
     environment: index.environment
   });
-  const load = async (program: TexProgram) => {
+  const load = (program: TexProgram) => {
     const { engine: name, converter } = PROGRAMS[program];
-    const programs = [name, ...(converter ? [converter.program] : [])].filter((name) => !modules.has(name));
-    const packs = index.cores[program].filter((pack) => !library.has(pack));
+    return loadAll([name, ...(converter ? [converter.program] : [])], index.cores[program]);
+  };
+  const loadAll = async (names: string[], core: number[]) => {
+    const programs = names.filter((name) => !modules.has(name));
+    const packs = core.filter((pack) => !library.has(pack));
     const total = [...programs.map((name) => index.modules[name]), ...packs.map((pack) => index.packs[pack])]
       .reduce((sum, { size }) => sum + size, 0);
     let loaded = 0;
@@ -128,7 +140,13 @@ async function open(assets: string): Promise<Opened> {
     engine,
     load,
     // Without it the engine fetches what it needs on its own.
-    prefetch: (files) => library.prefetch(files, fetchPack).catch(() => {})
+    prefetch: (files) => {
+      if (usesBiber(files)) {
+        // It is needed after the first run of TeX.
+        void prepare().catch(() => {});
+      }
+      return library.prefetch(files, fetchPack).catch(() => {});
+    }
   };
 }
 

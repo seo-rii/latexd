@@ -79,3 +79,12 @@ function requiredBy(source: string): TexProgram | null {
   }
   return loads("fontspec", "unicode-math", "mathspec", "xltxtra", "xeCJK") ? "xelatex" : null;
 }
+
+/** Whether a document is likely to need Biber for its bibliography. */
+export function usesBiber(files: Record<string, Uint8Array>) {
+  const names = Object.keys(files);
+  return names.some((name) => /\.bib$/i.test(name)) && names.some((name) => {
+    const source = /\.(tex|ltx|sty|cls)$/i.test(name) ? decode(files[name]).text : "";
+    return /\\(?:usepackage|RequirePackage)[^{}]*\{[^{}]*\bbiblatex\b/.test(source) && !/backend\s*=\s*\{?bibtex/.test(source);
+  });
+}

@@ -1,0 +1,65 @@
+@string{acm = "J. ACM"}
+
+@article{article,
+  author  = {M{\"u}ller, {\'E}va B. and van der Berg, Jan and {Big Company} and others},
+  title   = {A {Title} with \emph{markup}, $x^2$ --- and dashes},
+  journal = acm,
+  year    = 2019,
+  month   = mar,
+  volume  = 12,
+  number  = {3-4},
+  pages   = {101--117, 120},
+  doi     = {10.1000/xyz_1},
+  url     = {https://example.org/a_b?c=d%20e},
+  issn    = {0004-5411}
+}
+
+@inproceedings{chapter,
+  author   = {Łukasz Żółć and Smith, Jr., John},
+  title    = {Über Größen in “Text”},
+  crossref = {book},
+  pages    = {7},
+  keywords = {one, two}
+}
+
+@proceedings{book,
+  editor    = {Knuth, Donald E.},
+  title     = {The {\TeX}book},
+  booktitle = {The Book},
+  publisher = {Addison-Wesley},
+  address   = {Reading, Massachusetts},
+  year      = 1986,
+  isbn      = {978-0-201-13447-6}
+}
+
+@phdthesis{thesis,
+  author = {Émile Dupont},
+  title  = {Thèse},
+  school = {Université},
+  year   = {1998}
+}
+
+@online{online,
+  author       = {John Smith},
+  title        = {A page},
+  date         = {2020-05-17/2021-06},
+  urldate      = {2023-01-02},
+  eprint       = {2001.01234},
+  eprinttype   = {arxiv},
+  primaryclass = {cs.LG},
+  url          = {https://example.org}
+}
+
+@techreport{report,
+  author      = {Ångström, Søren and Çelik, Özgür},
+  title       = {Rapport},
+  institution = {Institutt},
+  date        = {1999-12},
+  number      = {TR-1}
+}
+
+@misc{number,
+  title        = {No author},
+  howpublished = {\url{https://example.org/~x}},
+  year         = {in press}
+}
