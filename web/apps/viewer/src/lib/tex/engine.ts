@@ -1,6 +1,7 @@
-/** Builds LaTeX documents with pdfTeX, continuing from checkpoints of earlier runs. */
+/** Builds LaTeX documents with TeX engines, continuing from checkpoints of earlier runs. */
 import { Drafts, editsOf, PATIENCE_MS } from "./drafts.ts";
 import { ImageStore } from "./images.ts";
+import { PROGRAMS, type TexProgram } from "./programs.ts";
 import {
   CARRIED, IMAGES, PROJECT, resolve, runTex, startTex, stillValid,
   type Checkpoint, type LineStart, type TexLibrary, type TexRun, type TexRunResult
@@ -36,6 +37,7 @@ export type TexDraft = {
 export type TexBuildOptions = {
   /** Another number means that the project is another one than before, and not a changed one. */
   document?: number;
+  program?: TexProgram;
   now?: number;
   onDraft?: (draft: TexDraft) => void;
   /** Asked now and then. The build stops when it is true, unless nothing has been shown for a while. */
@@ -43,8 +45,8 @@ export type TexBuildOptions = {
 };
 
 export type TexPrograms = {
-  tex: WebAssembly.Module;
-  bibtex: () => WebAssembly.Module;
+  /** A program by the name of its file, such as `pdftex` or `bibtex`. */
+  module: (name: string) => WebAssembly.Module;
   library: TexLibrary;
   environment: Record<string, string>;
 };
@@ -60,12 +62,17 @@ const AGAIN_MS = 5;
 const MAX_CHECKPOINTS = 10;
 /** An error in what the engine prints. */
 const ERROR = /^(?:[^:\n]+:\d+: |! )/m;
+/** What LuaTeX learns of fonts is written there, and saves the next runs that work. */
+const CACHE = "/texmf-var/";
 /** The exit code of an engine that cannot use what it remembers of an image. */
 const IMAGE_CHANGED = 97;
 
 export class TexEngine {
   private readonly programs: TexPrograms;
-  private bibtex: WebAssembly.Module | null = null;
+  private readonly library: TexLibrary;
+  /** What LuaTeX has written about fonts. */
+  readonly cache = new Map<string, Uint8Array>();
+  private program: TexProgram = "pdflatex";
   private checkpoints: (Checkpoint & { milliseconds: number })[] = [];
   private carried = new Map<string, Uint8Array>();
   private bibliography: { inputs: Map<string, Uint8Array>; bbl: Uint8Array | null; log: string } | null = null;
@@ -83,16 +90,24 @@ export class TexEngine {
 
   constructor(programs: TexPrograms) {
     this.programs = programs;
+    const { library } = programs;
+    this.library = {
+      size: (path) => this.cache.get(path)?.length ?? library.size(path),
+      read: (path) => this.cache.get(path) ?? library.read(path),
+      isDirectory: (path) => library.isDirectory(path),
+      list: (path) => library.list?.(path) ?? []
+    };
   }
 
   /** Resolves to null when the build was stopped because it is outdated. */
   async build(
     files: Record<string, Uint8Array>, entry: string,
-    { document = 0, now = Date.now(), onDraft, outdated }: TexBuildOptions = {}
+    { document = 0, program = "pdflatex", now = Date.now(), onDraft, outdated }: TexBuildOptions = {}
   ): Promise<TexBuild | null> {
-    if (entry !== this.entry || document !== this.document) {
+    if (entry !== this.entry || document !== this.document || program !== this.program) {
       this.entry = entry;
       this.document = document;
+      this.program = program;
       this.checkpoints = [];
       this.carried = new Map();
       this.bibliography = null;
@@ -113,6 +128,7 @@ export class TexEngine {
       Boolean(await outdated?.()) && (shown || broken || !this.stoppedEarly)
     );
     let result: TexRunResult;
+    let printed: ReturnType<TexEngine["print"]>;
     let settled = false;
     do {
       const inputs = new Map([...project, ...this.carried]);
@@ -141,24 +157,28 @@ export class TexEngine {
       this.carried = carried;
       if (!settled && show && runs.length < MAX_RUNS) {
         const next = this.checkpointFor(new Map([...project, ...carried])).from;
-        const pdf = outcome.outputs.get(`${job}.pdf`);
-        if (pdf?.length && !ERROR.test(outcome.terminal)
-          && this.last!.milliseconds - (next?.milliseconds ?? 0) >= PATIENCE_MS) {
+        const { pdf } = !ERROR.test(outcome.terminal)
+          && this.last!.milliseconds - (next?.milliseconds ?? 0) >= PATIENCE_MS
+          ? this.print(outcome.outputs, inputs, job, now)
+          : { pdf: null };
+        if (pdf) {
           this.visible = project;
           show({ pdf, synctex: outcome.outputs.get(`${job}.synctex`) ?? null, pages: Infinity, complete: true });
         }
+      } else {
+        printed = this.print(outcome.outputs, inputs, job, now);
       }
     } while (!settled && runs.length < MAX_RUNS);
     this.stoppedEarly = false;
     this.visible = project;
     const log = new TextDecoder("latin1").decode(result.outputs.get(`${job}.log`) ?? new Uint8Array());
-    const pdf = result.outputs.get(`${job}.pdf`);
     return {
-      pdf: pdf?.length ? pdf : null,
+      pdf: printed!.pdf,
       synctex: result.outputs.get(`${job}.synctex`) ?? null,
       log,
       messages: [
         ...messagesOf(log, (path) => this.names.get(resolve(path)) ?? null),
+        ...printed!.messages,
         ...bibliographyMessages(this.bibliography?.log ?? "")
       ],
       runs
@@ -209,8 +229,7 @@ export class TexEngine {
     const read = new Map(databases.map((path) => [path, inputs.get(path)!]));
     read.set("asked", new TextEncoder().encode(asked.join("\n")));
     if (!this.bibliography || !sameFiles(read, this.bibliography.inputs)) {
-      this.bibtex ??= this.programs.bibtex();
-      const result = runTex(this.bibtex, this.programs.library, {
+      const result = runTex(this.programs.module("bibtex"), this.library, {
         arguments: ["/bin/bibtex", job.slice(PROJECT.length + 1)],
         environment: this.programs.environment,
         inputs,
@@ -221,6 +240,32 @@ export class TexEngine {
       };
     }
     return this.bibliography.bbl;
+  }
+
+  /** The PDF of a run. Some engines leave it to another program. */
+  private print(
+    outputs: Map<string, Uint8Array>, inputs: Map<string, Uint8Array>, job: string, now: number
+  ): { pdf: Uint8Array | null; messages: TexMessage[] } {
+    const { converter } = PROGRAMS[this.program];
+    if (!converter) {
+      const pdf = outputs.get(`${job}.pdf`);
+      return { pdf: pdf?.length ? pdf : null, messages: [] };
+    }
+    const source = `${job}.${converter.extension}`;
+    const pages = outputs.get(source);
+    if (!pages?.length) {
+      return { pdf: null, messages: [] };
+    }
+    const result = runTex(this.programs.module(converter.program), this.library, {
+      arguments: [`/bin/${converter.program}`, "-o", `${job}.pdf`, source],
+      environment: this.programs.environment,
+      inputs: new Map([...inputs, ...outputs]),
+      now
+    });
+    const pdf = result.outputs.get(`${job}.pdf`);
+    return {
+      pdf: result.exitCode === 0 && pdf?.length ? pdf : null, messages: converterMessages(result.terminal)
+    };
   }
 
   private checkpointFor(inputs: Map<string, Uint8Array>) {
@@ -274,9 +319,12 @@ export class TexEngine {
       const near = distance >= 0 && distance < NEAR_BYTES;
       return time - last > INTERVAL_MS * (near ? 1 / 3 : finished ? 1 : 2);
     };
+    const recipe = PROGRAMS[this.program];
+    const engine = this.programs.module(recipe.engine);
     const run: TexRun = {
       arguments: [
-        "/bin/pdftex", "-fmt=pdflatex", "-progname=pdflatex", "-interaction=nonstopmode",
+        `/bin/${recipe.engine}`, `-fmt=${this.program}`, `-progname=${this.program}`, ...recipe.arguments,
+        "-interaction=nonstopmode",
         "-file-line-error", "-synctex=-1", `-jobname=${job.slice(PROJECT.length + 1)}`, entry
       ],
       environment: { ...this.programs.environment, ...(images && { LATEXD_SESSION_PACKED: IMAGES }) },
@@ -286,7 +334,7 @@ export class TexEngine {
       from,
       onLine
     };
-    const steps = startTex(this.programs.tex, this.programs.library, run);
+    const steps = startTex(engine, this.library, run);
     for (;;) {
       const { done, value } = steps.next();
       if (done) {
@@ -297,6 +345,11 @@ export class TexEngine {
           return this.runOnce(inputs, entry, job, now, early, stop, false);
         }
         this.last = { reads: value.reads, milliseconds };
+        for (const [path, bytes] of value.outputs) {
+          if (path.startsWith(CACHE)) {
+            this.cache.set(path, bytes);
+          }
+        }
         const line = from ? lineNumber(inputs.get(from.next.path)!, from.next.position) : null;
         return { outcome: value, line };
       }
@@ -327,11 +380,11 @@ export class TexEngine {
 
   /** The pages that are finished at a checkpoint. */
   private draft(from: Checkpoint, run: TexRun, job: string): TexDraft | null {
-    const { outputs, pages } = runTex(this.programs.tex, this.programs.library, {
+    const { outputs, pages } = runTex(this.programs.module(PROGRAMS[this.program].engine), this.library, {
       ...run, from, onLine: undefined, ending: Drafts.ending
     });
-    const pdf = outputs.get(`${job}.pdf`);
-    return pdf?.length
+    const { pdf } = this.print(outputs, new Map(run.inputs), job, run.now);
+    return pdf
       ? { pdf, synctex: outputs.get(`${job}.synctex`) ?? null, pages, complete: false }
       : null;
   }
@@ -395,7 +448,10 @@ function firstDifference(checkpoint: Checkpoint, inputs: Map<string, Uint8Array>
 /** Errors and warnings of a log that was written with `-file-line-error`. */
 export function messagesOf(log: string, nameOf: (path: string) => string | null): TexMessage[] {
   const messages: TexMessage[] = [];
-  const lines = log.split("\n");
+  // Packages mark the other lines of a message with their name.
+  const lines = log.replace(/^(.*\b(?:Package|Class) (\S+) (?:Error|Warning): .*)((?:\n\(\2\) .*)+)/gm, (_, first, name, rest) => (
+    first + rest.split(`\n(${name})`).map((line: string) => line.trim()).join(" ")
+  )).split("\n");
   for (const text of lines) {
     const error = /^([^:]+):(\d+): (.*)$/.exec(text);
     if (error) {
@@ -415,6 +471,13 @@ export function messagesOf(log: string, nameOf: (path: string) => string | null)
     }
   }
   return messages;
+}
+
+/** Pictures that are left out are a common reason for a page that looks wrong. */
+function converterMessages(terminal: string): TexMessage[] {
+  return Array.from(terminal.matchAll(/^xdvipdfmx:(?:warning|fatal): (.*)$/gm), ([, text]) => (
+    { severity: "warning", text, file: null, line: null }
+  ));
 }
 
 function bibliographyMessages(terminal: string): TexMessage[] {

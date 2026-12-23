@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
-# Compiles pdfTeX and BibTeX for WebAssembly from the sources of TeX Live. The only change is a call
-# in the main loop of TeX, where a system can copy the engine.
+# Compiles programs of TeX Live for WebAssembly.
 #
-#   compile.sh <sources> <output>
+#   compile.sh <sources> <output> [<engine>...]
 #
-# <sources> holds what `apt-get source texlive-bin zlib libpng1.6` unpacks. It needs clang and lld
-# with wasi-libc, binaryen, and a native C and C++ compiler for the programs that write C code.
+# An engine is the name of a script in `engines`; without any, all are compiled. <sources> holds what
+# `apt-get source` unpacks for the packages in `sources.txt`. This needs clang and lld with wasi-libc,
+# binaryen, the tools of ICU, and a native C and C++ compiler for the programs that write C code.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 sources=$(cd "$1" && pwd)
 mkdir -p "$2"
 out=$(cd "$2" && pwd)
+shift 2
+engines=("$@")
+if [ ${#engines[@]} -eq 0 ]; then
+  engines=($(cd "$here/engines" && ls -- *.sh | sed 's/\.sh$//'))
+fi
 jobs=$(nproc)
 
 only() {
@@ -19,19 +24,17 @@ only() {
     echo "expected exactly one source directory, found: $*" >&2
     return 1
   fi
-  echo "$1"
+  echo "${1%/}"
 }
 texlive=$(only "$sources"/texlive-bin-*/)
-texlive=${texlive%/}
 zlib=$(only "$sources"/zlib-*/)
 libpng=$(only "$sources"/libpng1.6-*/ 2>/dev/null || only "$sources"/libpng-*/)
-xpdf=$texlive/libs/xpdf/xpdf-src
 web2c=$texlive/texk/web2c
 
 # The Pascal sources of the engines are translated to C by programs that run here.
 native=$out/native
 mkdir -p "$native/texk/kpathsea" "$native/texk/web2c"
-if [ ! -f "$native/done" ]; then
+if [ ! -f "$native/configured" ]; then
   (
     cd "$native/texk/kpathsea"
     "$texlive/texk/kpathsea/configure" --disable-shared --enable-static
@@ -41,15 +44,21 @@ if [ ! -f "$native/done" ]; then
       xetex mf mf-nowin mflua mfluajit mp pmp upmp hitex)
     "$web2c/configure" --disable-shared --enable-pdftex "${others[@]/#/--disable-}" \
       --with-system-zlib --with-system-libpng --without-x
-    make pdftexini.c pdftex0.c pdftex-pool.c bibtex.c
   ) > "$native/log" 2>&1 || { tail -40 "$native/log" >&2; exit 1; }
-  touch "$native/done"
+  touch "$native/configured"
 fi
+translate() { # <C files in texk/web2c>
+  make -C "$native/texk/web2c" "$@" > "$native/log" 2>&1 || { tail -40 "$native/log" >&2; exit 1; }
+}
 
 objects=$out/objects
 include=$out/include
-rm -rf "$objects" "$include"
-mkdir -p "$objects"/{source,pdftex,bibtex,web2c,kpathsea} "$include"/{kpathsea,w2c,png}
+# `KEEP_OBJECTS=1` only compiles what is missing, for work on these scripts.
+[ -n "${KEEP_OBJECTS:-}" ] || rm -rf "$objects"
+rm -rf "$include"
+mkdir -p "$objects/source" "$include"/{kpathsea,w2c,png}
+failed=$objects/failed
+rm -f "$failed" "$objects/log"
 
 # The configuration is that of this machine, apart from what differs in WebAssembly.
 absent='IPC|HAVE_PWD_H|HAVE_SYS_WAIT_H|HAVE_SYS_TIMEB_H|HAVE_FTIME|HAVE_MKSTEMP|HAVE_MKDTEMP|HAVE_MKTEMP|HAVE_GETWD|HAVE_SETLOCALE'
@@ -58,30 +67,27 @@ adapt() {
 }
 adapt "$native/texk/kpathsea/c-auto.h" > "$include/kpathsea/c-auto.h"
 adapt "$native/texk/web2c/w2c/c-auto.h" > "$include/w2c/c-auto.h"
-cp "$native/texk/kpathsea/paths.h" "$include/kpathsea/"
+cp "$native/texk/kpathsea/paths.h" "$native/texk/kpathsea/kpathsea.h" "$include/kpathsea/"
 cp "$libpng/scripts/pnglibconf.h.prebuilt" "$include/png/pnglibconf.h"
-cat > "$include/aconf.h" <<'HEADER'
-#include <aconf2.h>
-#define HAVE_DIRENT_H 1
-#define HAVE_FSEEKO 1
-HEADER
 
 base=(--target=wasm32-wasi -DNDEBUG -w -ffunction-sections -fdata-sections
   -isystem "$here/include" -include latexd-compat.h
   -D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_PROCESS_CLOCKS -D_WASI_EMULATED_GETPID)
 kpathsea=(-DHAVE_CONFIG_H -I"$include" -I"$include/kpathsea" -I"$texlive/texk" -I"$texlive/texk/kpathsea")
-tex=("${kpathsea[@]}" -I"$include/w2c" -I"$include/png" -I"$native/texk/web2c" -I"$web2c"
-  -I"$web2c/pdftexdir" -I"$web2c/libmd5" -I"$web2c/synctexdir" -I"$zlib" -I"$libpng" -I"$xpdf")
-engine=("${tex[@]}" -DpdfTeX -D__SyncTeX__ '-DSYNCTEX_ENGINE_H="synctex-pdftex.h"')
-pdf=(-I"$include" -I"$xpdf" -I"$xpdf/goo" -I"$xpdf/fofi" -I"$xpdf/xpdf" -I"$xpdf/splash"
-  -DPDF_PARSER_ONLY -fno-exceptions -fno-rtti)
+png=(-DHAVE_UNISTD_H=1 -I"$include/png" -I"$zlib" -I"$libpng")
+tex=("${kpathsea[@]}" "${png[@]}" -I"$include/w2c" -I"$native/texk/web2c" -I"$web2c" -I"$web2c/libmd5"
+  -I"$web2c/synctexdir")
+# For code that calls `setjmp` and expects to come back.
+jumps=(-DLATEXD_JUMPS -mllvm -wasm-enable-sjlj -mexception-handling)
 
 running=0
-failed=$objects/failed
-compile() { # <compiler> <optimization> <object> <source> <flags...>
-  local compiler=$1 level=$2 object=$3 source=$4
-  shift 4
-  { "$compiler" "$level" "${base[@]}" "$@" -c "$source" -o "$objects/$object.o" 2>> "$objects/log" \
+compile() { # <object> <source> <flags...>
+  local object=$1 source=$2 compiler=clang
+  shift 2
+  [ -z "${KEEP_OBJECTS:-}" ] || [ ! -f "$objects/$object.o" ] || return 0
+  mkdir -p "$objects/${object%/*}"
+  case $source in *.cc | *.cpp) compiler=clang++ ;; esac
+  { "$compiler" "${base[@]}" "$@" -c "$source" -o "$objects/$object.o" 2>> "$objects/log" \
     || echo "$source" >> "$failed"; } &
   running=$((running + 1))
   if [ "$running" -ge "$jobs" ]; then
@@ -89,78 +95,88 @@ compile() { # <compiler> <optimization> <object> <source> <flags...>
     running=$((running - 1))
   fi
 }
-
-# TeX itself is compiled for speed and everything else for size.
-for name in pdftexini pdftex0; do
-  sed -f "$here/between_lines.sed" "$native/texk/web2c/$name.c" > "$objects/source/$name.c"
-  if ! grep -q latexd_continues "$objects/source/$name.c"; then
-    echo "$name.c does not have the expected form" >&2
+finish() {
+  wait
+  running=0
+  if [ -f "$failed" ]; then
+    echo "cannot compile:" >&2
+    cat "$failed" "$objects/log" >&2
     exit 1
   fi
-  compile clang -O2 "pdftex/$name" "$objects/source/$name.c" "${engine[@]}"
-done
-compile clang -O2 pdftex/pdftex-pool "$native/texk/web2c/pdftex-pool.c" "${engine[@]}"
-compile clang -O2 pdftex/checkpoint "$here/checkpoint.c"
-compile clang -O2 pdftex/pdftexextra "$web2c/pdftexdir/pdftexextra.c" "${engine[@]}"
-compile clang -Oz pdftex/synctex "$web2c/synctexdir/synctex.c" "${engine[@]}"
-compile clang -Oz pdftex/md5 "$web2c/libmd5/md5.c" "${tex[@]}"
-for name in avl avlstuff epdf mapfile pkin subfont tounicode utils vfpacket writeenc writefont \
-  writeimg writejbig2 writejpg writepng writet1 writet3 writettf writezip; do
-  compile clang -O2 "pdftex/$name" "$web2c/pdftexdir/$name.c" "${tex[@]}"
-done
-compile clang++ -Oz pdftex/pdftoepdf "$web2c/pdftexdir/pdftoepdf.cc" "${tex[@]}" "${pdf[@]}"
-for name in $(grep -o 'XPDF_TREE@/[A-Za-z0-9/]*\.cc' "$texlive/libs/xpdf/Makefile.am" | grep -v splash/ \
-  | sed 's#XPDF_TREE@/##' | sort -u); do
-  compile clang++ -Oz "pdftex/xpdf-$(basename "$name" .cc)" "$xpdf/$name" "${pdf[@]}"
-done
-for name in adler32 compress crc32 deflate infback inffast inflate inftrees trees uncompr zutil \
-  gzclose gzlib gzread gzwrite; do
-  compile clang -O2 "pdftex/zlib-$name" "$zlib/$name.c" -DHAVE_UNISTD_H -I"$zlib"
-done
-for name in png pngerror pngget pngmem pngpread pngread pngrio pngrtran pngrutil pngset pngtrans \
-  pngwio pngwrite pngwtran pngwutil; do
-  compile clang -O2 "pdftex/libpng-$name" "$libpng/$name.c" -I"$zlib" -I"$libpng" -I"$include/png"
-done
-compile clang -Oz bibtex/bibtex "$native/texk/web2c/bibtex.c" "${tex[@]}"
+}
+# The main loop of TeX tells the host when it has read a line.
+compile_tex() { # <directory> <name> <flags...>
+  local directory=$1 name=$2 file
+  shift 2
+  for file in "${name}ini" "${name}0"; do
+    sed -f "$here/between_lines.sed" "$native/texk/web2c/$file.c" > "$objects/source/$file.c"
+    if ! grep -q latexd_continues "$objects/source/$file.c"; then
+      echo "$file.c does not have the expected form" >&2
+      exit 1
+    fi
+    compile "$directory/$file" "$objects/source/$file.c" "$@"
+  done
+  compile "$directory/$name-pool" "$native/texk/web2c/$name-pool.c" "$@"
+  compile "$directory/checkpoint" "$here/checkpoint.c" -O2
+}
+# Compiles a library that several engines have in common.
+used=" "
+use() { # <name>
+  case $used in *" $1 "*) return 0 ;; esac
+  used+="$1 "
+  source "$here/libraries/$1.sh"
+}
+archive() { # <name>
+  llvm-ar-18 rcs "$objects/$1.a" "$objects/$1"/*.o 2>/dev/null || llvm-ar rcs "$objects/$1.a" "$objects/$1"/*.o
+}
+archives() { # <name...>
+  local name
+  for name in "$@"; do
+    [ -f "$objects/$name.a" ] || archive "$name"
+    echo "$objects/$name.a"
+  done
+}
+link() { # <program> <optimization> <libraries and flags...>
+  local name=$1 level=$2
+  shift 2
+  clang++ --target=wasm32-wasi -o "$objects/$name.wasm" "$objects/$name"/*.o "$@" \
+    -mmutable-globals -Wl,--gc-sections -Wl,--error-limit=0 -Wl,-z,stack-size=4194304 -Wl,--export=__stack_pointer \
+    -lwasi-emulated-signal -lwasi-emulated-process-clocks -lwasi-emulated-getpid
+  { wasm-opt --enable-mutable-globals --enable-bulk-memory --enable-sign-ext \
+    --enable-nontrapping-float-to-int --enable-exception-handling "$level" --strip-debug --strip-producers \
+    -o "$out/$name.wasm" "$objects/$name.wasm" 2>> "$objects/log" || echo "$name.wasm" >> "$failed"; } &
+}
+
+# What all programs share. TeX itself is compiled for speed and most of the rest for size.
 for name in basechsuffix chartostring coredump eofeoln fprintreal input2int inputint main openclose \
   printversion setupvar uexit usage version zround; do
-  compile clang -Oz "web2c/$name" "$web2c/lib/$name.c" "${tex[@]}"
+  compile "web2c/$name" "$web2c/lib/$name.c" -Oz "${tex[@]}"
 done
 for name in $(sed -n '/^libkpathsea_la_SOURCES = /,/^$/p' "$texlive/texk/kpathsea/Makefile.am" \
   | grep -o '[a-z0-9-]*\.c') xfseeko.c xftello.c; do
-  compile clang -O2 "kpathsea/${name%.c}" "$texlive/texk/kpathsea/$name" "${kpathsea[@]}" -DMAKE_KPSE_DLL
+  compile "kpathsea/${name%.c}" "$texlive/texk/kpathsea/$name" -O2 "${kpathsea[@]}" -DMAKE_KPSE_DLL
 done
-compile clang -Oz kpathsea/system "$here/system.c"
-compile clang -O2 kpathsea/images "$here/images.c" -I"$here/../../crates/tex-native-session/shim"
-wait
-if [ -f "$failed" ]; then
-  echo "cannot compile:" >&2
-  cat "$failed" "$objects/log" >&2
-  exit 1
-fi
+for name in adler32 compress crc32 deflate infback inffast inflate inftrees trees uncompr zutil \
+  gzclose gzlib gzread gzwrite; do
+  compile "zlib/$name" "$zlib/$name.c" -O2 -DHAVE_UNISTD_H=1 -I"$zlib"
+done
+for name in png pngerror pngget pngmem pngpread pngread pngrio pngrtran pngrutil pngset pngtrans \
+  pngwio pngwrite pngwtran pngwutil; do
+  compile "libpng/$name" "$libpng/$name.c" -O2 "${png[@]}"
+done
+compile kpathsea/system "$here/system.c" -Oz
+compile kpathsea/images "$here/images.c" -O2 -I"$here/../../crates/tex-native-session/shim"
 
-for library in web2c kpathsea; do
-  llvm-ar-18 rcs "$objects/$library.a" "$objects/$library"/*.o 2>/dev/null \
-    || llvm-ar rcs "$objects/$library.a" "$objects/$library"/*.o
+# Each script compiles an engine and defines a function that links it.
+links=()
+for engine in "${engines[@]}"; do
+  source "$here/engines/$engine.sh"
 done
-link() { # <name> <flags...>
-  local name=$1
-  shift
-  clang++ --target=wasm32-wasi -o "$objects/$name.wasm" "$objects/$name"/*.o "$objects/kpathsea/system.o" "$@" \
-    "$objects/web2c.a" "$objects/kpathsea.a" -mmutable-globals \
-    -Wl,--gc-sections -Wl,-z,stack-size=4194304 -Wl,--export=__stack_pointer \
-    -lwasi-emulated-signal -lwasi-emulated-process-clocks -lwasi-emulated-getpid
-}
-# Pictures that were compressed in an earlier run are not compressed again.
-images=("$objects/kpathsea/images.o")
-for name in deflate deflateInit_ deflateReset deflateEnd compress2 png_read_update_info png_read_row \
-  png_read_image png_set_gamma png_destroy_read_struct png_get_image_height; do
-  images+=("-Wl,--wrap=$name")
+finish
+rm -f "$objects"/*.a
+base_libraries=($(archives web2c kpathsea))
+for step in "${links[@]}"; do
+  "$step"
 done
-link pdftex "${images[@]}" -Wl,--export=totalpages
-link bibtex
-features=(--enable-mutable-globals --enable-bulk-memory --enable-sign-ext --enable-nontrapping-float-to-int)
-wasm-opt "${features[@]}" -O2 --strip-debug --strip-producers -o "$out/pdftex.wasm" "$objects/pdftex.wasm" &
-wasm-opt "${features[@]}" -Oz --strip-debug --strip-producers -o "$out/bibtex.wasm" "$objects/bibtex.wasm" &
-wait
+finish
 ls -l "$out"/*.wasm

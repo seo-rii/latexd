@@ -28,7 +28,7 @@
       known = line ;\
       finished = ! rest ;\
       if ( where ->namefield > 19 )\
-      latexd_checkpoint ( fileno ( inputfile [ where ->indexfield ]) , ! rest ) ;\
+      latexd_checkpoint ( fileno ( LATEXD_STREAM ( inputfile [ where ->indexfield ]) ) , ! rest ) ;\
     }\
   }\
   getxtoken () ;/

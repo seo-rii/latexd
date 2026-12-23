@@ -1,5 +1,5 @@
-name: Build pdfTeX for the browser
-description: Compiles pdfTeX for WebAssembly and packs LaTeX packages and fonts into web/apps/viewer/static/tex.
+name: Build TeX for the browser
+description: Compiles TeX engines for WebAssembly and packs LaTeX packages and fonts into web/apps/viewer/static/tex.
 
 runs:
   using: composite
@@ -22,8 +22,11 @@ runs:
         sudo apt-get update -qq
         sudo apt-get install -y -qq --no-install-recommends \
           texlive-latex-extra texlive-science texlive-publishers texlive-pictures texlive-bibtex-extra \
-          texlive-fonts-recommended texlive-fonts-extra texlive-plain-generic texlive-lang-korean \
-          cm-super lmodern tex-gyre
+          texlive-fonts-recommended texlive-fonts-extra texlive-plain-generic \
+          texlive-lang-korean texlive-lang-european texlive-lang-french texlive-lang-german \
+          texlive-lang-italian texlive-lang-portuguese texlive-lang-spanish \
+          texlive-xetex texlive-luatex cm-super lmodern tex-gyre \
+          fonts-lmodern fonts-texgyre fonts-texgyre-math texlive-fonts-extra-links fontconfig
 
     - name: Pack packages and fonts
       if: steps.packs.outputs.cache-hit != 'true'

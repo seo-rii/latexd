@@ -5,6 +5,7 @@
   import type { TexMessage } from "./engine.ts";
   import exampleBibliography from "./example/references.bib?raw";
   import exampleDocument from "./example/main.tex?raw";
+  import { isTexProgram, PROGRAMS, programOf, type TexProgram } from "./programs.ts";
   import { decode, encode, entriesOf, isEditable, isIgnored } from "./project.ts";
   import type { TexPreview, TexResult } from "./protocol.ts";
   import TexEditor from "./TexEditor.svelte";
@@ -23,6 +24,8 @@
   let active = $state("main.tex");
   let opened = $state.raw({ text: "", latin1: false });
   let isExample = $state(true);
+  /** Null follows what the document says. */
+  let choice = $state<TexProgram | null>(null);
   let pane = $state<"source" | "pages">("source");
   let zoom = $state(1);
   let editor = $state<TexEditor | null>(null);
@@ -56,6 +59,8 @@
   const errors = $derived(result?.messages.filter(({ severity }) => severity === "error") ?? []);
   const warnings = $derived(result?.messages.filter(({ severity }) => severity === "warning") ?? []);
   const errorLines = $derived(errors.flatMap(({ file, line }) => (file === active && line ? [line] : [])));
+  const wanted = $derived(files[entry] ? programOf(files, entry) : "pdflatex");
+  const program = $derived(choice ?? wanted);
   const title = $derived(entry.replace(/^.*\/|\.[^.]*$/g, ""));
   const pdfUrl = $derived(result?.pdf
     ? URL.createObjectURL(new Blob([result.pdf as BlobPart], { type: "application/pdf" }))
@@ -69,7 +74,8 @@
         : `Updated in ${seconds(shownAfter)}. Typesetting the other pages…`;
     }
     if (!result) {
-      return "Loading TeX…";
+      return progress && progress.loaded < progress.total ? "Loading TeX…"
+        : fetching ? "Loading packages and fonts…" : "Typesetting…";
     }
     if (building) {
       return fetching ? "Loading packages and fonts…" : "Typesetting…";
@@ -100,6 +106,7 @@
     isExample = example;
     entries = entriesOf(project);
     entry = entries[0];
+    choice = null;
     result = null;
     preview = null;
     failure = "";
@@ -225,7 +232,7 @@
     shownAfter = null;
     doneAfter = null;
     try {
-      const next = await client.build(files, entry, document, (draft) => {
+      const next = await client.build(files, entry, program, document, (draft) => {
         if (document === documents) {
           // Pages of a build that was overtaken by the next key are better than older ones.
           current = request === serial && change === changedAt;
@@ -314,6 +321,16 @@
     preview = null;
     changedAt = 0;
     openFile(name);
+    void build();
+  }
+
+  function chooseProgram(name: string) {
+    documents += 1;
+    choice = isTexProgram(name) ? name : null;
+    result = null;
+    preview = null;
+    progress = null;
+    changedAt = 0;
     void build();
   }
 
@@ -426,6 +443,15 @@
             </select>
           </label>
         {/if}
+        <label>
+          Program
+          <select aria-label="Program" value={choice ?? ""} onchange={(event) => chooseProgram(event.currentTarget.value)}>
+            <option value="">Automatic ({PROGRAMS[wanted].title})</option>
+            {#each Object.entries(PROGRAMS) as [name, { title }] (name)}
+              <option value={name}>{title}</option>
+            {/each}
+          </select>
+        </label>
       </div>
       {#if names.length}
         <TexEditor bind:this={editor} file={active} text={opened.text} {errorLines} onChange={changed} />
@@ -474,7 +500,7 @@
           {:else if result && !result.pdf}
             <p>TeX stopped before it finished a page. The errors are listed below the source.</p>
           {:else if progress && progress.loaded < progress.total}
-            <p>Loading pdfTeX, LaTeX and fonts. This is only needed once.</p>
+            <p>Loading {PROGRAMS[program].title} and its fonts. This is only needed once.</p>
             <progress value={progress.loaded} max={progress.total}></progress>
           {:else}
             <p>{fetching ? "Loading the packages and fonts of this document…" : "Typesetting the pages…"}</p>

@@ -1,3 +1,4 @@
+import type { TexProgram } from "./programs.ts";
 import type { TexPreview, TexRequest, TexResponse, TexResult } from "./protocol.ts";
 import type { PagePlace, SourcePlace } from "./synctex.ts";
 
@@ -11,6 +12,7 @@ export interface TexWorker {
 type Build = {
   files: Record<string, Uint8Array>;
   entry: string;
+  program: TexProgram;
   document: number;
   onDraft?: (draft: TexPreview) => void;
   resolve: (result: TexResult | null) => void;
@@ -47,7 +49,8 @@ export class TexClient {
 
   /** Resolves to null when a newer build took the place of this one. */
   build(
-    files: Record<string, Uint8Array>, entry: string, document = 0, onDraft?: (draft: TexPreview) => void
+    files: Record<string, Uint8Array>, entry: string, program: TexProgram, document = 0,
+    onDraft?: (draft: TexPreview) => void
   ): Promise<TexResult | null> {
     return new Promise((resolve, reject) => {
       if (this.closed) {
@@ -55,7 +58,7 @@ export class TexClient {
         return;
       }
       this.waiting?.resolve(null);
-      this.waiting = { files, entry, document, onDraft, resolve, reject };
+      this.waiting = { files, entry, program, document, onDraft, resolve, reject };
       void this.next();
     });
   }
@@ -107,14 +110,15 @@ export class TexClient {
       return;
     }
     this.waiting = null;
-    const { files, entry, document } = build;
+    const { files, entry, program, document } = build;
     const id = ++this.serial;
     this.running.set(id, build);
     const names = Object.keys(files);
     const changed = names.filter((name) => files[name] !== this.sent[name]);
     this.sent = files;
     this.worker.postMessage({
-      type: "build", id, document, names, files: Object.fromEntries(changed.map((name) => [name, files[name]])), entry
+      type: "build", id, document, names, files: Object.fromEntries(changed.map((name) => [name, files[name]])),
+      entry, program
     });
     if (this.running.size === 1) {
       this.watch();
@@ -148,6 +152,7 @@ export class TexClient {
       worker.onmessage = ({ data }) => {
         if (data.type === "progress") {
           this.onProgress?.(data.loaded, data.total);
+          this.watch();
         } else if (data.type === "fetching") {
           this.onFetching?.();
         } else if (data.type === "ready") {

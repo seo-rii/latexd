@@ -5,9 +5,12 @@
 /* The next run of the main loop continues an earlier one. */
 int latexd_continues;
 
-void mainbody(void);
+#ifndef LATEXD_MAIN_BODY
+#define LATEXD_MAIN_BODY mainbody
+#endif
+void LATEXD_MAIN_BODY(void);
 
 __attribute__((export_name("latexd_continue"))) void latexd_continue(void) {
   latexd_continues = 1;
-  mainbody();
+  LATEXD_MAIN_BODY();
 }

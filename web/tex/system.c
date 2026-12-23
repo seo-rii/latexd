@@ -1,5 +1,6 @@
 /* What the TeX programs need from a system but WASI does not have. */
 #include <errno.h>
+#include <fcntl.h>
 #include <pwd.h>
 #include <setjmp.h>
 #include <stdio.h>
@@ -24,17 +25,30 @@ int pclose(FILE *stream) { (void)stream; return -1; }
 int pipe(int ends[2]) { (void)ends; need_program(); return -1; }
 int fork(void) { errno = ENOSYS; return -1; }
 int wait(int *status) { (void)status; errno = ECHILD; return -1; }
+int waitpid(int process, int *status, int options) { (void)process; (void)options; return wait(status); }
 int execvp(const char *file, char *const arguments[]) { (void)file; (void)arguments; errno = ENOSYS; return -1; }
+int execv(const char *file, char *const arguments[]) { return execvp(file, arguments); }
+int execve(const char *file, char *const arguments[], char *const environment[]) { (void)environment; return execvp(file, arguments); }
 
-int mkstemp(char *name) { (void)name; errno = ENOSYS; return -1; }
+char *getpass(const char *question) { (void)question; return ""; }
+int mkstemp(char *name) {
+  static unsigned count;
+  char *end = name + strlen(name) - 6;
+  snprintf(end, 7, "%06u", count++ % 1000000);
+  return open(name, O_RDWR | O_CREAT | O_EXCL, 0600);
+}
+char *mktemp(char *name) { *name = 0; errno = ENOSYS; return name; }
+char *tmpnam(char *name) { (void)name; return NULL; }
+FILE *tmpfile(void) { errno = ENOSYS; return NULL; }
 int dup(int descriptor) { (void)descriptor; errno = ENOSYS; return -1; }
 int dup2(int from, int to) { (void)from; (void)to; errno = ENOSYS; return -1; }
 unsigned getuid(void) { return 0; }
 struct passwd *getpwnam(const char *name) { (void)name; return NULL; }
 struct passwd *getpwuid(unsigned id) { (void)id; return NULL; }
 
-/* libpng jumps back when an image is damaged. Here the engine ends, as it does right after that. */
-void longjmp(jmp_buf environment, int value) { (void)environment; exit(value ? value : 1); }
+/* libpng jumps back when an image is damaged. Here the engine ends, as pdfTeX does right after that.
+   Programs with `setjmp.c` can go on. */
+__attribute__((weak)) void longjmp(jmp_buf environment, int value) { (void)environment; exit(value ? value : 1); }
 
 /* C++ code only throws when there is no memory left. */
 void *__cxa_allocate_exception(unsigned long size) { (void)size; abort(); }

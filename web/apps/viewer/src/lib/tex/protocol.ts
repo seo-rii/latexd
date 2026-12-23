@@ -1,4 +1,5 @@
 import type { TexDraft, TexMessage } from "./engine.ts";
+import type { TexProgram } from "./programs.ts";
 import type { PagePlace, SourcePlace } from "./synctex.ts";
 
 export type TexResult = {
@@ -17,11 +18,13 @@ export type TexRequest =
   /** `names` are all files of the project, and `files` those that differ from the last request. */
   | {
     type: "build"; id: number; document: number; names: string[]; files: Record<string, Uint8Array>; entry: string;
+    program: TexProgram;
   }
   | { type: "source"; id: number; page: number; x: number; y: number }
   | { type: "place"; id: number; source: SourcePlace };
 
 export type TexResponse =
+  /** The program that a document needs is loaded for the first time. */
   | { type: "progress"; loaded: number; total: number }
   /** A pack of packages or fonts is needed that was not loaded yet. */
   | { type: "fetching" }

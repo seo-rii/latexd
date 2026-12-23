@@ -398,7 +398,7 @@ jobs:
       - name: Install web workspace dependencies
         run: pnpm -C web install --frozen-lockfile
 
-      - name: Build pdfTeX, packages and fonts
+      - name: Build TeX, packages and fonts
         uses: ./.github/actions/browser-tex
 
       - name: Compare incremental builds with clean builds

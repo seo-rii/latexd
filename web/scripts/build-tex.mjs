@@ -1,4 +1,4 @@
-// Prepares pdfTeX, LaTeX packages and fonts for the browser.
+// Prepares TeX engines, LaTeX packages and fonts for the browser.
 //
 //   node web/scripts/build-tex.mjs <engine directory> [<output directory>]
 //
@@ -12,6 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { TexEngine } from "../apps/viewer/src/lib/tex/engine.ts";
+import { PROGRAMS } from "../apps/viewer/src/lib/tex/programs.ts";
 import { PROJECT, runTex } from "../apps/viewer/src/lib/tex/system.ts";
 
 const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -29,20 +30,30 @@ if (!engine) {
 const LARGE_PACKAGE = 700_000;
 const LARGE_PACKAGES = new Set([
   "babel", "base", "beamer", "biblatex", "caption", "circuitikz", "doclicense", "glossaries", "hyperref",
-  "koma-script", "l3kernel", "libertine", "mhchem", "pdfx", "pgf", "pgfplots", "ucs", "unicode-data", "xypic"
+  "koma-script", "l3kernel", "libertine", "lualibs", "luaotfload", "mhchem", "pdfx", "pgf", "pgfplots", "polyglossia",
+  "ucs", "unicode-data", "xypic"
 ]);
 const LARGE_FONTS = 2_000_000;
 const LARGE_FONT_FAMILIES = new Set([
   "fontawesome5", "libertine", "libertinust1math", "mathabx-type1", "mnsymbol", "nanumtype1", "newpx", "newtx", "newtxsf",
   "stix", "stix2-type1", "tipa", "txfonts"
 ]);
+/** OpenType and TrueType fonts are not reduced to a few encodings, and few documents use most families. */
+const LARGE_OUTLINES = 3_000_000;
+const LARGE_OUTLINE_FAMILIES = new Set([
+  ...["cm-unicode", "ebgaramond", "fira", "gnu-freefont", "kpfonts-otf", "libertine", "libertinus-fonts", "lm",
+    "newcomputermodern", "plex", "sourcesanspro", "stix2-otf", "tex-gyre"].map((name) => `opentype/${name}`),
+  "truetype/dejavu"
+]);
+/** The Korean fonts that packages choose on their own. */
+const KOREAN_FONTS = /\/unfonts-core\/Un(Batang|Dotum)(Bold)?\.ttf$/;
 /** Packages whose fonts every document may use. */
 const FONT_PACKAGES = "texlive-base texlive-latex-base texlive-latex-recommended texlive-fonts-recommended cm-super cm-super-minimal lmodern tex-gyre".split(" ");
 /** Files next to packages that only other engines and programs read. */
-const UNUSED = /\.(4ht|cmap|mld|lua|eps|ps|swf|mp4|gz|js|html|xml|xsl|csl|py|md|ltxml|fontspec|bdf|cwl|svg|mkiv)$/i;
+const UNUSED = /\.(4ht|cmap|eps|ps|swf|mp4|gz|js|html|xml|xsl|csl|py|md|ltxml|bdf|cwl|svg|mkiv)$/i;
 const TYPES = {
   tex: { test: (name) => !UNUSED.test(name) },
-  fonts: /\.(tfm|vf|pfb|enc|map)$/,
+  fonts: /\.(tfm|vf|pfb|enc|map|otf|ttf|ttc|tec)$|glyphlist\.txt$/,
   bibtex: /\.(bst|bib|csf)$/
 };
 const PACK_BYTES = 400_000;
@@ -96,7 +107,9 @@ function collect() {
   const leftOut = [];
   const common = commonFonts();
   for (const root of roots) {
-    for (const kind of ["tex/latex", "tex/generic", "tex/plain", "bibtex"]) {
+    for (const kind of [
+      "tex/latex", "tex/xelatex", "tex/lualatex", "tex/generic", "tex/xetex", "tex/luatex", "tex/plain", "bibtex"
+    ]) {
       const directory = path.join(root, kind);
       if (!existsSync(directory)) {
         continue;
@@ -135,7 +148,7 @@ function collect() {
   const fonts = [];
   const familySizes = new Map();
   for (const root of roots) {
-    for (const kind of ["tfm", "vf", "type1", "enc", "map"]) {
+    for (const kind of ["tfm", "vf", "type1", "enc", "map", "opentype", "truetype", "misc/xetex"]) {
       const directory = path.join(root, "fonts", kind);
       if (!existsSync(directory)) {
         continue;
@@ -148,20 +161,25 @@ function collect() {
         const parts = file.split("/");
         const family = parts[Math.min(1, parts.length - 2)] ?? "";
         const isCommon = common.has(name);
-        fonts.push({ name, absolute, size, family, isCommon });
-        if (!isCommon) {
-          familySizes.set(family, (familySizes.get(family) ?? 0) + size);
+        const outline = /^fonts\/(opentype|truetype)\//.test(name);
+        const key = outline ? `${kind}/${family}` : family;
+        fonts.push({ name, absolute, size, key, outline, isCommon: outline ? KOREAN_FONTS.test(name) : isCommon });
+        if (outline || !isCommon) {
+          familySizes.set(key, (familySizes.get(key) ?? 0) + size);
         }
       }
     }
   }
-  const isLarge = (family) => familySizes.get(family) > LARGE_FONTS && !LARGE_FONT_FAMILIES.has(family);
-  for (const { name, absolute, size, family, isCommon } of fonts) {
-    if (isCommon || !isLarge(family)) {
+  const left = new Set();
+  for (const { name, absolute, size, key, outline, isCommon } of fonts) {
+    const [limit, listed] = outline ? [LARGE_OUTLINES, LARGE_OUTLINE_FAMILIES] : [LARGE_FONTS, LARGE_FONT_FAMILIES];
+    if (isCommon || familySizes.get(key) <= limit || listed.has(key)) {
       offer(name, absolute, size);
+    } else {
+      left.add(key);
     }
   }
-  console.log(`large font families that were left out: ${[...familySizes.keys()].filter(isLarge).join(", ")}`);
+  console.log(`large font families that were left out: ${[...left].join(", ")}`);
   console.log(`large packages that were left out: ${leftOut.join(", ")}`);
   return files;
 }
@@ -174,17 +192,44 @@ const generate = (name, content) => {
   files.set(name, { size: bytes.length });
 };
 generate("/cnf/texmf.cnf", readFileSync(path.join(settings, "texmf.cnf")));
-generate("/bin/pdftex", "");
-generate("/bin/bibtex", "");
+const MODULES = ["pdftex", "xetex", "xdvipdfmx", "luahbtex", "bibtex"];
+for (const name of MODULES) {
+  generate(`/bin/${name}`, "");
+}
 const configuration = execFileSync("kpsewhich", ["pdftexconfig.tex"], { encoding: "utf8" }).trim();
 generate("/texmf-var/tex/generic/config/pdftexconfig.tex", readFileSync(configuration));
+generate("/texmf-var/dvipdfmx/dvipdfmx.cfg", "V 5\nz 1\nf pdftex.map\n");
 generate("/texmf-var/tex/generic/config/language.dat", "english hyphen.tex\n=usenglish\n=USenglish\n=american\nnohyphenation zerohyph.tex\n");
 generate("/texmf-var/tex/generic/config/language.def", "\\addlanguage{USenglish}{hyphen}{}{2}{3}\n\\addlanguage{nohyphenation}{zerohyph}{}{2}{3}\n\\uselanguage{USenglish}\n");
+generate("/texmf-var/tex/generic/config/language.dat.lua", `return {
+  ["english"] = {
+    loader = "hyphen.tex", special = "language0", lefthyphenmin = 2, righthyphenmin = 3,
+    synonyms = { "usenglish", "USenglish", "american" }
+  },
+  ["nohyphenation"] = { loader = "zerohyph.tex", patterns = "", hyphenation = "", synonyms = {}, lefthyphenmin = 2, righthyphenmin = 3 }
+}
+`);
+for (const [name, absolute, size] of walk(path.join(engine, "icu"))) {
+  files.set(`/icu/${name}`, { absolute, size });
+}
 const available = new Set(Array.from(files.keys(), (name) => name.slice(name.lastIndexOf("/") + 1)));
 const map = readFileSync(execFileSync("kpsewhich", ["pdftex.map"], { encoding: "utf8" }).trim(), "latin1");
 generate("/texmf-var/fonts/map/pdftex.map", map.split("\n").filter((line) => {
   const font = /<<?([^\s<]+\.pf[ab])/.exec(line);
   return font && available.has(font[1]);
+}).join("\n").concat("\n"));
+
+// XeTeX finds fonts by their names in this list. Fields of the same kind end with the byte 31.
+const outlines = [...files.keys()].filter((name) => /^\/texmf\/fonts\/.*\.(otf|ttf|ttc)$/.test(name)).sort();
+const names = new Map(outlines.map((name) => [files.get(name).absolute, name]));
+const FIELDS = ["family", "style", "fullname"].map((name) => `%{[]${name}{%{${name}}\x1f}}`);
+generate("/texmf/fonts.txt", execFileSync("fc-scan", [
+  "--format", `%{file}\t%{index}\t%{weight}\t%{width}\t%{slant}\t${FIELDS.join("\t")}%{postscriptname}\x1f\n`,
+  ...names.keys()
+], { encoding: "utf8", maxBuffer: 1 << 28 }).split("\n").flatMap((line) => {
+  const [file, ...fields] = line.split("\t");
+  // A font with variations is also listed as each of its instances, under a number from 65536 on.
+  return names.has(file) && Number(fields[0]) < 65536 ? [[names.get(file), ...fields].join("\t")] : [];
 }).join("\n").concat("\n"));
 
 const used = new Set();
@@ -219,6 +264,8 @@ refresh();
 const library = {
   size: (name) => files.get(name)?.size ?? listings.get(name)?.length ?? null,
   isDirectory: (name) => directories.has(name),
+  // The index of the fonts for LuaTeX is made by looking through all folders.
+  list: (name) => [...files.keys(), ...directories].filter((file) => path.dirname(file) === name).map((file) => path.basename(file)),
   read(name) {
     if (listings.has(name)) {
       return listings.get(name);
@@ -227,36 +274,83 @@ const library = {
     return generated.get(name) ?? readFileSync(files.get(name).absolute);
   }
 };
-const environment = { TEXMFCNF: "/cnf", HOME: PROJECT, SELFAUTOLOC: "/bin", SELFAUTODIR: "/", SELFAUTOPARENT: "/" };
-const compile = (name) => new WebAssembly.Module(readFileSync(path.join(engine, name)));
-const tex = compile("pdftex.wasm");
+const environment = {
+  TEXMFCNF: "/cnf", HOME: PROJECT, SELFAUTOLOC: "/bin", SELFAUTODIR: "/", SELFAUTOPARENT: "/", PATH: "/bin",
+  ICU_DATA: "/icu"
+};
+const compiled = new Map();
+const module = (name) => {
+  const found = compiled.get(name) ?? new WebAssembly.Module(readFileSync(path.join(engine, `${name}.wasm`)));
+  compiled.set(name, found);
+  return found;
+};
 
-console.log("generating the LaTeX format");
-const format = runTex(tex, library, {
-  arguments: ["/bin/pdftex", "-ini", "-etex", "-jobname=pdflatex", "-progname=pdflatex", "-interaction=nonstopmode", "*pdflatex.ini"],
-  environment, inputs: new Map(), now: Date.now()
-});
-const dumped = format.outputs.get(`${PROJECT}/pdflatex.fmt`);
-if (format.exitCode !== 0 || !dumped) {
-  const errors = format.terminal.match(/^!.*$/gm) ?? [format.terminal.slice(-2000)];
-  throw new Error(`cannot generate the format:\n${errors.join("\n")}`);
+for (const [program, recipe] of Object.entries(PROGRAMS)) {
+  console.log(`generating the format of ${recipe.title}`);
+  const format = runTex(module(recipe.engine), library, {
+    arguments: [
+      `/bin/${recipe.engine}`, "-ini", ...(program === "lualatex" ? [] : ["-etex"]), `-jobname=${program}`,
+      `-progname=${program}`, "-interaction=nonstopmode", `${program === "lualatex" ? "" : "*"}${program}.ini`
+    ],
+    environment, inputs: new Map(), now: Date.now()
+  });
+  const dumped = format.outputs.get(`${PROJECT}/${program}.fmt`);
+  if (format.exitCode !== 0 || !dumped) {
+    const errors = format.terminal.match(/^!.*$/gm) ?? [format.terminal.slice(-2000)];
+    throw new Error(`cannot generate the format:\n${errors.join("\n")}`);
+  }
+  generate(`/texmf-var/web2c/${program}.fmt`, dumped);
 }
-generate("/texmf-var/web2c/pdflatex.fmt", dumped);
 refresh();
 
-// What these documents need is loaded at the start, everything else when a document asks for it.
-used.clear();
-const programs = { tex, bibtex: () => compile("bibtex.wasm"), library, environment };
+/** Builds documents, and returns what LuaTeX has written about their fonts. */
+async function build(program, samples) {
+  const learned = new Map();
+  for (const sample of samples) {
+    const engine = new TexEngine({ module, library, environment });
+    const build = await engine.build(sample, "main.tex", { program });
+    const errors = build.messages.filter(({ severity }) => severity === "error");
+    if (!build.pdf || errors.length) {
+      throw new Error(`cannot build a sample with ${program}: ${JSON.stringify(errors)}\n${build.log.slice(-2000)}`);
+    }
+    for (const [name, bytes] of engine.cache) {
+      if (/\.luc(\.gz)?$/.test(name) && !name.includes("lookup-cache")) {
+        learned.set(name, bytes);
+      }
+    }
+  }
+  return learned;
+}
+
+console.log("listing the fonts for LuaLaTeX");
+const learn = (learned) => {
+  for (const [name, bytes] of learned) {
+    generate(name, bytes);
+  }
+  refresh();
+};
+learn(await build("lualatex", [{
+  "main.tex": Buffer.from("\\documentclass{article}\\begin{document}\\font\\x={name:Latin Modern Roman}\\x x\\end{document}")
+}]));
+// The browser would have to fetch all fonts to make the index again.
+generate("/texmf-var/tex/luatex/luaotfload.conf", "[db]\n  update-live = false\n");
+refresh();
+
 const example = path.join(web, "apps/viewer/src/lib/tex/example");
-const samples = [
-  Object.fromEntries(readdirSync(example).map((name) => [name, readFileSync(path.join(example, name))])),
-  { "main.tex": readFileSync(path.join(settings, "common.tex")) }
-];
-for (const sample of samples) {
-  const build = await new TexEngine(programs).build(sample, "main.tex");
-  const errors = build.messages.filter(({ severity }) => severity === "error");
-  if (!build.pdf || errors.length) {
-    throw new Error(`cannot build a sample: ${JSON.stringify(errors)}\n${build.log.slice(-2000)}`);
+const exampleFiles = Object.fromEntries(readdirSync(example).map((name) => [name, readFileSync(path.join(example, name))]));
+/** The programs that need a file for these documents. It is loaded at the start, everything else on demand. */
+const users = new Map();
+for (const program of Object.keys(PROGRAMS)) {
+  const samples = [
+    exampleFiles, { "main.tex": readFileSync(path.join(settings, program === "pdflatex" ? "common.tex" : "common-unicode.tex")) }
+  ];
+  if (program === "lualatex") {
+    learn(await build(program, samples));
+  }
+  used.clear();
+  await build(program, samples);
+  for (const name of used) {
+    users.set(name, [...(users.get(name) ?? []), program]);
   }
 }
 
@@ -282,16 +376,22 @@ const addPack = (label, names) => {
   const bytes = Buffer.concat(names.map(contents));
   packs.push({ name: publish(label, "txt", bytes), size: bytes.length, directories: listed });
 };
-addPack("core", [...files.keys()].filter((name) => used.has(name)).sort(byDirectory));
+const cores = Object.fromEntries(Object.keys(PROGRAMS).map((program) => [program, []]));
+for (const programs of new Set(Array.from(users.values(), String))) {
+  for (const program of programs.split(",")) {
+    cores[program].push(packs.length);
+  }
+  addPack(`core-${programs.replaceAll(",", "-")}`, [...files.keys()].filter((name) => String(users.get(name)) === programs).sort(byDirectory));
+}
 const groups = new Map();
-for (const name of [...files.keys()].filter((name) => !used.has(name)).sort(byDirectory)) {
+for (const name of [...files.keys()].filter((name) => !users.has(name)).sort(byDirectory)) {
   // The package that a file belongs to, such as `tex/latex/siunitx`.
   const parts = name.split("/").slice(2);
-  const key = parts.slice(0, parts[0] === "fonts" ? 4 : 3).join("-");
+  const key = name.startsWith("/icu/") ? "icu" : parts.slice(0, parts[0] === "fonts" ? 4 : 3).join("-");
   groups.set(key, [...(groups.get(key) ?? []), name]);
 }
 for (const [key, names] of groups) {
-  const limit = key.startsWith("fonts-type1") ? FONT_PACK_BYTES : PACK_BYTES;
+  const limit = /^fonts-(type1|opentype|truetype)/.test(key) ? FONT_PACK_BYTES : PACK_BYTES;
   let pack = [];
   let size = 0;
   for (const name of names) {
@@ -305,17 +405,18 @@ for (const [key, names] of groups) {
   }
   addPack(key, pack);
 }
-const engineBytes = readFileSync(path.join(engine, "pdftex.wasm"));
-writeFileSync(path.join(output, "index.json"), JSON.stringify({
-  engine: { name: publish("pdftex", "wasm", engineBytes), size: engineBytes.length },
-  bibtex: { name: publish("bibtex", "wasm", readFileSync(path.join(engine, "bibtex.wasm"))) },
-  environment,
-  core: 0,
-  packs
+const modules = Object.fromEntries(MODULES.map((name) => {
+  const bytes = readFileSync(path.join(engine, `${name}.wasm`));
+  return [name, { name: publish(name, "wasm", bytes), size: bytes.length }];
 }));
+writeFileSync(path.join(output, "index.json"), JSON.stringify({ modules, environment, cores, packs }));
 // For the daemon, which looks for engines under these names.
 mkdirSync(path.join(output, "engines"));
-writeFileSync(path.join(output, "engines", "pdftex.wasm"), engineBytes);
+writeFileSync(path.join(output, "engines", "pdftex.wasm"), readFileSync(path.join(engine, "pdftex.wasm")));
 writeFileSync(path.join(output, "README.txt"), readFileSync(path.join(settings, "NOTICE.txt")));
 const total = packs.reduce((sum, pack) => sum + pack.size, 0);
-console.log(`${files.size} files in ${packs.length} packs, ${(total / 1e6).toFixed(1)} MB, core ${(packs[0].size / 1e6).toFixed(1)} MB`);
+console.log(`${files.size} files in ${packs.length} packs, ${(total / 1e6).toFixed(1)} MB`);
+for (const [program, core] of Object.entries(cores)) {
+  const size = core.reduce((sum, pack) => sum + packs[pack].size, modules[PROGRAMS[program].engine].size);
+  console.log(`${PROGRAMS[program].title} starts with ${(size / 1e6).toFixed(1)} MB`);
+}

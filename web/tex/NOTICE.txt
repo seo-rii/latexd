@@ -1,22 +1,36 @@
 Files in this directory
 
-pdftex-*.wasm, engines/pdftex.wasm and bibtex-*.wasm are pdfTeX and BibTeX of TeX Live 2023, compiled for WebAssembly.
-pdfTeX contains parts of Xpdf, and is linked with kpathsea, libpng and zlib. It is free software under the
-GNU General Public License, version 2 or later. The complete source code is that of the source packages
-texlive-bin, zlib and libpng1.6 of Ubuntu 24.04:
+These programs of TeX Live 2023 are compiled for WebAssembly:
+
+    pdftex-*.wasm, engines/pdftex.wasm   pdfTeX, with parts of Xpdf          GPL, version 2 or later
+    luahbtex-*.wasm                      LuaTeX, with Lua, pplib, MetaPost   GPL, version 2 or later
+                                         and parts of FontForge
+    xetex-*.wasm                         XeTeX                               MIT-style license
+    xdvipdfmx-*.wasm                     xdvipdfmx                           GPL, version 2 or later
+    bibtex-*.wasm                        BibTeX                              Knuth's license for TeX
+
+They are linked with kpathsea (LGPL), libpng and zlib. XeTeX is also linked with ICU (Unicode License), HarfBuzz (MIT),
+Graphite2 (LGPL, version 2.1 or later), FreeType (FreeType License) and TECkit (LGPL, version 2.1 or later), and LuaTeX
+with HarfBuzz and Graphite2. The complete source code is that of the source packages of Ubuntu 24.04:
 
     https://launchpad.net/ubuntu/noble/+source/texlive-bin
     https://launchpad.net/ubuntu/noble/+source/zlib
     https://launchpad.net/ubuntu/noble/+source/libpng1.6
+    https://launchpad.net/ubuntu/noble/+source/icu
+    https://launchpad.net/ubuntu/noble/+source/harfbuzz
+    https://launchpad.net/ubuntu/noble/+source/graphite2
+    https://launchpad.net/ubuntu/noble/+source/freetype
+    https://launchpad.net/ubuntu/noble/+source/teckit
 
 together with the scripts and the code that connects it to a browser and remembers pictures, in this project.
-The file between_lines.sed there makes the only change to pdfTeX: its main loop tells when it has read a line.
+The scripts there also make the changes to these programs. The main loop of TeX tells when it has read a line,
+xdvipdfmx goes on without a picture that it cannot convert, and XeTeX reads a list of fonts instead of asking fontconfig.
 
     https://github.com/seo-rii/latexd/tree/main/web/tex
     https://github.com/seo-rii/latexd/blob/main/crates/tex-native-session/shim/images.h
 
-The *.txt files hold LaTeX packages and fonts of TeX Live, one file after another. index.json says where
-each one is. They are unmodified and come with their own licenses, most often the LaTeX Project Public
+The *.txt files hold LaTeX packages and fonts of TeX Live and data of ICU, one file after another. index.json says
+where each one is. The packages are unmodified and come with their own licenses, most often the LaTeX Project Public
 License. The license of a package is stated in its files and at https://ctan.org.
 
 These programs are separate from latexd, which starts them and reads the files that they write.

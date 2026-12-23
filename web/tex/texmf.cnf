@@ -3,19 +3,32 @@
 TEXMF = {!!/texmf-var,!!/texmf}
 TEXMFDBS = $TEXMF
 TEXINPUTS = .;$TEXMF/tex/{latex,generic,plain,context}//
+TEXINPUTS.xelatex = .;$TEXMF/tex/{xelatex,latex,xetex,generic,plain,context}//
+TEXINPUTS.lualatex = .;$TEXMF/tex/{lualatex,latex,luatex,generic,plain,context}//
+LUAINPUTS = .;$TEXMF/tex/{lualatex,latex,luatex,generic}//
 TEXFORMATS = $TEXMF/web2c
 TFMFONTS = .;$TEXMF/fonts/tfm//
 VFFONTS = .;$TEXMF/fonts/vf//
 T1FONTS = .;$TEXMF/fonts/type1//
-TTFONTS = .
-OPENTYPEFONTS = .
+TTFONTS = .;$TEXMF/fonts/{truetype,opentype}//
+OPENTYPEFONTS = .;$TEXMF/fonts/{opentype,truetype}//
+MISCFONTS = .;$TEXMF/fonts/misc//
+FONTFEATURES = .
+FONTCIDMAPS = .
+CMAPFONTS = .;$TEXMF/fonts/cmap//
+SFDFONTS = .
 ENCFONTS = .;$TEXMF/fonts/enc//
 TEXFONTMAPS = .;$TEXMF/fonts/map//
+DVIPDFMXINPUTS = .;$TEXMF/dvipdfmx
 TEXPSHEADERS = .;$TEXMF/{tex,fonts}//
 PKFONTS = .
 GFFONTS = .
 BIBINPUTS = .;$TEXMF/bibtex/bib//
 BSTINPUTS = .;$TEXMF/bibtex/{bst,csf}//
+
+% LuaTeX keeps what it knows of fonts there.
+TEXMFVAR = /texmf-var
+TEXMFCACHE = /texmf-var
 
 texmf_casefold_search = 1
 shell_escape = f

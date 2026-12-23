@@ -1,0 +1,8 @@
+texlive-bin
+zlib
+libpng1.6
+icu
+harfbuzz
+graphite2
+freetype
+teckit

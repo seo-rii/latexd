@@ -1,10 +1,14 @@
 /** LaTeX packages and fonts, which are fetched in packs when a document first needs them. */
+import type { TexProgram } from "./programs.ts";
 import type { TexLibrary } from "./system.ts";
 
 /** Written by `web/scripts/build-tex.mjs`. */
 export type TexIndex = {
-  /** The pack with the format, and with what common documents use. It is loaded at the start. */
-  core: number;
+  /** Compiled programs by their name, such as `pdftex`. */
+  modules: Record<string, { name: string; size: number }>;
+  environment: Record<string, string>;
+  /** The packs with the format, and with what common documents use. They are loaded at the start. */
+  cores: Record<TexProgram, number[]>;
   packs: { name: string; size: number; directories: [string, (string | number)[]][] }[];
 };
 
@@ -71,6 +75,10 @@ export class PackedLibrary implements TexLibrary {
       }));
       texts = found.map((path) => this.read(path));
     }
+  }
+
+  has(pack: number) {
+    return this.loaded.has(pack);
   }
 
   add(pack: number, bytes: Uint8Array) {

@@ -1,0 +1,33 @@
+# The program that makes PDF from the output of XeTeX.
+dvipdfmx=$texlive/texk/dvipdfm-x
+mkdir -p "$include/dvipdfmx"
+cat > "$include/dvipdfmx/config.h" <<'HEADER'
+#define HAVE_GETENV 1
+#define HAVE_INTTYPES_H 1
+#define HAVE_LIBPNG 1
+#define HAVE_MKSTEMP 1
+#define HAVE_STDINT_H 1
+#define HAVE_SYS_TYPES_H 1
+#define HAVE_SYS_WAIT_H 1
+#define HAVE_TM_GMTOFF 1
+#define HAVE_ZLIB 1
+#define HAVE_ZLIB_COMPRESS2 1
+#define PACKAGE "dvipdfm-x"
+#define SIZEOF_INT 4
+#define SIZEOF_LONG 4
+HEADER
+sed -nE 's/^AC_INIT\(\[[^]]*\], *\[([^]]*)\].*/#define VERSION "\1"/p' "$dvipdfmx/configure.ac" >> "$include/dvipdfmx/config.h"
+# A figure that cannot be converted, such as PostScript without Ghostscript, does not end the document.
+sed 's/ERROR("Image inclusion failed/WARN("Image inclusion failed/' "$dvipdfmx/pdfximage.c" \
+  > "$objects/source/pdfximage.c"
+for file in "$objects/source/pdfximage.c" "$dvipdfmx"/*.c; do
+  name=$(basename "$file" .c)
+  [ "$file" = "$dvipdfmx/pdfximage.c" ] || compile "xdvipdfmx/$name" "$file" -O2 -I"$include/dvipdfmx" \
+    -I"$dvipdfmx" "${kpathsea[@]}" "${png[@]}" "${jumps[@]}"
+done
+compile xdvipdfmx/setjmp "$here/setjmp.c" -O2 "${jumps[@]}"
+
+link_xdvipdfmx() {
+  link xdvipdfmx -O2 "${base_libraries[@]}" $(archives libpng zlib)
+}
+links+=(link_xdvipdfmx)

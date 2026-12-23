@@ -1,5 +1,6 @@
 import { TexEngine } from "./engine.ts";
 import { PackedLibrary, type TexIndex } from "./library.ts";
+import { PROGRAMS, type TexProgram } from "./programs.ts";
 import type { TexRequest, TexResponse } from "./protocol.ts";
 import { SyncTex, type PagePlace } from "./synctex.ts";
 
@@ -9,7 +10,12 @@ const scope = globalThis as unknown as {
   postMessage(message: TexResponse, transfer?: Transferable[]): void;
 };
 
-type Opened = { engine: TexEngine; prefetch: (files: Record<string, Uint8Array>) => Promise<void> };
+type Opened = {
+  engine: TexEngine;
+  /** Loads a program with what it needs for every document. */
+  load: (program: TexProgram) => Promise<void>;
+  prefetch: (files: Record<string, Uint8Array>) => Promise<void>;
+};
 
 let opened: Promise<Opened> | null = null;
 let project: Record<string, Uint8Array> = {};
@@ -69,22 +75,7 @@ async function fetchAsset(url: string, received: (bytes: number) => void) {
 }
 
 async function open(assets: string): Promise<Opened> {
-  const index = await (await fetchAsset(`${assets}/index.json`, () => {})).json() as TexIndex & {
-    engine: { name: string; size: number }; bibtex: { name: string }; environment: Record<string, string>;
-  };
-  const core = index.packs[index.core];
-  const total = index.engine.size + core.size;
-  let loaded = 0;
-  const received = (bytes: number) => {
-    loaded += bytes;
-    scope.postMessage({ type: "progress", loaded, total });
-  };
-  const [module, pack] = await Promise.all([
-    fetchAsset(`${assets}/${index.engine.name}`, received)
-      .then((response) => response.arrayBuffer())
-      .then((bytes) => WebAssembly.compile(bytes)),
-    fetchAsset(`${assets}/${core.name}`, received).then((response) => response.arrayBuffer())
-  ]);
+  const index = await (await fetchAsset(`${assets}/index.json`, () => {})).json() as TexIndex;
   const fetching = () => scope.postMessage({ type: "fetching" });
   const fetchNow = (name: string) => {
     fetching();
@@ -98,27 +89,54 @@ async function open(assets: string): Promise<Opened> {
     return new Uint8Array(request.response as ArrayBuffer);
   };
   const library = new PackedLibrary(index, fetchNow);
-  library.add(index.core, new Uint8Array(pack));
+  const modules = new Map<string, WebAssembly.Module>();
   const engine = new TexEngine({
-    tex: module,
-    bibtex: () => new WebAssembly.Module(fetchNow(index.bibtex.name) as BufferSource),
+    module(name) {
+      const module = modules.get(name) ?? new WebAssembly.Module(fetchNow(index.modules[name].name) as BufferSource);
+      modules.set(name, module);
+      return module;
+    },
     library,
     environment: index.environment
   });
+  const load = async (program: TexProgram) => {
+    const { engine: name, converter } = PROGRAMS[program];
+    const programs = [name, ...(converter ? [converter.program] : [])].filter((name) => !modules.has(name));
+    const packs = index.cores[program].filter((pack) => !library.has(pack));
+    const total = [...programs.map((name) => index.modules[name]), ...packs.map((pack) => index.packs[pack])]
+      .reduce((sum, { size }) => sum + size, 0);
+    let loaded = 0;
+    const get = async (name: string) => {
+      const response = await fetchAsset(`${assets}/${name}`, (bytes) => {
+        loaded += bytes;
+        scope.postMessage({ type: "progress", loaded, total });
+      });
+      return new Uint8Array(await response.arrayBuffer());
+    };
+    await Promise.all([
+      ...programs.map(async (name) => {
+        modules.set(name, await WebAssembly.compile(await get(index.modules[name].name) as BufferSource));
+      }),
+      ...packs.map(async (pack) => library.add(pack, await get(index.packs[pack].name)))
+    ]);
+  };
   const fetchPack = async (name: string) => {
     fetching();
     return new Uint8Array(await (await fetchAsset(`${assets}/${name}`, () => {})).arrayBuffer());
   };
   return {
     engine,
+    load,
     // Without it the engine fetches what it needs on its own.
     prefetch: (files) => library.prefetch(files, fetchPack).catch(() => {})
   };
 }
 
-type Wanted = { id: number; document: number; files: Record<string, Uint8Array>; entry: string };
+type Wanted = {
+  id: number; document: number; files: Record<string, Uint8Array>; entry: string; program: TexProgram;
+};
 
-async function build({ id, document, files, entry }: Wanted) {
+async function build({ id, document, files, entry, program }: Wanted) {
   if (id !== newest) {
     scope.postMessage({ type: "outdated", id });
     return;
@@ -127,11 +145,13 @@ async function build({ id, document, files, entry }: Wanted) {
     if (!opened) {
       throw new Error("the engine is not open");
     }
-    const { engine, prefetch } = await opened;
+    const { engine, load, prefetch } = await opened;
+    await load(program);
     const started = performance.now();
     await prefetch(files);
     const built = await engine.build(files, entry, {
       document,
+      program,
       onDraft: ({ pdf, synctex, pages, complete: all }) => {
         show(new Places(id, synctex, pages));
         scope.postMessage({ type: "draft", id, draft: { pdf, complete: all } }, [pdf.buffer as ArrayBuffer]);
@@ -168,10 +188,10 @@ scope.onmessage = async ({ data }) => {
     return;
   }
   if (data.type === "build") {
-    const { id, document, names, files, entry } = data;
+    const { id, document, names, files, entry, program } = data;
     project = Object.fromEntries(names.map((name) => [name, files[name] ?? project[name]]));
     newest = id;
-    const wanted = { id, document, files: project, entry };
+    const wanted = { id, document, files: project, entry, program };
     queue = queue.then(() => build(wanted));
     return;
   }

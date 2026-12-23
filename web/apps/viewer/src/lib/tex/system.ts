@@ -14,6 +14,8 @@ export interface TexLibrary {
   size(path: string): number | null;
   read(path: string): Uint8Array;
   isDirectory(path: string): boolean;
+  /** Names in a folder, for programs that do not find packages and fonts by `ls-R`. */
+  list?(path: string): string[];
 }
 
 /** Absolute path to contents. The engine never changes the arrays. */
@@ -41,6 +43,8 @@ export type Checkpoint = {
   stack: number;
   descriptors: (Descriptor | null)[];
   outputs: Map<string, { file: Output; size: number } | null>;
+  /** Folders that the engine created. */
+  folders: Set<string>;
   reads: Map<string, Read>;
   missing: Set<string>;
   /** Folders of the project that were searched for names in another case, with what was in them. */
@@ -76,6 +80,8 @@ export type TexRun = {
   images?: ImageStore;
   /** Called before the main loop reads a line of a source file. True asks for a checkpoint. */
   onLine?: (line: LineStart) => boolean;
+  /** Called when a program has loaded what every run needs. True asks for a checkpoint. */
+  onStart?: () => boolean;
   from?: Checkpoint;
   /** Takes the place of all text that the engine has not read yet. */
   ending?: Uint8Array;
@@ -91,7 +97,7 @@ export type TexRunResult = {
 };
 
 const ERRNO = {
-  success: 0, badf: 8, exist: 20, inval: 28, isdir: 31, noent: 44, nosys: 52, notdir: 54, spipe: 70
+  success: 0, badf: 8, exist: 20, inval: 28, isdir: 31, noent: 44, nosys: 52, notdir: 54, notempty: 55, spipe: 70
 };
 const FILETYPE = { character: 2, directory: 3, regular: 4 };
 export const SOURCE = /\.(tex|ltx|bbl|aux|toc|lof|lot|out|sty|cls|cfg|def|clo|fd|bbx|cbx|lbx|txt|tikz|pgf|ind|gls)$/i;
@@ -119,6 +125,7 @@ type EngineExports = {
   memory: WebAssembly.Memory;
   __stack_pointer: WebAssembly.Global;
   totalpages?: WebAssembly.Global;
+  total_pages?: WebAssembly.Global;
   _start(): void;
   latexd_continue?(): void;
 };
@@ -144,6 +151,7 @@ class System {
   private engine!: EngineExports;
   private descriptors: (Descriptor | null)[];
   private outputs = new Map<string, Output | null>();
+  private folders = new Set<string>();
   private reads = new Map<string, Read>();
   private missing = new Set<string>();
   private listed = new Map<string, string>();
@@ -197,17 +205,27 @@ class System {
   }
 
   private beforeLine(descriptor: number, finished: boolean) {
-    const file = this.file(descriptor);
     const { run } = this;
+    if (descriptor < 0) {
+      if (run.onStart?.()) {
+        this.stop({ path: "", position: 0 });
+      }
+      return;
+    }
+    const file = this.file(descriptor);
     if (!file?.byLine || !file.input || !run.onLine) {
       return;
     }
     const { path, position, input } = file;
     if (run.onLine({ path, position, bytes: input, finished, pages: this.pages(), reads: this.reads, outputs: this.outputs })) {
-      this.next = { path, position };
-      this.stack ??= this.engine.__stack_pointer.value as number;
-      throw new Stopped();
+      this.stop({ path, position });
     }
+  }
+
+  private stop(next: Checkpoint["next"]) {
+    this.next = next;
+    this.stack ??= this.engine.__stack_pointer.value as number;
+    throw new Stopped();
   }
 
   private save(): Checkpoint {
@@ -236,6 +254,7 @@ class System {
       stack: this.stack!,
       descriptors: this.descriptors.map((descriptor) => descriptor && { ...descriptor }),
       outputs: new Map(Array.from(this.outputs, ([path, file]) => [path, file && { file, size: file.size }])),
+      folders: new Set(this.folders),
       reads: new Map(Array.from(this.reads, ([path, read]) => [path, { ...read }])),
       missing: new Set(this.missing),
       listed: new Map(this.listed),
@@ -246,7 +265,8 @@ class System {
   }
 
   private pages() {
-    const address = this.engine.totalpages?.value as number | undefined;
+    const { totalpages, total_pages } = this.engine;
+    const address = (totalpages ?? total_pages)?.value as number | undefined;
     return address === undefined ? 0 : this.view().getInt32(address, true);
   }
 
@@ -271,6 +291,7 @@ class System {
       files.set(saved.file, file);
       return [path, file];
     }));
+    this.folders = new Set(from.folders);
     this.reads = new Map(Array.from(from.reads, ([path, read]) => {
       const bytes = this.run.inputs.get(path) ?? read.bytes;
       return [path, { ...read, bytes }];
@@ -328,7 +349,7 @@ class System {
   }
 
   private isDirectory(path: string) {
-    if (path === "/" || path === PROJECT || this.library.isDirectory(path)) {
+    if (path === "/" || path === PROJECT || this.folders.has(path) || this.library.isDirectory(path)) {
       return true;
     }
     for (const files of [this.run.inputs, this.outputs]) {
@@ -344,7 +365,7 @@ class System {
   /** Names of the project files in a folder. Packages are found in `ls-R` instead. */
   private namesIn(folder: string) {
     if (folder !== PROJECT && !folder.startsWith(`${PROJECT}/`) && this.library.isDirectory(folder)) {
-      return [];
+      return this.library.list?.(folder) ?? [];
     }
     this.listed.set(folder, listing(this.run.inputs, folder));
     const names = new Set([...this.run.inputs.keys(), ...this.outputs.keys()].filter((path) => (
@@ -359,14 +380,15 @@ class System {
     return found?.kind === "file" ? found : null;
   }
 
-  private writeStat(address: number, type: number, size: number) {
+  /** Fonts have no date, because LuaTeX keeps what it knows of them until they change. */
+  private writeStat(address: number, type: number, size: number, path = "") {
     const view = this.view();
     this.bytes(address, 64).fill(0);
     view.setBigUint64(address, 1n, true);
     view.setUint8(address + 16, type);
     view.setBigUint64(address + 24, 1n, true);
     view.setBigUint64(address + 32, BigInt(size), true);
-    const time = BigInt(Math.floor(this.run.now / 1000)) * 1_000_000_000n;
+    const time = /\.(otf|ttf|ttc)$/i.test(path) ? 0n : BigInt(Math.floor(this.run.now / 1000)) * 1_000_000_000n;
     for (const field of [40, 48, 56]) {
       view.setBigUint64(address + field, time, true);
     }
@@ -471,6 +493,15 @@ class System {
         this.descriptors[descriptor] = null;
         return ERRNO.success;
       },
+      fd_renumber: (from: number, to: number) => {
+        if (!this.descriptors[from] || !this.descriptors[to]) {
+          return ERRNO.badf;
+        }
+        this.descriptors[to] = this.descriptors[from];
+        this.descriptors[from] = null;
+        return ERRNO.success;
+      },
+      fd_sync: () => ERRNO.success,
       fd_seek: (descriptor: number, offset: bigint, whence: number, result: number) => {
         const file = this.file(descriptor);
         if (!file) {
@@ -557,14 +588,25 @@ class System {
         const size = found.kind === "file" ? found.output?.size ?? found.input!.length : 0;
         this.writeStat(result, {
           terminal: FILETYPE.character, folder: FILETYPE.directory, file: FILETYPE.regular
-        }[found.kind], size);
+        }[found.kind], size, found.kind === "file" ? found.path : "");
+        return ERRNO.success;
+      },
+      fd_filestat_set_size: (descriptor: number, size: bigint) => {
+        const output = this.file(descriptor)?.output;
+        if (!output) {
+          return ERRNO.badf;
+        }
+        if (Number(size) > output.size) {
+          this.write(output, output.size, new Uint8Array(Number(size) - output.size));
+        }
+        output.size = Number(size);
         return ERRNO.success;
       },
       path_filestat_get: (_directory: number, _flags: number, start: number, length: number, result: number) => {
         const path = this.path(start, length);
         const size = this.find(path);
         if (size !== null) {
-          this.writeStat(result, FILETYPE.regular, size);
+          this.writeStat(result, FILETYPE.regular, size, path);
           return ERRNO.success;
         }
         if (this.isDirectory(path)) {
@@ -618,7 +660,25 @@ class System {
       path_readlink: (_directory: number, start: number, length: number) => (
         this.find(this.path(start, length)) === null ? ERRNO.noent : ERRNO.inval
       ),
-      path_remove_directory: () => ERRNO.nosys,
+      path_create_directory: (_directory: number, start: number, length: number) => {
+        const path = this.path(start, length);
+        if (this.isDirectory(path) || this.find(path) !== null) {
+          return ERRNO.exist;
+        }
+        this.folders.add(path);
+        return ERRNO.success;
+      },
+      path_filestat_set_times: () => ERRNO.success,
+      path_link: () => ERRNO.nosys,
+      path_symlink: () => ERRNO.nosys,
+      poll_oneoff: () => ERRNO.nosys,
+      path_remove_directory: (_directory: number, start: number, length: number) => {
+        const path = this.path(start, length);
+        if (this.folders.has(path) && this.namesIn(path).length) {
+          return ERRNO.notempty;
+        }
+        return this.folders.delete(path) ? ERRNO.success : ERRNO.noent;
+      },
       path_rename: (_from: number, start: number, length: number, _to: number, newStart: number, newLength: number) => {
         const from = this.path(start, length);
         if (this.find(from) === null) {

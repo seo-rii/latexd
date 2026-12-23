@@ -155,6 +155,37 @@ test("a package that is not available is named", async ({ page }) => {
   await expect(status(page)).toHaveText("No pages were produced.");
 });
 
+for (const [name, title, preamble, body] of [
+  ["xelatex", "XeLaTeX", "", "\\ifxetex XeTeX\\fi{}"],
+  ["lualatex", "LuaLaTeX", "\\usepackage{luacode}\n", "\\directlua{tex.print('LuaTeX')}"]
+]) {
+  test(`a document with OpenType fonts is typeset by ${title}, and edits continue from a checkpoint`, async ({ page }) => {
+    await open(page);
+    await expect(page.getByLabel("Program")).toHaveText(/Automatic \(pdfLaTeX\)/);
+    await page.locator('input[accept*=".zip"]').setInputFiles({
+      name: "main.tex",
+      mimeType: "text/x-tex",
+      buffer: Buffer.from(paper(`${body} says “Größe, αβγ”.\n\n\\section{Greek}\nAn old sentence.`).replace(
+        "\\begin", () => `${preamble}\\usepackage{iftex}\n\\usepackage{fontspec}\n\\setmainfont{TeX Gyre Pagella}\n\\begin`
+      ))
+    });
+    await expect(page.getByText(`Loading ${title} and its fonts.`)).toBeVisible();
+    await expect(pages(page)).toContainText("TeX says “Größe, αβγ”.", { timeout: 45_000 });
+    await expect(page.getByLabel("Program")).toHaveText(new RegExp(`Automatic \\(${title}\\)`));
+    await expect(status(page)).toHaveText(/^Typeset in /);
+    await caretBehind(page, "An old");
+    await page.keyboard.type(" but good");
+    await expect(pages(page)).toContainText("An old but good sentence.");
+    await expect(status(page)).toHaveText(/^Updated in .*, continuing at line \d+/);
+
+    // It can also be told what to use.
+    await page.getByLabel("Program").selectOption("pdflatex");
+    await expect(status(page)).toHaveText("No pages were produced.", { timeout: 45_000 });
+    await page.getByLabel("Program").selectOption(name);
+    await expect(pages(page)).toContainText("An old but good sentence.", { timeout: 45_000 });
+  });
+}
+
 test("a phone shows the source or pages that fit its width", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("./");

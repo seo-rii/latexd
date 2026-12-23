@@ -12,6 +12,7 @@ import { Drafts, editsOf } from "../src/lib/tex/drafts.ts";
 import { messagesOf } from "../src/lib/tex/engine.ts";
 import { ImageStore } from "../src/lib/tex/images.ts";
 import { PackedLibrary } from "../src/lib/tex/library.ts";
+import { programOf } from "../src/lib/tex/programs.ts";
 import { decode, encode, entriesOf, isEditable, isIgnored } from "../src/lib/tex/project.ts";
 import type { TexRequest, TexResponse, TexResult } from "../src/lib/tex/protocol.ts";
 import { SyncTex } from "../src/lib/tex/synctex.ts";
@@ -30,6 +31,22 @@ test("the main file is the document that is most likely meant", () => {
     "references.bib": bytes(document)
   }), ["paper.tex", "supplement.tex", "old/main.tex"]);
   assert.deepEqual(entriesOf({ "a.tex": bytes("\\section{Intro}") }), []);
+});
+
+test("a document is typeset by the program that it asks for", () => {
+  const program = (preamble: string, more: Record<string, Uint8Array> = {}) => (
+    programOf({ "main.tex": bytes(`${preamble}\n\\begin{document}x\\end{document}`), ...more }, "main.tex")
+  );
+  const packages = (names: string) => `\\documentclass{article}\n\\usepackage[a=b]{${names}}`;
+  assert.equal(program(packages("amsmath, graphicx")), "pdflatex");
+  assert.equal(program(packages("amsmath, fontspec")), "xelatex");
+  assert.equal(program(packages("luacode,fontspec")), "lualatex");
+  assert.equal(program(`%${packages("fontspec").replace("\n", "\n%")}`), "pdflatex");
+  assert.equal(program(`\\usepackage{iftex}\\ifPDFTeX\\else${packages("fontspec")}\\fi`), "pdflatex");
+  assert.equal(program(`% !TeX program = lualatex\n${packages("fontspec")}`), "lualatex");
+  assert.equal(program(`% !TEX TS-program = xelatex\n${packages("amsmath")}`), "xelatex");
+  assert.equal(program(packages("fontspec"), { "00README.json": bytes('{"process":{"compiler":"lualatex"}}') }), "lualatex");
+  assert.equal(program(packages("fontspec"), { "00README.json": bytes("not JSON") }), "xelatex");
 });
 
 test("an edit keeps the encoding of a file", () => {
@@ -56,14 +73,15 @@ test("errors name a place in the document, and errors in packages do not", () =>
     "./main.tex:7: Undefined control sequence.",
     "l.7 \\foo",
     "/texmf/tex/latex/base/size10.clo:4: Missing number, treated as zero.",
-    "Package hyperref Warning: Token not allowed in a PDF string.",
+    "Package hyperref Warning: Token not allowed in a PDF string",
+    "(hyperref)                (Unicode).",
     "! Emergency stop."
   ].join("\n");
   assert.deepEqual(messagesOf(log, (path) => (path === "./main.tex" ? "main.tex" : null)), [
     { severity: "warning", text: "Citation `a' on page 1 undefined on input line 12.", file: null, line: 12 },
     { severity: "error", text: "Undefined control sequence.", file: "main.tex", line: 7 },
     { severity: "error", text: "Missing number, treated as zero.", file: null, line: null },
-    { severity: "warning", text: "Token not allowed in a PDF string.", file: null, line: null },
+    { severity: "warning", text: "Token not allowed in a PDF string (Unicode).", file: null, line: null },
     { severity: "error", text: "Emergency stop.", file: null, line: null }
   ]);
 });
@@ -71,7 +89,6 @@ test("errors name a place in the document, and errors in packages do not", () =>
 test("packs are fetched when a file of them is read", () => {
   const fetched: string[] = [];
   const library = new PackedLibrary({
-    core: 0,
     packs: [
       { name: "core.txt", size: 3, directories: [["/texmf/tex/latex/base", ["article.cls", 3]]] },
       { name: "more.txt", size: 5, directories: [["/texmf/tex/latex/x", ["x.sty", 2, "y.sty", 3]]] }
@@ -166,15 +183,16 @@ test("a newer project is sent at once, and only with the files that changed", as
   const client = new TexClient(() => new FakeWorker(), "/tex");
   const picture = bytes("picture");
   const drafts: string[] = [];
-  const first = client.build({ "main.tex": bytes("1"), "a.png": picture }, "main.tex", 1, ({ pdf }) => drafts.push(text(pdf)));
+  const first = client.build({ "main.tex": bytes("1"), "a.png": picture }, "main.tex", "xelatex", 1, ({ pdf }) => drafts.push(text(pdf)));
   await turn();
-  const second = client.build({ "main.tex": bytes("2"), "a.png": picture }, "main.tex");
+  const second = client.build({ "main.tex": bytes("2"), "a.png": picture }, "main.tex", "pdflatex");
   await turn();
   const [worker] = FakeWorker.all;
   assert.deepEqual(worker.builds().map(({ names, files }) => [names, Object.keys(files)]), [
     [["main.tex", "a.png"], ["main.tex", "a.png"]],
     [["main.tex", "a.png"], ["main.tex"]]
   ]);
+  assert.deepEqual(worker.builds().map(({ program }) => program), ["xelatex", "pdflatex"]);
   worker.reply({ type: "draft", id: worker.builds()[0].id, draft: { pdf: bytes("page 1"), complete: false } });
   worker.reply({ type: "outdated", id: worker.builds()[0].id });
   assert.equal(await first, null);
@@ -189,8 +207,8 @@ test("a newer project is sent at once, and only with the files that changed", as
 test("while the engine loads, only the newest project waits for it", async () => {
   FakeWorker.all = [];
   const client = new TexClient(() => new FakeWorker(), "/tex");
-  const first = client.build({ "main.tex": bytes("1") }, "main.tex");
-  const second = client.build({ "main.tex": bytes("2") }, "main.tex");
+  const first = client.build({ "main.tex": bytes("1") }, "main.tex", "pdflatex");
+  const second = client.build({ "main.tex": bytes("2") }, "main.tex", "pdflatex");
   assert.equal(await first, null);
   await turn();
   const [worker] = FakeWorker.all;
@@ -203,7 +221,7 @@ test("while the engine loads, only the newest project waits for it", async () =>
 test("a build may take long as long as pages arrive", async () => {
   FakeWorker.all = [];
   const client = new TexClient(() => new FakeWorker(), "/tex", 60);
-  const build = client.build({}, "main.tex");
+  const build = client.build({}, "main.tex", "pdflatex");
   await turn();
   const [worker] = FakeWorker.all;
   for (let page = 0; page < 4; page += 1) {
@@ -218,9 +236,9 @@ test("a build may take long as long as pages arrive", async () => {
 test("a build that does not end is given up, and the next one gets a new engine", async () => {
   FakeWorker.all = [];
   const client = new TexClient(() => new FakeWorker(), "/tex", 20);
-  await assert.rejects(client.build({}, "main.tex"), /did not finish/);
+  await assert.rejects(client.build({}, "main.tex", "pdflatex"), /did not finish/);
   assert.ok(FakeWorker.all[0].terminated);
-  const next = client.build({ "main.tex": bytes("text") }, "main.tex");
+  const next = client.build({ "main.tex": bytes("text") }, "main.tex", "pdflatex");
   await turn();
   assert.deepEqual(Object.keys(FakeWorker.all[1].builds()[0].files), ["main.tex"]);
   FakeWorker.all[1].finish("again");
@@ -232,14 +250,14 @@ test("an engine that breaks does not leave questions open", async () => {
   FakeWorker.all = [];
   const client = new TexClient(() => new FakeWorker(), "/tex");
   assert.equal(await client.source(1, 2, 3), null);
-  const build = client.build({}, "main.tex");
+  const build = client.build({}, "main.tex", "pdflatex");
   await turn();
   const question = client.place({ file: "main.tex", line: 3 });
   FakeWorker.all[0].onerror?.({ message: "out of memory", preventDefault() {} } as ErrorEvent);
   await assert.rejects(build, /out of memory/);
   assert.equal(await question, null);
   client.destroy();
-  await assert.rejects(client.build({}, "main.tex"), /closed/);
+  await assert.rejects(client.build({}, "main.tex", "pdflatex"), /closed/);
 });
 
 test("the first draft shows the last change, and later ones follow at least every second", () => {
@@ -286,7 +304,6 @@ test("packages are fetched together before the engine asks for them", async () =
     "b.cls": "", "c.sty": "\\RequirePackage{own}", "d.sty": "", "own.sty": "", "unused.sty": ""
   };
   const library = new PackedLibrary({
-    core: 0,
     packs: [
       { name: "core", size: 0, directories: [] },
       ...Object.entries(contents).map(([name, content]) => (
