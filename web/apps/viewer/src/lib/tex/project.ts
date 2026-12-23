@@ -36,6 +36,23 @@ export function encode(text: string, latin1: boolean) {
   return new TextEncoder().encode(text);
 }
 
+/** The file that arXiv adds to sources. One that cannot be read says nothing. */
+export function manifestOf(files: Record<string, Uint8Array>): Record<string, any> {
+  try {
+    return JSON.parse(decode(files["00README.json"]).text) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** The documents that such a file names. */
+export function toplevelsOf(files: Record<string, Uint8Array>): unknown[] {
+  const { sources, toplevel } = manifestOf(files);
+  const named = (Array.isArray(sources) ? sources : [])
+    .filter((source) => source?.usage === "toplevel").map((source) => source.filename ?? source.path);
+  return [...named, ...(Array.isArray(toplevel) ? toplevel : [])];
+}
+
 /** Files that a build can start with, the most likely one first. */
 export function entriesOf(files: Record<string, Uint8Array>) {
   const found = Object.keys(files).filter((name) => {
@@ -50,8 +67,11 @@ export function entriesOf(files: Record<string, Uint8Array>) {
     const usual = ["main", "ms", "paper", "manuscript", "article"].indexOf(base);
     return usual < 0 ? 9 : usual;
   };
+  const named = toplevelsOf(files);
+  const place = (name: string) => (named.includes(name) ? named.indexOf(name) : named.length);
   return found.sort((left, right) => (
-    left.split("/").length - right.split("/").length
+    place(left) - place(right)
+    || left.split("/").length - right.split("/").length
     || rank(left) - rank(right)
     || files[right].length - files[left].length
     || left.localeCompare(right)

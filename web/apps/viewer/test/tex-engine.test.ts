@@ -153,6 +153,23 @@ for (const program of Object.keys(PROGRAMS) as TexProgram[]) {
   });
 }
 
+test("documents that arXiv names are compiled from the root", { skip: missing }, async () => {
+  const encode = (text: string) => new TextEncoder().encode(text);
+  const files = {
+    "00README.json": encode('{"sources":[{"usage":"toplevel","filename":"latex/paper.tex"}]}'),
+    "own.sty": encode("\\newcommand\\own{From the root.}"),
+    "refs.bib": encode("@book{knuth, author = {Donald E. Knuth}, title = {The TeXbook}, publisher = {AW}, year = 1984}"),
+    "latex/text.tex": encode("From the folder."),
+    "latex/paper.tex": encode([
+      "\\documentclass{article}", "\\usepackage{own}", "\\begin{document}", "\\own \\input{latex/text} \\cite{knuth}",
+      "\\bibliographystyle{plain}", "\\bibliography{refs}", "\\end{document}"
+    ].join("\n"))
+  };
+  const { messages, pdf } = (await load()().build(files, "latex/paper.tex", { now: NOW }))!;
+  assert.deepEqual(messages, []);
+  assert.match((await pageTexts(pdf!)).join(" "), /From the root\.\s*From the folder\.\s*\[1\].*The TeXbook/);
+});
+
 test("errors and pages lead to files of the project", { skip: missing }, async () => {
   const engine = load()();
   const files = {

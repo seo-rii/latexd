@@ -1,5 +1,5 @@
 /** The programs that make PDF from LaTeX, and which one of them a document needs. */
-import { decode } from "./project.ts";
+import { decode, manifestOf, toplevelsOf } from "./project.ts";
 
 export type TexProgram = "pdflatex" | "xelatex" | "lualatex";
 
@@ -25,19 +25,20 @@ export const PROGRAMS: Record<TexProgram, Recipe> = {
 
 export const isTexProgram = (name: string): name is TexProgram => Object.hasOwn(PROGRAMS, name);
 
+/**
+ * The folder in which the engine works. It is that of the document, as for someone who calls the
+ * engine by hand, but arXiv compiles documents that a manifest names from the root.
+ */
+export function folderOf(files: Record<string, Uint8Array>, entry: string): string[] {
+  return toplevelsOf(files).includes(entry) ? [] : entry.split("/").slice(0, -1);
+}
+
 /** The same rules as in `crates/tex-world`: a manifest, a comment in the document, or its packages. */
 export function programOf(files: Record<string, Uint8Array>, entry: string): TexProgram {
-  const manifest = files["00README.json"];
-  if (manifest) {
-    try {
-      const { compiler, process } = JSON.parse(decode(manifest).text) ?? {};
-      const declared = named(String(compiler ?? process?.compiler ?? ""));
-      if (declared) {
-        return declared;
-      }
-    } catch {
-      // It says nothing then.
-    }
+  const { compiler, process } = manifestOf(files);
+  const declared = named(String(compiler ?? process?.compiler ?? ""));
+  if (declared) {
+    return declared;
   }
   const source = files[entry] ? decode(files[entry]).text : "";
   return declaredIn(source) ?? requiredBy(source) ?? "pdflatex";

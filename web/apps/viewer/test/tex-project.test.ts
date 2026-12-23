@@ -14,7 +14,7 @@ import { onItsOwnPage, usesGhostscript } from "../src/lib/tex/figures.ts";
 import { ImageStore } from "../src/lib/tex/images.ts";
 import { PackedLibrary } from "../src/lib/tex/library.ts";
 import { changesPictures, firstPlace, placeOf } from "../src/lib/tex/pictures.ts";
-import { programOf, usesBiber } from "../src/lib/tex/programs.ts";
+import { folderOf, programOf, usesBiber } from "../src/lib/tex/programs.ts";
 import { decode, encode, entriesOf, isEditable, isIgnored } from "../src/lib/tex/project.ts";
 import type { TexRequest, TexResponse, TexResult } from "../src/lib/tex/protocol.ts";
 import { SyncTex } from "../src/lib/tex/synctex.ts";
@@ -49,6 +49,20 @@ test("a document is typeset by the program that it asks for", () => {
   assert.equal(program(`% !TEX TS-program = xelatex\n${packages("amsmath")}`), "xelatex");
   assert.equal(program(packages("fontspec"), { "00README.json": bytes('{"process":{"compiler":"lualatex"}}') }), "lualatex");
   assert.equal(program(packages("fontspec"), { "00README.json": bytes("not JSON") }), "xelatex");
+});
+
+test("the engine works in the folder of the document, or in the root if arXiv names the document", () => {
+  const folder = (manifest: string, entry = "latex/main.tex") => folderOf({ "00README.json": bytes(manifest) }, entry);
+  assert.deepEqual(folderOf({}, "latex/main.tex"), ["latex"]);
+  assert.deepEqual(folder("not JSON"), ["latex"]);
+  assert.deepEqual(folder('{"sources":[{"usage":"toplevel","filename":"latex/main.tex"}]}'), []);
+  assert.deepEqual(folder('{"sources":[{"usage":"ignore","filename":"latex/main.tex"}]}'), ["latex"]);
+  assert.deepEqual(folder('{"sources":[{"usage":"toplevel","filename":"other.tex"}]}', "a/b/main.tex"), ["a", "b"]);
+  const document = bytes("\\documentclass{article}\n\\begin{document}x\\end{document}");
+  assert.deepEqual(entriesOf({
+    "00README.json": bytes('{"sources":[{"usage":"toplevel","filename":"latex/other.tex"}]}'),
+    "main.tex": document, "latex/other.tex": document
+  }), ["latex/other.tex", "main.tex"]);
 });
 
 test("an edit keeps the encoding of a file", () => {

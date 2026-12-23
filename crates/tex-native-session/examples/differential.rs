@@ -45,9 +45,13 @@ fn main() -> Result<()> {
     let live = base.join("project");
     copy_tree(&project, &live)?;
     let plain = std::env::var_os("DIFFERENTIAL_PLAIN").is_some();
+    let from_root = names_toplevel(&project, &toplevel);
     let configuration = |name: &str| {
         let mut config = DocumentConfig::new(base.join(name), engine, toplevel.clone());
         config.epoch = Some(1_700_000_000);
+        if from_root {
+            config.directory = Utf8PathBuf::new();
+        }
         config.limits.use_checkpoints = !plain || name == "live";
         config
     };
@@ -526,6 +530,17 @@ fn sources(root: &Utf8Path) -> Result<Vec<SourceFile>> {
     }
     files.sort_by(|left, right| left.path.cmp(&right.path));
     Ok(files)
+}
+
+/// Whether the file that arXiv adds to sources names `toplevel`. arXiv then compiles from the root.
+fn names_toplevel(project: &Utf8Path, toplevel: &Utf8Path) -> bool {
+    let manifest = fs::read(project.join("00README.json")).unwrap_or_default();
+    let manifest = serde_json::from_slice::<serde_json::Value>(&manifest).unwrap_or_default();
+    manifest["sources"].as_array().is_some_and(|sources| {
+        sources
+            .iter()
+            .any(|source| source["usage"] == "toplevel" && source["filename"] == toplevel.as_str())
+    })
 }
 
 fn copy_tree(from: &Utf8Path, to: &Utf8Path) -> Result<()> {

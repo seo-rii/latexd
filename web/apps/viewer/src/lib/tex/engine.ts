@@ -3,7 +3,7 @@ import { Drafts, editsOf, PATIENCE_MS } from "./drafts.ts";
 import { Figures } from "./figures.ts";
 import { ImageStore } from "./images.ts";
 import { CODE, installed, Pictures, SLOW_LINE_MS, WORTHWHILE_MS, type SlowLine } from "./pictures.ts";
-import { PROGRAMS, type TexProgram } from "./programs.ts";
+import { folderOf, PROGRAMS, type TexProgram } from "./programs.ts";
 import {
   CARRIED, IMAGES, PROJECT, resolve, runTex, startTex, stillValid,
   type Checkpoint, type LineStart, type TexLibrary, type TexRun, type TexRunResult
@@ -146,8 +146,8 @@ export class TexEngine {
     const project = this.mount(files);
     this.pictures.update(this.project, project, this.carried);
     this.project = project;
-    const file = entry.slice(entry.lastIndexOf("/") + 1);
-    const job = `${PROJECT}/${file.replace(/\.[^.]*$/, "")}`;
+    const file = entry.split("/").slice(folderOf(files, entry).length).join("/");
+    const job = `${PROJECT}/${file.replace(/^.*\//, "").replace(/\.[^.]*$/, "")}`;
     const runs: TexBuild["runs"] = [];
     let shown = false;
     const show = onDraft && ((draft: TexDraft) => {
@@ -218,9 +218,9 @@ export class TexEngine {
     };
   }
 
-  /** The engine works in the folder of the entry, as someone who calls it by hand would. */
+  /** Paths of the project as the engine sees them from the folder in which it works. */
   private mount(files: Record<string, Uint8Array>) {
-    const folder = this.entry.split("/").slice(0, -1);
+    const folder = folderOf(files, this.entry);
     const project = new Map<string, Uint8Array>();
     this.names.clear();
     for (const [name, bytes] of Object.entries(files)) {
