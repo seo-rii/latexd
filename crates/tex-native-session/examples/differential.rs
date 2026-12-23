@@ -5,7 +5,8 @@
 //! Usage: differential <project> <toplevel> <pdflatex|xelatex|lualatex|latex> <edits> [seed]
 //! Prints one JSON object. The project itself is only read. `DIFFERENTIAL_KEEP`
 //! names a directory for PDFs that differ, and `DIFFERENTIAL_ONLY_TIME=1` skips
-//! the clean builds.
+//! the clean builds. `DIFFERENTIAL_START=0.1` edits only the first tenth of the
+//! text, so that a long part of the document follows.
 
 use std::{fs, time::Instant};
 
@@ -65,6 +66,7 @@ fn main() -> Result<()> {
             live: &live,
             toplevel: &toplevel,
             target: &target,
+            start: std::env::var("DIFFERENTIAL_START").map_or(Ok(1.0), |part| part.parse())?,
             // Runs also read files that they have generated.
             inputs: cold
                 .inputs
@@ -77,7 +79,17 @@ fn main() -> Result<()> {
             let kind = document.edit(step, &mut random)?;
             let inputs = sources(&live)?;
             let start = Instant::now();
-            let report = match builder.build(&inputs, &Cancel::default()) {
+            let mut drafts = Vec::new();
+            let mut deliver = |draft: Utf8PathBuf| {
+                drafts.push(elapsed(start));
+                let _ = fs::remove_file(draft);
+            };
+            let built = builder.build_with_drafts(
+                &inputs,
+                only_time.then_some(&mut deliver),
+                &Cancel::default(),
+            );
+            let report = match built {
                 Err(RunError::TimedOut) => {
                     // The edit may have made a loop. Then a clean build does not end either.
                     let clean = DocumentBuilder::new(configuration("clean"))?
@@ -92,7 +104,7 @@ fn main() -> Result<()> {
             };
             let wall_ms = elapsed(start);
             let mut result = serde_json::json!({
-                "kind": kind, "wall_ms": wall_ms, "passes": report.passes,
+                "kind": kind, "wall_ms": wall_ms, "passes": report.passes, "drafts_ms": drafts,
                 "tools": report.tools, "errors": report.has_errors(),
                 "converged": report.converged, "checkpoints": builder.checkpoint_count(),
             });
@@ -199,6 +211,8 @@ struct Document<'a> {
     toplevel: &'a Utf8Path,
     /// The file that holds most of the body.
     target: &'a Utf8Path,
+    /// The part of the text that is edited, from its beginning.
+    start: f64,
     inputs: Vec<Utf8PathBuf>,
 }
 
@@ -284,7 +298,8 @@ impl Document<'_> {
 
     fn prose(&self, random: &mut Random) -> Option<(usize, usize)> {
         let lines = body_lines(self.live, self.target)?;
-        lines.get(random.below(lines.len())).copied()
+        let count = (lines.len() as f64 * self.start).ceil() as usize;
+        lines.get(random.below(count)).copied()
     }
 
     fn insert_before_prose(&self, random: &mut Random, text: &str) -> Result<bool> {

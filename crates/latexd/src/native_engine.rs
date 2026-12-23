@@ -195,7 +195,11 @@ fn build_with_drafts(
             let mut visible = context
                 .previous_pages
                 .iter()
-                .map(|page| page.page_id.clone())
+                .map(|page| PagePreviewArtifact {
+                    page_id: page.page_id.clone(),
+                    pdf_url: page_artifact_url(&page.pdf_artifact_path),
+                    svg_url: None,
+                })
                 .collect::<Vec<_>>();
             while let Ok(mut path) = receiver.recv() {
                 // Only the newest draft matters.
@@ -209,17 +213,16 @@ fn build_with_drafts(
                     continue;
                 }
                 let shown = bytes.context("failed to read a draft").and_then(|bytes| {
-                    draft_pages(&bytes, request, context, engine_fonts, &mut pages)
+                    draft_pages(&bytes, request, context, engine_fonts, &visible, &mut pages)
                 });
                 match shown {
                     Ok(shown) => {
-                        let next = shown
-                            .iter()
-                            .map(|page| page.page_id.clone())
-                            .collect::<Vec<_>>();
                         // The first draft can end before the edited page.
-                        if visible != next {
-                            visible = next;
+                        let same = |(a, b): (&PagePreviewArtifact, &PagePreviewArtifact)| {
+                            a.page_id == b.page_id
+                        };
+                        if visible.len() != shown.len() || !visible.iter().zip(&shown).all(same) {
+                            visible.clone_from(&shown);
                             // The receiver is gone if the daemon has moved on.
                             let _ = announce.send(shown);
                         }
@@ -240,12 +243,13 @@ fn build_with_drafts(
     })
 }
 
-/// The first pages from a draft, followed by the published pages after them.
+/// The first pages from a draft, followed by the visible pages after them.
 fn draft_pages(
     pdf: &[u8],
     request: &CompileRequest,
     context: &NativeContext,
     engine_fonts: bool,
+    visible: &[PagePreviewArtifact],
     known: &mut Vec<PageArtifactMeta>,
 ) -> Result<Vec<PagePreviewArtifact>> {
     let previous = [context.previous_pages.as_slice(), known.as_slice()].concat();
@@ -272,16 +276,11 @@ fn draft_pages(
         .collect::<BTreeSet<_>>();
     // An edit can move a page across the seam; ids stay unique regardless.
     artifacts.extend(
-        context
-            .previous_pages
+        visible
             .iter()
             .skip(artifacts.len())
             .filter(|page| shown.insert(page.page_id.clone()))
-            .map(|page| PagePreviewArtifact {
-                page_id: page.page_id.clone(),
-                pdf_url: page_artifact_url(&page.pdf_artifact_path),
-                svg_url: None,
-            }),
+            .cloned(),
     );
     Ok(artifacts)
 }

@@ -48,10 +48,11 @@ save ─► snapshot of the project ─► last valid checkpoint ─► engine c
 
 Three more things are kept between runs, outside the engine:
 
-- **Compressed streams.** pdfTeX compresses a PNG file with transparency again in every
-  run that places it, and `xdvipdfmx` does so with every picture. The library recognizes
-  long streams by a hash of their contents and answers from a cache. The output stays the
-  same byte for byte.
+- **Images.** pdfTeX and LuaTeX unpack a PNG file with transparency and compress it again in
+  every run that places it, and `xdvipdfmx` compresses every picture. The library recognizes
+  long streams by a hash of their contents and answers from a cache. It also remembers which
+  streams a PNG file leads to, so that the engine does not even unpack a file that it has
+  seen. The output stays the same byte for byte.
 - **Earlier results.** When the project is again what it was in one of the last eight
   finished builds, for example after an undo, that build comes back without a run.
 - **Checkpoints** end when they are too many, or when together they take more than an
@@ -63,9 +64,11 @@ these engines are converted next to the running build.
 The daemon splits the PDF into pages and names each page by what it paints. A page
 that paints the same keeps its name, so the browser does not load it again. While a
 build runs for longer than about half a second, a checkpoint is told to end the
-document right there, which gives a PDF of the finished pages. The viewer shows
-these [drafts](./hmr-protocol.md#previewdraft) until the build commits. It draws
-pages with pdf.js and exchanges only the pages that changed.
+document right there, which gives a PDF of the finished pages. This is repeated at least
+every second as long as there are new pages, and in every pass, because later passes
+correct the references. The viewer shows these
+[drafts](./hmr-protocol.md#previewdraft) until the build commits. It draws pages with
+pdf.js and exchanges only the pages that changed.
 
 ### Alternatives
 

@@ -372,6 +372,9 @@ const DRAFT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Turns the output of an engine into a PDF next to it.
 pub type Converter = Arc<dyn Fn(&Utf8Path, &Cancel) -> Result<(), RunError> + Send + Sync>;
 
+/// How long a run takes at least before pages are shown that nobody waits for.
+pub const MIN_DRAFT_DELAY: Duration = Duration::from_millis(400);
+
 /// Asks a run for its first pages while it is still working on later ones.
 pub struct DraftRequest<'a> {
     /// The document that the engine writes, relative to the project root.
@@ -381,6 +384,8 @@ pub struct DraftRequest<'a> {
     /// Edited files and the ends of their edited ranges. No draft is made before
     /// all of them have been read.
     pub edits: Vec<(Utf8PathBuf, usize)>,
+    /// Engine CPU time from the start of the run to the first draft.
+    pub delay: Duration,
     /// Engine CPU time of a complete run, if known.
     pub expected: Option<Duration>,
     /// Receives the path of each draft, which it owns.
@@ -410,16 +415,14 @@ struct ActiveDraft {
 
 impl<'a> Drafts<'a> {
     /// Documents that finish sooner are published only once.
-    const MIN_DELAY: Duration = Duration::from_millis(400);
+    const MIN_DELAY: Duration = MIN_DRAFT_DELAY;
+
+    /// Later pages of a long run appear at least this often, if there are any.
+    const MAX_DELAY: Duration = Duration::from_secs(1);
 
     fn new(request: DraftRequest<'a>, resumed_at: Duration, resumed_pages: u64) -> Self {
         Self {
-            // Later pages of an unknown document may take any amount of time.
-            not_before: if request.expected.is_some() {
-                Duration::ZERO
-            } else {
-                resumed_at + Self::MIN_DELAY
-            },
+            not_before: resumed_at + request.delay,
             request,
             before_edits: resumed_pages,
             pages: None,
@@ -657,6 +660,12 @@ impl EngineSession {
         environment
     }
 
+    /// Engine CPU time that the next run does not have to repeat.
+    pub fn resumes_at(&self) -> Duration {
+        self.deepest_valid()
+            .map_or(Duration::ZERO, |index| self.checkpoints[index].cost)
+    }
+
     fn deepest_valid(&self) -> Option<usize> {
         self.checkpoints
             .iter()
@@ -865,7 +874,8 @@ impl EngineSession {
                             // Each draft shows about twice the progress of the last,
                             // unless that one may not have shown the edits yet.
                             if drafts.pages.replace(pages) != Some(pages) {
-                                drafts.not_before = cost + cost.saturating_sub(resumed_at);
+                                let progress = cost.saturating_sub(resumed_at);
+                                drafts.not_before = cost + progress.min(Drafts::MAX_DELAY);
                             }
                             drafts.active = Some(ActiveDraft {
                                 run: draft,

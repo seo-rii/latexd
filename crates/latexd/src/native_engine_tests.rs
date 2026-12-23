@@ -386,9 +386,41 @@ async fn native_drafts_show_the_edited_page_before_the_build_ends() {
     }
     assert_ne!(after[1].page_id, before[1].page_id);
 
+    // The second pass of an edit shows its first pages before the later pages of
+    // the first pass, not before those of the revision before the edit.
+    let source = source
+        .replace("Body of 14,", "Body of 14 moved,")
+        .replace("Body of 1,", "\\pageref{late} Body of 1,")
+        .replace("\\end{document}", "\\label{late}\\end{document}");
+    daemon.save("main.tex", &source);
+    let _ = daemon.committed().await;
+    let before = daemon.state.live.read().await.page_metadata.clone();
+    let longer = source.replace("\\label{late}", "\\newpage\\work Last page.\\label{late}");
+    daemon.save("main.tex", &longer);
+    let second = daemon.committed().await;
+    let after = daemon.state.live.read().await.page_metadata.clone();
+    let after_ids = after.iter().map(|page| &page.page_id).collect::<Vec<_>>();
+    assert_eq!(after.len(), before.len() + 1);
+    assert_ne!(after[1].page_id, before[1].page_id);
+    let early = second
+        .drafts
+        .iter()
+        .filter(|draft| draft[1].page_id == after[1].page_id);
+    let mut count = 0;
+    for draft in early {
+        assert!(
+            draft
+                .iter()
+                .map(|page| &page.page_id)
+                .eq(after_ids.iter().copied())
+        );
+        count += 1;
+    }
+    assert!(count > 0, "the new page number is not shown early");
+
     // A failed build takes its drafts back.
     let fatal = "\\gdef\\later{\\input missing-file }Lost text 1,";
-    daemon.save("main.tex", &source.replace("Body of 1,", fatal));
+    daemon.save("main.tex", &longer.replace("Body of 1,", fatal));
     let mut drafted = false;
     loop {
         match daemon.next().await {

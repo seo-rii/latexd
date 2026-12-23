@@ -15,8 +15,8 @@ use crate::{
     diagnostics::{Message, Severity, parse_transcript},
     mirror::{FileMap, Mirror, SourceFile},
     session::{
-        Cancel, Converter, DraftRequest, EngineCommand, EngineSession, FinishedRun, Mark, ReadLog,
-        RunError, SessionLimits,
+        Cancel, Converter, DraftRequest, EngineCommand, EngineSession, FinishedRun,
+        MIN_DRAFT_DELAY, Mark, ReadLog, RunError, SessionLimits,
     },
 };
 
@@ -319,7 +319,7 @@ impl DocumentBuilder {
         }
 
         // Drafts wait for edits, but not for files that the engine never reads.
-        let expected = self
+        let mut expected = self
             .finished
             .as_ref()
             .map(|(_, total)| *total + self.conversion / 2);
@@ -332,17 +332,25 @@ impl DocumentBuilder {
         let mut retried = false;
         let mut last_run = None;
         while passes.len() < self.config.max_passes {
-            // Later passes repeat the same pages with better references.
-            let drafts = deliver
-                .as_deref_mut()
-                .filter(|_| passes.is_empty())
-                .map(|deliver| DraftRequest {
-                    output: native.clone(),
-                    converter: self.converter(),
-                    edits: edit_ends(&before, self.mirror.files(), &edited),
-                    expected,
-                    deliver,
-                });
+            // Later passes repeat the same pages with better references, which
+            // can be on any of them.
+            let first = passes.is_empty();
+            let drafts = deliver.as_deref_mut().map(|deliver| DraftRequest {
+                output: native.clone(),
+                converter: self.converter(),
+                edits: if first {
+                    edit_ends(&before, self.mirror.files(), &edited)
+                } else {
+                    Vec::new()
+                },
+                delay: if first && expected.is_some() {
+                    Duration::ZERO
+                } else {
+                    MIN_DRAFT_DELAY
+                },
+                expected,
+                deliver,
+            });
             let result = self
                 .session
                 .run(self.mirror.files(), mark.as_ref(), drafts, cancel);
@@ -373,7 +381,10 @@ impl DocumentBuilder {
             converged = run.log.mismatches(self.mirror.files()).is_empty();
             let produced = run.written.contains(&native);
             self.finished = Some((run.log.clone(), run.total));
-            let slow = run.total.saturating_sub(run.resumed_at) + self.conversion >= MIN_DRAFT_PASS;
+            expected = Some(run.total + self.conversion / 2);
+            // What the next pass takes is what a reader would wait for.
+            let rest = run.total.saturating_sub(self.session.resumes_at());
+            let slow = rest + self.conversion >= MIN_DRAFT_PASS;
             last_run = Some(run);
             if converged || !produced {
                 break;

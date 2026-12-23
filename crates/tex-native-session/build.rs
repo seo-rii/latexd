@@ -3,7 +3,7 @@ use std::{env, path::PathBuf};
 /// The shim is a freestanding shared object that is embedded in the crate and
 /// preloaded into the TeX engine, so it is built here rather than linked.
 fn main() {
-    println!("cargo:rerun-if-changed=shim/forkserver.c");
+    println!("cargo:rerun-if-changed=shim");
     println!("cargo:rustc-check-cfg=cfg(native_checkpoints)");
     // Lets the tests cover what other systems do.
     println!("cargo:rerun-if-env-changed=LATEXD_WITHOUT_CHECKPOINTS");

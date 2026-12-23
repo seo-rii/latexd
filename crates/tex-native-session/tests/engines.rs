@@ -474,6 +474,41 @@ fn lualatex_drafts_show_finished_pages() {
 
 #[test]
 #[ignore = "requires installed pdflatex"]
+fn drafts_show_new_references_before_the_second_pass_ends() {
+    if !checkpoints_supported() {
+        return;
+    }
+    let mut project = Project::new("main.tex");
+    project.write("main.tex", slow_article(12, true));
+    let mut builder = project.builder(EngineKind::PdfLatex, |_| {});
+    assert!(build_with_drafts(&project, &mut builder).1.converged);
+
+    // The second page refers to an item near the end, which gets another number.
+    let source = "Page 1 begins. See \\ref{item-2}";
+    project.replace("main.tex", source, "Page 1 begins. See \\ref{item-11}");
+    assert!(build_with_drafts(&project, &mut builder).1.converged);
+    project.replace(
+        "main.tex",
+        "\\item\\label{item-11}",
+        "\\item New.\n\\item\\label{item-11}",
+    );
+    let (drafts, report) = build_with_drafts(&project, &mut builder);
+    assert!(report.converged && report.passes.len() == 2);
+    let last = page_contents(&fs::read(report.pdf.as_ref().unwrap()).unwrap());
+    let first_pass = drafts.iter().position(|draft| draft.len() == 12);
+    let first_pass = first_pass.expect("the result of the first pass is shown");
+    assert!(drafts[first_pass][11] == last[11] && drafts[first_pass][1] != last[1]);
+    let second_pass = &drafts[first_pass + 1..];
+    assert!(!second_pass.is_empty(), "the second pass made no draft");
+    for draft in second_pass {
+        assert!(draft.len() < 12 && draft[..] == last[..draft.len()]);
+    }
+    assert!(second_pass.iter().any(|draft| draft.len() >= 2));
+    project.check(&mut builder);
+}
+
+#[test]
+#[ignore = "requires installed pdflatex"]
 fn drafts_do_not_run_class_code_for_the_end_of_a_document() {
     if !checkpoints_supported() {
         return;
@@ -565,8 +600,24 @@ fn checkpoints_stay_within_the_memory_limit() {
     project.check(&mut builder);
 }
 
-/// A PNG with transparency, whose pixels pdfTeX has to unpack and compress again.
-fn transparent_png(width: u32, height: u32) -> Vec<u8> {
+/// Which pixels a PNG file has and how they are stored.
+#[derive(Clone, Copy)]
+struct PngKind {
+    color_type: u8,
+    depth: u8,
+    interlaced: bool,
+    chunk: Option<(&'static [u8; 4], &'static [u8])>,
+}
+
+const TRANSPARENT: PngKind = PngKind {
+    color_type: 6,
+    depth: 8,
+    interlaced: false,
+    chunk: None,
+};
+
+/// A PNG file that the engines have to unpack, with stored blocks for the data.
+fn png(width: usize, height: usize, kind: PngKind) -> Vec<u8> {
     fn crc(bytes: &[u8]) -> u32 {
         !bytes.iter().fold(!0, |sum, byte| {
             (0..8).fold(sum ^ u32::from(*byte), |sum, _| {
@@ -574,18 +625,48 @@ fn transparent_png(width: u32, height: u32) -> Vec<u8> {
             })
         })
     }
-    let mut pixels = Vec::new();
+    let channels = [1, 0, 3, 1, 2, 0, 4][usize::from(kind.color_type)];
     let mut noise = 1_u32;
+    let mut samples = Vec::new();
     for y in 0..height {
-        pixels.push(0);
         for x in 0..width {
             noise = noise.wrapping_mul(1_103_515_245).wrapping_add(12_345);
-            pixels.extend([
+            let pixel = [
                 x as u8,
                 y as u8,
                 (noise >> 24) as u8 & 15,
                 (x * 255 / width) as u8,
-            ]);
+            ];
+            // The last channel is the transparency, if there is any.
+            for channel in 4 - channels..4 {
+                let channel = if channels == 3 { channel - 1 } else { channel };
+                samples.push(pixel[channel]);
+                samples.extend(vec![pixel[2]; usize::from(kind.depth / 8 - 1)]);
+            }
+        }
+    }
+    let size = channels * usize::from(kind.depth / 8);
+    let order: &[(usize, usize, usize, usize)] = if kind.interlaced {
+        &[
+            (0, 0, 8, 8),
+            (4, 0, 8, 8),
+            (0, 4, 4, 8),
+            (2, 0, 4, 4),
+            (0, 2, 2, 4),
+            (1, 0, 2, 2),
+            (0, 1, 1, 2),
+        ]
+    } else {
+        &[(0, 0, 1, 1)]
+    };
+    let mut pixels = Vec::new();
+    for (left, top, right, down) in order {
+        for y in (*top..height).step_by(*down) {
+            pixels.push(0);
+            for x in (*left..width).step_by(*right) {
+                let at = (y * width + x) * size;
+                pixels.extend(&samples[at..at + size]);
+            }
         }
     }
     let (low, high) = pixels.iter().fold((1_u32, 0_u32), |(low, high), byte| {
@@ -602,10 +683,13 @@ fn transparent_png(width: u32, height: u32) -> Vec<u8> {
         stored.extend(block);
     }
     stored.extend((high << 16 | low).to_be_bytes());
-    let mut header = [width.to_be_bytes(), height.to_be_bytes()].concat();
-    header.extend([8, 6, 0, 0, 0]);
+    let mut header = [(width as u32).to_be_bytes(), (height as u32).to_be_bytes()].concat();
+    header.extend([kind.depth, kind.color_type, 0, 0, kind.interlaced.into()]);
     let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
-    for (name, data) in [(b"IHDR", header), (b"IDAT", stored), (b"IEND", Vec::new())] {
+    let mut chunks = vec![(b"IHDR", header)];
+    chunks.extend(kind.chunk.map(|(name, data)| (name, data.to_vec())));
+    chunks.extend([(b"IDAT", stored), (b"IEND", Vec::new())]);
+    for (name, data) in chunks {
         png.extend((data.len() as u32).to_be_bytes());
         let chunk = [name.as_slice(), &data].concat();
         png.extend(&chunk);
@@ -618,8 +702,8 @@ fn transparent_png(width: u32, height: u32) -> Vec<u8> {
 #[ignore = "needs TeX Live"]
 fn images_that_are_not_compressed_again_are_those_of_the_plain_engine() {
     let mut project = Project::new("main.tex");
-    project.write("large.png", transparent_png(700, 500));
-    project.write("other.png", transparent_png(500, 700));
+    project.write("large.png", png(700, 500, TRANSPARENT));
+    project.write("other.png", png(500, 700, TRANSPARENT));
     project.write(
         "main.tex",
         "\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\nFirst.\n\n\
@@ -639,6 +723,115 @@ fn images_that_are_not_compressed_again_are_those_of_the_plain_engine() {
         assert!(document_bytes(&report) == document_bytes(&plain));
         assert!(document_bytes(&report).len() > 500_000);
     }
-    project.write("large.png", transparent_png(701, 500));
+    project.write("large.png", png(701, 500, TRANSPARENT));
     project.check(&mut builder);
+}
+
+/// Pixels of a known file are not unpacked again, whatever their format.
+#[test]
+#[ignore = "needs TeX Live"]
+fn png_files_are_placed_like_the_plain_engine_does() {
+    const PALETTE: [u8; 768] = {
+        let mut colors = [0; 768];
+        let mut at = 0;
+        while at < 768 {
+            colors[at] = (at * 7 % 256) as u8;
+            at += 1;
+        }
+        colors
+    };
+    let kinds = [
+        TRANSPARENT,
+        PngKind {
+            interlaced: true,
+            ..TRANSPARENT
+        },
+        PngKind {
+            depth: 16,
+            ..TRANSPARENT
+        },
+        PngKind {
+            color_type: 4,
+            ..TRANSPARENT
+        },
+        PngKind {
+            color_type: 4,
+            depth: 16,
+            ..TRANSPARENT
+        },
+        // Without these chunks the engine copies the compressed data.
+        PngKind {
+            color_type: 0,
+            chunk: Some((b"gAMA", &[0, 0, 0x80, 0])),
+            ..TRANSPARENT
+        },
+        PngKind {
+            color_type: 2,
+            chunk: Some((b"gAMA", &[0, 0, 0x80, 0])),
+            ..TRANSPARENT
+        },
+        PngKind {
+            color_type: 2,
+            chunk: Some((b"tRNS", &[0, 1, 0, 1, 0, 1])),
+            ..TRANSPARENT
+        },
+        PngKind {
+            color_type: 3,
+            chunk: Some((b"PLTE", &PALETTE)),
+            ..TRANSPARENT
+        },
+        // Only copied.
+        PngKind {
+            color_type: 2,
+            ..TRANSPARENT
+        },
+    ];
+    let images: String = (0..kinds.len())
+        .map(|index| format!("Image {index}.\n\n\\includegraphics[width=5cm]{{image{index}}}\n\n"))
+        .collect();
+    let gamma = "\\pdfimageapplygamma=1 \\pdfgamma=1800 ";
+    let cases = [
+        (EngineKind::PdfLatex, ""),
+        (EngineKind::PdfLatex, gamma),
+        (EngineKind::PdfLatex, "\\pdfminorversion=3 "),
+        (EngineKind::PdfLatex, "\\pdfcompresslevel=0 "),
+        (EngineKind::LuaLatex, ""),
+    ];
+    std::thread::scope(|scope| {
+        for (engine, setting) in cases {
+            let (kinds, images) = (&kinds, &images);
+            scope.spawn(move || {
+                let mut project = Project::new("main.tex");
+                for (index, kind) in kinds.iter().enumerate() {
+                    project.write(&format!("image{index}.png"), png(600, 450, *kind));
+                }
+                project.write(
+                    "main.tex",
+                    format!(
+                        "\\documentclass{{article}}\n\\usepackage{{graphicx}}\n{setting}\n\
+                         \\begin{{document}}\nFirst.\n\n{images}\n\\end{{document}}\n"
+                    ),
+                );
+                let mut builder = project.builder(engine, |_| {});
+                for edit in [
+                    None,
+                    Some(("First.", "Start.")),
+                    Some(("Image 6.", "Figure 6.")),
+                ] {
+                    if let Some((from, to)) = edit {
+                        project.replace("main.tex", from, to);
+                    }
+                    let report = project.check(&mut builder);
+                    let mut plain = project.builder(engine, |config| {
+                        config.limits.use_checkpoints = false;
+                    });
+                    let plain = project.build(&mut plain);
+                    assert!(
+                        document_bytes(&report) == document_bytes(&plain),
+                        "{setting}"
+                    );
+                }
+            });
+        }
+    });
 }

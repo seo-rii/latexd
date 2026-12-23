@@ -17,7 +17,8 @@
  *    still valid.
  *
  *  - Large streams that the engine compresses, which are images, are looked up in
- *    a directory of earlier results before zlib does the work again.
+ *    a directory of earlier results before zlib does the work again. The pixels
+ *    of a PNG file whose streams are known are not unpacked at all.
  *
  * A checkpoint is a forked child blocked on its own socket. To resume, the
  * supervisor asks it to fork again; the grandchild reloads the unread tail of
@@ -61,22 +62,7 @@ static FILE *(*real_popen)(const char *, const char *);
 static int (*real_pclose)(FILE *);
 static int (*real_gettimeofday)(struct timeval *, void *);
 
-/* The public part of zlib's z_stream, which has been the same since version 1. */
-struct z_stream {
-  const unsigned char *next_in;
-  unsigned avail_in;
-  unsigned long total_in;
-  unsigned char *next_out;
-  unsigned avail_out;
-  unsigned long total_out;
-};
-enum { Z_OK = 0, Z_STREAM_END = 1, Z_BUF_ERROR = -5, Z_NO_FLUSH = 0, Z_FINISH = 4 };
-static int (*real_deflate)(struct z_stream *, int);
-static int (*real_deflate_init)(struct z_stream *, int, const char *, int);
-static int (*real_deflate_reset)(struct z_stream *);
-static int (*real_deflate_end)(struct z_stream *);
-static int (*real_compress2)(unsigned char *, unsigned long *, const unsigned char *,
-                             unsigned long, int);
+static void resolve_images(void);
 
 static void resolve(void) {
   if (real_fopen) return;
@@ -88,11 +74,7 @@ static void resolve(void) {
   real_popen = dlsym(RTLD_NEXT, "popen");
   real_pclose = dlsym(RTLD_NEXT, "pclose");
   real_gettimeofday = dlsym(RTLD_NEXT, "gettimeofday");
-  real_deflate = dlsym(RTLD_NEXT, "deflate");
-  real_deflate_init = dlsym(RTLD_NEXT, "deflateInit_");
-  real_deflate_reset = dlsym(RTLD_NEXT, "deflateReset");
-  real_deflate_end = dlsym(RTLD_NEXT, "deflateEnd");
-  real_compress2 = dlsym(RTLD_NEXT, "compress2");
+  resolve_images();
   real_freopen = dlsym(RTLD_NEXT, "freopen");
   real_fopen = dlsym(RTLD_NEXT, "fopen");
 }
@@ -122,6 +104,7 @@ struct overlay {
 
 struct stream {
   struct stream *next;
+  FILE *handle;
   char *path;
   int writable;
   /* text input */
@@ -769,6 +752,7 @@ static FILE *open_stream(struct stream *stream, const char *mode, cookie_read_fu
   }
   /* Nothing outside the image may observe a short read as end of file. */
   setvbuf(file, NULL, _IOFBF, stream->text ? 16384 : 65536);
+  stream->handle = file;
   stream->next = streams;
   streams = stream;
   return file;
@@ -1084,274 +1068,30 @@ EXPORT int gettimeofday(struct timeval *restrict now, void *restrict zone) {
   return 0;
 }
 
-/* ---- compressed streams ------------------------------------------------- */
+/* ---- images --------------------------------------------------------------- */
 
-/* pdfTeX unpacks some images and compresses the pixels in every run that places
- * them, which takes most of the time of a paper with large screenshots. The
- * result only depends on the input and the level. A stream that gets long is
- * therefore collected to its end and looked up by its hash. It starts with
- * zlib as usual, because the engine expects to see output from the start. */
-
-#define LONG_STREAM ((size_t)256 * 1024)
-#ifndef LONGEST_STREAM
-#define LONGEST_STREAM ((size_t)512 * 1024 * 1024)
-#endif
-
-struct bytes {
-  unsigned char *data;
-  size_t length, capacity;
-};
-
-static struct {
-  struct z_stream *stream;
-  int level;
-  enum { UNTRACKED, PASSING, COLLECTING, GIVING_UP, DELIVERING } state;
-  struct bytes input, output;
-  size_t passed;    /* input that zlib has got */
-  size_t delivered; /* output that the engine has got */
-} packing;
-
-static char packed_directory[PATH_MAX];
-
-static void append(struct bytes *bytes, const void *more, size_t length) {
-  if (bytes->length + length > bytes->capacity) {
-    bytes->capacity = (bytes->length + length) * 3 / 2;
-    bytes->data = checked(realloc(bytes->data, bytes->capacity));
-  }
-  memcpy(bytes->data + bytes->length, more, length);
-  bytes->length += length;
-}
-
-static void clear(struct bytes *bytes) {
-  free(bytes->data);
-  memset(bytes, 0, sizeof *bytes);
-}
-
-static void track(struct z_stream *stream, int level) {
-  clear(&packing.input);
-  clear(&packing.output);
-  packing.stream = stream;
-  packing.level = level;
-  packing.passed = packing.delivered = 0;
-  packing.state = packed_directory[0] ? PASSING : UNTRACKED;
-}
-
-static uint64_t rotate(uint64_t value, int bits) { return value << bits | value >> (64 - bits); }
-
-static uint64_t scramble(uint64_t value) {
-  value = (value ^ value >> 33) * 0xff51afd7ed558ccdull;
-  value = (value ^ value >> 33) * 0xc4ceb9fe1a85ec53ull;
-  return value ^ value >> 33;
-}
-
-/* MurmurHash3_x64_128 by Austin Appleby, who placed it in the public domain. */
-static void hash_bytes(const unsigned char *data, size_t length, uint64_t seed, uint64_t out[2]) {
-  const uint64_t c1 = 0x87c37b91114253d5ull, c2 = 0x4cf5ad432745937full;
-  uint64_t h1 = seed, h2 = seed;
-  for (size_t at = 0; at < length; at += 16) {
-    uint64_t k[2] = {0, 0};
-    size_t rest = length - at;
-    memcpy(k, data + at, rest < 16 ? rest : 16);
-    h1 ^= rotate(k[0] * c1, 31) * c2;
-    h1 = (rotate(h1, 27) + h2) * 5 + 0x52dce729;
-    h2 ^= rotate(k[1] * c2, 33) * c1;
-    h2 = (rotate(h2, 31) + h1) * 5 + 0x38495ab5;
-  }
-  h1 ^= length;
-  h2 ^= length;
-  h1 += h2;
-  h2 += h1;
-  h1 = scramble(h1);
-  h2 = scramble(h2);
-  out[0] = h1 + h2;
-  out[1] = h2 + out[0];
-}
-
-static void packed_path(char *path, size_t size, const unsigned char *data, size_t length,
-                        int level) {
-  uint64_t hash[2];
-  hash_bytes(data, length, (uint64_t)level, hash);
-  snprintf(path, size, "%s/%016llx%016llx", packed_directory, (unsigned long long)hash[0],
-           (unsigned long long)hash[1]);
-}
-
-/* Gives zlib the input that was held back. Its output joins the output so far. */
-static int compress_collected(struct z_stream *stream, int flush) {
-  unsigned char *next_out = stream->next_out;
-  unsigned avail_out = stream->avail_out;
-  static unsigned char buffer[65536];
-  int status = Z_OK;
-  while (status == Z_OK) {
-    size_t rest = packing.input.length - packing.passed;
-    unsigned part = rest > (1u << 30) ? 1u << 30 : (unsigned)rest;
-    stream->next_in = packing.input.data + packing.passed;
-    stream->avail_in = part;
-    stream->next_out = buffer;
-    stream->avail_out = sizeof buffer;
-    status = real_deflate(stream, part == rest ? flush : Z_NO_FLUSH);
-    packing.passed += part - stream->avail_in;
-    append(&packing.output, buffer, sizeof buffer - stream->avail_out);
-    if (flush != Z_FINISH && packing.passed == packing.input.length && stream->avail_out) break;
-  }
-  stream->next_out = next_out;
-  stream->avail_out = avail_out;
-  return status;
-}
-
-static int load_packed(const char *path) {
-  int fd = open(path, O_RDWR | O_CLOEXEC);
-  if (fd < 0) return 0;
+/* The contents of a file that the engine reads, with room for `spare` bytes. */
+static unsigned char *picture_data(FILE *file, size_t *length, size_t spare) {
+  struct stream *stream = streams;
+  while (stream && stream->handle != file) stream = stream->next;
   struct stat st;
-  struct bytes loaded = {0};
-  int complete = 0;
-  if (!fstat(fd, &st) && (uint64_t)st.st_size >= packing.output.length) {
-    loaded.capacity = loaded.length = (size_t)st.st_size;
-    loaded.data = checked(malloc(loaded.length + 1));
-    complete = read_exact(fd, loaded.data, loaded.length) == 0 &&
-               !memcmp(loaded.data, packing.output.data, packing.output.length);
-  }
-  if (complete) {
-    futimens(fd, NULL); /* The supervisor removes what was not used for longest. */
-    clear(&packing.output);
-    packing.output = loaded;
-  } else {
-    clear(&loaded);
-  }
-  close(fd);
-  return complete;
-}
-
-static void store_packed(const char *path, const unsigned char *data, size_t length) {
-  char temporary[PATH_MAX + 96];
-  snprintf(temporary, sizeof temporary, "%s.%d", path, (int)getpid());
-  int fd = open(temporary, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-  if (fd < 0) return;
-  int failed = write_all(fd, data, length);
-  if (close(fd) || failed || real_rename(temporary, path)) real_unlink(temporary);
-}
-
-/* Returns whether that was all output there is. */
-static int hand_out(struct z_stream *stream) {
-  size_t rest = packing.output.length - packing.delivered;
-  size_t part = rest < stream->avail_out ? rest : stream->avail_out;
-  memcpy(stream->next_out, packing.output.data + packing.delivered, part);
-  packing.delivered += part;
-  stream->next_out += part;
-  stream->avail_out -= (unsigned)part;
-  return part == rest;
-}
-
-static int deliver(struct z_stream *stream) {
-  int complete = hand_out(stream);
-  stream->total_in = packing.input.length;
-  stream->total_out = packing.delivered;
-  if (!complete) return Z_OK;
-  packing.state = UNTRACKED;
-  clear(&packing.input);
-  clear(&packing.output);
-  return Z_STREAM_END;
-}
-
-EXPORT int deflateInit_(struct z_stream *stream, int level, const char *version, int size) {
-  resolve();
-  int status = real_deflate_init(stream, level, version, size);
-  if (status == Z_OK) track(stream, level);
-  return status;
-}
-
-EXPORT int deflateReset(struct z_stream *stream) {
-  resolve();
-  int status = real_deflate_reset(stream);
-  if (stream == packing.stream) track(stream, packing.level);
-  return status;
-}
-
-EXPORT int deflateEnd(struct z_stream *stream) {
-  resolve();
-  if (stream == packing.stream) {
-    track(NULL, 0);
-    packing.state = UNTRACKED;
-  }
-  return real_deflate_end(stream);
-}
-
-EXPORT int deflate(struct z_stream *stream, int flush) {
-  resolve();
-  if (stream != packing.stream || packing.state == UNTRACKED) return real_deflate(stream, flush);
-  if (packing.state == DELIVERING) return deliver(stream);
-  if (flush != Z_NO_FLUSH && flush != Z_FINISH) {
-    /* Nobody asks for this today. Collected input could not be flushed in time. */
-    if (packing.state != PASSING) return -2;
-    packing.state = UNTRACKED;
-    return real_deflate(stream, flush);
-  }
-  if (packing.state == PASSING) {
-    const unsigned char *input = stream->next_in, *output = stream->next_out;
-    int status = real_deflate(stream, flush);
-    append(&packing.input, input, (size_t)(stream->next_in - input));
-    append(&packing.output, output, (size_t)(stream->next_out - output));
-    packing.passed = packing.input.length;
-    if (status == Z_OK && flush == Z_NO_FLUSH && !stream->avail_in && packing.passed >= LONG_STREAM) {
-      /* All output so far has to be here to compare it with an earlier result. */
-      packing.delivered = packing.output.length;
-      packing.state = COLLECTING;
+  if (!stream || stream->fd < 0 || fstat(stream->fd, &st)) return NULL;
+  size_t got = 0;
+  unsigned char *data = checked(malloc((size_t)st.st_size + spare));
+  while (got < (size_t)st.st_size) {
+    ssize_t part = pread(stream->fd, data + got, (size_t)st.st_size - got, (off_t)got);
+    if (part <= 0) {
+      free(data);
+      return NULL;
     }
-    return status;
+    got += (size_t)part;
   }
-  if (packing.state == GIVING_UP) {
-    if (!hand_out(stream)) return Z_OK;
-    packing.state = UNTRACKED;
-    clear(&packing.input);
-    clear(&packing.output);
-    return stream->avail_in || flush == Z_FINISH ? real_deflate(stream, flush) : Z_OK;
-  }
-  append(&packing.input, stream->next_in, stream->avail_in);
-  stream->next_in += stream->avail_in;
-  stream->avail_in = 0;
-  if (flush == Z_NO_FLUSH) {
-    if (packing.input.length < LONGEST_STREAM) return Z_OK;
-    const unsigned char *next_in = stream->next_in;
-    int status = compress_collected(stream, Z_NO_FLUSH);
-    stream->next_in = next_in;
-    stream->avail_in = 0;
-    packing.state = GIVING_UP;
-    return status == Z_BUF_ERROR ? Z_OK : status;
-  }
-  char path[PATH_MAX + 64];
-  packed_path(path, sizeof path, packing.input.data, packing.input.length, packing.level);
-  if (!load_packed(path)) {
-    if (compress_collected(stream, Z_FINISH) != Z_STREAM_END) return -2;
-    store_packed(path, packing.output.data, packing.output.length);
-  }
-  packing.state = DELIVERING;
-  return deliver(stream);
+  *length = got;
+  return data;
 }
 
-/* The converter of XeTeX compresses each stream in one call. */
-EXPORT int compress2(unsigned char *out, unsigned long *out_length, const unsigned char *in,
-                     unsigned long length, int level) {
-  resolve();
-  if (!packed_directory[0] || length < LONG_STREAM / 8)
-    return real_compress2(out, out_length, in, length, level);
-  char path[PATH_MAX + 64];
-  struct stat st;
-  /* The same input can give another result here than in pieces. */
-  packed_path(path, sizeof path, in, length, level + 100);
-  int fd = open(path, O_RDWR | O_CLOEXEC);
-  if (fd >= 0) {
-    int complete = !fstat(fd, &st) && (uint64_t)st.st_size <= *out_length &&
-                   read_exact(fd, out, (size_t)st.st_size) == 0;
-    if (complete) futimens(fd, NULL);
-    close(fd);
-    if (complete) {
-      *out_length = (unsigned long)st.st_size;
-      return Z_OK;
-    }
-  }
-  int status = real_compress2(out, out_length, in, length, level);
-  if (status == Z_OK) store_packed(path, out, *out_length);
-  return status;
-}
+#define INTERPOSE(name) name
+#include "images.h"
 
 /* ---- lifecycle ---------------------------------------------------------- */
 
@@ -1389,8 +1129,7 @@ __attribute__((constructor)) static void initialize(void) {
   const char *name = strrchr(executable, '/');
   const char *packed = getenv("LATEXD_SESSION_PACKED");
   if (!name || !(strstr(name, "tex") || strstr(name, "dvipdfm"))) return;
-  if (packed && strlen(packed) < sizeof packed_directory && real_deflate && real_deflate_init &&
-      real_deflate_reset && real_deflate_end && real_compress2)
+  if (packed && strlen(packed) < sizeof packed_directory && images_supported())
     strcpy(packed_directory, packed);
   unsetenv("LD_PRELOAD");
   if (!path || strlen(path) >= sizeof socket_path || !getcwd(working_directory, sizeof working_directory))
