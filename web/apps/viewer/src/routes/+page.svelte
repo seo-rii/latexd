@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { base } from "$app/paths";
   import { onMount, tick } from "svelte";
   import type { ViewerEvent } from "@latexd/viewer-core";
   import {
@@ -60,6 +61,8 @@
   let suppressEditorSyncUntil = 0;
   const browserOnly = import.meta.env.VITE_LATEXD_BROWSER_ONLY === "true";
   let browserMode = $state(browserOnly);
+  /** Where pdfTeX for the browser is, null if this site has none, or undefined until that is known. */
+  let texAssets = $state<string | null | undefined>(browserOnly ? undefined : null);
   let browserPages = $state.raw<BrowserPageDisplayList[]>([]);
   let browserFonts = $state.raw<BrowserFontAsset[]>([]);
   let browserBuildMetadata = $state.raw<BrowserBuildMetadata | null>(null);
@@ -108,7 +111,10 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
 
   onMount(() => {
     if (browserOnly) {
-      void activateBrowserMode();
+      void findTex().then((found) => {
+        texAssets = found;
+        return found ? undefined : activateBrowserMode();
+      });
     }
     return () => {
       browserCompileSerial += 1;
@@ -187,6 +193,13 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       apiClient = null;
     };
   };
+
+  async function findTex() {
+    const assets = `${base}/tex`;
+    const response = await fetch(`${assets}/index.json`, { method: "HEAD" }).catch(() => null);
+    // Some servers answer with a page when a file does not exist.
+    return response?.ok && response.headers.get("content-type")?.includes("json") ? assets : null;
+  }
 
   async function activateBrowserMode() {
     if (browserMode && activeFile) {
@@ -782,6 +795,11 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
   <title>latexd studio</title>
 </svelte:head>
 
+{#if texAssets}
+  {#await import("$lib/tex/TexStudio.svelte") then { default: TexStudio }}
+    <TexStudio assets={texAssets} />
+  {/await}
+{:else if texAssets === null}
 <div class="studio-shell">
   <section class="studio-hero">
     <div class="studio-hero__intro">
@@ -1013,6 +1031,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
     </section>
   </div>
 </div>
+{/if}
 
 <style>
   :global(html),

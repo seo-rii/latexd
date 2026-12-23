@@ -7,84 +7,24 @@ import type {
 import type { PDFDocumentLoadingTask, PDFPageProxy } from "pdfjs-dist";
 
 import { linkDestination } from "./link-destination";
+import { drawPdfPage, loadPdfEngine, pdfPageLayers, type PdfEngine } from "./pdf-page";
 
-type Pdfjs = typeof import("pdfjs-dist");
 type OpenPdf = { task: PDFDocumentLoadingTask; page: PDFPageProxy; url: string };
 
 const RETRY_MS = 1500;
 /** Somewhat more than a page, so that neighbours are ready before they are seen. */
 const NEARBY = "1200px 0px";
-const MAX_CANVAS_PIXELS = 32_000_000;
 
 /** The daemon did not answer, which says nothing about the PDF itself. */
 class Unavailable extends Error {}
 
-// Character maps, base fonts and image decoders that some included figures need.
-const support = import.meta.glob<string>(
-  [
-    "/node_modules/pdfjs-dist/cmaps/*.bcmap",
-    "/node_modules/pdfjs-dist/standard_fonts/*.{pfb,ttf}",
-    "/node_modules/pdfjs-dist/wasm/*.wasm"
-  ],
-  { query: "?url&no-inline", import: "default", eager: true }
-);
-const supportUrls = new Map(
-  Object.entries(support).map(([path, url]) => [path.slice(path.lastIndexOf("/") + 1), url])
-);
-
-async function supportFile(name: string): Promise<Uint8Array> {
-  const url = supportUrls.get(name);
-  const response = url ? await fetch(url) : null;
-  if (!response?.ok) {
-    throw new Error(`missing PDF support file ${name}`);
-  }
-  return new Uint8Array(await response.arrayBuffer());
-}
-
-class CMapReaderFactory {
-  async fetch({ name }: { name: string }) {
-    return { cMapData: await supportFile(`${name}.bcmap`), isCompressed: true };
-  }
-}
-
-class FileFactory {
-  fetch({ filename }: { filename: string }) {
-    return supportFile(filename);
-  }
-}
-
 /** Draws PDF pages with pdf.js, which is loaded when the first page needs it. */
 export function createPdfRenderer(): PdfRenderer {
-  let engine: Promise<{ pdfjs: Pdfjs; open: (data: Uint8Array, url: string) => PDFDocumentLoadingTask }> | null = null;
-  let stopWorker = () => {};
-  let destroyed = false;
+  let engine: Promise<PdfEngine> | null = null;
   let complete: { url: string; task: Promise<PDFDocumentLoadingTask> } | null = null;
 
   const load = () => {
-    engine ??= Promise.all([
-      import("pdfjs-dist/legacy/build/pdf.mjs") as Promise<Pdfjs>,
-      import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url")
-    ]).then(([pdfjs, { default: workerSrc }]) => {
-      pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
-      const worker = new pdfjs.PDFWorker();
-      stopWorker = () => worker.destroy();
-      if (destroyed) {
-        stopWorker();
-      }
-      return {
-        pdfjs,
-        open: (data, url) => pdfjs.getDocument({
-          data,
-          worker,
-          docBaseUrl: url,
-          CMapReaderFactory,
-          StandardFontDataFactory: FileFactory,
-          WasmFactory: FileFactory,
-          useWorkerFetch: false,
-          verbosity: pdfjs.VerbosityLevel.ERRORS
-        })
-      };
-    });
+    engine ??= loadPdfEngine();
     return engine;
   };
 
@@ -120,7 +60,7 @@ export function createPdfRenderer(): PdfRenderer {
     };
 
     const draw = async ({ url, zoom }: { url: string; zoom: number }) => {
-      const { pdfjs } = await load();
+      const engine = await load();
       let source = current;
       if (source?.url !== url) {
         const task = await open(url);
@@ -132,26 +72,16 @@ export function createPdfRenderer(): PdfRenderer {
         }
       }
       const page = source.page;
-      const viewport = page.getViewport({ scale: zoom });
-      const canvas = document.createElement("canvas");
-      const pixels = Math.min(
-        scaleFor(zoom) / zoom,
-        Math.sqrt(MAX_CANVAS_PIXELS / (viewport.width * viewport.height))
-      );
-      canvas.width = Math.ceil(viewport.width * pixels);
-      canvas.height = Math.ceil(viewport.height * pixels);
+      let drawing;
       try {
-        await page.render({
-          canvas,
-          viewport,
-          transform: [canvas.width / viewport.width, 0, 0, canvas.height / viewport.height, 0, 0]
-        }).promise;
+        drawing = await drawPdfPage(page, zoom, scaleFor(zoom) / zoom);
       } catch (error) {
         if (source !== current) {
           void source.task.destroy();
         }
         throw error;
       }
+      const { canvas, viewport } = drawing;
       if (closed) {
         void source.task.destroy();
         return;
@@ -170,28 +100,9 @@ export function createPdfRenderer(): PdfRenderer {
 
       // Text and links are conveniences. The page is complete without them.
       try {
-        const text = document.createElement("div");
-        text.className = "page-pdf__text";
-        await new pdfjs.TextLayer({
-          textContentSource: page.streamTextContent(),
-          container: text,
-          viewport
-        }).render();
-        const links = [];
-        for (const annotation of await page.getAnnotations()) {
-          const link = annotation.subtype === "Link" ? linkElement(annotation) : null;
-          if (link) {
-            const [x1, y1, x2, y2] = viewport.convertToViewportRectangle(annotation.rect);
-            link.className = "page-pdf__link";
-            link.style.left = `${(Math.min(x1, x2) / viewport.width) * 100}%`;
-            link.style.top = `${(Math.min(y1, y2) / viewport.height) * 100}%`;
-            link.style.width = `${(Math.abs(x2 - x1) / viewport.width) * 100}%`;
-            link.style.height = `${(Math.abs(y2 - y1) / viewport.height) * 100}%`;
-            links.push(link);
-          }
-        }
+        const layers = await pdfPageLayers(engine, page, viewport, linkElement);
         if (canvas.parentNode === container) {
-          container.append(text, ...links);
+          container.append(...layers);
         }
       } catch (error) {
         console.warn("latexd: no text or links for a page", error);
@@ -323,9 +234,8 @@ export function createPdfRenderer(): PdfRenderer {
     createPage,
     locate,
     destroy() {
-      destroyed = true;
       void complete?.task.then((task) => task.destroy(), () => {});
-      stopWorker();
+      void engine?.then((loaded) => loaded.destroy(), () => {});
     }
   };
 }

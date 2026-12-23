@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -5,11 +6,13 @@ import { defineConfig } from "@playwright/test";
 
 const viewerRoot = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(viewerRoot, "../../..");
+// A site with pdfTeX uses it, and one without uses the compiler of the daemon.
+const hasTex = existsSync(path.join(viewerRoot, ".svelte-kit/output/client/tex/index.json"));
 
 export default defineConfig({
   testDir: "./test",
-  testMatch: "browser-mode.spec.ts",
-  timeout: 30_000,
+  testMatch: hasTex ? "tex-mode.spec.ts" : "browser-mode.spec.ts",
+  timeout: hasTex ? 60_000 : 30_000,
   workers: 1,
   use: {
     baseURL: "http://127.0.0.1:4390/latexd/",

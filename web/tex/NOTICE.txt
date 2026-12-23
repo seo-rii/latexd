@@ -1,0 +1,20 @@
+Files in this directory
+
+pdftex-*.wasm and bibtex-*.wasm are pdfTeX and BibTeX of TeX Live 2023, compiled for WebAssembly.
+pdfTeX contains parts of Xpdf, and is linked with kpathsea, libpng and zlib. It is free software under the
+GNU General Public License, version 2 or later. The complete source code is that of the source packages
+texlive-bin, zlib and libpng1.6 of Ubuntu 24.04, which nothing here modifies:
+
+    https://launchpad.net/ubuntu/noble/+source/texlive-bin
+    https://launchpad.net/ubuntu/noble/+source/zlib
+    https://launchpad.net/ubuntu/noble/+source/libpng1.6
+
+together with the scripts and the few lines that connect it to a browser, in web/tex of this project:
+
+    https://github.com/seo-rii/latexd/tree/main/web/tex
+
+The *.txt files hold LaTeX packages and fonts of TeX Live, one file after another. index.json says where
+each one is. They are unmodified and come with their own licenses, most often the LaTeX Project Public
+License. The license of a package is stated in its files and at https://ctan.org.
+
+These programs are separate from latexd, which starts them and reads the files that they write.

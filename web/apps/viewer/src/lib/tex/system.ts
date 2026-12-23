@@ -1,0 +1,668 @@
+/**
+ * The operating system that a TeX engine sees: WASI preview 1 on top of files in memory.
+ *
+ * Two things differ from a general WASI host. Source files are handed out line by line, so the
+ * engine never holds text that it has not used yet. And at the start of any such line the whole
+ * engine can be stopped, copied and continued later (see `Checkpoint`).
+ */
+
+/** Read-only files that are not part of the project, such as LaTeX packages. */
+export interface TexLibrary {
+  /** The size of a file, or null when there is no such file. */
+  size(path: string): number | null;
+  read(path: string): Uint8Array;
+  isDirectory(path: string): boolean;
+}
+
+/** Absolute path to contents. The engine never changes the arrays. */
+export type TexInputs = ReadonlyMap<string, Uint8Array>;
+
+type Output = { bytes: Uint8Array; size: number };
+type Read = { bytes: Uint8Array; until: number; toEnd: boolean };
+type Descriptor =
+  | { kind: "terminal" }
+  | { kind: "folder"; path: string }
+  | {
+      kind: "file";
+      path: string;
+      input: Uint8Array | null;
+      output: Output | null;
+      position: number;
+      byLine: boolean;
+      append: boolean;
+    };
+
+/** Everything that decides how the engine goes on, except for input that it has not read. */
+export type Checkpoint = {
+  memory: Uint8Array[];
+  stackPointer: number;
+  descriptors: (Descriptor | null)[];
+  outputs: Map<string, { file: Output; size: number } | null>;
+  reads: Map<string, Read>;
+  missing: Set<string>;
+  /** Folders of the project that were searched for names in another case, with what was in them. */
+  listed: Map<string, string>;
+  terminal: string;
+  /** The line that is read next. */
+  next: { path: string; position: number };
+};
+
+export type LineStart = { path: string; position: number; bytes: Uint8Array };
+
+export type TexRun = {
+  arguments: string[];
+  environment: Record<string, string>;
+  inputs: TexInputs;
+  /** Milliseconds since 1970, constant during a run. */
+  now: number;
+  /** Asked before each line of a source file. Returning true takes a checkpoint. */
+  onLine?: (line: LineStart) => boolean;
+  onCheckpoint?: (checkpoint: Checkpoint) => void;
+  from?: Checkpoint;
+};
+
+export type TexRunResult = {
+  exitCode: number;
+  terminal: string;
+  outputs: Map<string, Uint8Array>;
+};
+
+const ERRNO = {
+  success: 0, badf: 8, exist: 20, inval: 28, isdir: 31, noent: 44, nosys: 52, notdir: 54, spipe: 70
+};
+const FILETYPE = { character: 2, directory: 3, regular: 4 };
+const SOURCE = /\.(tex|ltx|bbl|aux|toc|lof|lot|out|sty|cls|cfg|def|clo|fd|bbx|cbx|lbx|txt|tikz|pgf|ind|gls)$/i;
+/** Files of one run that the next one reads. */
+export const CARRIED = /\.(aux|toc|lof|lot|out|nav|snm|vrb|loa|lol|bcf|run\.xml|thm)$/;
+const PAGE = 65536;
+const EMPTY_PAGE = new Uint8Array(PAGE);
+/** The folder that the engine is started in. */
+export const PROJECT = "/work";
+
+class Exit extends Error {
+  readonly code: number;
+  constructor(code: number) {
+    super(`exit ${code}`);
+    this.code = code;
+  }
+}
+
+type EngineExports = {
+  memory: WebAssembly.Memory;
+  __stack_pointer: WebAssembly.Global;
+  latexd_unwind: WebAssembly.Global;
+  _start(): void;
+  asyncify_start_unwind(data: number): void;
+  asyncify_stop_unwind(): void;
+  asyncify_start_rewind(data: number): void;
+  asyncify_stop_rewind(): void;
+};
+
+export function runTex(module: WebAssembly.Module, library: TexLibrary, run: TexRun): TexRunResult {
+  return new System(library, run).start(module);
+}
+
+class System {
+  private readonly library: TexLibrary;
+  private readonly run: TexRun;
+  private engine!: EngineExports;
+  private descriptors: (Descriptor | null)[];
+  private outputs = new Map<string, Output | null>();
+  private reads = new Map<string, Read>();
+  private missing = new Set<string>();
+  private listed = new Map<string, string>();
+  private terminal: string[] = [];
+  private phase: "running" | "saving" | "resuming" = "running";
+  private next: Checkpoint["next"] | null = null;
+  private lastMemory: Uint8Array[] | null = null;
+
+  constructor(library: TexLibrary, run: TexRun) {
+    this.library = library;
+    this.run = run;
+    this.descriptors = [{ kind: "terminal" }, { kind: "terminal" }, { kind: "terminal" }, { kind: "folder", path: "/" }];
+  }
+
+  start(module: WebAssembly.Module): TexRunResult {
+    const instance = new WebAssembly.Instance(module, { wasi_snapshot_preview1: this.imports() });
+    this.engine = instance.exports as unknown as EngineExports;
+    const { engine, run } = this;
+    let exitCode = 0;
+    try {
+      if (run.from) {
+        this.restore(run.from);
+        this.phase = "resuming";
+        engine.asyncify_start_rewind(engine.latexd_unwind.value as number);
+      }
+      engine._start();
+      while (this.phase === "saving") {
+        engine.asyncify_stop_unwind();
+        run.onCheckpoint?.(this.save());
+        this.phase = "resuming";
+        engine.asyncify_start_rewind(engine.latexd_unwind.value as number);
+        engine._start();
+      }
+    } catch (error) {
+      if (!(error instanceof Exit)) {
+        throw error;
+      }
+      exitCode = error.code;
+    }
+    const outputs = new Map<string, Uint8Array>();
+    for (const [path, output] of this.outputs) {
+      if (output) {
+        outputs.set(path, output.bytes.slice(0, output.size));
+      }
+    }
+    return { exitCode, terminal: this.terminal.join(""), outputs };
+  }
+
+  private save(): Checkpoint {
+    const { buffer } = this.engine.memory;
+    const memory: Uint8Array[] = [];
+    const changed: number[] = [];
+    // Most of the memory is the same as before, so checkpoints share it.
+    for (let page = 0; page < buffer.byteLength / PAGE; page += 1) {
+      const current = new Uint8Array(buffer, page * PAGE, PAGE);
+      const previous = this.lastMemory?.[page] ?? EMPTY_PAGE;
+      if (samePage(previous, current)) {
+        memory.push(previous);
+      } else {
+        memory.push(current);
+        changed.push(page);
+      }
+    }
+    const copy = new Uint8Array(changed.length * PAGE);
+    for (const [index, page] of changed.entries()) {
+      copy.set(memory[page], index * PAGE);
+      memory[page] = copy.subarray(index * PAGE, (index + 1) * PAGE);
+    }
+    this.lastMemory = memory;
+    return {
+      memory,
+      stackPointer: this.engine.__stack_pointer.value as number,
+      descriptors: this.descriptors.map((descriptor) => descriptor && { ...descriptor }),
+      outputs: new Map(Array.from(this.outputs, ([path, file]) => [path, file && { file, size: file.size }])),
+      reads: new Map(Array.from(this.reads, ([path, read]) => [path, { ...read }])),
+      missing: new Set(this.missing),
+      listed: new Map(this.listed),
+      terminal: this.terminal.join(""),
+      next: this.next!
+    };
+  }
+
+  private restore(from: Checkpoint) {
+    const { memory } = this.engine;
+    const pages = memory.buffer.byteLength / PAGE;
+    if (from.memory.length > pages) {
+      memory.grow(from.memory.length - pages);
+    }
+    const target = new Uint8Array(memory.buffer);
+    from.memory.forEach((page, index) => target.set(page, index * PAGE));
+    this.lastMemory = from.memory;
+    this.engine.__stack_pointer.value = from.stackPointer;
+    // What is written from here on differs from what an earlier run wrote to the same file.
+    const files = new Map<Output, Output>();
+    this.outputs = new Map(Array.from(from.outputs, ([path, saved]) => {
+      if (!saved) {
+        return [path, null];
+      }
+      const file = { bytes: saved.file.bytes.slice(0, saved.size), size: saved.size };
+      files.set(saved.file, file);
+      return [path, file];
+    }));
+    this.reads = new Map(Array.from(from.reads, ([path, read]) => {
+      const bytes = this.run.inputs.get(path) ?? read.bytes;
+      return [path, { ...read, bytes }];
+    }));
+    this.missing = new Set(from.missing);
+    this.listed = new Map(from.listed);
+    this.terminal = [from.terminal];
+    this.descriptors = from.descriptors.map((descriptor) => {
+      if (descriptor?.kind !== "file") {
+        return descriptor;
+      }
+      return {
+        ...descriptor,
+        input: descriptor.input && (this.run.inputs.get(descriptor.path) ?? descriptor.input),
+        output: descriptor.output && (files.get(descriptor.output) ?? descriptor.output)
+      };
+    });
+  }
+
+  private view() {
+    return new DataView(this.engine.memory.buffer);
+  }
+
+  private bytes(start: number, length: number) {
+    return new Uint8Array(this.engine.memory.buffer, start, length);
+  }
+
+  private path(start: number, length: number) {
+    // The C library passes paths relative to the only folder that it was given, which is the root.
+    return resolve(`/${new TextDecoder().decode(this.bytes(start, length))}`);
+  }
+
+  /** The size of a file, or null. A project file that is missing is remembered. */
+  private find(path: string): number | null {
+    const output = this.outputs.get(path);
+    if (output !== undefined) {
+      return output && output.size;
+    }
+    const input = this.run.inputs.get(path);
+    if (input) {
+      return input.length;
+    }
+    const size = this.library.size(path);
+    if (size === null) {
+      this.missing.add(path);
+    }
+    return size;
+  }
+
+  private isDirectory(path: string) {
+    if (path === "/" || path === PROJECT || this.library.isDirectory(path)) {
+      return true;
+    }
+    for (const files of [this.run.inputs, this.outputs]) {
+      for (const name of files.keys()) {
+        if (name.startsWith(`${path}/`)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** Names of the project files in a folder. Packages are found in `ls-R` instead. */
+  private namesIn(folder: string) {
+    if (folder !== PROJECT && !folder.startsWith(`${PROJECT}/`) && this.library.isDirectory(folder)) {
+      return [];
+    }
+    this.listed.set(folder, listing(this.run.inputs, folder));
+    const names = new Set([...this.run.inputs.keys(), ...this.outputs.keys()].filter((path) => (
+      path.startsWith(folder === "/" ? folder : `${folder}/`) && !path.includes("/", folder.length + 1)
+      && this.outputs.get(path) !== null
+    )));
+    return Array.from(names, (path) => path.slice(path.lastIndexOf("/") + 1)).sort();
+  }
+
+  private file(descriptor: number) {
+    const found = this.descriptors[descriptor];
+    return found?.kind === "file" ? found : null;
+  }
+
+  private writeStat(address: number, type: number, size: number) {
+    const view = this.view();
+    this.bytes(address, 64).fill(0);
+    view.setBigUint64(address, 1n, true);
+    view.setUint8(address + 16, type);
+    view.setBigUint64(address + 24, 1n, true);
+    view.setBigUint64(address + 32, BigInt(size), true);
+    const time = BigInt(Math.floor(this.run.now / 1000)) * 1_000_000_000n;
+    for (const field of [40, 48, 56]) {
+      view.setBigUint64(address + field, time, true);
+    }
+  }
+
+  private writeStrings(strings: string[], pointers: number, buffer: number) {
+    const view = this.view();
+    for (const [index, text] of strings.entries()) {
+      const bytes = new TextEncoder().encode(`${text}\0`);
+      view.setUint32(pointers + 4 * index, buffer, true);
+      this.bytes(buffer, bytes.length).set(bytes);
+      buffer += bytes.length;
+    }
+    return ERRNO.success;
+  }
+
+  private writeStringSizes(strings: string[], count: number, size: number) {
+    this.view().setUint32(count, strings.length, true);
+    this.view().setUint32(size, strings.reduce((sum, text) => sum + new TextEncoder().encode(text).length + 1, 0), true);
+    return ERRNO.success;
+  }
+
+  private readInto(descriptor: Descriptor & { kind: "file" }, vectors: number, count: number) {
+    const source = descriptor.output
+      ? descriptor.output.bytes.subarray(0, descriptor.output.size)
+      : descriptor.input!;
+    let limit = source.length;
+    if (descriptor.byLine) {
+      const end = source.indexOf(10, descriptor.position);
+      limit = end < 0 ? source.length : end + 1;
+    }
+    const view = this.view();
+    const start = descriptor.position;
+    for (let index = 0; index < count && descriptor.position < limit; index += 1) {
+      const address = view.getUint32(vectors + 8 * index, true);
+      const length = Math.min(view.getUint32(vectors + 8 * index + 4, true), limit - descriptor.position);
+      this.bytes(address, length).set(source.subarray(descriptor.position, descriptor.position + length));
+      descriptor.position += length;
+    }
+    if (!descriptor.output && this.run.inputs.has(descriptor.path)) {
+      const read = this.reads.get(descriptor.path) ?? { bytes: source, until: 0, toEnd: false };
+      read.until = Math.max(read.until, descriptor.position);
+      read.toEnd ||= descriptor.position === start;
+      this.reads.set(descriptor.path, read);
+    }
+    return descriptor.position - start;
+  }
+
+  private write(output: Output, position: number, bytes: Uint8Array) {
+    const end = position + bytes.length;
+    if (end > output.bytes.length) {
+      const grown = new Uint8Array(Math.max(end, output.bytes.length * 2, 16384));
+      grown.set(output.bytes.subarray(0, output.size));
+      output.bytes = grown;
+    }
+    output.bytes.set(bytes, position);
+    output.size = Math.max(output.size, end);
+  }
+
+  private imports(): WebAssembly.ModuleImports {
+    const { run } = this;
+    const environment = Object.entries(run.environment).map(([name, value]) => `${name}=${value}`);
+    const system = {
+      args_get: (pointers: number, buffer: number) => this.writeStrings(run.arguments, pointers, buffer),
+      args_sizes_get: (count: number, size: number) => this.writeStringSizes(run.arguments, count, size),
+      environ_get: (pointers: number, buffer: number) => this.writeStrings(environment, pointers, buffer),
+      environ_sizes_get: (count: number, size: number) => this.writeStringSizes(environment, count, size),
+      clock_time_get: (_clock: number, _precision: bigint, result: number) => {
+        this.view().setBigUint64(result, BigInt(run.now) * 1_000_000n, true);
+        return ERRNO.success;
+      },
+      fd_prestat_get: (descriptor: number, result: number) => {
+        if (this.descriptors[descriptor]?.kind !== "folder") {
+          return ERRNO.badf;
+        }
+        this.view().setUint32(result, 0, true);
+        this.view().setUint32(result + 4, 1, true);
+        return ERRNO.success;
+      },
+      fd_prestat_dir_name: (_descriptor: number, address: number) => {
+        this.bytes(address, 1)[0] = 47;
+        return ERRNO.success;
+      },
+      fd_fdstat_get: (descriptor: number, result: number) => {
+        const found = this.descriptors[descriptor];
+        if (!found) {
+          return ERRNO.badf;
+        }
+        this.bytes(result, 24).fill(0);
+        this.view().setUint8(result, {
+          terminal: FILETYPE.character, folder: FILETYPE.directory, file: FILETYPE.regular
+        }[found.kind]);
+        this.view().setBigUint64(result + 8, 0x1fffffffn, true);
+        this.view().setBigUint64(result + 16, 0x1fffffffn, true);
+        return ERRNO.success;
+      },
+      fd_fdstat_set_flags: () => ERRNO.success,
+      fd_close: (descriptor: number) => {
+        if (!this.descriptors[descriptor]) {
+          return ERRNO.badf;
+        }
+        this.descriptors[descriptor] = null;
+        return ERRNO.success;
+      },
+      fd_seek: (descriptor: number, offset: bigint, whence: number, result: number) => {
+        const file = this.file(descriptor);
+        if (!file) {
+          return ERRNO.spipe;
+        }
+        const size = file.output?.size ?? file.input!.length;
+        const position = Number(offset) + [0, file.position, size][whence];
+        if (position < 0) {
+          return ERRNO.inval;
+        }
+        file.position = position;
+        this.view().setBigUint64(result, BigInt(position), true);
+        return ERRNO.success;
+      },
+      fd_tell: (descriptor: number, result: number) => {
+        const file = this.file(descriptor);
+        if (!file) {
+          return ERRNO.spipe;
+        }
+        this.view().setBigUint64(result, BigInt(file.position), true);
+        return ERRNO.success;
+      },
+      fd_read: (descriptor: number, vectors: number, count: number, result: number) => {
+        const file = this.file(descriptor);
+        if (this.phase === "resuming") {
+          this.engine.asyncify_stop_rewind();
+          this.phase = "running";
+        } else if (file?.byLine && file.input && run.onLine) {
+          const line = { path: file.path, position: file.position, bytes: file.input };
+          if (run.onLine(line)) {
+            this.next = { path: file.path, position: file.position };
+            this.phase = "saving";
+            this.engine.asyncify_start_unwind(this.engine.latexd_unwind.value as number);
+            return ERRNO.success;
+          }
+        }
+        if (!this.descriptors[descriptor]) {
+          return ERRNO.badf;
+        }
+        // Nobody answers questions of the engine.
+        this.view().setUint32(result, file ? this.readInto(file, vectors, count) : 0, true);
+        return ERRNO.success;
+      },
+      fd_write: (descriptor: number, vectors: number, count: number, result: number) => {
+        const found = this.descriptors[descriptor];
+        if (!found || (found.kind === "file" && !found.output)) {
+          return ERRNO.badf;
+        }
+        const view = this.view();
+        let written = 0;
+        for (let index = 0; index < count; index += 1) {
+          const bytes = this.bytes(
+            view.getUint32(vectors + 8 * index, true), view.getUint32(vectors + 8 * index + 4, true)
+          );
+          written += bytes.length;
+          if (found.kind === "file") {
+            const position = found.append ? found.output!.size : found.position;
+            this.write(found.output!, position, bytes);
+            found.position = position + bytes.length;
+          } else {
+            this.terminal.push(latin1(bytes));
+          }
+        }
+        view.setUint32(result, written, true);
+        return ERRNO.success;
+      },
+      // The engine lists a folder when a name in it may be written in another case.
+      fd_readdir: (descriptor: number, buffer: number, length: number, cookie: bigint, result: number) => {
+        const folder = this.descriptors[descriptor];
+        if (folder?.kind !== "folder") {
+          return ERRNO.badf;
+        }
+        const names = this.namesIn(folder.path);
+        const target = this.bytes(buffer, length);
+        let used = 0;
+        for (let index = Number(cookie); index < names.length && used < length; index += 1) {
+          const name = new TextEncoder().encode(names[index]);
+          const entry = new Uint8Array(24 + name.length);
+          const view = new DataView(entry.buffer);
+          view.setBigUint64(0, BigInt(index + 1), true);
+          view.setBigUint64(8, 1n, true);
+          view.setUint32(16, name.length, true);
+          view.setUint8(20, FILETYPE.regular);
+          entry.set(name, 24);
+          target.set(entry.subarray(0, length - used), used);
+          used += Math.min(entry.length, length - used);
+        }
+        this.view().setUint32(result, used, true);
+        return ERRNO.success;
+      },
+      path_filestat_get: (_directory: number, _flags: number, start: number, length: number, result: number) => {
+        const path = this.path(start, length);
+        const size = this.find(path);
+        if (size !== null) {
+          this.writeStat(result, FILETYPE.regular, size);
+          return ERRNO.success;
+        }
+        if (this.isDirectory(path)) {
+          this.writeStat(result, FILETYPE.directory, 0);
+          return ERRNO.success;
+        }
+        return ERRNO.noent;
+      },
+      path_open: (
+        _directory: number, _lookup: number, start: number, length: number, flags: number,
+        rights: bigint, _inheriting: bigint, descriptorFlags: number, result: number
+      ) => {
+        const path = this.path(start, length);
+        const [create, directory, exclusive, truncate] = [1, 2, 4, 8].map((flag) => (flags & flag) !== 0);
+        const writing = (rights & 64n) !== 0n;
+        const size = this.find(path);
+        if (size === null && this.isDirectory(path)) {
+          if (writing) {
+            return ERRNO.isdir;
+          }
+          return this.open({ kind: "folder", path }, result);
+        }
+        if (directory) {
+          return size === null ? ERRNO.noent : ERRNO.notdir;
+        }
+        if (size === null && !create) {
+          return ERRNO.noent;
+        }
+        if (size !== null && exclusive) {
+          return ERRNO.exist;
+        }
+        let output = this.outputs.get(path) ?? null;
+        let input: Uint8Array | null = null;
+        if (writing && (truncate || !output)) {
+          const old = truncate || size === null ? new Uint8Array() : this.contents(path).slice();
+          output = { bytes: old, size: old.length };
+          this.outputs.set(path, output);
+        } else if (!output) {
+          input = this.contents(path);
+        }
+        return this.open({
+          kind: "file",
+          path,
+          input,
+          output,
+          position: 0,
+          byLine: input !== null && run.inputs.has(path) && SOURCE.test(path),
+          append: (descriptorFlags & 1) !== 0
+        }, result);
+      },
+      path_readlink: (_directory: number, start: number, length: number) => (
+        this.find(this.path(start, length)) === null ? ERRNO.noent : ERRNO.inval
+      ),
+      path_remove_directory: () => ERRNO.nosys,
+      path_rename: (_from: number, start: number, length: number, _to: number, newStart: number, newLength: number) => {
+        const from = this.path(start, length);
+        if (this.find(from) === null) {
+          return ERRNO.noent;
+        }
+        const old = this.outputs.get(from);
+        const bytes = old ? old.bytes.slice(0, old.size) : this.contents(from).slice();
+        this.outputs.set(this.path(newStart, newLength), { bytes, size: bytes.length });
+        this.outputs.set(from, null);
+        return ERRNO.success;
+      },
+      path_unlink_file: (_directory: number, start: number, length: number) => {
+        const path = this.path(start, length);
+        if (this.find(path) === null) {
+          return ERRNO.noent;
+        }
+        this.outputs.set(path, null);
+        return ERRNO.success;
+      },
+      proc_exit: (code: number) => {
+        throw new Exit(code);
+      }
+    };
+    return system;
+  }
+
+  private contents(path: string) {
+    return this.run.inputs.get(path) ?? this.library.read(path);
+  }
+
+  private open(descriptor: Descriptor, result: number) {
+    let free = this.descriptors.indexOf(null, 3);
+    if (free < 0) {
+      free = this.descriptors.length;
+    }
+    this.descriptors[free] = descriptor;
+    this.view().setUint32(result, free, true);
+    return ERRNO.success;
+  }
+}
+
+/** Whether a run on `inputs` would have come to the checkpoint in the same state. */
+export function stillValid(checkpoint: Checkpoint, inputs: TexInputs) {
+  for (const path of checkpoint.missing) {
+    if (inputs.has(path)) {
+      return false;
+    }
+  }
+  for (const [folder, names] of checkpoint.listed) {
+    if (listing(inputs, folder) !== names) {
+      return false;
+    }
+  }
+  for (const [path, read] of checkpoint.reads) {
+    const now = inputs.get(path);
+    if (now === read.bytes) {
+      continue;
+    }
+    if (!now || now.length < read.until || (read.toEnd && now.length !== read.until)
+      || !sameBytes(now, read.bytes, read.until)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** What a search in another case can find. Files of the previous run do not count, or every second run would start again. */
+function listing(inputs: TexInputs, folder: string) {
+  const start = folder === "/" ? folder : `${folder}/`;
+  return Array.from(inputs.keys()).filter((path) => (
+    path.startsWith(start) && !path.includes("/", start.length) && !CARRIED.test(path)
+  )).sort().join("\n");
+}
+
+/** The absolute form of a path that is relative to the folder of the engine. */
+export function resolve(path: string) {
+  const parts: string[] = [];
+  for (const part of (path.startsWith("/") ? path : `${PROJECT}/${path}`).split("/")) {
+    if (part === "..") {
+      parts.pop();
+    } else if (part && part !== ".") {
+      parts.push(part);
+    }
+  }
+  return `/${parts.join("/")}`;
+}
+
+function sameBytes(left: Uint8Array, right: Uint8Array, length: number) {
+  for (let index = 0; index < length; index += 1) {
+    if (left[index] !== right[index]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function samePage(left: Uint8Array, right: Uint8Array) {
+  const a = new BigInt64Array(left.buffer, left.byteOffset, PAGE / 8);
+  const b = new BigInt64Array(right.buffer, right.byteOffset, PAGE / 8);
+  for (let index = 0; index < a.length; index += 1) {
+    if (a[index] !== b[index]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function latin1(bytes: Uint8Array) {
+  let text = "";
+  for (let start = 0; start < bytes.length; start += 4096) {
+    text += String.fromCharCode(...bytes.subarray(start, start + 4096));
+  }
+  return text;
+}

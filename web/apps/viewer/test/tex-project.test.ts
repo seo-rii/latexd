@@ -1,0 +1,260 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { gzipSync } from "node:zlib";
+
+import { unpack, zip } from "../src/lib/tex/archive.ts";
+import { TexClient, type TexWorker } from "../src/lib/tex/client.ts";
+import { messagesOf } from "../src/lib/tex/engine.ts";
+import { PackedLibrary } from "../src/lib/tex/library.ts";
+import { decode, encode, entriesOf, isEditable, isIgnored } from "../src/lib/tex/project.ts";
+import type { TexRequest, TexResponse, TexResult } from "../src/lib/tex/protocol.ts";
+import { SyncTex } from "../src/lib/tex/synctex.ts";
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+const text = (value: Uint8Array) => new TextDecoder().decode(value);
+
+test("the main file is the document that is most likely meant", () => {
+  const document = "\\documentclass{article}\n\\begin{document}x\\end{document}";
+  assert.deepEqual(entriesOf({
+    "sections/intro.tex": bytes("\\section{Intro}"),
+    "supplement.tex": bytes(`${document} and much more text than the paper itself`),
+    "old/main.tex": bytes(document),
+    "paper.tex": bytes(document),
+    "commented.tex": bytes(`%${document}`),
+    "references.bib": bytes(document)
+  }), ["paper.tex", "supplement.tex", "old/main.tex"]);
+  assert.deepEqual(entriesOf({ "a.tex": bytes("\\section{Intro}") }), []);
+});
+
+test("an edit keeps the encoding of a file", () => {
+  const latin1 = Uint8Array.from([0x63, 0x61, 0x66, 0xe9]);
+  const old = decode(latin1);
+  assert.deepEqual(old, { text: "café", latin1: true });
+  assert.deepEqual(encode(old.text, old.latin1), latin1);
+  assert.equal(decode(encode("café – 한글", true)).text, "café – 한글");
+  assert.equal(decode(bytes("한글")).text, "한글");
+});
+
+test("only text of the document can be edited", () => {
+  assert.ok(isEditable("sections/Intro.TEX"));
+  assert.ok(isEditable("references.bib"));
+  assert.ok(!isEditable("figures/plot.pdf"));
+  assert.ok(isIgnored(".git/config"));
+  assert.ok(isIgnored("paper/.DS_Store"));
+  assert.ok(!isIgnored("figures/plot.v2.pdf"));
+});
+
+test("errors name a place in the document, and errors in packages do not", () => {
+  const log = [
+    "LaTeX Warning: Citation `a' on page 1 undefined on input line 12.",
+    "./main.tex:7: Undefined control sequence.",
+    "l.7 \\foo",
+    "/texmf/tex/latex/base/size10.clo:4: Missing number, treated as zero.",
+    "Package hyperref Warning: Token not allowed in a PDF string.",
+    "! Emergency stop."
+  ].join("\n");
+  assert.deepEqual(messagesOf(log, (path) => (path === "./main.tex" ? "main.tex" : null)), [
+    { severity: "warning", text: "Citation `a' on page 1 undefined on input line 12.", file: null, line: 12 },
+    { severity: "error", text: "Undefined control sequence.", file: "main.tex", line: 7 },
+    { severity: "error", text: "Missing number, treated as zero.", file: null, line: null },
+    { severity: "warning", text: "Token not allowed in a PDF string.", file: null, line: null },
+    { severity: "error", text: "Emergency stop.", file: null, line: null }
+  ]);
+});
+
+test("packs are fetched when a file of them is read", () => {
+  const fetched: string[] = [];
+  const library = new PackedLibrary({
+    core: 0,
+    packs: [
+      { name: "core.txt", size: 3, directories: [["/texmf/tex/latex/base", ["article.cls", 3]]] },
+      { name: "more.txt", size: 5, directories: [["/texmf/tex/latex/x", ["x.sty", 2, "y.sty", 3]]] }
+    ]
+  }, (name) => {
+    fetched.push(name);
+    return bytes("abcde");
+  });
+  library.add(0, bytes("xyz"));
+  assert.equal(text(library.read("/texmf/tex/latex/base/article.cls")), "xyz");
+  assert.equal(library.size("/texmf/tex/latex/x/y.sty"), 3);
+  assert.equal(library.size("/texmf/tex/latex/x/z.sty"), null);
+  assert.ok(library.isDirectory("/texmf/tex"));
+  assert.ok(!library.isDirectory("/texmf/tex/latex/base/article.cls"));
+  assert.deepEqual(fetched, []);
+  assert.equal(text(library.read("/texmf/tex/latex/x/y.sty")), "cde");
+  assert.equal(text(library.read("/texmf/tex/latex/x/x.sty")), "ab");
+  assert.deepEqual(fetched, ["more.txt"]);
+  const listing = text(library.read("/texmf/ls-R"));
+  assert.match(listing, /^% ls-R/);
+  assert.match(listing, /\n\.\/tex\/latex\/x:\nx\.sty\ny\.sty\n/);
+});
+
+test("places on pages and lines of the source are found in both directions", () => {
+  // One PDF point is 65781.76 of the units in the file.
+  const at = (points: number) => Math.round(points * 65781.76);
+  const line = (row: number, y: number) => [
+    `(1,${row}:${at(100)},${at(y)}:${at(300)},${at(8)},${at(2)}`,
+    `(1,${row}:${at(102)},${at(y)}:${at(4)},${at(4)},0`, `x1,${row}:${at(103)},${at(y)}`, ")",
+    `x1,${row}:${at(110)},${at(y)}`,
+    `g1,${row + 1}:${at(300)},${at(y)}`,
+    ")"
+  ];
+  const synctex = new SyncTex([
+    "SyncTeX Version:1", "Input:1:/work/./main.tex", "Content:",
+    "{1", `[1,30:0,0:${at(600)},${at(800)},0`, ...line(10, 200), ...line(12, 212), "]", "}1",
+    "{2", ...line(20, 100), "}2"
+  ].join("\n"));
+  assert.deepEqual(synctex.source({ page: 1, x: 112, y: 197 }), { file: "/work/main.tex", line: 10 });
+  assert.deepEqual(synctex.source({ page: 1, x: 290, y: 211 }), { file: "/work/main.tex", line: 13 });
+  assert.deepEqual(synctex.source({ page: 2, x: 112, y: 400 }), { file: "/work/main.tex", line: 20 });
+  assert.equal(synctex.source({ page: 3, x: 0, y: 0 }), null);
+  const place = synctex.place("/work/main.tex", 14)!;
+  assert.deepEqual(
+    [place.page, Math.round(place.x), Math.round(place.y), Math.round(place.height)],
+    [2, 100, 92, 10]
+  );
+  assert.equal(synctex.place("/work/main.tex", 40), null);
+  assert.equal(synctex.place("/work/other.tex", 10), null);
+});
+
+class FakeWorker implements TexWorker {
+  static all: FakeWorker[] = [];
+  onmessage: TexWorker["onmessage"] = null;
+  onerror: TexWorker["onerror"] = null;
+  sent: TexRequest[] = [];
+  terminated = false;
+
+  constructor() {
+    FakeWorker.all.push(this);
+  }
+
+  postMessage(message: TexRequest) {
+    this.sent.push(message);
+    if (message.type === "open") {
+      queueMicrotask(() => this.reply({ type: "ready" }));
+    }
+  }
+
+  terminate() {
+    this.terminated = true;
+  }
+
+  reply(data: TexResponse) {
+    this.onmessage?.({ data } as MessageEvent<TexResponse>);
+  }
+
+  builds() {
+    return this.sent.filter((message) => message.type === "build");
+  }
+
+  finish(log: string) {
+    const result: TexResult = { pdf: null, log, messages: [], runs: [], milliseconds: 1 };
+    this.reply({ type: "built", id: this.builds().at(-1)!.id, result });
+  }
+}
+
+const turn = () => new Promise((resolve) => setImmediate(resolve));
+
+test("a newer project replaces the one that waits, and the engine is kept", async () => {
+  FakeWorker.all = [];
+  const client = new TexClient(() => new FakeWorker(), "/tex");
+  const first = client.build({ "main.tex": bytes("1") }, "main.tex");
+  await turn();
+  const second = client.build({ "main.tex": bytes("2") }, "main.tex");
+  const third = client.build({ "main.tex": bytes("3") }, "main.tex");
+  assert.equal(await second, null);
+  const [worker] = FakeWorker.all;
+  assert.equal(worker.builds().length, 1);
+  worker.finish("first");
+  assert.equal((await first)?.log, "first");
+  assert.equal(worker.builds().length, 2);
+  assert.equal(text(worker.builds()[1].files["main.tex"]), "3");
+  worker.finish("third");
+  assert.equal((await third)?.log, "third");
+  assert.equal(FakeWorker.all.length, 1);
+  client.destroy();
+  assert.ok(worker.terminated);
+});
+
+test("a build that does not end is given up, and the next one gets a new engine", async () => {
+  FakeWorker.all = [];
+  const client = new TexClient(() => new FakeWorker(), "/tex", 20);
+  await assert.rejects(client.build({}, "main.tex"), /did not finish/);
+  assert.ok(FakeWorker.all[0].terminated);
+  const next = client.build({}, "main.tex");
+  await turn();
+  FakeWorker.all[1].finish("again");
+  assert.equal((await next)?.log, "again");
+  client.destroy();
+});
+
+test("an engine that breaks does not leave questions open", async () => {
+  FakeWorker.all = [];
+  const client = new TexClient(() => new FakeWorker(), "/tex");
+  assert.equal(await client.source(1, 2, 3), null);
+  const build = client.build({}, "main.tex");
+  await turn();
+  const question = client.place({ file: "main.tex", line: 3 });
+  FakeWorker.all[0].onerror?.({ message: "out of memory", preventDefault() {} } as ErrorEvent);
+  await assert.rejects(build, /out of memory/);
+  assert.equal(await question, null);
+  client.destroy();
+  await assert.rejects(client.build({}, "main.tex"), /closed/);
+});
+
+test("packages are fetched together before the engine asks for them", async () => {
+  const contents: Record<string, string> = {
+    "a.cls": "\\LoadClass[10pt]{b}\n% \\RequirePackage{unused}\n\\RequirePackage{c, d}",
+    "b.cls": "", "c.sty": "\\RequirePackage{own}", "d.sty": "", "own.sty": "", "unused.sty": ""
+  };
+  const library = new PackedLibrary({
+    core: 0,
+    packs: [
+      { name: "core", size: 0, directories: [] },
+      ...Object.entries(contents).map(([name, content]) => (
+        { name, size: content.length, directories: [["/texmf/tex", [name, content.length]]] as [string, (string | number)[]][] }
+      ))
+    ]
+  }, () => assert.fail("fetched too late"));
+  const fetched: string[] = [];
+  await library.prefetch({
+    "main.tex": bytes("\\documentclass{a}\n\\usepackage{missing}"), "own.sty": bytes("")
+  }, async (name) => {
+    fetched.push(name);
+    return bytes(contents[name]);
+  });
+  assert.deepEqual(fetched, ["a.cls", "b.cls", "c.sty", "d.sty"]);
+  assert.equal(text(library.read("/texmf/tex/c.sty")), "\\RequirePackage{own}");
+});
+
+test("archives of papers are read, and the source can be saved as one", async () => {
+  const paper = { "main.tex": bytes("text"), "figures/그림.pdf": Uint8Array.from([0, 255, 1]), "empty.tex": bytes("") };
+  assert.deepEqual(await unpack("paper.zip", zip(paper)), paper);
+  assert.deepEqual(
+    await unpack("paper.zip", zip(Object.fromEntries(Object.entries(paper).map(([name, value]) => [`a/b/${name}`, value])))),
+    paper
+  );
+  await assert.rejects(unpack("paper.rar", bytes("Rar!")), /not a \.zip or \.tar\.gz/);
+
+  const folder = mkdtempSync(path.join(tmpdir(), "latexd-archive-"));
+  try {
+    const long = `${"long-folder-name/".repeat(9)}text.tex`;
+    const files: Record<string, Uint8Array> = { ...paper, [long]: bytes("deep") };
+    for (const [name, value] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(folder, "in", name)), { recursive: true });
+      writeFileSync(path.join(folder, "in", name), value);
+    }
+    for (const format of ["gnu", "pax"]) {
+      execFileSync("tar", ["-czf", path.join(folder, "a.tar.gz"), `--format=${format}`, "-C", path.join(folder, "in"), "."]);
+      const found = await unpack("a.tar.gz", new Uint8Array(readFileSync(path.join(folder, "a.tar.gz"))));
+      assert.deepEqual(new Map(Object.entries(found)), new Map(Object.entries(files)), format);
+    }
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+  assert.deepEqual(Object.keys(await unpack("2101.00001.gz", new Uint8Array(gzipSync("\\documentclass")))), ["2101.00001.tex"]);
+});

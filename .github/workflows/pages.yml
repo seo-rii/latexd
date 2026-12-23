@@ -5,6 +5,7 @@ on:
     branches:
       - main
     paths:
+      - ".github/actions/browser-tex/**"
       - ".github/workflows/pages.yml"
       - "Cargo.lock"
       - "Cargo.toml"
@@ -24,7 +25,7 @@ concurrency:
 jobs:
   build:
     name: Build viewer
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Check out repository
@@ -45,9 +46,14 @@ jobs:
       - name: Install web workspace dependencies
         run: pnpm -C web install --frozen-lockfile
 
+      - name: Build pdfTeX, packages and fonts
+        uses: ./.github/actions/browser-tex
+
       - name: Install Rust toolchain with WebAssembly target
         uses: dtolnay/rust-toolchain@stable
         with:
+          # The size budget of the internal compiler depends on the version.
+          toolchain: 1.94.0
           targets: wasm32-unknown-unknown,wasm32-wasip1
 
       - name: Install wasm-pack

@@ -221,6 +221,8 @@ jobs:
 
       - name: Install Rust toolchain for viewer integration test
         uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.94.0
 
       - name: Restore viewer integration Rust cache
         uses: Swatinem/rust-cache@v2
@@ -250,6 +252,41 @@ jobs:
       - name: Run static WebAssembly viewer end-to-end test
         env:
           LATEXD_VIEWER_BASE_PATH: /latexd
+        run: pnpm -C web test:e2e:wasm
+
+  browser-tex:
+    name: Browser TeX Test
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.30.0
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install web workspace dependencies
+        run: pnpm -C web install --frozen-lockfile
+
+      - name: Build pdfTeX, packages and fonts
+        uses: ./.github/actions/browser-tex
+
+      - name: Compare incremental builds with clean builds
+        run: pnpm -C web --filter @latexd/viewer-app test:tex
+
+      - name: Install Chromium
+        run: pnpm -C web --filter @latexd/viewer-app exec playwright install --with-deps chromium
+
+      - name: Edit papers in the browser
         run: pnpm -C web test:e2e:wasm
 
   component-diff:
