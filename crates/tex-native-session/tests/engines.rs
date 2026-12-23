@@ -131,6 +131,11 @@ impl Project {
 /// The PDF without its random identifier.
 fn document_bytes(report: &BuildReport) -> Vec<u8> {
     let mut bytes = fs::read(report.pdf.as_ref().expect("no PDF was produced")).unwrap();
+    let from_postscript = report.tools.iter().any(|tool| tool.program == "dvips");
+    if from_postscript && !cfg!(target_os = "linux") {
+        // There, Ghostscript writes the time in many forms.
+        return page_contents(&bytes).join(&b'\n');
+    }
     while let Some(start) = bytes.windows(4).position(|window| window == b"/ID ") {
         let length = bytes[start..]
             .iter()
@@ -361,6 +366,47 @@ fn xelatex_converts_postscript_figures() {
 #[ignore = "requires installed lualatex, epstopdf and ghostscript"]
 fn lualatex_converts_postscript_figures() {
     postscript_figures_are_converted(EngineKind::LuaLatex);
+}
+
+/// TeX changes what most commands and characters mean while it copies such a file. An engine that
+/// continues there must not run what TeX does at its start.
+#[test]
+#[ignore = "requires installed pdflatex, xelatex, and lualatex"]
+fn builds_continue_inside_of_a_file_in_the_document() {
+    for engine in [
+        EngineKind::PdfLatex,
+        EngineKind::XeLatex,
+        EngineKind::LuaLatex,
+    ] {
+        let mut project = Project::new("main.tex");
+        let lines = (0..200).map(|line| format!("Line {line} of the file.\n"));
+        project.write(
+            "main.tex",
+            format!(
+                "\\begin{{filecontents*}}{{listing.txt}}\n{}\\end{{filecontents*}}\n\
+                 \\documentclass{{article}}\n\\begin{{document}}\n{}\\input{{listing.txt}}\n\
+                 \\end{{document}}\n",
+                lines.collect::<String>(),
+                paragraphs(5)
+            ),
+        );
+        let mut builder = project.builder(engine, |config| {
+            config.limits.checkpoint_interval = Duration::from_millis(1);
+            config.limits.checkpoints = 200;
+        });
+        let checkpoints = builder.wait_for_checkpoints();
+        project.check(&mut builder);
+        for (from, to) in [
+            ("{article}", "[11pt]{article}"),
+            ("Line 150 of", "Line 151 of"),
+            ("[11pt]{article}", "[12pt]{article}"),
+        ] {
+            project.replace("main.tex", from, to);
+            let report = project.check(&mut builder);
+            assert!(!report.has_errors(), "{:?}", report.messages);
+            assert_eq!(resumed(&report), checkpoints);
+        }
+    }
 }
 
 /// TeX Live has no outlines of this font, so another program draws it when it is first used.

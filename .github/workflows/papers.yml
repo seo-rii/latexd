@@ -72,7 +72,8 @@ jobs:
             scheme-small collection-latexextra collection-fontsrecommended collection-fontsextra
             collection-bibtexextra collection-pictures collection-plaingeneric collection-publishers
             collection-mathscience collection-langgreek collection-langitalian collection-langkorean
-            collection-xetex collection-luatex epstopdf epstopdf-pkg
+            collection-langgerman collection-pstricks collection-xetex collection-luatex
+            epstopdf epstopdf-pkg dvips
 
       - name: Install Ghostscript for PostScript figures
         if: runner.os == 'macOS'
@@ -81,7 +82,7 @@ jobs:
       - name: Restore papers
         uses: actions/cache@v4
         with:
-          path: target/papers
+          path: papers
           enableCrossOsArchive: true
           key: papers-other-${{ matrix.shard }}-${{ hashFiles('fixtures/arxiv-oracle/native-papers.json') }}
 
@@ -99,7 +100,7 @@ jobs:
         env:
           LATEXD_ENGINES: ${{ github.workspace }}/target/tex/engine
         run: |
-          python3 -I scripts/check_native_papers.py target/papers --fetch --edits 6 \
+          python3 -I scripts/check_native_papers.py papers --fetch --edits 6 \
             --shard ${{ matrix.shard }} --workers 2 --with-checkpoints --report target/papers-report.json
 
       - name: Keep the report
@@ -139,14 +140,15 @@ jobs:
             texlive-latex-base texlive-latex-recommended texlive-latex-extra \
             texlive-fonts-recommended texlive-fonts-extra texlive-bibtex-extra \
             texlive-pictures texlive-plain-generic texlive-pstricks texlive-publishers \
-            texlive-science texlive-lang-greek texlive-lang-italian texlive-lang-korean \
+            texlive-science texlive-lang-greek texlive-lang-italian texlive-lang-korean texlive-lang-german \
             latex-cjk-common texlive-xetex texlive-luatex cm-super lmodern tex-gyre \
             texlive-font-utils biber ghostscript
 
+      # Not in `target`, of which the Rust cache keeps only parts.
       - name: Restore papers
         uses: actions/cache@v4
         with:
-          path: target/papers
+          path: papers
           key: papers-${{ matrix.shard }}-${{ hashFiles('fixtures/arxiv-oracle/native-papers.json') }}
 
       - name: Build comparison
@@ -154,7 +156,7 @@ jobs:
 
       - name: Compare incremental builds with clean builds
         run: |
-          python3 -I scripts/check_native_papers.py target/papers --fetch \
+          python3 -I scripts/check_native_papers.py papers --fetch \
             --shard ${{ matrix.shard }} --workers 3 --report target/papers-report.json
 
       - name: Keep the report

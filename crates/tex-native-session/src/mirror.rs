@@ -44,6 +44,36 @@ pub fn source_of_figure(path: &Utf8Path, files: &FileMap) -> Option<Utf8PathBuf>
     files.keys().find(same_name).cloned()
 }
 
+/// The files that a document holds in `filecontents` environments, with their text. LaTeX writes
+/// them only if they do not exist.
+fn files_in_document(text: &[u8]) -> BTreeMap<&str, &[u8]> {
+    let find = |from: usize, words: &[u8]| {
+        let mut places = text[from..].windows(words.len());
+        places.position(|part| part == words).map(|at| from + at)
+    };
+    let mut files = BTreeMap::new();
+    let mut position = 0;
+    while let Some(begin) = find(position, b"\\begin{filecontents") {
+        position = begin + 1;
+        let Some(start) = find(begin, b"}") else {
+            break;
+        };
+        // An option can stand before the name.
+        let (Some(open), Some(end)) = (find(start, b"{"), find(start, b"\\end{filecontents"))
+        else {
+            continue;
+        };
+        let Some(close) = find(open, b"}").filter(|close| *close < end) else {
+            continue;
+        };
+        if let Ok(name) = std::str::from_utf8(&text[open + 1..close]) {
+            files.insert(name.trim(), &text[close..end]);
+        }
+        position = end;
+    }
+    files
+}
+
 impl PartialEq for FileVersion {
     fn eq(&self, other: &Self) -> bool {
         self.hash == other.hash
@@ -142,6 +172,7 @@ impl Mirror {
     pub fn sync(&mut self, sources: &[SourceFile]) -> Result<BTreeSet<Utf8PathBuf>> {
         let is_first = self.project.is_empty();
         let (mut changed, mut edited) = (BTreeSet::new(), BTreeSet::new());
+        let mut replaced = Vec::new();
         let current = sources
             .iter()
             .map(|source| source.path.clone())
@@ -153,7 +184,7 @@ impl Mirror {
             .cloned()
             .collect::<Vec<_>>();
         for path in deleted {
-            self.project.remove(&path);
+            replaced.extend(self.project.remove(&path).map(|earlier| (earlier, None)));
             if !self.generated.contains(&path) {
                 self.delete(&path)?;
                 changed.insert(path);
@@ -196,9 +227,9 @@ impl Mirror {
                 })?;
             }
             let version = FileVersion::new(bytes);
-            let earlier = self.project.insert(source.path.clone(), version.clone());
-            if earlier.is_some() {
+            if let Some(earlier) = self.project.insert(source.path.clone(), version.clone()) {
                 edited.insert(source.path.clone());
+                replaced.push((earlier, Some(version.clone())));
             }
             self.generated.remove(&source.path);
             if mirrored {
@@ -207,11 +238,28 @@ impl Mirror {
             Arc::make_mut(&mut self.files).insert(source.path.clone(), version);
             changed.insert(source.path.clone());
         }
+        let mut names = BTreeSet::new();
+        for (earlier, later) in &replaced {
+            let text = |version: &Option<Arc<[u8]>>| version.clone().unwrap_or_default();
+            let earlier = text(&earlier.bytes);
+            let later = text(&later.as_ref().and_then(|later| later.bytes.clone()));
+            let later = files_in_document(&later);
+            for (name, text) in files_in_document(&earlier) {
+                if later.get(name) != Some(&text) {
+                    names.insert(name.to_owned());
+                    names.insert(format!("{name}.tex"));
+                }
+            }
+        }
         // Dates do not tell apart what happens within a second.
         let outdated = self.files.keys().filter(|path| {
+            let from_document = self.generated.contains(*path)
+                && !self.project.contains_key(*path)
+                && names.iter().any(|name| path.ends_with(name));
             !changed.contains(*path)
-                && source_of_figure(path, &self.files)
-                    .is_some_and(|source| edited.contains(&source))
+                && (from_document
+                    || source_of_figure(path, &self.files)
+                        .is_some_and(|source| edited.contains(&source)))
         });
         for path in outdated.cloned().collect::<Vec<_>>() {
             self.generated.remove(&path);
@@ -443,6 +491,37 @@ mod tests {
 
         mirror.sync(&figures("2", "2")).unwrap();
         assert!(!copy.exists());
+    }
+
+    #[test]
+    fn an_edited_file_in_a_document_is_written_again() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = Utf8Path::from_path(directory.path()).unwrap();
+        let mut mirror = Mirror::create(&root.join("mirror")).unwrap();
+        let document = |refs: &str, rest: &str| {
+            let text = format!(
+                "\\begin{{filecontents}}[noheader]{{refs.bib}}\n{refs}\\end{{filecontents}}\n\
+                 \\begin{{filecontents*}}{{part}}\nPart\n\\end{{filecontents*}}\n{rest}"
+            );
+            [source(root, "main.tex", &text)]
+        };
+        let mut sync = |sources: &[SourceFile]| {
+            let changed = mirror.sync(sources).unwrap();
+            let written = ["refs.bib", "part.tex", "main.aux"].map(Utf8Path::new);
+            for path in written {
+                fs::write(mirror.root().join(path), "written").unwrap();
+            }
+            mirror.absorb(written).unwrap();
+            changed.into_iter().map(String::from).collect::<Vec<_>>()
+        };
+        assert_eq!(sync(&document("One\n", "Text")), ["main.tex"]);
+        assert_eq!(sync(&document("One\n", "More text")), ["main.tex"]);
+        assert_eq!(
+            sync(&document("Two\n", "More text")),
+            ["main.tex", "refs.bib"]
+        );
+        let without = [source(root, "main.tex", "Text")];
+        assert_eq!(sync(&without), ["main.tex", "part.tex", "refs.bib"]);
     }
 
     #[test]

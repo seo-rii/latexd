@@ -37,7 +37,7 @@ const LARGE_PACKAGES = new Set([
 ]);
 const LARGE_FONTS = 2_000_000;
 const LARGE_FONT_FAMILIES = new Set([
-  "fontawesome5", "libertine", "libertinust1math", "mathabx-type1", "mnsymbol", "nanumtype1", "newpx", "newtx", "newtxsf",
+  "cabin", "fontawesome5", "inter", "libertine", "libertinust1math", "mathabx-type1", "mnsymbol", "nanumtype1", "newpx", "newtx", "newtxsf",
   "stix", "stix2-type1", "tipa", "txfonts"
 ]);
 /** OpenType and TrueType fonts are not reduced to a few encodings, and few documents use most families. */

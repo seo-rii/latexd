@@ -15,7 +15,7 @@ use camino::{Utf8Path, Utf8PathBuf};
 use hmr_protocol::{Diagnostic, DiagnosticLevel, PagePreviewArtifact};
 use tex_native_session::{
     BuildReport, Cancel, DocumentBuilder, DocumentConfig, DraftDocument, EngineKind, RunError,
-    SourceFile, SyncItem, diagnostics::Severity, local_epoch, parse_synctex,
+    SourceFile, SyncItem, diagnostics::Severity, document::PS2PDF, local_epoch, parse_synctex,
 };
 use tex_world::CompilerMode;
 
@@ -32,7 +32,7 @@ pub(crate) fn installed_engine(mode: CompilerMode) -> Option<EngineKind> {
         CompilerMode::PdfLatex => (EngineKind::PdfLatex, &["pdflatex"]),
         CompilerMode::XeLatex => (EngineKind::XeLatex, &["xelatex", "xdvipdfmx"]),
         CompilerMode::LuaLatex => (EngineKind::LuaLatex, &["lualatex"]),
-        CompilerMode::LatexDvipsPs2Pdf => (EngineKind::LatexDvips, &["latex", "dvips", "ps2pdf"]),
+        CompilerMode::LatexDvipsPs2Pdf => (EngineKind::LatexDvips, &["latex", "dvips", PS2PDF.0]),
     };
     programs
         .iter()

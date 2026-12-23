@@ -838,6 +838,24 @@
       "source_url": "https://export.arxiv.org/e-print/2606.15312v3"
     },
     {
+      "arxiv_id": "2607.04483",
+      "version": "v2",
+      "title": "Topological effects in the polarization of the Fulling-Rindler vacuum",
+      "toplevel": "Saha2607Rev.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2607.04483v2"
+    },
+    {
+      "arxiv_id": "2607.17252",
+      "version": "v2",
+      "title": "Probing Primordial Cosmology Through BBN Observational Constraints Under Extended Gravitational Dynamics",
+      "toplevel": "BBN_constraints_Clean.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2607.17252v2"
+    },
+    {
       "arxiv_id": "2607.21063",
       "version": "v2",
       "title": "QuantiBias: Benchmarking Quantization-Induced Bias in LLMs",
@@ -854,6 +872,51 @@
       "engine": "pdflatex",
       "license": "http://creativecommons.org/licenses/by/4.0/",
       "source_url": "https://export.arxiv.org/e-print/2608.13374v2"
+    },
+    {
+      "arxiv_id": "2609.24408",
+      "version": "v1",
+      "title": "Ageing in the exact correlations of the voter model on a fractal",
+      "toplevel": "electeur-fractal.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2609.24408v1"
+    },
+    {
+      "arxiv_id": "2609.32324",
+      "version": "v2",
+      "title": "15-Year X-ray Study Links Variable Mass Accretion to Changing Look Behavior in AGN NGC 7582",
+      "toplevel": "clagn_ngc7582_galaxies.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2609.32324v2"
+    },
+    {
+      "arxiv_id": "2609.32948",
+      "version": "v3",
+      "title": "Error Propagation from Integral Moments and Spectral Derivatives of Stokes Profiles to Magnetic Observables",
+      "toplevel": "moment_noise_FINAL.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2609.32948v3"
+    },
+    {
+      "arxiv_id": "2610.36861",
+      "version": "v2",
+      "title": "Two-body strong decays of the $P_{cs}(4338)$ as a hidden-charm pentaquark state via the QCD sum rules",
+      "toplevel": "RPcs4338decay.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2610.36861v2"
+    },
+    {
+      "arxiv_id": "2611.00106",
+      "version": "v2",
+      "title": "Highly polarized epithermal neutron beam using polarized 3He gas at J-PARC",
+      "toplevel": "Author_tex.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.00106v2"
     },
     {
       "arxiv_id": "2611.21700",
@@ -910,6 +973,15 @@
       "source_url": "https://export.arxiv.org/e-print/2611.38014v1"
     },
     {
+      "arxiv_id": "2611.38048",
+      "version": "v1",
+      "title": "Robustness of network quantum steering under Hawking effect",
+      "toplevel": "main.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.38048v1"
+    },
+    {
       "arxiv_id": "2611.38053",
       "version": "v1",
       "title": "Interpolation of Reciprocal Powers and Complete Exponential Bell Polynomials",
@@ -926,6 +998,15 @@
       "engine": "xelatex",
       "license": "http://creativecommons.org/licenses/by/4.0/",
       "source_url": "https://export.arxiv.org/e-print/2611.38068v1"
+    },
+    {
+      "arxiv_id": "2611.38071",
+      "version": "v1",
+      "title": "Geodesic Dynamics, Static Spheres, and Aschenbach-Like Effect in Hairy Schwarzschild Black Holes",
+      "toplevel": "final.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.38071v1"
     },
     {
       "arxiv_id": "2611.38156",
@@ -1000,6 +1081,15 @@
       "source_url": "https://export.arxiv.org/e-print/2611.38599v1"
     },
     {
+      "arxiv_id": "2611.38613",
+      "version": "v1",
+      "title": "Analytical treatment of strong gravitational lensing by rotating black-bounce spacetimes with and without horizons",
+      "toplevel": "BBLens.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.38613v1"
+    },
+    {
       "arxiv_id": "2611.38621",
       "version": "v1",
       "title": "Auditing Current-Vector Selectivity in Cross-Model Residual Transfer",
@@ -1034,6 +1124,15 @@
       "engine": "pdflatex",
       "license": "http://creativecommons.org/licenses/by/4.0/",
       "source_url": "https://export.arxiv.org/e-print/2611.38745v1"
+    },
+    {
+      "arxiv_id": "2611.38767",
+      "version": "v1",
+      "title": "On the anomalous contribution to the energy-momentum tensor of QED",
+      "toplevel": "EMT_Electron-HDR.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.38767v1"
     },
     {
       "arxiv_id": "2611.38907",
@@ -1135,6 +1234,51 @@
       "source_url": "https://export.arxiv.org/e-print/2611.39297v1"
     },
     {
+      "arxiv_id": "2611.39300",
+      "version": "v1",
+      "title": "Charged Soliton/Black Hole Phase Transitions in Higher-Order Lovelock Gravities",
+      "toplevel": "main.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.39300v1"
+    },
+    {
+      "arxiv_id": "2611.39325",
+      "version": "v1",
+      "title": "The electromagnetic Dalitz decay of vector double heavy mesons",
+      "toplevel": "The_electromagnetic_Dalitz_decay_of_vector_double_heavy_mesons.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.39325v1"
+    },
+    {
+      "arxiv_id": "2611.39383",
+      "version": "v1",
+      "title": "A rational series expansion of the Arctangent and a method for generating BBP series for Machin-Type formulas",
+      "toplevel": "series_expansion_of_arctangent.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.39383v1"
+    },
+    {
+      "arxiv_id": "2611.39419",
+      "version": "v1",
+      "title": "Specialization of Gröbner Bases and a Criterion for Moreno-Socías' Conjecture",
+      "toplevel": "Kudo_Yokoyama_MS-conjecture_20261129.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.39419v1"
+    },
+    {
+      "arxiv_id": "2611.39533",
+      "version": "v1",
+      "title": "Are universal machine learning interatomic potentials (uMLIPs) a real alternative to classical interatomic potentials for the allotropes of 2D materials?",
+      "toplevel": "SI.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.39533v1"
+    },
+    {
       "arxiv_id": "2611.39553",
       "version": "v1",
       "title": "AWAM-0: Agentic World Action Model for Embodied Intelligence",
@@ -1142,6 +1286,15 @@
       "engine": "pdflatex",
       "license": "http://creativecommons.org/licenses/by/4.0/",
       "source_url": "https://export.arxiv.org/e-print/2611.39553v1"
+    },
+    {
+      "arxiv_id": "2611.39672",
+      "version": "v1",
+      "title": "Information geometry and Gaussian entanglement of thermal states for a charged anisotropic oscillator",
+      "toplevel": "Journal_entanglement_geometry_ncs.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.39672v1"
     },
     {
       "arxiv_id": "2611.39684",
@@ -1169,6 +1322,15 @@
       "engine": "xelatex",
       "license": "http://creativecommons.org/licenses/by/4.0/",
       "source_url": "https://export.arxiv.org/e-print/2611.39727v1"
+    },
+    {
+      "arxiv_id": "2611.39770",
+      "version": "v1",
+      "title": "Geodesic stability in Schwarzschild black hole with string cloud background",
+      "toplevel": "SCSBHARxiv.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.39770v1"
     },
     {
       "arxiv_id": "2611.39853",
@@ -1234,6 +1396,24 @@
       "source_url": "https://export.arxiv.org/e-print/2611.40131v1"
     },
     {
+      "arxiv_id": "2611.40150",
+      "version": "v1",
+      "title": "Measurement of the time-dependent $CP$ asymmetry in $B^0\\toρ^0γ$ decays",
+      "toplevel": "paper.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.40150v1"
+    },
+    {
+      "arxiv_id": "2611.40235",
+      "version": "v1",
+      "title": "A Random Walk Scaling Model for an Adsorbed Polyelectrolyte Layer",
+      "toplevel": "Loops_at_surface.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.40235v1"
+    },
+    {
       "arxiv_id": "2611.40236",
       "version": "v1",
       "title": "astrodatapy: a Python compilation of observational constraints for galaxy formation and reionization models",
@@ -1241,6 +1421,15 @@
       "engine": "xelatex",
       "license": "http://creativecommons.org/licenses/by/4.0/",
       "source_url": "https://export.arxiv.org/e-print/2611.40236v1"
+    },
+    {
+      "arxiv_id": "2611.40258",
+      "version": "v1",
+      "title": "The Quad--Precision Critical Triplet of the Orr--Sommerfeld Operator",
+      "toplevel": "crit_pt_finder_rev2.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.40258v1"
     },
     {
       "arxiv_id": "2611.40393",
@@ -1252,6 +1441,33 @@
       "source_url": "https://export.arxiv.org/e-print/2611.40393v1"
     },
     {
+      "arxiv_id": "2611.40558",
+      "version": "v1",
+      "title": "Intensity of Homologous Solar Jets: Late-stage Magnetic Cancellation Triggers Major Jet with Remarkable Drift Motion",
+      "toplevel": "ms.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.40558v1"
+    },
+    {
+      "arxiv_id": "2611.40747",
+      "version": "v1",
+      "title": "Indirect boundary stabilization of weakly coupled degenerate wave equations with a single fractional damping at the degenerate boundary",
+      "toplevel": "wavecoupleddegenera2026.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.40747v1"
+    },
+    {
+      "arxiv_id": "2611.40910",
+      "version": "v1",
+      "title": "Dynamics of damped Traub's method applied to polynomials with two distinct roots",
+      "toplevel": "sn-article.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.40910v1"
+    },
+    {
       "arxiv_id": "2611.40932",
       "version": "v1",
       "title": "Effects of Prandtl number variation on turbulent forced convection over porous lattices",
@@ -1259,6 +1475,15 @@
       "engine": "xelatex",
       "license": "http://creativecommons.org/licenses/by/4.0/",
       "source_url": "https://export.arxiv.org/e-print/2611.40932v1"
+    },
+    {
+      "arxiv_id": "2611.40937",
+      "version": "v1",
+      "title": "Pairing-functional dependence of the escape widths of deep-hole quasiparticle resonances in the Jost-function Hartree-Fock-Bogoliubov approach with self-consistent Skyrme fields",
+      "toplevel": "JostHFB.tex",
+      "engine": "latex",
+      "license": "http://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://export.arxiv.org/e-print/2611.40937v1"
     },
     {
       "arxiv_id": "2611.41006",

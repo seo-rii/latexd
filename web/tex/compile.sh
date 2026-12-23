@@ -107,11 +107,13 @@ finish() {
 }
 # The main loop of TeX tells the host when it has read a line.
 compile_tex() { # <directory> <name> <flags...>
-  local directory=$1 name=$2 file
+  local directory=$1 name=$2 file changes
   shift 2
   for file in "${name}ini" "${name}0"; do
+    # The program starts in the first file. The main loop is in the second one.
+    if [ "$file" = "${name}ini" ]; then changes=2; else changes=3; fi
     sed -f "$here/between_lines.sed" "$native/texk/web2c/$file.c" > "$objects/source/$file.c"
-    if ! grep -q latexd_continues "$objects/source/$file.c"; then
+    if [ "$(grep -c latexd_continues "$objects/source/$file.c")" != "$changes" ]; then
       echo "$file.c does not have the expected form" >&2
       exit 1
     fi

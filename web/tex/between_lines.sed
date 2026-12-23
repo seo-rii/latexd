@@ -6,7 +6,7 @@
   /^  integer t  ;/i\
   extern int latexd_continues ;\
   __attribute__((import_module("latexd"), import_name("checkpoint"))) void latexd_checkpoint ( int , int ) ;
-  /^  if ( eqtb \[[0-9]* \]\.hh \.v\.RH != /i\
+  /^  if ( eqtb \[[0-9]*L\{0,1\} \]\.hh \.v\.RH != /i\
   if ( latexd_continues ) {\
     latexd_continues = 0 ;\
     goto lab60 ;\

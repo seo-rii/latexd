@@ -147,12 +147,30 @@ fn main() -> Result<()> {
                 let start = Instant::now();
                 let clean = DocumentBuilder::new(configuration("clean"))?
                     .build(&inputs, &Cancel::default())?;
-                let same = same_output(&report, &clean, plain)?;
+                let same = if engine == EngineKind::LatexDvips && !cfg!(target_os = "linux") {
+                    // There, Ghostscript writes the time in many forms.
+                    page_contents(&report)? == page_contents(&clean)?
+                } else {
+                    same_output(&report, &clean, plain)?
+                };
                 matched += usize::from(same);
+                if !same {
+                    // Often one of the two has an error that the other does not have.
+                    let errors = |report: &BuildReport| {
+                        let messages = report.messages.iter();
+                        messages
+                            .filter(|message| message.severity == Severity::Error)
+                            .cloned()
+                            .collect::<Vec<_>>()
+                    };
+                    result["messages"] = serde_json::json!([errors(&report), errors(&clean)]);
+                }
                 if !same && let Some(directory) = &keep {
                     for (name, report) in [("live", &report), ("clean", &clean)] {
                         if let Some(pdf) = &report.pdf {
                             fs::copy(pdf, directory.join(format!("{step}-{name}.pdf")))?;
+                            let log = directory.join(format!("{step}-{name}.log"));
+                            let _ = fs::copy(pdf.with_extension("log"), log);
                         }
                     }
                     let kept = directory.join(format!("{step}-project"));
@@ -522,6 +540,18 @@ fn same_output(left: &BuildReport, right: &BuildReport, other_program: bool) -> 
         Ok(Some(bytes))
     };
     Ok(read(left)? == read(right)?)
+}
+
+fn page_contents(report: &BuildReport) -> Result<Vec<Vec<u8>>> {
+    let Some(pdf) = &report.pdf else {
+        return Ok(Vec::new());
+    };
+    let document = lopdf::Document::load(pdf)?;
+    let pages = document.get_pages();
+    Ok(pages
+        .values()
+        .map(|page| document.get_page_content(*page))
+        .collect())
 }
 
 fn sources(root: &Utf8Path) -> Result<Vec<SourceFile>> {

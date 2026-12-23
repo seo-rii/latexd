@@ -132,6 +132,22 @@ pub struct BuildReport {
     pub unchanged: bool,
 }
 
+/// Turns PostScript into PDF. TeX Live for Windows has only Ghostscript itself.
+pub const PS2PDF: (&str, &[&str]) = if cfg!(windows) {
+    let arguments = &[
+        "-q",
+        "-P-",
+        "-dSAFER",
+        "-sDEVICE=pdfwrite",
+        "-o",
+        ".pdf",
+        ".ps",
+    ];
+    ("rungs", arguments)
+} else {
+    ("ps2pdf", &[".ps", ".pdf"])
+};
+
 impl BuildReport {
     pub fn has_errors(&self) -> bool {
         self.messages
@@ -813,10 +829,7 @@ impl DocumentBuilder {
         let steps: &[(&str, &[&str])] = match self.config.engine {
             EngineKind::PdfLatex | EngineKind::LuaLatex => return None,
             EngineKind::XeLatex => &[("xdvipdfmx", &["-q", "-o", ".pdf", ".xdv"])],
-            EngineKind::LatexDvips => &[
-                ("dvips", &["-q", "-o", ".ps", ".dvi"]),
-                ("ps2pdf", &[".ps", ".pdf"]),
-            ],
+            EngineKind::LatexDvips => &[("dvips", &["-q", "-o", ".ps", ".dvi"]), PS2PDF],
         };
         let directory = self.mirror.root().join(&self.config.directory);
         let environment = self.session.converter_environment();

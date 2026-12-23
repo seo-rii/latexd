@@ -68,6 +68,8 @@ const MAX_CHECKPOINTS = 10;
 const WHOLE_DELAY_MS = 300;
 /** Runs that nobody waits for look this often whether there is something else to do. */
 const SIDE_INTERVAL_MS = 250;
+/** What BibTeX and Biber read. */
+const DATABASE = /\.(bib|bst)$|\/biber\.conf$/;
 /** An error in what the engine prints. */
 const ERROR = /^(?:[^:\n]+:\d+: |! |!pdfTeX error: )/m;
 /** What LuaTeX learns of fonts is written there, and saves the next runs that work. */
@@ -181,7 +183,9 @@ export class TexEngine {
       runs.push({ milliseconds: performance.now() - started, line });
       result = outcome;
       const carried = new Map(Array.from(outcome.outputs).filter(([path]) => CARRIED.test(path)));
-      const bbl = await this.makeBibliography(new Map([...inputs, ...carried]), carried, job, now);
+      // A document can hold its bibliography in a `filecontents` environment.
+      const written = Array.from(outcome.outputs).filter(([path]) => DATABASE.test(path));
+      const bbl = await this.makeBibliography(new Map([...inputs, ...written, ...carried]), carried, job, now);
       if (bbl) {
         carried.set(`${job}.bbl`, bbl);
       }
@@ -252,7 +256,7 @@ export class TexEngine {
 
   /** Runs BibTeX or Biber when the document asks for it and its input is new. */
   private async makeBibliography(inputs: Map<string, Uint8Array>, written: Map<string, Uint8Array>, job: string, now: number) {
-    const databases = Array.from(inputs.keys()).filter((path) => /\.(bib|bst)$|\/biber\.conf$/.test(path));
+    const databases = Array.from(inputs.keys()).filter((path) => DATABASE.test(path));
     const control = written.get(`${job}.bcf`);
     const texts = Array.from(inputs).filter(([path]) => path.endsWith(".aux"))
       .map(([, bytes]) => new TextDecoder("latin1").decode(bytes));

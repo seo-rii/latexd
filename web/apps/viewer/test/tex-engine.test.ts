@@ -249,6 +249,26 @@ test("BibLaTeX gets its bibliography from Biber", { skip: missing }, async () =>
   }]);
 });
 
+for (const program of Object.keys(PROGRAMS) as TexProgram[]) {
+  test(`a document can hold its bibliography with ${program}`, { skip: missing }, async () => {
+    const create = load();
+    const engine = create();
+    for (const [size, year] of [["10pt", 1984], ["11pt", 1984], ["11pt", 1986]] as const) {
+      const files = { "main.tex": new TextEncoder().encode([
+        "\\begin{filecontents*}{refs.bib}",
+        ...Array.from({ length: 200 }, (_, index) => `@book{other${index}, title = {Number ${index}}}`),
+        `@book{knuth, author = {Donald E. Knuth}, title = {The Book}, publisher = {Someone}, year = ${year}}`,
+        "\\end{filecontents*}", `\\documentclass[${size}]{article}`, "\\begin{document}", "See \\cite{knuth}.",
+        "\\bibliographystyle{plain}", "\\bibliography{refs}", "\\end{document}", ""
+      ].join("\n")) };
+      const { pdf, messages } = (await engine.build(files, "main.tex", { program, now: NOW }))!;
+      assert.deepEqual(messages, []);
+      assert.match((await pageTexts(pdf!)).join(" "), new RegExp(`See \\[1\\]\\..*Knuth\\. The Book\\. Someone, ${year}\\.`));
+      assert.equal(stable(pdf) === stable((await create().build(files, "main.tex", { program, now: NOW }))!.pdf), true);
+    }
+  });
+}
+
 test("Biber reads databases in the older encodings of East Asia", { skip: missing }, async () => {
   const engine = load()();
   for (const [encoding, bytes, name] of [
