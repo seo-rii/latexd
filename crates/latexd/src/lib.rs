@@ -5,9 +5,8 @@ pub mod compiler;
 mod external_pages;
 #[cfg(test)]
 mod mutation_differential_tests;
-#[cfg(unix)]
 mod native_engine;
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod native_engine_tests;
 mod pdf_export;
 mod prepared_asset_cache;
@@ -10501,6 +10500,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn open_source_endpoint_materializes_editor_bridge_page_and_item_placeholders() {
         let tempdir = tempdir().expect("tempdir");
@@ -10652,6 +10652,7 @@ mod tests {
         assert_eq!(lines[9], "page-a:main.tex:5:14:2:3");
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn open_source_endpoint_materializes_absolute_file_alias_and_editor_cwd() {
         let tempdir = tempdir().expect("tempdir");
@@ -10768,6 +10769,7 @@ mod tests {
         assert_eq!(lines[6], "0");
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn open_source_endpoint_materializes_editor_preview_placeholders() {
         let tempdir = tempdir().expect("tempdir");

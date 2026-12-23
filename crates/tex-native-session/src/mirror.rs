@@ -9,6 +9,8 @@ use std::{
 use anyhow::{Context, Result};
 use camino::{Utf8Path, Utf8PathBuf};
 
+use crate::platform;
+
 /// Text larger than this is compared as a whole instead of by prefix.
 const MAX_PREFIX_BYTES: usize = 16 * 1024 * 1024;
 
@@ -104,7 +106,7 @@ impl Mirror {
         let root = Utf8PathBuf::from_path_buf(fs::canonicalize(root)?)
             .map_err(|_| anyhow::anyhow!("engine workspace path is not UTF-8"))?;
         Ok(Self {
-            root,
+            root: platform::plain(root),
             files: Arc::default(),
             project: BTreeMap::new(),
             generated: BTreeSet::new(),
@@ -212,6 +214,35 @@ impl Mirror {
         }
         self.generated.extend(earlier.keys().cloned());
         Ok(Some(paths))
+    }
+
+    /// Undoes what a run has written that was stopped before its end.
+    pub fn repair(&mut self, untracked: impl Fn(&Utf8Path) -> bool) -> Result<()> {
+        let mut damaged = Vec::new();
+        for (path, version) in self.files.iter() {
+            // Engines only write text, apart from the outputs that are not tracked.
+            if let Some(bytes) = &version.bytes
+                && fs::read(self.root.join(path)).ok().as_deref() != Some(bytes)
+            {
+                damaged.push((path.clone(), bytes.clone()));
+            }
+        }
+        for (path, bytes) in damaged {
+            self.store(&path, |target| fs::write(target, &bytes))?;
+        }
+        let mut directories = vec![Utf8PathBuf::new()];
+        while let Some(directory) = directories.pop() {
+            for entry in self.root.join(&directory).read_dir_utf8()? {
+                let entry = entry?;
+                let path = directory.join(entry.file_name());
+                if entry.file_type()?.is_dir() {
+                    directories.push(path);
+                } else if !self.files.contains_key(&path) && !untracked(&path) {
+                    fs::remove_file(entry.path())?;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Copies a file that is not tracked, such as a finished PDF, into place.
@@ -337,6 +368,23 @@ mod tests {
             source: root.join(path),
             hash: None,
         }
+    }
+
+    #[test]
+    fn stopped_runs_leave_nothing_behind() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = Utf8PathBuf::from_path_buf(directory.path().join("work")).unwrap();
+        let mut mirror = Mirror::create(&root).unwrap();
+        fs::write(root.join("main.aux"), "whole").unwrap();
+        mirror.absorb([Utf8Path::new("main.aux")]).unwrap();
+        fs::create_dir(root.join("parts")).unwrap();
+        for path in ["main.aux", "main.toc", "main.log", "parts/one.aux"] {
+            fs::write(root.join(path), "half").unwrap();
+        }
+        mirror.repair(|path| path == "main.log").unwrap();
+        assert_eq!(fs::read(root.join("main.aux")).unwrap(), b"whole");
+        assert!(root.join("main.log").exists());
+        assert!(!root.join("main.toc").exists() && !root.join("parts/one.aux").exists());
     }
 
     #[test]

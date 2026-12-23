@@ -5,6 +5,11 @@ use std::{env, path::PathBuf};
 fn main() {
     println!("cargo:rerun-if-changed=shim/forkserver.c");
     println!("cargo:rustc-check-cfg=cfg(native_checkpoints)");
+    // Lets the tests cover what other systems do.
+    println!("cargo:rerun-if-env-changed=LATEXD_WITHOUT_CHECKPOINTS");
+    if env::var_os("LATEXD_WITHOUT_CHECKPOINTS").is_some() {
+        return;
+    }
     let os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     let env_abi = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
     if os != "linux" || env_abi != "gnu" {

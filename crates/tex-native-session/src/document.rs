@@ -343,10 +343,13 @@ impl DocumentBuilder {
                     expected,
                     deliver,
                 });
-            let run = match self
+            let result = self
                 .session
-                .run(self.mirror.files(), mark.as_ref(), drafts, cancel)
-            {
+                .run(self.mirror.files(), mark.as_ref(), drafts, cancel);
+            if result.is_err() {
+                self.repair()?;
+            }
+            let run = match result {
                 Ok(run) => run,
                 // A resumed process may have hit a limit of its frozen parent.
                 Err(RunError::Crashed(detail)) if !retried => {
@@ -489,6 +492,12 @@ impl DocumentBuilder {
         };
         self.earlier.push_front(build);
         Ok(Some(report))
+    }
+
+    fn repair(&mut self) -> Result<()> {
+        let presentation = PRESENTATION.map(|extension| self.job_file(extension));
+        self.mirror
+            .repair(|path| presentation.iter().any(|output| path == output))
     }
 
     /// Presentation outputs are never read back, and hashing them is not free.

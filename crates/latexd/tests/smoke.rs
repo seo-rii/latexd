@@ -1,3 +1,6 @@
+// Many cases replace TeX programs with shell scripts.
+#![cfg(unix)]
+
 use std::{
     collections::BTreeMap,
     ffi::OsString,

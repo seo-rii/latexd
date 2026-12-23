@@ -196,6 +196,42 @@ jobs:
       - name: Test live previews of native engines
         run: cargo test -p latexd --lib native_ -- --include-ignored
 
+      - name: Compare builds without checkpoints with clean builds
+        env:
+          LATEXD_WITHOUT_CHECKPOINTS: "1"
+        run: cargo test -p tex-native-session -- --include-ignored
+
+  other-systems:
+    name: Native TeX Engine Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.94.0
+
+      - name: Restore Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install TeX Live
+        uses: TeX-Live/setup-texlive-action@v3
+        with:
+          packages: scheme-basic xetex lm
+
+      - name: Compare repeated builds with clean builds
+        run: cargo test -p tex-native-session -- --include-ignored --skip dvips
+
+      - name: Test live previews of native engines
+        run: cargo test -p latexd --lib native_ -- --include-ignored
+
   web:
     name: Web Test
     runs-on: ubuntu-latest

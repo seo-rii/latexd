@@ -54,7 +54,6 @@ pub struct CompilerDriver {
     compiler_bin: Option<String>,
     compiler_args: Vec<String>,
     preview_artifacts: bool,
-    #[cfg(unix)]
     native: crate::native_engine::NativeEngines,
 }
 
@@ -68,24 +67,7 @@ pub(crate) struct PreviewContext {
     pub cancel: BuildCancel,
 }
 
-#[cfg(unix)]
 pub(crate) use tex_native_session::Cancel as BuildCancel;
-
-/// Only engine sessions can be stopped early.
-#[cfg(not(unix))]
-#[derive(Clone, Default)]
-pub(crate) struct BuildCancel(Arc<std::sync::atomic::AtomicBool>);
-
-#[cfg(not(unix))]
-impl BuildCancel {
-    pub fn cancel(&self) {
-        self.0.store(true, std::sync::atomic::Ordering::Relaxed);
-    }
-
-    pub fn is_cancelled(&self) -> bool {
-        self.0.load(std::sync::atomic::Ordering::Relaxed)
-    }
-}
 
 const EXTERNAL_COMMAND_TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -1367,7 +1349,6 @@ struct ShipoutReplayPlan {
 struct BuildMeta {
     #[serde(default)]
     trace: crate::compile_trace::CompileTrace,
-    #[cfg(unix)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     native: Option<crate::native_engine::NativeBuildMeta>,
     aux_sensitive: bool,
@@ -1492,7 +1473,6 @@ impl CompilerDriver {
             compiler_bin,
             compiler_args,
             preview_artifacts: false,
-            #[cfg(unix)]
             native: Default::default(),
         }
     }
@@ -3150,7 +3130,6 @@ impl CompilerDriver {
             let build_meta_path = rev_dir.join("build-meta.json");
             let build_meta = BuildMeta {
                 trace: trace.finish(),
-                #[cfg(unix)]
                 native: None,
                 aux_sensitive,
                 dirty_files: request.changed_files.clone(),
@@ -3218,7 +3197,6 @@ impl CompilerDriver {
             });
         }
 
-        #[cfg(unix)]
         if self.preview_artifacts
             && self.compiler_bin.is_none()
             && let Some(engine) = crate::native_engine::installed_engine(request.manifest.compiler)
@@ -3593,7 +3571,6 @@ impl CompilerDriver {
         let build_meta_path = rev_dir.join("build-meta.json");
         let build_meta = BuildMeta {
             trace: trace.finish(),
-            #[cfg(unix)]
             native: None,
             aux_sensitive: false,
             dirty_files: request.changed_files.clone(),
@@ -3657,7 +3634,6 @@ impl CompilerDriver {
     }
 }
 
-#[cfg(unix)]
 impl CompilerDriver {
     async fn compile_native(
         &self,

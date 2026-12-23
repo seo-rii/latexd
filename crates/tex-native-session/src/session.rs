@@ -4,7 +4,6 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs,
     io::{self, Read, Write},
-    os::unix::net::{UnixListener, UnixStream},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
@@ -18,13 +17,18 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 use camino::{Utf8Component, Utf8Path, Utf8PathBuf};
-use rustix::process::{Pid, Signal};
 
-use crate::mirror::{FileMap, FileVersion};
+#[cfg(unix)]
+use crate::platform::Listener;
+use crate::{
+    mirror::{FileMap, FileVersion},
+    platform::{self, Stream},
+};
 
 #[cfg(native_checkpoints)]
 const SHIM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/forkserver.so"));
 
+#[cfg(unix)]
 const MAX_FRAME_BYTES: usize = 256 * 1024 * 1024;
 
 const RUNTIME_PREFIX: &str = "latexd-engine-";
@@ -37,21 +41,7 @@ pub const fn checkpoints_supported() -> bool {
 /// The current time as engines should see it. They print `SOURCE_DATE_EPOCH` as
 /// UTC, so the local offset is included to make `\today` the user's date.
 pub fn local_epoch() -> u64 {
-    let now = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs());
-    let time = now as libc::time_t;
-    // SAFETY: both pointers refer to live values of the right type, and an
-    // all-zero `tm` is valid.
-    let offset = unsafe {
-        let mut local = std::mem::zeroed::<libc::tm>();
-        if libc::localtime_r(&time, &mut local).is_null() {
-            0
-        } else {
-            local.tm_gmtoff
-        }
-    };
-    now.saturating_add_signed(offset)
+    platform::local_seconds(SystemTime::now())
 }
 
 /// Cooperative cancellation of a running build.
@@ -122,6 +112,9 @@ struct Dependency {
 #[derive(Debug, Clone, Default)]
 pub struct ReadLog {
     entries: HashMap<Utf8PathBuf, Dependency>,
+    /// The files that existed when the run started. Only known if the log does
+    /// not tell which files the engine missed.
+    existing: Option<Arc<FileMap>>,
 }
 
 impl ReadLog {
@@ -146,7 +139,10 @@ impl ReadLog {
             let version = inputs.get(&path).cloned();
             entries.insert(path, Dependency { observed, version });
         }
-        Ok(Self { entries })
+        Ok(Self {
+            entries,
+            existing: None,
+        })
     }
 
     /// Whether `path` would look the same to this execution prefix now.
@@ -172,9 +168,16 @@ impl ReadLog {
     }
 
     pub fn mismatches(&self, files: &FileMap) -> Vec<Utf8PathBuf> {
+        // Any new file may be one that the engine has looked for.
+        let appeared = self.existing.iter().flat_map(|existing| {
+            files.keys().filter(|path| {
+                !existing.contains_key(*path) && !matches!(path.extension(), Some("blg" | "ilg"))
+            })
+        });
         self.entries
             .keys()
             .filter(|path| !path.is_absolute() && !self.holds(path, files))
+            .chain(appeared)
             .cloned()
             .collect()
     }
@@ -247,7 +250,7 @@ fn system_stamp(path: &Utf8Path) -> Option<(u64, u64)> {
 }
 
 struct Checkpoint {
-    stream: UnixStream,
+    stream: Stream,
     /// Engine CPU time needed to reach this point from a cold start.
     cost: Duration,
     /// Pages finished before this point.
@@ -257,17 +260,18 @@ struct Checkpoint {
     last_used: u64,
 }
 
+#[cfg_attr(not(unix), allow(dead_code))]
 enum Event {
     Started {
         run: u64,
         pid: i32,
-        stream: UnixStream,
+        stream: Stream,
     },
     Checkpoint {
         run: u64,
         cost: Duration,
         pages: u64,
-        stream: UnixStream,
+        stream: Stream,
         fields: Vec<u8>,
     },
     Finished {
@@ -390,7 +394,7 @@ struct ActiveDraft {
     run: u64,
     path: Utf8PathBuf,
     deadline: Instant,
-    process: Option<(Pid, UnixStream)>,
+    process: Option<(i32, Stream)>,
     /// Stops the conversion.
     cancel: Cancel,
 }
@@ -448,7 +452,7 @@ impl<'a> Drafts<'a> {
     fn stop(&mut self) {
         if let Some(draft) = self.active.take() {
             if let Some((pid, _)) = draft.process {
-                let _ = rustix::process::kill_process(pid, Signal::KILL);
+                platform::kill(pid);
             }
             // A conversion removes its own files.
             draft.cancel.cancel();
@@ -480,24 +484,29 @@ pub struct EngineSession {
 
 impl EngineSession {
     pub fn start(root: &Utf8Path, command: EngineCommand, limits: SessionLimits) -> Result<Self> {
+        #[cfg(unix)]
         remove_abandoned_runtimes(&std::env::temp_dir());
         let runtime = tempfile::Builder::new()
             .prefix(RUNTIME_PREFIX)
             .tempdir()
             .context("failed to create engine runtime directory")?;
-        let listener = UnixListener::bind(runtime.path().join("socket"))
-            .context("failed to create engine control socket")?;
         #[cfg(native_checkpoints)]
         fs::write(runtime.path().join("forkserver.so"), SHIM)?;
         fs::create_dir(runtime.path().join(PACKED))?;
         let (sender, events) = channel();
         let closing = Arc::new(AtomicBool::new(false));
+        // The socket also marks the directory as being in use.
+        #[cfg(unix)]
         let acceptor = {
+            let listener = Listener::bind(runtime.path().join("socket"))
+                .context("failed to create engine control socket")?;
             let (closing, sender) = (closing.clone(), sender.clone());
-            std::thread::Builder::new()
-                .name("latexd-engine-events".into())
-                .spawn(move || accept_engines(&listener, &sender, &closing))?
+            let accept = move || accept_engines(&listener, &sender, &closing);
+            let thread = std::thread::Builder::new().name("latexd-engine-events".into());
+            Some(thread.spawn(accept)?)
         };
+        #[cfg(not(unix))]
+        let acceptor = None;
         Ok(Self {
             use_checkpoints: checkpoints_supported() && limits.use_checkpoints,
             command,
@@ -507,7 +516,7 @@ impl EngineSession {
             runtime,
             events,
             sender,
-            acceptor: Some(acceptor),
+            acceptor,
             closing,
             checkpoints: Vec::new(),
             run_inputs: BTreeMap::new(),
@@ -757,13 +766,13 @@ impl EngineSession {
                     stream,
                 } => {
                     if started == run {
-                        engine = Pid::from_raw(pid);
+                        engine = Some(pid);
                         connection = Some(stream);
                     } else if let Some(draft) = draft.filter(|draft| draft.run == started) {
-                        draft.process = Pid::from_raw(pid).map(|pid| (pid, stream));
-                    } else if let Some(pid) = Pid::from_raw(pid) {
+                        draft.process = Some((pid, stream));
+                    } else {
                         // A run that was abandoned before it connected.
-                        let _ = rustix::process::kill_process(pid, Signal::KILL);
+                        platform::kill(pid);
                     }
                 }
                 Event::Finished {
@@ -863,7 +872,7 @@ impl EngineSession {
         if result.is_err()
             && let Some(pid) = engine
         {
-            let _ = rustix::process::kill_process(pid, Signal::KILL);
+            platform::kill(pid);
         }
         drop(connection);
         if let Some(mut child) = root {
@@ -933,7 +942,7 @@ impl EngineSession {
         run: u64,
         cost: Duration,
         pages: u64,
-        stream: UnixStream,
+        stream: Stream,
         bytes: &[u8],
     ) -> bool {
         let Some(inputs) = self.run_inputs.get(&run).cloned() else {
@@ -983,9 +992,7 @@ impl EngineSession {
                     }
                 }
                 Event::Started { pid, .. } => {
-                    if let Some(pid) = Pid::from_raw(pid) {
-                        let _ = rustix::process::kill_process(pid, Signal::KILL);
-                    }
+                    platform::kill(pid);
                 }
                 Event::Converted { pdf: Some(pdf), .. } => {
                     let _ = fs::remove_file(pdf);
@@ -1063,14 +1070,14 @@ impl EngineSession {
             .map_err(|_| RunError::Crashed(format!("{status} without a recorder file")))?;
         let relative = |path: &str| {
             let joined = self.root.join(&self.command.directory).join(path);
-            let mut normalized = Utf8PathBuf::from("/");
+            let mut normalized = Utf8PathBuf::new();
             for component in joined.components() {
                 match component {
                     Utf8Component::ParentDir => {
                         normalized.pop();
                     }
-                    Utf8Component::Normal(part) => normalized.push(part),
-                    _ => {}
+                    Utf8Component::CurDir => {}
+                    _ => normalized.push(component),
                 }
             }
             normalized
@@ -1102,28 +1109,16 @@ impl EngineSession {
             }
         }
         written.retain(|path| !path.is_absolute());
-        // Outputs that did not exist yet may be read by the next pass.
-        for path in &written {
-            if !files.contains_key(path) && !entries.contains_key(path) {
-                let is_auxiliary = !matches!(path.extension(), Some("pdf" | "log" | "fls" | "gz"));
-                if is_auxiliary {
-                    entries.insert(
-                        path.clone(),
-                        Dependency {
-                            observed: Observation::Absent,
-                            version: None,
-                        },
-                    );
-                }
-            }
-        }
         let wall = start.elapsed();
         Ok(FinishedRun {
             status: status.code().unwrap_or(-1),
             written,
             removed: BTreeSet::new(),
             subprocesses: true,
-            log: Arc::new(ReadLog { entries }),
+            log: Arc::new(ReadLog {
+                entries,
+                existing: Some(files.clone()),
+            }),
             resumed_at: Duration::ZERO,
             total: wall,
             wall,
@@ -1136,7 +1131,8 @@ impl Drop for EngineSession {
         self.closing.store(true, Ordering::Relaxed);
         // Closing a checkpoint's connection is its exit signal.
         self.checkpoints.clear();
-        let _ = UnixStream::connect(self.runtime.path().join("socket"));
+        #[cfg(unix)]
+        let _ = Stream::connect(self.runtime.path().join("socket"));
         if let Some(acceptor) = self.acceptor.take() {
             let _ = acceptor.join();
         }
@@ -1167,7 +1163,7 @@ fn convert_draft(converter: &Converter, draft: &ActiveDraft, events: &Sender<Eve
 /// Continues from a checkpoint, or ends the document there and stores its PDF
 /// at the first path of `draft`.
 fn resume(
-    stream: &mut UnixStream,
+    stream: &mut Stream,
     run: u64,
     mark: Option<&Mark>,
     draft: Option<(&Utf8Path, &Utf8Path)>,
@@ -1189,7 +1185,8 @@ fn resume(
     Ok(())
 }
 
-fn read_frame(stream: &mut UnixStream) -> io::Result<Vec<u8>> {
+#[cfg(unix)]
+fn read_frame(stream: &mut Stream) -> io::Result<Vec<u8>> {
     let mut length = [0; 4];
     stream.read_exact(&mut length)?;
     let length = u32::from_ne_bytes(length) as usize;
@@ -1224,6 +1221,7 @@ fn remove_least_recent(directory: &Path, limit: u64) {
 
 /// Removes the directories of sessions whose process was killed. Nothing listens
 /// at their sockets any more, and their checkpoints exited when it died.
+#[cfg(unix)]
 fn remove_abandoned_runtimes(directory: &Path) {
     let Ok(entries) = fs::read_dir(directory) else {
         return;
@@ -1233,7 +1231,7 @@ fn remove_abandoned_runtimes(directory: &Path) {
             .file_name()
             .to_str()
             .is_some_and(|name| name.starts_with(RUNTIME_PREFIX))
-            && UnixStream::connect(entry.path().join("socket"))
+            && Stream::connect(entry.path().join("socket"))
                 .is_err_and(|error| error.kind() == io::ErrorKind::ConnectionRefused)
         {
             let _ = fs::remove_dir_all(entry.path());
@@ -1241,7 +1239,8 @@ fn remove_abandoned_runtimes(directory: &Path) {
     }
 }
 
-fn accept_engines(listener: &UnixListener, events: &Sender<Event>, closing: &AtomicBool) {
+#[cfg(unix)]
+fn accept_engines(listener: &Listener, events: &Sender<Event>, closing: &AtomicBool) {
     for stream in listener.incoming() {
         if closing.load(Ordering::Relaxed) {
             return;
@@ -1324,6 +1323,7 @@ mod tests {
         assert!(!exists("middle") && !exists("new"));
     }
 
+    #[cfg(unix)]
     #[test]
     fn only_runtimes_without_a_listener_are_removed() {
         let directory = tempfile::tempdir().unwrap();
@@ -1333,8 +1333,8 @@ mod tests {
             path
         };
         let (abandoned, live, starting) = (runtime("a"), runtime("b"), runtime("c"));
-        drop(UnixListener::bind(abandoned.join("socket")).unwrap());
-        let _listener = UnixListener::bind(live.join("socket")).unwrap();
+        drop(Listener::bind(abandoned.join("socket")).unwrap());
+        let _listener = Listener::bind(live.join("socket")).unwrap();
         remove_abandoned_runtimes(directory.path());
         assert!(!abandoned.exists());
         assert!(live.exists() && starting.exists());

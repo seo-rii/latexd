@@ -1,7 +1,6 @@
 //! Compares incremental builds with independent cold builds of installed engines.
 //!
 //! Needs TeX Live: `cargo test -p tex-native-session -- --ignored`.
-#![cfg(unix)]
 
 use std::{
     fs,
@@ -341,7 +340,7 @@ fn endless_documents_are_stopped_without_losing_the_session() {
     let result = builder.build(&sources, &Cancel::default());
     assert!(matches!(result, Err(RunError::TimedOut)), "{result:?}");
 
-    project.replace("main.tex", "\\loop\\iftrue\\repeat ", "Paragraph 50 ");
+    project.replace("main.tex", "\\loop\\iftrue\\repeat ", "Paragraph 50 never ");
     let report = project.check(&mut builder);
     assert_eq!(resumed(&report), checkpoints_supported());
 }

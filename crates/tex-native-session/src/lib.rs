@@ -14,6 +14,7 @@
 pub mod diagnostics;
 pub mod document;
 pub mod mirror;
+mod platform;
 pub mod session;
 pub mod synctex;
 
