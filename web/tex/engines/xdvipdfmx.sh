@@ -22,6 +22,9 @@ sed 's/ERROR("Image inclusion failed/WARN("Image inclusion failed/' "$dvipdfmx/p
   > "$objects/source/pdfximage.c"
 # There are no processes, but the host can convert figures.
 sed 's/error = exec_spawn(cmd);/error = system(cmd);/' "$dvipdfmx/dpxfile.c" > "$objects/source/dpxfile.c"
+# The end of an object in a stream is counted from the start of the stream.
+sed 's/q = p + (index == n-1 ? length : first+data\[2\*index+3\]);/q = p - first - data[2*index+1] + (index == n-1 ? length : first+data[2*index+3]);/' \
+  "$dvipdfmx/pdfobj.c" > "$objects/source/pdfobj.c"
 for file in "$dvipdfmx"/*.c; do
   name=$(basename "$file" .c)
   [ ! -f "$objects/source/$name.c" ] || file=$objects/source/$name.c

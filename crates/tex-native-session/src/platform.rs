@@ -72,6 +72,30 @@ pub fn to_host(path: &str) -> Utf8PathBuf {
     drive_to_host(path).into()
 }
 
+/// The path without its drive. Engines for WebAssembly understand it, and also programs that run in
+/// a folder on the same drive.
+pub fn without_drive(path: &Utf8Path) -> String {
+    if !cfg!(windows) {
+        return path.to_string();
+    }
+    let path = drive_to_guest(path.as_str());
+    match path.split_at_checked(DRIVE.len() + 1) {
+        Some((drive, rest)) if drive.starts_with(DRIVE) => rest.to_owned(),
+        _ => path,
+    }
+}
+
+/// `path` with the drive of `root` if it has none. Both have the form that engines for WebAssembly use.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn with_drive_of(root: &str, path: String) -> String {
+    match root.split_at_checked(DRIVE.len() + 1) {
+        Some((drive, _)) if drive.starts_with(DRIVE) && !path.starts_with(DRIVE) => {
+            format!("{drive}{path}")
+        }
+        _ => path,
+    }
+}
+
 const DRIVE: &str = "/drive-";
 
 fn drive_to_guest(path: &str) -> String {
@@ -191,6 +215,20 @@ mod tests {
         assert_eq!(drive_to_host("/drive-c"), "C:/");
         assert_eq!(drive_to_host("/tmp"), "/tmp");
         assert_eq!(drive_to_host("/drive-"), "/drive-");
+    }
+
+    #[test]
+    fn paths_without_a_drive_are_on_that_of_the_project() {
+        let on_drive = |path: &str| with_drive_of("/drive-d/project", path.to_owned());
+        assert_eq!(on_drive("/pictures/1.pdf"), "/drive-d/pictures/1.pdf");
+        assert_eq!(on_drive("/drive-c/a.sty"), "/drive-c/a.sty");
+        assert_eq!(with_drive_of("/project", "/a.pdf".into()), "/a.pdf");
+        let path = if cfg!(windows) {
+            r"D:\pictures\1.pdf"
+        } else {
+            "/pictures/1.pdf"
+        };
+        assert_eq!(without_drive(path.into()), "/pictures/1.pdf");
     }
 
     #[test]

@@ -189,7 +189,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
             texlive-latex-base texlive-latex-recommended texlive-fonts-recommended \
-            texlive-pictures texlive-xetex texlive-luatex lmodern ghostscript
+            texlive-pictures texlive-xetex texlive-luatex texlive-font-utils lmodern ghostscript
 
       - name: Compare incremental builds with clean builds
         run: cargo test -p tex-native-session -- --include-ignored
@@ -243,7 +243,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
             texlive-latex-base texlive-latex-recommended texlive-fonts-recommended texlive-pictures \
-            texlive-xetex texlive-luatex lmodern ghostscript fonts-dejavu-core
+            texlive-xetex texlive-luatex texlive-font-utils lmodern ghostscript fonts-dejavu-core
 
       - name: Get the engines for WebAssembly
         uses: actions/download-artifact@v4
@@ -284,7 +284,12 @@ jobs:
       - name: Install TeX Live
         uses: TeX-Live/setup-texlive-action@v3
         with:
-          packages: scheme-basic xetex fontspec lm pgf
+          packages: scheme-basic xetex fontspec lm pgf epstopdf epstopdf-pkg
+
+      # TeX Live has it only for Windows.
+      - name: Install Ghostscript
+        if: runner.os == 'macOS'
+        run: brew install --quiet ghostscript
 
       - name: Compare repeated builds with clean builds
         run: cargo test -p tex-native-session --no-fail-fast -- --include-ignored --skip dvips

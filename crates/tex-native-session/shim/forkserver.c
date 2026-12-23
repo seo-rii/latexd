@@ -1102,23 +1102,30 @@ EXPORT int rename(const char *from, const char *to) {
 
 /* ---- subprocesses and time ---------------------------------------------- */
 
+/* What other programs read is not seen here. It can be the files that the document has looked for, such
+ * as a figure that is converted. */
+static void before_subprocess(void) {
+  store_outputs();
+  subprocesses++;
+  for (size_t index = 0; index < log_count; index++) {
+    struct stat st;
+    if (log_entries[index].kind == PROBE_PRESENT && !real_stat(disk_path(log_entries[index].path), &st) &&
+        S_ISREG(st.st_mode))
+      log_entries[index].kind = READ_WHOLE;
+  }
+}
+
 EXPORT int system(const char *command) {
   resolve();
   if (draft_target) _exit(95);
-  if (active && command) {
-    store_outputs();
-    subprocesses++;
-  }
+  if (active && command) before_subprocess();
   return real_system(command);
 }
 
 EXPORT FILE *popen(const char *command, const char *mode) {
   resolve();
   if (draft_target) _exit(95);
-  if (active) {
-    store_outputs();
-    subprocesses++;
-  }
+  if (active) before_subprocess();
   FILE *pipe = real_popen(command, mode);
   if (active && pipe) unsafe_streams++;
   return pipe;

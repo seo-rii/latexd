@@ -9,6 +9,7 @@
 mod files;
 mod fonts;
 mod prepare;
+mod programs;
 mod wasi;
 
 use std::{
@@ -27,6 +28,7 @@ use wasmtime::{Caller, Global, InstancePre, Memory, Store, UpdateDeadline};
 pub use self::prepare::Preparation;
 use self::{
     files::{CHUNK, Files, InstalledFiles, share_of},
+    programs::Programs,
     wasi::{Exit, Host},
 };
 use crate::{
@@ -247,7 +249,7 @@ fn execute(run: Run, stop: &Arc<Stop>) -> anyhow::Result<Event> {
             .as_ref()
             .map(|from| (from.stack, from.memory.clone())),
     });
-    let host = Host::new(
+    let mut host = Host::new(
         files,
         arguments,
         environment,
@@ -255,6 +257,9 @@ fn execute(run: Run, stop: &Arc<Stop>) -> anyhow::Result<Event> {
         pacing,
         recorder,
     );
+    if run.draft.is_none() {
+        host.programs = Some(Programs::new(session, stop));
+    }
     let mut store = Store::new(&engine.engine, host);
     store.set_epoch_deadline(1);
     store.epoch_deadline_callback({
@@ -296,7 +301,9 @@ fn execute(run: Run, stop: &Arc<Stop>) -> anyhow::Result<Event> {
     };
     drop(storing);
     let status = if stored.is_ok() { status & 0xff } else { 96 };
-    let mut fields = format!("F\0{status}\0{}\0{}\0", total.as_micros(), 0);
+    let programs = store.data().programs.as_ref();
+    let programs = programs.map_or(0, |programs| programs.count);
+    let mut fields = format!("F\0{status}\0{}\0{programs}\0", total.as_micros());
     files.report_slow_lines(&mut fields);
     files.report_outputs(&mut fields);
     files.report_log(&mut fields);

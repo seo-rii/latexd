@@ -5,6 +5,7 @@ use wasmtime::{Caller, Linker};
 use super::{
     EXIT_PROGRAM_NEEDED, Pacing, Parts, Recorder, before_line,
     files::{Error, FileKind, Files, OpenOptions, Stat},
+    programs::Programs,
 };
 
 const SAID_BYTES: usize = 2048;
@@ -29,6 +30,8 @@ pub struct Host {
     pub parts: Option<Parts>,
     /// The end of what the engine has said, if somebody wants to know it.
     pub said: Option<Vec<u8>>,
+    /// Without it no other programs run.
+    pub programs: Option<Programs>,
     arguments: Vec<String>,
     environment: Vec<String>,
     /// Seconds since 1970 at which the run seems to start.
@@ -50,6 +53,7 @@ impl Host {
             recorder,
             parts: None,
             said: None,
+            programs: None,
             arguments,
             environment: environment
                 .into_iter()
@@ -229,6 +233,22 @@ fn list(host: &mut Host, bytes: &mut Bytes<'_>, call: (i32, i32, i32, i64, i32))
     bytes.put_u32(result, entries.len())
 }
 
+/// The status of a command, or -1 if it is none that is run here.
+fn run_program(mut engine: Caller<'_, Host>, command: i32) -> wasmtime::Result<i32> {
+    let Some(parts) = engine.data().parts else {
+        return Err(wasmtime::Error::msg("the engine has no memory"));
+    };
+    let (bytes, host) = parts.memory.data_and_store_mut(&mut engine);
+    let text = bytes.get(command as u32 as usize..).unwrap_or_default();
+    let end = text.iter().position(|byte| *byte == 0).unwrap_or(0);
+    let Some(programs) = &mut host.programs else {
+        return Ok(-1);
+    };
+    programs
+        .run(&String::from_utf8_lossy(&text[..end]), &mut host.files)
+        .map_err(|error| wasmtime::Error::msg(format!("{error:#}")))
+}
+
 pub fn define(linker: &mut Linker<Host>) -> wasmtime::Result<()> {
     const WASI: &str = "wasi_snapshot_preview1";
     type Engine<'a> = Caller<'a, Host>;
@@ -363,7 +383,7 @@ pub fn define(linker: &mut Linker<Host>) -> wasmtime::Result<()> {
     linker.func_wrap(WASI, "fd_sync", |_descriptor: i32| 0i32)?;
     linker.func_wrap("latexd", "checkpoint", before_line)?;
     // The engine stops before it calls this, and the installed one does the run.
-    linker.func_wrap("latexd", "system", |_command: i32| -1i32)?;
+    linker.func_wrap("latexd", "system", run_program)?;
     linker.func_wrap(
         WASI,
         "fd_read",

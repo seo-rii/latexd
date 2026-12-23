@@ -16,7 +16,7 @@ use camino::{Utf8Path, Utf8PathBuf};
 use crate::{
     handles::Places,
     mirror::{FileMap, FileVersion},
-    platform::to_guest,
+    platform::{to_guest, without_drive},
     session::{ReadLog, SlowLine},
 };
 
@@ -187,7 +187,8 @@ impl Pictures {
         }
         code.push('\n');
         for file in &self.files {
-            let _ = writeln!(code, "\\latexd@pdf{{{}}}", to_guest(file));
+            // xdvipdfmx reads it, too.
+            let _ = writeln!(code, "\\latexd@pdf{{{}}}", without_drive(file));
             for (key, picture) in &self.stored {
                 if picture.file == *file {
                     let [width, height, depth] = &picture.size;

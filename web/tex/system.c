@@ -12,7 +12,7 @@
 
 /* Programs cannot be started, but the host may know what a command does. TeX otherwise behaves as if
    shell escape were off. A daemon that has other engines installed asks for this status instead, and
-   lets one of them do the run. */
+   lets one of them do the run. The host answers -1 when it does not know a command. */
 __attribute__((import_module("latexd"), import_name("system"))) int latexd_system(const char *command);
 #define EXIT_PROGRAM_NEEDED 96
 void latexd_need_program(void) {
@@ -23,8 +23,9 @@ void latexd_need_program(void) {
   errno = ENOSYS;
 }
 int system(const char *command) {
-  latexd_need_program();
-  return command ? latexd_system(command) : 0;
+  int status = command ? latexd_system(command) : -1;
+  if (status == -1) latexd_need_program();
+  return command ? status : 0;
 }
 FILE *popen(const char *command, const char *mode) { (void)command; (void)mode; latexd_need_program(); return NULL; }
 int pclose(FILE *stream) { (void)stream; return -1; }

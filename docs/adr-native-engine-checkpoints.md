@@ -256,8 +256,9 @@ The [`Papers`](../.github/workflows/papers.yml) workflow runs the first check ev
   `quantikz`, and `forest`, and those of `\tikz`. LaTeX with dvips has none. Pages behind other
   slow parts, such as large tables, still have to wait. In the browser, a new edit waits until
   the engine has finished the picture that it is drawing or recording.
-- Shell escape stays off, so documents that need it (`minted`, for example, or PostScript
-  figures with pdfLaTeX and LuaLaTeX) build only if they ship the generated files. In the
-  browser, PostScript figures are converted, but no other command runs.
+- Shell escape stays restricted to the programs that TeX Live allows by default, such as the
+  one that converts PostScript figures. Documents that need more (`minted` before its
+  version 3, for example) build only if they ship the generated files. On macOS and Windows,
+  and in the browser, only PostScript figures are converted without the installed engine.
 - The preview requires the same packages as a build on the command line. Missing
   packages are reported as diagnostics.

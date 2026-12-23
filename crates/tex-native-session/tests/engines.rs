@@ -294,6 +294,90 @@ fn dvips_edits_match_clean_builds() {
     edits_match_clean_builds(EngineKind::LatexDvips, "\\usepackage{graphicx}");
 }
 
+/// TeX Live converts such figures even without shell escape.
+fn postscript_figures_are_converted(engine: EngineKind) {
+    let figure = |text: &str| {
+        format!(
+            "%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 100 100 200 150\n%%EndComments\n\
+             /Helvetica findfont 12 scalefont setfont 110 110 moveto ({text}) show\nshowpage\n"
+        )
+    };
+    let mut project = Project::new("main.tex");
+    write_article(&project, "\\usepackage{graphicx}");
+    project.replace(
+        "main.tex",
+        "\\begin{document}",
+        "\\begin{document}\\includegraphics{figures/a.eps}\\includegraphics[width=5cm]{figures/b}\n",
+    );
+    project.write("figures/a.eps", figure("One"));
+    project.write("figures/b.eps", figure("Two"));
+    let mut builder = project.builder(engine, |_| {});
+    let report = project.check(&mut builder);
+    assert!(!report.has_errors(), "{:?}", report.messages);
+    let before = fs::read(report.pdf.unwrap()).unwrap();
+
+    project.replace("main.tex", "Paragraph 40 explains", "Paragraph 40 states");
+    let report = project.check(&mut builder);
+    assert_eq!(resumed(&report), builder.wait_for_checkpoints());
+
+    project.replace("main.tex", "Paragraph 40 states", "Paragraph 40 explains");
+    project.write("figures/b.eps", figure("Another text"));
+    let report = project.check(&mut builder);
+    let after = fs::read(report.pdf.unwrap()).unwrap();
+    assert!(page_contents(&before).len() == page_contents(&after).len());
+    assert!(before != after, "the figure is the old one");
+}
+
+#[test]
+#[ignore = "requires installed pdflatex, epstopdf and ghostscript"]
+fn pdflatex_converts_postscript_figures() {
+    postscript_figures_are_converted(EngineKind::PdfLatex);
+}
+
+#[test]
+#[ignore = "requires installed xelatex and ghostscript"]
+fn xelatex_converts_postscript_figures() {
+    postscript_figures_are_converted(EngineKind::XeLatex);
+}
+
+#[test]
+#[ignore = "requires installed lualatex, epstopdf and ghostscript"]
+fn lualatex_converts_postscript_figures() {
+    postscript_figures_are_converted(EngineKind::LuaLatex);
+}
+
+/// xdvipdfmx crashes with this figure when it is started like any other program.
+#[test]
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[ignore = "requires installed xelatex and pdflatex"]
+fn figures_with_large_object_streams_are_converted() {
+    let mut project = Project::new("main.tex");
+    let mut made = project.builder(EngineKind::PdfLatex, |_| {});
+    project.write(
+        "main.tex",
+        "\\pdfobjcompresslevel=2 \\pdfminorversion=5\n\\documentclass{article}\n\\begin{document}\n\
+         \\def\\long{0}\\def\\objects{}\n\
+         \\count255=0 \\loop\\edef\\long{\\long\\space\\number\\count255 1234}\\advance\\count255 1 \
+         \\ifnum\\count255<4000 \\repeat\n\
+         \\count255=0 \\loop\\ifnum\\count255=\\numexpr(\\count255/10)*10\\relax\n\
+         \\immediate\\pdfobj{[\\long]}\\else\\immediate\\pdfobj{12345}\\fi\n\
+         \\edef\\objects{\\objects\\space\\the\\pdflastobj\\space0 R}\\advance\\count255 1 \
+         \\ifnum\\count255<300 \\repeat\n\
+         \\edef\\resources{/Numbers [\\objects]}\\pdfpageresources\\expandafter{\\resources}\n\
+         Figure\n\\end{document}\n",
+    );
+    let figure = project.build(&mut made).pdf.unwrap();
+    project.write("figure.pdf", fs::read(figure).unwrap());
+    project.write(
+        "main.tex",
+        "\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n\
+         \\includegraphics{figure.pdf}\n\\end{document}\n",
+    );
+    let mut builder = project.builder(EngineKind::XeLatex, |_| {});
+    let report = project.build(&mut builder);
+    assert!(report.pdf.is_some(), "{:?}", report.messages);
+}
+
 #[test]
 #[ignore = "requires installed pdflatex and bibtex"]
 fn included_files_and_bibliographies_are_followed() {
@@ -555,13 +639,10 @@ fn complete_draft(project: &Project, builder: &mut DocumentBuilder) -> Option<Ve
 
 /// Pages behind slow pictures come early, because a draft shows the pictures of an earlier build.
 fn drafts_show_earlier_pictures(engine: EngineKind) {
-    // A draft of XeLaTeX needs another program, and programs start slowly on Windows.
-    let slow_start = cfg!(windows) && engine == EngineKind::XeLatex;
-    let lines = if slow_start { 5000 } else { 1500 };
     let picture = |colour: &str| {
         format!(
             "\\begin{{figure}}\n\\centering\n\\begin{{tikzpicture}}\n\
-             \\foreach \\i in {{1,...,{lines}}} {{\n\\draw[{colour}] (0,0) -- (\\i pt/{lines}*100,1);\n}}\n\
+             \\foreach \\i in {{1,...,1500}} {{\n\\draw[{colour}] (0,0) -- (\\i pt/15,1);\n}}\n\
              \\end{{tikzpicture}}\n\\caption{{Many lines}}\n\\end{{figure}}\n"
         )
     };

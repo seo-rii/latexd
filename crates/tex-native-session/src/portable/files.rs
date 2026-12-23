@@ -12,7 +12,7 @@ use camino::{Utf8Path, Utf8PathBuf};
 
 use crate::{
     handles::Places,
-    platform::{to_guest, to_host},
+    platform::{to_guest, to_host, with_drive_of},
     session::SlowLine,
 };
 
@@ -309,7 +309,7 @@ impl Files {
                 name => parts.push(name.to_owned()),
             }
         }
-        let absolute = format!("/{}", parts.join("/"));
+        let absolute = with_drive_of(&self.guest_root, format!("/{}", parts.join("/")));
         match absolute.strip_prefix(&self.guest_root) {
             Some(rest) if rest.starts_with('/') => rest[1..].into(),
             _ => to_host(&absolute),
@@ -794,6 +794,17 @@ impl Files {
                 Some(Descriptor::File(file)) if file.by_line => Some(file),
                 _ => None,
             })
+    }
+
+    /// Another program will run. It sees what was written, and can read what the document has looked for.
+    pub fn before_program(&mut self) -> io::Result<()> {
+        self.store()?;
+        for (path, entry) in &mut self.log {
+            if entry.kind == Kind::Present && self.root.join(path).is_file() {
+                entry.kind = Kind::Whole;
+            }
+        }
+        Ok(())
     }
 
     /// Writes all outputs to the disk.

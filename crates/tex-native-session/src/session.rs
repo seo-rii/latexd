@@ -286,6 +286,20 @@ impl ReadLog {
     }
 }
 
+/// The figure from which epstopdf has made `path`. It can be in another folder.
+fn source_of_figure(path: &Utf8Path, files: &FileMap) -> Option<Utf8PathBuf> {
+    let (name, extension) = path
+        .as_str()
+        .strip_suffix("-converted-to.pdf")?
+        .rsplit_once('-')?;
+    let source = Utf8PathBuf::from(format!("{name}.{extension}"));
+    if files.contains_key(&source) {
+        return Some(source);
+    }
+    let same_name = |known: &&Utf8PathBuf| known.file_name() == source.file_name();
+    files.keys().find(same_name).cloned()
+}
+
 fn system_stamp(path: &Utf8Path) -> Option<(u64, u64)> {
     let metadata = fs::metadata(path).ok()?;
     let modified = metadata
@@ -680,9 +694,12 @@ impl EngineSession {
     pub fn start(root: &Utf8Path, command: EngineCommand, limits: SessionLimits) -> Result<Self> {
         #[cfg(unix)]
         remove_abandoned_runtimes(&std::env::temp_dir());
+        // On Windows, paths to it have no drive, so it has to be on the same one.
+        let place = root.parent().filter(|_| cfg!(windows));
+        let place = place.map_or_else(std::env::temp_dir, |parent| parent.into());
         let runtime = tempfile::Builder::new()
             .prefix(RUNTIME_PREFIX)
-            .tempdir()
+            .tempdir_in(place)
             .context("failed to create engine runtime directory")?;
         #[cfg(native_checkpoints)]
         fs::write(runtime.path().join("forkserver.so"), SHIM)?;
@@ -1725,6 +1742,14 @@ impl EngineSession {
                 let version = files.get(&path).cloned();
                 entries.insert(path, Dependency { observed, version });
             }
+        }
+        let converted = entries
+            .keys()
+            .filter_map(|path| source_of_figure(path, files));
+        for path in converted.collect::<Vec<_>>() {
+            let version = files.get(&path).cloned();
+            let observed = Observation::Whole;
+            entries.insert(path, Dependency { observed, version });
         }
         written.retain(|path| !path.is_absolute());
         let wall = start.elapsed();

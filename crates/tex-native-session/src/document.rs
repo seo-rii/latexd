@@ -825,6 +825,12 @@ impl DocumentBuilder {
             let _ = fs::remove_file(directory.join(native.with_extension("pdf")));
             for (program, arguments) in steps {
                 let mut command = Command::new(program);
+                if *program == "xdvipdfmx" {
+                    // It can read past the end of large object streams in figures. That is harmless
+                    // where glibc puts them between other data, and not in pages of their own.
+                    command.env("MALLOC_MMAP_THRESHOLD_", (32 << 20).to_string());
+                    command.env("MALLOC_TOP_PAD_", (64 << 20).to_string());
+                }
                 command
                     .current_dir(&directory)
                     .envs(environment.iter().map(|(name, value)| (name, value)));
