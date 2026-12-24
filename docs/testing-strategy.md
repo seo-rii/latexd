@@ -47,6 +47,43 @@ asset URL lifetime. Broad arXiv fidelity, arbitrary engine continuation,
 renderer-process crash recovery and edit-to-visible performance remain separate
 gates.
 
+## Native Engine Sessions
+
+[`engines.rs`](../crates/tex-native-session/tests/engines.rs) edits small documents
+with each installed engine and requires the PDF of every incremental build to equal
+that of a clean build byte for byte, apart from the document ID. It also covers
+included files, bibliographies, errors and their repair, undone edits, reused images,
+endless documents, the memory limit, builds without checkpoints, and drafts, whose pages
+must be the final ones.
+[`native_engine_tests.rs`](../crates/latexd/src/native_engine_tests.rs) checks what the
+daemon publishes from such sessions. Both are ignored by default because they need TeX
+Live. They run in the `native-engine` job of the CI workflow. `other-systems` runs them on
+macOS and Windows, with the installed engines alone and then with those for WebAssembly,
+which these systems need for checkpoints. `portable-engine` does the latter on Linux:
+`LATEXD_WITHOUT_CHECKPOINTS=1 LATEXD_ENGINES=<directory> cargo test -p tex-native-session
+--features portable`. `LATEXD_REQUIRE_CHECKPOINTS=1` makes a test fail when that engine
+cannot be used, instead of typesetting every edit from the start.
+
+Two tools repeat the comparison on real papers, which are not in the repository.
+[`native-papers.json`](../fixtures/arxiv-oracle/native-papers.json) lists papers under
+Creative Commons licenses:
+
+- `scripts/check_native_papers.py` makes 18 kinds of edits, such as words, formulas,
+  citations, figures, images, bibliographies, and the preamble, and compares incremental
+  and clean PDFs byte for byte. The `Papers` workflow runs it every week for all papers,
+  and for some of them when a pull request changes the engine sessions. On macOS and Windows,
+  it also takes the manuals in
+  [`lualatex-manuals.json`](../fixtures/arxiv-oracle/lualatex-manuals.json) from CTAN, because
+  papers rarely need LuaLaTeX.
+- `scripts/check_native_preview.py` edits papers under a running daemon, compares every
+  published page with the complete PDF by pixels, and reports when the edited page became
+  visible and when the build was published. With `--references` it also compares the
+  number of pages with the PDFs of arXiv.
+
+[`pdf-pages.spec.ts`](../web/apps/viewer/test/pdf-pages.spec.ts) checks in Chromium that an
+edit loads only the changed page, that the page is exchanged without a gap, and that
+links, zoom, and unreadable pages work. It serves its own small PDFs and needs no TeX.
+
 ## Seeded Native Mutation Equivalence
 
 [`mutation_differential_tests.rs`](../crates/latexd/src/mutation_differential_tests.rs)

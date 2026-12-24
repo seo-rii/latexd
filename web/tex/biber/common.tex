@@ -1,0 +1,12 @@
+% Uses what bibliographies often use, so that the packs for it are loaded together.
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{csquotes}
+\usepackage[style=numeric-comp,backend=biber,maxbibnames=3]{biblatex}
+\addbibresource{common.bib}
+\begin{document}
+\cite{book,article,chapter} and \textcite{thesis,online,report,number}.
+\nocite{*}
+\printbibliography
+\end{document}

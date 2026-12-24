@@ -27,6 +27,11 @@ enum ServerMsg {
         source_snapshot: Vec<SourceSnapshotFile>,
         render_ir_artifacts: Option<RenderIrArtifactUrls>,
     },
+    PreviewDraft {
+        base_preview_rev: RevId,
+        rev: RevId,
+        page_artifacts: Vec<PagePreviewArtifact>,
+    },
     BuildStarted {
         rev: RevId,
         changed_files: Vec<String>,
@@ -116,6 +121,21 @@ missing/corrupt manifest or missing referenced artifact causes a clean preview r
 old revision ids are still not reused. The published manifest is a GC root independently
 of the recent-revision retention window.
 
+### `PreviewDraft`
+
+Shows pages of a build that is still running. A native engine session sends drafts when a
+build takes longer than about half a second: `page_artifacts` holds the pages that are
+already finished, followed by the published pages behind them. References on the finished
+pages can still change. A draft can also have all pages, with slow pictures as an earlier build
+has drawn them. Then no published pages follow.
+
+A draft changes only what is on screen. The viewer keeps its applied revision, source
+snapshot, and source maps, and it ignores a draft whose `base_preview_rev` differs from its
+applied revision or whose `rev` is older than the current build. Drafts are not part of
+`/api/state`, are never written to a manifest, and need no lease. The `PreviewCommitted` of
+the same build replaces them. When the build fails instead, the daemon sends
+`PreviewResyncRequired` for the published revision, and the viewer returns to it.
+
 ### `BuildFinished`
 
 Marks the end of the revision build. `success = false` means the previous successful preview
@@ -130,11 +150,14 @@ For a successful build, the daemon emits messages in this order:
 3. `PreviewCommitted` with the complete page/source manifest
 4. `BuildFinished { success: true }`
 
+Any number of `PreviewDraft` messages can follow `BuildStarted`.
+
 For a failed build:
 
 1. `BuildStarted`
-2. `Diagnostics`
-3. `BuildFinished { success: false }`
+2. `PreviewResyncRequired`, if the build had sent a draft
+3. `Diagnostics`
+4. `BuildFinished { success: false }`
 
 The viewer should keep the last successful preview mounted across failed revisions.
 

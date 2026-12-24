@@ -1,0 +1,21 @@
+% Not a real document. What it loads is fetched at the start, because many papers use it.
+\documentclass[10pt,twocolumn]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb,amsthm,mathtools,bm,mathrsfs}
+\usepackage{graphicx,xcolor,float,caption,subcaption}
+\usepackage{booktabs,multirow,array,tabularx,longtable}
+\usepackage{enumitem,url,verbatim,setspace,fancyhdr,titlesec}
+\usepackage[ruled]{algorithm2e}
+\usepackage[numbers]{natbib}
+\usepackage{hyperref,cleveref}
+\begin{document}
+\section{Text}
+Roman, \emph{emphasis}, \textbf{bold}, \texttt{typewriter}, \textsc{small caps}, \textsf{sans}.
+{\tiny a}{\scriptsize b}{\footnotesize c}{\small d}{\large e}{\Large f}{\LARGE g}{\huge h}
+\begin{equation}
+  \mathbf{a}\,\bm{b}\,\mathcal{C}\,\mathbb{R}\,\mathfrak{g}\,\mathscr{L}\,\mathsf{x}\,\mathit{y}
+  \lesssim \sum_{i} \frac{\alpha_i^{2}}{\sqrt{2}} \nleq \Bigl(\int_0^1 f\Bigr)
+\end{equation}
+\begin{algorithm}\caption{One}\KwIn{$x$}\eIf{$x$}{$y$\;}{$z$\;}\end{algorithm}
+\end{document}

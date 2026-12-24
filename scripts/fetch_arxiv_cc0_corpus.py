@@ -7,6 +7,7 @@ import gzip
 import json
 import lzma
 import shutil
+import sys
 import tarfile
 import tempfile
 import time
@@ -129,6 +130,8 @@ def extract_source(source: Path, target: Path, toplevel: str, force: bool) -> No
                     payload = raw.read(MAX_SOURCE_FILE_BYTES + 1)
             if len(payload) > MAX_SOURCE_FILE_BYTES:
                 raise ValueError("source file exceeds extraction budget")
+            if payload.startswith(b"%PDF-"):
+                raise ValueError(f"{source.name}: submitted as PDF, without TeX source")
             output_name = Path(toplevel).name or "main.tex"
             (prepared / output_name).write_bytes(payload)
         if target.exists():
@@ -147,6 +150,8 @@ def main() -> None:
     parser.add_argument("--force", action="store_true", help="redownload and re-extract")
     parser.add_argument("--delay", type=float, default=3.0, help="delay between arXiv requests")
     args = parser.parse_args()
+    # Titles can have letters that the encoding of Windows has not.
+    sys.stdout.reconfigure(errors="backslashreplace")
 
     cases = read_manifest(args.manifest)
     selected = set(args.case)
@@ -165,7 +170,8 @@ def main() -> None:
         download(str(case["source_url"]), raw_source, args.force)
         if args.delay and index + 1 < len(cases):
             time.sleep(args.delay)
-        download(str(case["pdf_url"]), pdf, args.force)
+        if "pdf_url" in case:
+            download(str(case["pdf_url"]), pdf, args.force)
         extract_source(
             raw_source,
             args.output / "sources" / arxiv_id,

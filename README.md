@@ -10,14 +10,24 @@ rendering work.
 
 ## Status
 
-`latexd` is usable as a development prototype, not yet as a drop-in LaTeX
-engine. The external-compiler preview path is the most practical path today.
-The internal compiler can process a growing subset of arXiv-like projects, but
-it remains a structured compatibility renderer rather than a complete TeX
-typesetter. Its production path now lowers RenderEvents through Document IR and
-PageDisplayList into PDF, with class-aware page geometry, structured text and
-math layout, graphics, links, tables, and source provenance for the supported
-subset.
+`latexd` is usable as a development prototype. For real papers, run it with an
+installed TeX Live: it keeps the unmodified pdfLaTeX, XeLaTeX, LuaLaTeX, or
+LaTeX and dvips alive between edits, resumes it from a checkpoint before the
+change, and publishes only the pages that look different. The pages are those of
+a full build. This needs Linux with glibc. macOS and Windows need
+[engines that you add](#checkpoints-on-macos-and-windows) for this. Without them,
+every edit is typeset from the start there. See
+[the decision and its measurements](./docs/adr-native-engine-checkpoints.md).
+
+The [viewer on GitHub Pages](https://seorii.page/latexd/) does the same without
+any installation, with pdfTeX, XeTeX, LuaTeX, dvips, BibTeX, and Biber compiled for WebAssembly.
+
+The internal compiler needs no TeX installation. It can process a growing subset
+of arXiv-like projects, but it remains a structured compatibility renderer
+rather than a complete TeX typesetter. Its production path now lowers
+RenderEvents through Document IR and PageDisplayList into PDF, with class-aware
+page geometry, structured text and math layout, graphics, links, tables, and
+source provenance for the supported subset.
 
 Current focus:
 
@@ -39,7 +49,10 @@ tracked in [`docs/math-rendering-plan.md`](./docs/math-rendering-plan.md).
 
 - Rust daemon for watching LaTeX projects and serving preview artifacts.
 - Browser preview shell with WebSocket updates and source-preview bridge flows.
-- External compiler support for realistic `pdflatex`-style workflows.
+- Incremental previews with unmodified TeX engines, including BibTeX and biber,
+  that show finished pages while a slow build is still running.
+- Browser-only editor and preview with pdfLaTeX, XeLaTeX, LuaLaTeX, LaTeX with dvips, BibTeX,
+  Biber, and the packages of TeX Live in WebAssembly.
 - Internal TeX lexer, token model, VM, mini LaTeX bootstrap, semantic aux scan,
   Document IR, page layout, and structured PDF/SVG output.
 - Checkpoint and page-reuse infrastructure for incremental rebuild work.
@@ -49,6 +62,8 @@ tracked in [`docs/math-rendering-plan.md`](./docs/math-rendering-plan.md).
 ## Repository Layout
 
 - [`crates/latexd`](./crates/latexd): daemon, compiler orchestration, tests.
+- [`crates/tex-native-session`](./crates/tex-native-session): resumable sessions
+  of installed TeX engines.
 - [`crates/tex-lexer`](./crates/tex-lexer): TeX tokenization.
 - [`crates/tex-vm`](./crates/tex-vm): macro expansion and execution core.
 - [`crates/tex-bootstrap`](./crates/tex-bootstrap): mini LaTeX bootstrap layer.
@@ -71,12 +86,38 @@ tracked in [`docs/math-rendering-plan.md`](./docs/math-rendering-plan.md).
 
 - Rust toolchain with Cargo.
 - Node.js and `pnpm` for the web preview workspace.
+- TeX Live with the engine and packages of your papers for previews with a native
+  engine, and Ghostscript for papers that use `latex` and dvips. A C compiler
+  builds the checkpoint library.
 - TeX Live with `kpsewhich` and Computer Modern TFM/PFB files for TeX-compatible
   internal text and math metrics. The renderer falls back to standard PDF fonts
   when those files are unavailable, with lower visual fidelity.
 - Ghostscript if you want the real raster/tile renderer path.
 - Optional: `pdftotext`, `pdfinfo`, and `pdftoppm` for PDF text, page-count,
   and first-page raster oracle checks.
+
+## Checkpoints on macOS and Windows
+
+These systems cannot copy a running process, so the daemon runs the engines itself, compiled
+for WebAssembly, with the packages and fonts of your TeX Live and of the system. They are
+separate programs with [their own licenses](./web/tex/NOTICE.txt) and not part of latexd. Put
+them where the daemon looks for them, on macOS with
+
+```bash
+curl --create-dirs --output-dir "$HOME/Library/Application Support/latexd/engines" -O "https://seorii.page/latexd/tex/engines/{pdftex.wasm,luahbtex.wasm,xetex.wasm,xdvipdfmx.wasm,icudt74l.dat}"
+```
+
+and on Windows with
+
+```powershell
+curl.exe --create-dirs --output-dir "$env:LOCALAPPDATA/latexd/engines" -O "https://seorii.page/latexd/tex/engines/{pdftex.wasm,luahbtex.wasm,xetex.wasm,xdvipdfmx.wasm,icudt74l.dat}"
+```
+
+The first is for pdfLaTeX and for LaTeX with dvips, the second for LuaLaTeX, and the last three are for XeLaTeX.
+`engines/` next to the daemon and the directory in `LATEXD_ENGINES` work as well.
+[`web/tex`](./web/tex) tells how to compile them. Without an engine and with MiKTeX, the
+installed engine typesets every edit from the start. On macOS, that is also so for XeLaTeX with
+fonts that need Core Text, which are those without OpenType tables.
 
 ## Quick Start
 
@@ -92,7 +133,30 @@ Build the frontend:
 pnpm -C web build
 ```
 
-Run the daemon against the bundled sample project:
+Preview a paper with the installed TeX engine. The engine and the main file come
+from `00README`, or from the sources when there is none. A line such as
+`% !TeX program = xelatex` at the top of the document chooses the engine as well:
+
+```bash
+cargo run --release -p latexd -- serve --root path/to/paper
+```
+
+If a project has several documents, such as a paper and its supplement, choose the one to
+preview:
+
+```bash
+cargo run --release -p latexd -- serve --root path/to/paper --main supplement.tex
+```
+
+A document can only start the programs that TeX Live allows, such as `makeindex` and the
+`latexminted` of `minted` 3. Some packages, such as older versions of `minted`, need more. If
+you trust the document, let it run any command:
+
+```bash
+cargo run --release -p latexd -- serve --root path/to/paper --shell-escape
+```
+
+Run the daemon against the bundled sample project with the internal compiler:
 
 ```bash
 cargo run -p latexd -- serve --root fixtures/arxiv-basic --compiler-bin internal
@@ -159,6 +223,7 @@ measurements remain diagnostic consistency data.
 ## Documentation
 
 - Architecture: [`docs/architecture.md`](./docs/architecture.md)
+- Native engine previews: [`docs/adr-native-engine-checkpoints.md`](./docs/adr-native-engine-checkpoints.md)
 - Roadmap: [`docs/roadmap.md`](./docs/roadmap.md)
 - Testing strategy: [`docs/testing-strategy.md`](./docs/testing-strategy.md)
 - Real rendering plan: [`docs/real-rendering-plan.md`](./docs/real-rendering-plan.md)

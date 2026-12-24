@@ -1,6 +1,7 @@
 # ADR: Native pdfTeX format dumps as a bounded preamble experiment
 
-Date: 2026-09-08. Status: evaluated candidate; production engine unchanged.
+Date: 2026-09-08. Status: superseded by
+[checkpoints of unmodified TeX engines](./adr-native-engine-checkpoints.md).
 
 ## Decision
 

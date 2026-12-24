@@ -1,0 +1,70 @@
+% Settings of the TeX programs in the browser. All files are listed in ls-R.
+
+TEXMF = {!!/texmf-var,!!/texmf}
+TEXMFDBS = $TEXMF
+TEXINPUTS = .;$TEXMF/tex/{latex,generic,plain,context}//
+TEXINPUTS.xelatex = .;$TEXMF/tex/{xelatex,latex,xetex,generic,plain,context}//
+TEXINPUTS.lualatex = .;$TEXMF/tex/{lualatex,latex,luatex,generic,plain,context}//
+LUAINPUTS = .;$TEXMF/{scripts,tex/{lualatex,latex,luatex,generic}}//
+MPINPUTS = .;$TEXMF/metapost//
+TEXFORMATS = $TEXMF/web2c
+TFMFONTS = .;$TEXMF/fonts/tfm//
+VFFONTS = .;$TEXMF/fonts/vf//
+T1FONTS = .;$TEXMF/fonts/type1//
+TTFONTS = .;$TEXMF/fonts/{truetype,opentype}//
+OPENTYPEFONTS = .;$TEXMF/fonts/{opentype,truetype}//
+MISCFONTS = .;$TEXMF/fonts/misc//
+FONTFEATURES = .
+FONTCIDMAPS = .
+CMAPFONTS = .;$TEXMF/fonts/cmap//
+SFDFONTS = .
+ENCFONTS = .;$TEXMF/fonts/enc//
+TEXFONTMAPS = .;$TEXMF/fonts/map//
+DVIPDFMXINPUTS = .;$TEXMF/dvipdfmx
+TEXPSHEADERS = .;$TEXMF/{tex,dvips,fonts}//
+TEXCONFIG = .;$TEXMF/dvips//
+PKFONTS = .
+MFINPUTS = .;$TEXMF/{metafont,fonts/source}//
+MFBASES = $TEXMF/web2c
+GFFONTS = .
+BIBINPUTS = .;$TEXMF/bibtex/bib//
+BSTINPUTS = .;$TEXMF/bibtex/{bst,csf}//
+
+% LuaTeX keeps what it knows of fonts there.
+TEXMFVAR = /texmf-var
+TEXMFCACHE = /texmf-var
+
+texmf_casefold_search = 1
+% The page knows what this program does.
+shell_escape = p
+shell_escape_commands = repstopdf
+openin_any = a
+openout_any = p
+parse_first_line = f
+max_print_line = 1000
+error_line = 254
+half_error_line = 238
+
+% A checkpoint compares and copies the memory, so unlike in TeX Live nothing here is oversized. Only the
+% format has the patterns for all languages, and it takes what they need.
+main_memory = 4000000
+font_mem_size = 3000000
+font_max = 3000
+hash_extra = 200000
+pool_size = 4000000
+string_vacancies = 90000
+max_strings = 300000
+pool_free = 47500
+buf_size = 200000
+trie_size = 1100000
+hyph_size = 8191
+nest_size = 1000
+max_in_open = 15
+param_size = 20000
+save_size = 200000
+stack_size = 10000
+expand_depth = 10000
+dvi_buf_size = 16384
+ent_str_size = 250
+glob_str_size = 200000
+max_strings.bibtex = 100000

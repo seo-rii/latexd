@@ -75,6 +75,12 @@ class SourceArchiveTests(unittest.TestCase):
         fetch.extract_source(self.archive, self.project, "../main.tex", False)
         self.assertEqual((self.project / "main.tex").read_bytes(), b"x" * 32)
 
+    def test_submissions_without_tex_are_refused(self):
+        self.archive.write_bytes(b"%PDF-1.7\n")
+        with self.assertRaisesRegex(ValueError, "without TeX source"):
+            fetch.extract_source(self.archive, self.project, "main.tex", False)
+        self.assertFalse(self.project.exists())
+
     def test_hidden_pax_metadata_counts_toward_decompression_budget(self):
         with tarfile.open(self.archive, "w:gz", format=tarfile.PAX_FORMAT) as archive:
             entry = tarfile.TarInfo("main.tex")

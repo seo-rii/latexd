@@ -16,10 +16,19 @@ pub(crate) async fn reserve_revision(build_root: &Utf8Path, rev: u64) -> Result<
     tokio::task::spawn_blocking(move || {
         fs::create_dir(build_root.join(format!("rev-{rev}")))
             .context("failed to reserve unique build revision")?;
-        fs::File::open(build_root)?.sync_all()?;
+        sync_directory(&build_root)?;
         Ok(())
     })
     .await?
+}
+
+/// Makes created and renamed files in a directory survive a crash of the system.
+/// Windows does this by itself, and cannot open a directory like a file.
+fn sync_directory(directory: &Utf8Path) -> std::io::Result<()> {
+    if cfg!(windows) {
+        return Ok(());
+    }
+    fs::File::open(directory)?.sync_all()
 }
 
 pub(crate) async fn published_page_metadata(
@@ -67,7 +76,7 @@ impl PreparedPreview {
             .context("failed to atomically publish preview manifest")?;
         // Rename is the commit point. A directory fsync failure cannot roll it
         // back; report it while keeping live and durable ownership consistent.
-        if let Err(error) = fs::File::open(&self.build_root).and_then(|dir| dir.sync_all()) {
+        if let Err(error) = sync_directory(&self.build_root) {
             tracing::warn!("preview committed but directory sync failed: {error}");
         }
         Ok(())
@@ -184,6 +193,29 @@ pub(crate) async fn prepare(
     .await?
 }
 
+/// Removes the workspaces and input snapshots of a daemon that was killed. They
+/// belong to a running one while it holds the returned lock.
+pub(crate) fn claim_workspaces(build_root: &Utf8Path) -> Result<fs::File> {
+    let lock = fs::File::create(build_root.join("daemon.lock"))?;
+    if lock.try_lock().is_err() {
+        tracing::warn!("another latexd is running on this project");
+        return Ok(lock);
+    }
+    for entry in fs::read_dir(build_root)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir()
+            && entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.starts_with("engine-") || name.starts_with("input-"))
+            && let Err(error) = fs::remove_dir_all(entry.path())
+        {
+            tracing::warn!("failed to remove an old workspace: {error}");
+        }
+    }
+    Ok(lock)
+}
+
 pub(crate) async fn recover(
     build_root: &Utf8Path,
     editor_bridge_enabled: bool,
@@ -234,6 +266,27 @@ pub(crate) async fn recover(
 mod tests {
     use super::*;
     use hmr_protocol::{PagePreviewArtifact, SourceSnapshotFile};
+
+    #[test]
+    fn workspaces_are_removed_unless_their_daemon_is_running() {
+        let directory = tempfile::tempdir().unwrap();
+        let build_root = Utf8Path::from_path(directory.path()).unwrap();
+        let create = || {
+            for name in ["engine-a", "input-b", "rev-1"] {
+                fs::create_dir_all(build_root.join(name).join("nested")).unwrap();
+            }
+        };
+        let left = || ["engine-a", "input-b", "rev-1"].map(|name| build_root.join(name).exists());
+        create();
+        let running = claim_workspaces(build_root).unwrap();
+        assert_eq!(left(), [false, false, true]);
+        create();
+        drop(claim_workspaces(build_root).unwrap());
+        assert_eq!(left(), [true, true, true]);
+        drop(running);
+        claim_workspaces(build_root).unwrap();
+        assert_eq!(left(), [false, false, true]);
+    }
 
     #[tokio::test]
     async fn preview_persistence_real_build_failure_restart_serves_pdf_tiles_and_frozen_source() {

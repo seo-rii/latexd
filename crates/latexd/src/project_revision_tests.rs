@@ -389,15 +389,21 @@ fi
             load_revision_source_texts(&build_root, final_rev).await[Utf8Path::new("main.tex")],
             final_source
         );
-        while let Ok(event) = received.try_recv() {
-            if let ServerMsg::PreviewCommitted {
-                new_preview_rev: rev,
-                ..
-            } = event
-            {
-                assert_eq!(rev, final_rev);
+        // The announcement follows the state above, so it may still be on its way.
+        let announced = timeout(Duration::from_secs(10), async {
+            loop {
+                if let ServerMsg::PreviewCommitted {
+                    new_preview_rev: rev,
+                    ..
+                } = received.recv().await.unwrap()
+                {
+                    break rev;
+                }
             }
-        }
+        })
+        .await
+        .expect("latest preview announced");
+        assert_eq!(announced, final_rev);
     }
     // Old preview source reads remain bound to their revision after another save.
     fs::write(root.join("main.tex"), "not yet compiled").unwrap();

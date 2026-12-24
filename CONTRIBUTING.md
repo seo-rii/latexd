@@ -38,6 +38,10 @@ Use the smallest test layer that can catch the regression:
 - unit tests for token, VM, aux, layout, and PDF primitives;
 - checked-in fixtures for reduced document compatibility cases;
 - ignored local oracle tests for downloaded arXiv source/PDF corpora;
+- ignored native engine tests, which need TeX Live and compare incremental builds
+  with clean builds:
+  `cargo test -p tex-native-session -- --include-ignored` and
+  `cargo test -p latexd --lib native_ -- --include-ignored`;
 - browser tests for preview, source sync, and WebSocket behavior.
 
 The local arXiv oracle workflow is documented in

@@ -83,6 +83,13 @@ pub enum ServerMsg {
         source_snapshot: Vec<SourceSnapshotFile>,
         render_ir_artifacts: Option<RenderIrArtifactUrls>,
     },
+    /// The pages of the published preview with those that a running build has
+    /// already finished. Shown until the build commits; never persisted.
+    PreviewDraft {
+        base_preview_rev: RevId,
+        rev: RevId,
+        page_artifacts: Vec<PagePreviewArtifact>,
+    },
     BuildStarted {
         rev: RevId,
         changed_files: Vec<String>,
@@ -160,6 +167,23 @@ mod tests {
         assert_eq!(json["type"], "preview_committed");
         assert_eq!(json["base_preview_rev"], 3);
         assert_eq!(json["new_preview_rev"], 5);
+        assert_eq!(serde_json::from_value::<ServerMsg>(json).unwrap(), message);
+    }
+
+    #[test]
+    fn roundtrips_preview_drafts() {
+        let message = ServerMsg::PreviewDraft {
+            base_preview_rev: 3,
+            rev: 4,
+            page_artifacts: vec![PagePreviewArtifact {
+                page_id: "page-a".into(),
+                pdf_url: "/artifacts/rev/4/pages/a.pdf".into(),
+                svg_url: None,
+            }],
+        };
+        let json = serde_json::to_value(&message).unwrap();
+        assert_eq!(json["type"], "preview_draft");
+        assert_eq!(json["base_preview_rev"], 3);
         assert_eq!(serde_json::from_value::<ServerMsg>(json).unwrap(), message);
     }
 

@@ -1,0 +1,344 @@
+% Keeps pictures that take long, so that the pages behind them need not wait.
+%
+% A run that only makes drafts reads this file somewhere in the document. It never belongs to the
+% run whose document is final. There are two kinds of such runs:
+%
+% - One records: it typesets each picture that is not known yet, ships it out as a page of its own,
+%   and drops the pages of the document.
+% - The other shows the recorded pages in place of the pictures and typesets only those that it
+%   does not know, for example because they were edited.
+%
+% What a picture looks like depends on its source, on the macros in it, and on a few settings where
+% it stands. They are its key. Whoever makes the drafts forgets all pictures when something else
+% changes that they may depend on.
+%
+% The document may have changed any category code. Spaces and line ends are ignored below, and a
+% tilde is a space.
+\begingroup\endlinechar-1 \catcode9 9 \catcode35 6 \catcode64 11 \catcode94 7
+\catcode123 1 \catcode125 2 \catcode126 10 \catcode13 12
+\catcode33 12 \catcode34 12 \catcode39 12 \catcode40 12 \catcode41 12 \catcode42 12
+\catcode43 12 \catcode44 12 \catcode45 12 \catcode46 12 \catcode47 12 \catcode58 12
+\catcode59 12 \catcode60 12 \catcode61 12 \catcode62 12 \catcode63 12 \catcode91 12
+\catcode93 12 \catcode96 12 \catcode124 12 \catcode32 9
+
+\gdef\latexd@log#1{\immediate\write-1{latexd-picture:#1}}
+% \newif would need the names in one group.
+\gdef\latexd@insidefalse{\let\iflatexd@inside\iffalse}
+\gdef\latexd@insidetrue{\let\iflatexd@inside\iftrue}
+\global\let\iflatexd@inside\iffalse
+\gdef\latexd@foundfalse{\let\iflatexd@found\iffalse}
+\gdef\latexd@foundtrue{\let\iflatexd@found\iftrue}
+\global\let\iflatexd@record\iffalse
+\gdef\latexd@stop{\latexd@stop}
+\xdef\latexd@stopped{\meaning\latexd@stop}
+
+\newbox\latexd@box
+\newbox\latexd@image
+\newtoks\latexd@body
+\newcount\latexd@depth
+\newcount\latexd@page
+\newcount\latexd@time
+\newcount\latexd@least
+\newdimen\latexd@margin
+% Pictures often draw a little beyond their box.
+\global\latexd@margin=72bp
+
+% What differs between the engines. Without all of this, nothing is changed.
+\global\let\latexd@engine\relax
+\ifcsname XeTeXversion\endcsname
+  \gdef\latexd@engine{xetex}
+  \gdef\latexd@hash#1{\mdfivesum{#1}}
+  \gdef\latexd@clock{\elapsedtime}
+  \gdef\latexd@restart{\resettimer}
+  \gdef\latexd@pagesize#1#2{\pdfpagewidth=#1\pdfpageheight=#2\relax}
+  \gdef\latexd@load#1#2#3{\setbox\latexd@image\hbox{\XeTeXpdffile~"#2"~page~#3~media\relax}}
+\else\ifcsname directlua\endcsname
+  \ifnum\outputmode>0
+    \gdef\latexd@engine{luatex}
+    \gdef\latexd@hash#1{\directlua{tex.sprint(-2,md5.sumhexa("\luaescapestring{#1}"))}}
+    \gdef\latexd@clock{\directlua{tex.sprint(-2,math.floor(os.clock()*65536))}}
+    \gdef\latexd@restart{}
+    \gdef\latexd@pagesize#1#2{
+      \pagewidth=#1\pageheight=#2\pdfvariable~horigin=1in\pdfvariable~vorigin=1in
+      \pdfvariable~pageattr{}}
+    \gdef\latexd@load#1#2#3{
+      \ifcsname latexd@image@#1\endcsname\else
+        \saveimageresource~page~#3~mediabox{#2}
+        \expandafter\xdef\csname latexd@image@#1\endcsname{\the\lastsavedimageresourceindex}
+      \fi
+      \setbox\latexd@image\hbox{\useimageresource\csname latexd@image@#1\endcsname\relax}}
+  \fi
+\else\ifcsname pdfmdfivesum\endcsname
+  \ifnum\pdfoutput>0
+    \gdef\latexd@engine{pdftex}
+    \gdef\latexd@hash#1{\pdfmdfivesum{#1}}
+    \gdef\latexd@clock{\pdfelapsedtime}
+    \gdef\latexd@restart{\pdfresettimer}
+    \gdef\latexd@pagesize#1#2{
+      \pdfpagewidth=#1\pdfpageheight=#2\pdfhorigin=1in\pdfvorigin=1in\pdfpageattr{}}
+    \gdef\latexd@load#1#2#3{
+      \ifcsname latexd@image@#1\endcsname\else
+        \pdfximage~page~#3~mediabox{#2}
+        \expandafter\xdef\csname latexd@image@#1\endcsname{\the\pdflastximage}
+      \fi
+      \setbox\latexd@image\hbox{\pdfrefximage\csname latexd@image@#1\endcsname\relax}}
+  \fi
+\fi\fi\fi
+\ifcsname DiscardShipoutBox\endcsname\else\global\let\latexd@engine\relax\fi
+\ifcsname tex_shipout:D\endcsname
+  \global\expandafter\let\expandafter\latexd@shipout\csname tex_shipout:D\endcsname
+\else\global\let\latexd@engine\relax\fi
+\ifcsname pgfpicture\endcsname\else\global\let\latexd@engine\relax\fi
+
+% These settings are part of a key.
+\gdef\latexd@context{
+  \the\hsize,\ifdim\linewidth=\hsize\else\the\linewidth\fi,\the\textwidth,
+  \f@encoding/\f@family/\f@series/\f@shape/\f@size,
+  \ifcsname current@color\endcsname\current@color\fi,
+  \ifmmode math\fi,
+  \ifcsname beamer@slideinframe\endcsname\the\beamer@slideinframe\fi}
+
+% \begin{tikzpicture} and similar ones. What is not an environment here, such as the
+% \tikzpicture in another macro, stays as it is, and so do pictures in pictures.
+\gdef\latexd@hook#1{
+  \ifcsname#1\endcsname
+    \global\expandafter\let\csname latexd@begin@#1\expandafter\endcsname\csname#1\endcsname
+    \expandafter\gdef\csname#1\endcsname{\latexd@start{#1}}
+  \fi}
+\gdef\latexd@start#1{
+  \edef\latexd@name{#1}
+  \latexd@foundfalse
+  \iflatexd@inside\else\ifx\latexd@name\@currenvir\latexd@foundtrue\fi\fi
+  \iflatexd@found
+    \expandafter\latexd@collect
+  \else
+    \latexd@insidetrue\csname latexd@begin@#1\expandafter\endcsname
+  \fi}
+
+% The text up to the matching \end. An alignment around it must not see what is in there, and the
+% ends of its lines must not get lost, because PGFPlots reads tables by line.
+\gdef\latexd@collect{
+  \iffalse{\fi\ifnum0=`}\fi
+  \begingroup
+  \global\latexd@body{}
+  \latexd@depth0\relax
+  \catcode13=13\catcode35=12\relax
+  \latexd@collect@}
+\long\gdef\latexd@collect@#1\end#2{
+  \global\latexd@body\expandafter{\the\latexd@body#1}
+  \latexd@count#1\begin\latexd@stop
+  \def\latexd@ended{#2}
+  \ifnum\latexd@depth>0
+    \advance\latexd@depth-1\relax
+    \global\latexd@body\expandafter{\the\latexd@body\end{#2}}
+    \expandafter\latexd@collect@
+  \else
+    \global\let\latexd@ended\latexd@ended
+    \expandafter\latexd@collected
+  \fi}
+\long\gdef\latexd@count#1\begin#2{
+  \ifx\latexd@stop#2\else\advance\latexd@depth1\relax\expandafter\latexd@count\fi}
+\gdef\latexd@collected{
+  \xdef\latexd@string{\detokenize\expandafter{\the\latexd@body}}
+  \global\latexd@body\expandafter{\the\expandafter\latexd@body\expandafter\end\expandafter{\latexd@ended}}
+  \endgroup
+  \ifnum0=`{\fi\iffalse}\fi
+  \let\latexd@typeset\latexd@typeset@again
+  \latexd@foundfalse
+  \latexd@find{^^M}
+  \iflatexd@found
+    % Nobody has read the text yet, so it can be read again as if from the file. What stands
+    % before it keeps its first line from being blank.
+    \edef\latexd@source{
+      \string\csname\space~latexd@again\string\endcsname
+      \latexd@string\string\end\string{\latexd@ended\string}\@percentchar}
+    \let\latexd@typeset\latexd@typeset@source
+  \fi
+  \ifx\latexd@ended\latexd@name\latexd@check\else\latexd@foundtrue\fi
+  \iflatexd@found
+    \let\latexd@next\latexd@typeset
+  \else
+    \let\latexd@next\latexd@picture
+    \def\latexd@finish{
+      \expandafter\let\csname end\latexd@name\endcsname\relax
+      \expandafter\end\expandafter{\latexd@name}}
+    \let\latexd@inbox\latexd@inbox@environment
+  \fi
+  \latexd@next}
+\gdef\latexd@typeset@again{
+  \latexd@insidetrue
+  \expandafter\latexd@run\expandafter{\the\latexd@body}}
+\long\gdef\latexd@run#1{\csname latexd@begin@\latexd@name\endcsname#1}
+\gdef\latexd@typeset@source{
+  \latexd@insidetrue
+  \edef\latexd@newline{\newlinechar\the\newlinechar\relax}
+  \newlinechar13\relax
+  \scantokens\expandafter{\latexd@source}}
+\gdef\latexd@again{\latexd@newline\csname latexd@begin@\latexd@name\endcsname}
+\gdef\latexd@inbox@environment{
+  \begingroup\let\@currenvir\latexd@name\latexd@typeset}
+
+% \tikz[...]{...} and \tikz[...] ...;
+\gdef\latexd@short{
+  \ifnum\catcode59=13\relax\latexd@insidetrue\fi
+  \iflatexd@inside\expandafter\latexd@begin@tikz\else\expandafter\latexd@short@\fi}
+\gdef\latexd@short@{\begingroup\@ifnextchar[\latexd@options{\latexd@options[]}}
+\long\gdef\latexd@options[#1]{
+  \latexd@body{[#1]}
+  \@ifnextchar\bgroup\latexd@group\latexd@path}
+\long\gdef\latexd@group#1{
+  \latexd@body\expandafter{\the\latexd@body{#1}}\latexd@short@picture}
+\long\gdef\latexd@path#1;{
+  \latexd@body\expandafter{\the\latexd@body#1;}\latexd@short@picture}
+\gdef\latexd@short@picture{
+  \def\latexd@name{tikz}
+  \edef\latexd@string{\detokenize\expandafter{\the\latexd@body}}
+  \let\latexd@finish\endgroup
+  \let\latexd@inbox\latexd@typeset@again
+  \let\latexd@typeset\latexd@short@plain
+  \latexd@foundfalse
+  \latexd@check
+  \iflatexd@found
+    \expandafter\latexd@typeset
+  \else
+    \expandafter\latexd@picture
+  \fi}
+\gdef\latexd@short@plain{\latexd@typeset@again\endgroup}
+
+% Pictures that do more than to fill their box.
+\gdef\latexd@find#1{
+  \edef\latexd@word{#1}
+  \expandafter\latexd@find@\expandafter{\latexd@word}}
+\gdef\latexd@find@#1{
+  \def\latexd@test##1#1##2\latexd@stop{\def\latexd@rest{##2}}
+  \expandafter\latexd@test\latexd@string#1\latexd@stop
+  \ifx\latexd@rest\@empty\else\latexd@foundtrue\fi}
+\gdef\latexd@check{
+  \latexd@foundfalse
+  \latexd@find{\detokenize{overlay}}
+  \latexd@find{\detokenize{remember}}
+  \latexd@find{\string\label}
+  \latexd@find{\string\caption}
+  \latexd@find{\string\footnote}
+  \latexd@find{\string\global}
+  \latexd@find{\string\gdef}
+  \latexd@find{\string\xdef}
+  \latexd@find{\string\setcounter}
+  \latexd@find{\string\addtocounter}
+  \latexd@find{\string\stepcounter}
+  \latexd@find{\string\refstepcounter}
+  \latexd@find{\string\usebox}}
+
+% The key begins with the text of the picture and then takes in what its macros mean here.
+\gdef\latexd@identify{
+  \edef\latexd@key{\latexd@hash{\latexd@name,\latexd@string,\latexd@context}}
+  \expandafter\latexd@meanings\the\latexd@body\latexd@stop}
+\gdef\latexd@meanings{\afterassignment\latexd@meaning\let\latexd@token=~}
+\gdef\latexd@meaning{
+  \edef\latexd@meant{\meaning\latexd@token}
+  \ifx\latexd@meant\latexd@stopped\else
+    \expandafter\expandafter\expandafter\latexd@macro
+      \expandafter\latexd@meant\latexd@macroword\latexd@stop
+    \expandafter\latexd@meanings
+  \fi}
+\xdef\latexd@macroword{\detokenize{macro:}}
+\edef\latexd@next{
+  \gdef\noexpand\latexd@macro##1\latexd@macroword##2\noexpand\latexd@stop{\noexpand\latexd@add{##2}}}
+\latexd@next
+\gdef\latexd@add#1{
+  \def\latexd@rest{#1}
+  \ifx\latexd@rest\@empty\else\edef\latexd@key{\latexd@hash{\latexd@key\latexd@meant}}\fi}
+
+\gdef\latexd@picture{
+  \latexd@identify
+  \ifcsname latexd@stored@\latexd@key\endcsname
+    \let\latexd@next\latexd@reuse
+  \else\iflatexd@record
+    \let\latexd@next\latexd@typeset@record
+  \else
+    \let\latexd@next\latexd@typeset
+  \fi\fi
+  \latexd@next}
+
+\gdef\latexd@reuse{
+  \expandafter\expandafter\expandafter\latexd@show\csname latexd@stored@\latexd@key\endcsname}
+% File, page, width, height and depth.
+\gdef\latexd@show#1#2#3#4#5{
+  \let\latexd@next\latexd@put
+  \iflatexd@record
+    \setbox\latexd@box\hbox{}
+  \else
+    \latexd@load{\latexd@key}{#1}{#2}
+    % The page of another picture has another size.
+    \ifdim\dimexpr\wd\latexd@image-#3-2\latexd@margin\relax<1pt\else\let\latexd@next\latexd@typeset\fi
+    \ifdim\dimexpr\wd\latexd@image-#3-2\latexd@margin\relax>-1pt\else\let\latexd@next\latexd@typeset\fi
+    \ifx\latexd@next\latexd@put\latexd@log{used}\fi
+    \setbox\latexd@box\hbox{
+      \kern-\latexd@margin\lower\dimexpr#5+\latexd@margin\relax\box\latexd@image}
+  \fi
+  \wd\latexd@box#3\ht\latexd@box#4\dp\latexd@box#5\relax
+  \latexd@next}
+\gdef\latexd@put{\leavevmode\box\latexd@box\latexd@finish}
+
+\gdef\latexd@typeset@record{
+  \latexd@time=\latexd@clock\relax
+  \setbox\latexd@box\hbox{\latexd@inbox}
+  \latexd@time=\numexpr\latexd@clock-\latexd@time\relax
+  \ifnum\latexd@time<\latexd@least\else\latexd@ship\fi
+  \latexd@put}
+\gdef\latexd@ship{
+  \begingroup
+    \latexd@pagesize{\dimexpr\wd\latexd@box+2\latexd@margin\relax}
+      {\dimexpr\ht\latexd@box+\dp\latexd@box+2\latexd@margin\relax}
+    \hoffset-1in\voffset-1in
+    \latexd@shipout\vbox{
+      \offinterlineskip
+      % PGF defines the resources of its pictures at the beginning of a page. It expects to be
+      % where it is on other pages.
+      \ifcsname pgfutil@abe\endcsname
+        \vbox~to0pt{\kern1in
+          \hbox~to0pt{\kern-1in\pgfutil@abe\unhbox\pgfutil@abb\pgfutil@abc\hss}\vss}
+        \global\let\pgfutil@abc\@empty
+      \fi
+      \kern\latexd@margin
+      \hbox{\kern\latexd@margin
+        \ifcsname set@color\endcsname\set@color\fi\copy\latexd@box\kern\latexd@margin}
+      \kern\latexd@margin}
+  \endgroup
+  \global\advance\latexd@page1\relax
+  \expandafter\xdef\csname latexd@stored@\latexd@key\endcsname
+    {{}{\the\latexd@page}{\the\wd\latexd@box}{\the\ht\latexd@box}{\the\dp\latexd@box}}
+  \latexd@log{\latexd@key:\the\latexd@page:
+    \the\wd\latexd@box:\the\ht\latexd@box:\the\dp\latexd@box:
+    \the\numexpr\latexd@time*1000/65536\relax}}
+
+% What follows comes from whoever makes the drafts.
+% #1: number of pages so far, #2: least time of a picture in milliseconds
+\gdef\latexd@recording#1#2{
+  \global\let\iflatexd@record\iftrue
+  \global\latexd@page#1\relax
+  \global\latexd@least\numexpr#2*65536/1000\relax}
+\gdef\latexd@pdf#1{\def\latexd@file{#1}}
+\gdef\latexd@stored#1#2#3#4#5{
+  \expandafter\xdef\csname latexd@stored@#1\endcsname{{\latexd@file}{#2}{#3}{#4}{#5}}}
+\gdef\latexd@install{
+  \ifx\latexd@engine\relax
+    \latexd@log{unavailable}
+  \else
+    \latexd@log{installed}
+    \latexd@hook{tikzpicture}
+    \latexd@hook{tikzcd}
+    \latexd@hook{circuitikz}
+    \latexd@hook{quantikz}
+    \latexd@hook{forest}
+    \ifcsname tikz\endcsname
+      \global\let\latexd@begin@tikz\tikz
+      \gdef\tikz{\latexd@short}
+    \fi
+    \iflatexd@record
+      % The run may have begun hours ago, which is more than this clock can tell.
+      \latexd@restart
+      \AddToHook{shipout/before}[latexd]{\DiscardShipoutBox}
+    \fi
+  \fi
+  \endgroup}

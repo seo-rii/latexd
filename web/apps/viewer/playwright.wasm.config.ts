@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -5,15 +6,21 @@ import { defineConfig } from "@playwright/test";
 
 const viewerRoot = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(viewerRoot, "../../..");
+// A site with pdfTeX uses it, and one without uses the compiler of the daemon.
+const hasTex = existsSync(path.join(viewerRoot, ".svelte-kit/output/client/tex/index.json"));
 
 export default defineConfig({
   testDir: "./test",
-  testMatch: "browser-mode.spec.ts",
-  timeout: 30_000,
+  testMatch: hasTex ? "tex-mode.spec.ts" : "browser-mode.spec.ts",
+  timeout: hasTex ? 120_000 : 30_000,
+  // The Firefox of Playwright has no optimizing compiler for WebAssembly, so engines take four times as long.
+  expect: { timeout: hasTex ? 20_000 : 5_000 },
   workers: 1,
+  projects: (hasTex ? ["chromium", "firefox", "webkit"] as const : ["chromium"] as const).map((browserName) => ({
+    name: browserName, use: { browserName }
+  })),
   use: {
     baseURL: "http://127.0.0.1:4390/latexd/",
-    browserName: "chromium",
     headless: true,
     trace: "on-first-retry"
   },

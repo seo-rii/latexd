@@ -55,6 +55,12 @@ export type LatexdServerMessage =
     render_ir_artifacts: RenderIrArtifactUrls | null;
   }
   | {
+    type: "preview_draft";
+    base_preview_rev: number;
+    rev: number;
+    page_artifacts: PreviewStateResponse["page_artifacts"];
+  }
+  | {
     type: "build_started";
     rev: number;
     changed_files: string[];

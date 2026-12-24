@@ -29,6 +29,9 @@ enum Command {
 struct ServeCli {
     #[arg(long, default_value = ".")]
     root: String,
+    /// The main file, relative to the root, if it is not the one that latexd finds
+    #[arg(long)]
+    main: Option<String>,
     #[arg(long, default_value = "127.0.0.1:4380")]
     bind: String,
     #[arg(long)]
@@ -47,6 +50,9 @@ struct ServeCli {
     editor_bin: Option<String>,
     #[arg(long = "editor-arg")]
     editor_args: Vec<String>,
+    /// Let the document run any command, as packages such as minted need. Only for documents that you trust.
+    #[arg(long)]
+    shell_escape: bool,
 }
 
 #[derive(Debug, Args)]
@@ -124,6 +130,7 @@ async fn main() -> Result<()> {
             };
             serve(ServeArgs {
                 root,
+                main: command.main.map(Utf8PathBuf::from),
                 bind: command.bind,
                 compiler_bin: command.compiler_bin,
                 compiler_args: command.compiler_args,
@@ -132,6 +139,7 @@ async fn main() -> Result<()> {
                     program,
                     args: command.editor_args,
                 }),
+                shell_escape: command.shell_escape,
             })
             .await
         }

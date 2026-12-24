@@ -1,0 +1,106 @@
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,tikz}
+\usepackage[colorlinks,allcolors=teal]{hyperref}
+
+\newtheorem{theorem}{Theorem}
+\newcommand{\R}{\mathbb{R}}
+
+\title{Typesetting Only What Changed}
+\author{A paper you can edit}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Everything on this page was typeset by pdf\TeX\ inside your browser. Change any
+sentence, formula, or number on the left, and the pages follow at once. The
+engine does not start again: it continues from a checkpoint just before the
+place that you edited.
+\end{abstract}
+
+\section{Try it}\label{sec:try}
+
+Click a word in the preview to find it in the source. Then change something:
+\begin{itemize}
+  \item write a new sentence in this section,
+  \item turn the $2$ in Equation~\eqref{eq:gauss} into another number,
+  \item move a point of the curve in Figure~\ref{fig:cost}, or
+  \item cite \verb|lamport1994| from the file \texttt{references.bib}.
+\end{itemize}
+Numbers and references stay correct, because the document is built the way
+\LaTeX\ always builds it \cite{knuth1986}, with as many passes as it needs.
+
+\section{Formulas}
+
+The Gaussian integral has a closed form:
+\begin{equation}\label{eq:gauss}
+  \int_{-\infty}^{\infty} e^{-x^2/2}\,dx = \sqrt{2\pi}.
+\end{equation}
+
+\begin{theorem}[Cauchy--Schwarz]\label{thm:cs}
+For all $u, v \in \R^n$,
+\[
+  \Biggl(\sum_{i=1}^{n} u_i v_i\Biggr)^{\!2}
+  \le \Biggl(\sum_{i=1}^{n} u_i^2\Biggr) \Biggl(\sum_{i=1}^{n} v_i^2\Biggr).
+\]
+\end{theorem}
+
+\begin{proof}
+The quadratic polynomial $p(t) = \sum_i (u_i t + v_i)^2$ is never negative, so
+its discriminant is not positive:
+\begin{align}
+  p(t) &= \lVert u \rVert^2 t^2 + 2 \langle u, v \rangle t + \lVert v \rVert^2, \\
+  0 &\ge 4 \langle u, v \rangle^2 - 4 \lVert u \rVert^2 \lVert v \rVert^2. \qedhere
+\end{align}
+\end{proof}
+
+\section{What a change costs}
+
+Line breaking looks at a whole paragraph \cite{knuthplass1981}, and a new line
+can move everything after it. What comes \emph{before} a change stays as it is.
+If a document has $n$ pages and the change is on page $k$, then typesetting it
+again takes $n$ pages of work, and continuing takes only $n - k + 1$. The two
+lines of Figure~\ref{fig:cost} meet at the first page.
+
+\begin{figure}[ht]
+  \centering
+  \begin{tikzpicture}[x=0.55cm, y=0.28cm, >=stealth]
+    \draw[->] (0,0) -- (13.4,0) node[right] {edited page $k$};
+    \draw[->] (0,0) -- (0,14) node[above] {pages to typeset};
+    \foreach \k in {1,4,8,12} \draw (\k,0.25) -- (\k,-0.25) node[below] {\small $\k$};
+    \draw[very thick, orange] (1,12) -- (12,12) node[right] {from the beginning};
+    \draw[very thick, teal] (1,12) -- (12,1) node[above right] {from a checkpoint};
+    \fill[teal] (8,5) circle (2.5pt) node[above right] {$k = 8$};
+  \end{tikzpicture}
+  \caption{Pages to typeset after a change in a document of $12$ pages.}
+  \label{fig:cost}
+\end{figure}
+
+\begin{table}[ht]
+  \centering
+  \begin{tabular}{lrr}
+    \toprule
+    Edited page & From the beginning & From a checkpoint \\
+    \midrule
+    $1$ & $12$ & $12$ \\
+    $8$ & $12$ & $5$ \\
+    $12$ & $12$ & $1$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{Three points of Figure~\ref{fig:cost}.}
+\end{table}
+
+\section{Your own paper}
+
+Use \textsf{Open folder} to load a paper of your own. Its files stay on your
+computer, and packages are fetched when a document asks for them. Theorem~%
+\ref{thm:cs} and Section~\ref{sec:try} are waiting to be replaced.
+
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}

@@ -44,14 +44,18 @@ The Rust daemon serves that output by default, or a custom directory via
 
 ## Browser-only mode
 
-The deployed [GitHub Pages viewer](https://seorii.page/latexd/) falls back to a
-local WASI compiler when no `latexd` daemon is available. Project directories
-are mounted into an isolated in-memory `/workspace`; the WASI process runs the
-same TeX VM, RenderEvent stream, Document IR builder, page builder, and PDF
-writer as the native compiler. The browser UI accepts project directories,
-supports multiple TeX/class/style/auxiliary sources, keeps binary graphics in
-memfs, and exposes the generated PDF for download. External programs such as
-Ghostscript, Poppler, and shell-escape commands remain native-only.
+The deployed [GitHub Pages viewer](https://seorii.page/latexd/) needs no `latexd`
+daemon. It typesets with pdfTeX, XeTeX or LuaTeX, and with BibTeX, Biber and
+Ghostscript, compiled for WebAssembly, in a worker. Packages and fonts of TeX Live arrive in packs when a
+document first asks for them. The engine continues from a copy of its memory
+before the edit, and only pages that look different are drawn again.
+[`tex/README.md`](./tex/README.md) tells how it works and how to compile it.
+
+Where that engine is not part of the build, and for documents that it cannot
+build, the internal compiler of latexd runs as a WASI process on an isolated
+in-memory `/workspace`. The page accepts project directories, supports several
+source files, graphics, classes, and styles, and offers the PDF for download.
+Other programs, such as those that `minted` or `gnuplottex` start, do not run there.
 
 Run the browser-only integration test after a static build:
 
