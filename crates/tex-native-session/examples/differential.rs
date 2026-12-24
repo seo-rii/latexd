@@ -536,12 +536,46 @@ fn same_output(left: &BuildReport, right: &BuildReport, other_program: bool) -> 
             bytes.drain(start..=start + end);
         }
         // The version may be written in another way. Only the table of all objects is behind it.
-        if other_program && let Some(start) = find(&bytes, b"/PTEX.FullBanner (") {
+        let banner =
+            find(&bytes, b"/PTEX.FullBanner (").or_else(|| find(&bytes, b"/PTEX.Fullbanner ("));
+        if other_program && let Some(start) = banner {
             bytes.truncate(start);
         }
         Ok(Some(bytes))
     };
-    Ok(read(left)? == read(right)?)
+    if read(left)? == read(right)? {
+        return Ok(true);
+    }
+    // Packages for metadata write the version as well.
+    Ok(other_program && objects(left)? == objects(right)?)
+}
+
+/// What a PDF consists of, without the names of the distributions in versions of pdfTeX.
+fn objects(report: &BuildReport) -> Result<Vec<String>> {
+    let Some(pdf) = &report.pdf else {
+        return Ok(Vec::new());
+    };
+    let document = lopdf::Document::load(pdf)?;
+    let mut objects = Vec::new();
+    for (id, object) in &document.objects {
+        let mut text = match object {
+            lopdf::Object::Stream(stream) => {
+                let kind = stream.dict.get(b"Type").and_then(lopdf::Object::as_name);
+                if matches!(kind, Ok(b"XRef" | b"ObjStm")) {
+                    continue;
+                }
+                let mut entries = stream.dict.clone();
+                entries.remove(b"Length");
+                format!("{entries:?} {}", stream.content.escape_ascii())
+            }
+            object => format!("{object:?}"),
+        };
+        for name in ["Web2C 2023", "TeX Live 2023/Debian"] {
+            text = text.replace(name, "");
+        }
+        objects.push(format!("{id:?} {text}"));
+    }
+    Ok(objects)
 }
 
 fn page_contents(report: &BuildReport) -> Result<Vec<Vec<u8>>> {

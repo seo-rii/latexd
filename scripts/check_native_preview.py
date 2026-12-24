@@ -187,22 +187,27 @@ def edited(text, kind, choices):
     lines = text.split("\n")
     begin = text.find("\\begin{document}")
     first = text[:begin].count("\n") + 1 if begin >= 0 else 0
-    prose = [
-        index
-        for index in range(first, len(lines))
-        if lines[index][:1].isalpha()
-        and lines[index].count(" ") > 6
-        and not re.search(r"[\\{}$%&#^_~\[\]]", lines[index][:70])
-    ]
-    if not prose:
+    # Paragraphs can be indented, and start with less plain text than we like.
+    for indent, plain in ("", 70), (r"\s*", 30):
+        prose = [
+            index
+            for index in range(first, len(lines))
+            if lines[index].lstrip().count(" ") > 6
+            and re.match(indent + r"[^\W\d_]", lines[index])
+            and not re.search(r"[\\{}$%&#^_~\[\]]", lines[index].lstrip()[:plain])
+        ]
+        if prose:
+            break
+    else:
         return None
     index = choices.choice(prose)
-    words = lines[index].split(" ")
+    indent = re.match(r"\s*", lines[index])[0]
+    words = lines[index][len(indent) :].split(" ")
     if kind == "word":
         words[2] = f"Changed{choices.randrange(99)}"
     else:
         words += ["Entirely new sentences extend this paragraph onto more lines."] * 3
-    lines[index] = " ".join(words)
+    lines[index] = indent + " ".join(words)
     return "\n".join(lines)
 
 

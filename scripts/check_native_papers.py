@@ -9,8 +9,10 @@ downloads the papers that CORPUS does not have yet from arXiv, and `--shard 2/8`
 takes the second eighth of them. It needs a TeX distribution with the packages
 that the papers use.
 
-With `--manifest fixtures/arxiv-oracle/lualatex-manuals.json`, the documents are
-manuals of packages for LuaLaTeX, and they are downloaded from CTAN.
+`--manifest` takes another list. The papers in `random-papers.json` were drawn from
+two days of arXiv, and every one of them that has TeX sources is in the list. The
+documents in `lualatex-manuals.json` are manuals of packages for LuaLaTeX, and they
+are downloaded from CTAN. Both are in `fixtures/arxiv-oracle`.
 """
 
 import argparse
