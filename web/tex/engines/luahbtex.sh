@@ -32,7 +32,7 @@ if [ "$(grep -c 'latexd[-_]' "$objects/source/maincontrol.c")" != 5 ] || [ "$(gr
 fi
 
 for name in $(sed -nE 's#^\tluatexdir/(.*)\.c[ \]*$#\1#p' "$luatexdir"/am/{libluatex,luamisc,luaharfbuzz,libunilib,luafontforge}.am \
-  | grep -v -E '^lua/texluajitc$|luazip|^tex/(maincontrol|mainbody)$|/src/makeutype$|slnudata$' | sort -u); do
+  | grep -v -E '^lua/texluajitc$|luazip|^font/mapfile$|^tex/(maincontrol|mainbody)$|/src/makeutype$|slnudata$' | sort -u); do
   level=-O2
   [[ $name != luafontloader/* && $name != unilib/* ]] || level=-Oz
   case $name in
@@ -41,6 +41,8 @@ for name in $(sed -nE 's#^\tluatexdir/(.*)\.c[ \]*$#\1#p' "$luatexdir"/am/{liblu
   esac
   compile "luahbtex/${name//\//-}" "$luatexdir/$name.c" "$level" "${luatex[@]}" "${extra[@]}"
 done
+ask_for_fonts "$luatexdir/font/mapfile.c" luatex-map 2
+compile luahbtex/font-mapfile "$objects/source/luatex-map.c" -O2 "${luatex[@]}"
 for name in maincontrol mainbody; do
   compile "luahbtex/tex-$name" "$objects/source/$name.c" -O2 "${luatex[@]}"
 done

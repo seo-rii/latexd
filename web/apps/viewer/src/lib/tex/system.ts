@@ -116,6 +116,10 @@ const PAGE = 65536;
 const EMPTY_PAGE = new Uint8Array(PAGE);
 /** The folder that the engine is started in. */
 export const PROJECT = "/work";
+/** Folders with a file for each name of a package or font, which says where it is, and for each font, which has
+    its lines of the font map. `web/tex/names.c` reads them. */
+export const NAMES = "/names";
+export const FONTS = "/map";
 /** The folder of the pictures that are kept between runs. */
 export const IMAGES = "/images";
 
@@ -656,6 +660,11 @@ class System {
         if (original) {
           const found = this.descriptors[Number(original)];
           return found ? this.open(found, result) : ERRNO.badf;
+        }
+        if (path === "/dev/null") {
+          // TeX looks for it before it asks for a font.
+          const output = { bytes: new Uint8Array(), size: 0 };
+          return this.open({ kind: "file", path, input: null, output, position: 0, byLine: false, append: false }, result);
         }
         const size = this.find(path);
         if (size === null && this.isDirectory(path)) {

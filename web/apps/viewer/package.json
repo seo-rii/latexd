@@ -26,6 +26,7 @@
     "@codemirror/view": "^6.44.4",
     "@latexd/viewer-core": "workspace:*",
     "@lezer/highlight": "^1.2.5",
+    "fflate": "^0.8.4",
     "pdfjs-dist": "5.4.296"
   },
   "devDependencies": {

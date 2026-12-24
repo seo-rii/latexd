@@ -122,6 +122,14 @@ compile_tex() { # <directory> <name> <flags...>
   compile "$directory/$name-pool" "$native/texk/web2c/$name-pool.c" "$@"
   compile "$directory/checkpoint" "$here/checkpoint.c" -O2
 }
+# Lets a program ask the host for single lines of its font map.
+ask_for_fonts() { # <C file> <name of the new file> <number of places>
+  sed -f "$here/maps.sed" "$1" > "$objects/source/$2.c"
+  if [ "$(grep -c '^latexd_ask' "$objects/source/$2.c")" != "$3" ]; then
+    echo "$1 does not have the expected form" >&2
+    exit 1
+  fi
+}
 # Compiles a library that several engines have in common.
 used=" "
 use() { # <name>
@@ -158,7 +166,12 @@ for name in basechsuffix chartostring coredump eofeoln fprintreal input2int inpu
 done
 for name in $(sed -n '/^libkpathsea_la_SOURCES = /,/^$/p' "$texlive/texk/kpathsea/Makefile.am" \
   | grep -o '[a-z0-9-]*\.c') xfseeko.c xftello.c; do
-  compile "kpathsea/${name%.c}" "$texlive/texk/kpathsea/$name" -O2 "${kpathsea[@]}" -DMAKE_KPSE_DLL
+  changes=()
+  case $name in
+    tex-make.c) changes=(-include latexd-scripts.h) ;;
+    db.c) changes=(-include latexd-names.h) ;;
+  esac
+  compile "kpathsea/${name%.c}" "$texlive/texk/kpathsea/$name" -O2 "${kpathsea[@]}" -DMAKE_KPSE_DLL "${changes[@]}"
 done
 for name in adler32 compress crc32 deflate infback inffast inflate inftrees trees uncompr zutil \
   gzclose gzlib gzread gzwrite; do
@@ -169,6 +182,7 @@ for name in png pngerror pngget pngmem pngpread pngread pngrio pngrtran pngrutil
   compile "libpng/$name" "$libpng/$name.c" -O2 "${png[@]}"
 done
 compile kpathsea/system "$here/system.c" -Oz
+compile kpathsea/names "$here/names.c" -O2 "${kpathsea[@]}" -DMAKE_KPSE_DLL
 compile kpathsea/images "$here/images.c" -O2 -I"$here/../../crates/tex-native-session/shim"
 # Programs that are linked with these do not compress a picture again that they have compressed in an
 # earlier run.

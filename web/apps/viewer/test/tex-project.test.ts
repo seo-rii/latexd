@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { gzipSync } from "node:zlib";
+import { deflateRawSync, gzipSync } from "node:zlib";
 
 import { unpack, zip } from "../src/lib/tex/archive.ts";
 import { TexClient, type TexWorker } from "../src/lib/tex/client.ts";
@@ -12,7 +12,7 @@ import { Drafts, editsOf } from "../src/lib/tex/drafts.ts";
 import { bibliographyMessages, messagesOf } from "../src/lib/tex/engine.ts";
 import { onItsOwnPage, usesGhostscript } from "../src/lib/tex/figures.ts";
 import { ImageStore } from "../src/lib/tex/images.ts";
-import { PackedLibrary } from "../src/lib/tex/library.ts";
+import { inflate, PackedLibrary, type TexIndex } from "../src/lib/tex/library.ts";
 import { changesPictures, firstPlace, placeOf } from "../src/lib/tex/pictures.ts";
 import { discover, folderOf, programOf, usesBiber } from "../src/lib/tex/programs.ts";
 import { decode, encode, entriesOf, isEditable, isIgnored } from "../src/lib/tex/project.ts";
@@ -187,12 +187,12 @@ test("packs are fetched when a file of them is read", () => {
   const fetched: string[] = [];
   const library = new PackedLibrary({
     packs: [
-      { name: "core.txt", size: 3, directories: [["/texmf/tex/latex/base", ["article.cls", 3]]] },
-      { name: "more.txt", size: 5, directories: [["/texmf/tex/latex/x", ["x.sty", 2, "y.sty", 3]]] }
+      { name: "core.pack", size: 3, directories: [["/texmf/tex/latex/base", ["article.cls", 3]]] },
+      { name: "more.pack", size: 5, directories: [["/texmf/tex/latex/x", ["x.sty", 2, "y.sty", 3]]] }
     ]
   }, (name) => {
     fetched.push(name);
-    return bytes("abcde");
+    return new Uint8Array(deflateRawSync("abcde"));
   });
   library.add(0, bytes("xyz"));
   assert.equal(text(library.read("/texmf/tex/latex/base/article.cls")), "xyz");
@@ -203,10 +203,30 @@ test("packs are fetched when a file of them is read", () => {
   assert.deepEqual(fetched, []);
   assert.equal(text(library.read("/texmf/tex/latex/x/y.sty")), "cde");
   assert.equal(text(library.read("/texmf/tex/latex/x/x.sty")), "ab");
-  assert.deepEqual(fetched, ["more.txt"]);
-  const listing = text(library.read("/texmf/ls-R"));
-  assert.match(listing, /^% ls-R/);
-  assert.match(listing, /\n\.\/tex\/latex\/x:\nx\.sty\ny\.sty\n/);
+  assert.deepEqual(fetched, ["more.pack"]);
+  assert.equal(text(library.read("/names/y.sty")), "/texmf/tex/latex/x/\n");
+  assert.equal(library.size("/names/z.sty"), null);
+});
+
+test("lines of the font map are found by both names of a font", () => {
+  const lines = [
+    "cmr10 CMR10 <cmr10.pfb", "round-t1 Round \" T1Encoding ReEncodeFont \" <t1.enc <round.pfb", "plain <plain.pfb",
+    "round-ot1 Round <round.pfb"
+  ];
+  const map = `% fonts\n${lines.join("\n")}\n`;
+  const library = new PackedLibrary({
+    modules: {}, environment: {}, cores: {} as TexIndex["cores"],
+    packs: [{ name: "map.pack", size: 1, directories: [["/texmf-var/fonts/map", ["pdftex.map", map.length]]] }]
+  }, () => new Uint8Array(deflateRawSync(map)));
+  const answer = (name: string) => text(library.read(`/map/${name}`));
+  assert.equal(answer("cmr10"), `${lines[0]}\n`);
+  assert.equal(answer("CMR10"), `${lines[0]}\n`);
+  assert.equal(answer("plain"), `${lines[2]}\n`);
+  for (const name of ["Round", "round-t1", "round-ot1"]) {
+    assert.equal(answer(name), `${lines[1]}\n${lines[3]}\n`);
+  }
+  assert.equal(library.size("/map/other"), null);
+  assert.ok(!text(library.read("/texmf-var/fonts/map/pdftex.map")).includes("CMR10"));
 });
 
 test("places on pages and lines of the source are found in both directions", () => {
@@ -413,7 +433,7 @@ test("packages are fetched together before the engine asks for them", async () =
     "main.tex": bytes("\\documentclass{a}\n\\usepackage{missing}"), "own.sty": bytes("")
   }, async (name) => {
     fetched.push(name);
-    return bytes(contents[name]);
+    return inflate(new Blob([new Uint8Array(deflateRawSync(contents[name]))]).stream());
   });
   assert.deepEqual(fetched, ["a.cls", "b.cls", "c.sty", "d.sty"]);
   assert.equal(text(library.read("/texmf/tex/c.sty")), "\\RequirePackage{own}");

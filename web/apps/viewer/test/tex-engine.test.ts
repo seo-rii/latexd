@@ -11,6 +11,7 @@ import { TexEngine, type TexBuild, type TexDraft } from "../src/lib/tex/engine.t
 import { PackedLibrary, type TexIndex } from "../src/lib/tex/library.ts";
 import { PROGRAMS, type TexProgram } from "../src/lib/tex/programs.ts";
 import { SyncTex } from "../src/lib/tex/synctex.ts";
+import type { TexLibrary } from "../src/lib/tex/system.ts";
 
 // Needs the engines and the packs, which `web/tex/README.md` tells how to make.
 const viewer = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -29,19 +30,28 @@ const paper = Object.fromEntries(readdirSync(example).map((name) => (
   [name, new Uint8Array(readFileSync(path.join(example, name)))]
 )));
 
-function load() {
+/** With `wholeMap`, each run reads the font map, as the installed programs do, and does not ask for single fonts. */
+function load({ wholeMap = false } = {}) {
   const file = (name: string) => new Uint8Array(readFileSync(path.join(assets, name)));
   const index = JSON.parse(readFileSync(path.join(assets, "index.json"), "utf8")) as TexIndex;
-  const library = new PackedLibrary(index, file);
+  const packed = new PackedLibrary(index, file);
+  const copy = (name: string) => name.replace("/fonts/map/pdftex.map", "/fonts/map/psfonts.map");
+  const library: TexLibrary = wholeMap ? {
+    size: (name) => packed.size(copy(name)),
+    read: (name) => packed.read(copy(name)),
+    isDirectory: (name) => packed.isDirectory(name)
+  } : packed;
+  const environment: Record<string, string> = { ...index.environment, SOURCE_DATE_EPOCH: String(NOW / 1000), FORCE_SOURCE_DATE: "1" };
+  if (wholeMap) {
+    delete environment.LATEXD_MAP;
+  }
   const modules = new Map<string, WebAssembly.Module>();
   const module = (name: string) => {
     const found = modules.get(name) ?? new WebAssembly.Module(file(index.modules[name].name));
     modules.set(name, found);
     return found;
   };
-  return () => new TexEngine({
-    module, library, environment: { ...index.environment, SOURCE_DATE_EPOCH: String(NOW / 1000), FORCE_SOURCE_DATE: "1" }
-  });
+  return () => new TexEngine({ module, library, environment });
 }
 
 /** The identifier of a PDF depends on the time of the run. */
@@ -64,6 +74,25 @@ function slowPaper(pages: number, slowness: number) {
     `\\newcommand{\\slow}{\\steps=0 \\loop\\ifnum\\steps<${slowness} \\advance\\steps by 1 \\repeat}`,
     "\\begin{document}", ...sections, "\\end{document}", ""
   ].join("\n")) };
+}
+
+/** The kinds of the fonts on all pages. */
+async function fontTypes(pdf: Uint8Array) {
+  const task = getDocument({ data: pdf.slice(), verbosity: 0 });
+  const document = await task.promise;
+  const types = new Set<string>();
+  for (let number = 1; number <= document.numPages; number += 1) {
+    const page = await document.getPage(number);
+    const { fnArray, argsArray } = await page.getOperatorList();
+    fnArray.forEach((operation, index) => {
+      if (operation === OPS.setFont) {
+        const { isType3Font } = page.commonObjs.get(argsArray[index][0]);
+        types.add(isType3Font ? "Type3" : "outlines");
+      }
+    });
+  }
+  await task.destroy();
+  return Array.from(types);
 }
 
 async function pageTexts(pdf: Uint8Array) {
@@ -188,6 +217,54 @@ for (const program of ALL) {
     await check((await engine.build(files, "main.tex", options))!, /First.*One.*Second.*Two.*End/);
     files = { ...files, "figures/b.eps": figure("Three") };
     await check((await engine.build(files, "main.tex", options))!, /First.*One.*Second.*Three.*End/);
+  });
+}
+
+for (const program of ALL) {
+  test(`fonts without outlines are drawn with ${program}`, { skip: missing }, async () => {
+    const create = load();
+    const engine = create();
+    const options = { now: NOW, program };
+    const paper = (text: string) => ({ "main.tex": new TextEncoder().encode([
+      "\\documentclass{article}", "\\usepackage{bbm}", "\\begin{document}", "Before $\\mathbbm{1}_A$.", "\\section{Large $\\mathbbm{R}$}",
+      text, "\\end{document}"
+    ].join("\n")) });
+    for (const text of ["First.", "Second.", "In a note\\footnote{Of $\\mathbbm{Z}$.}."]) {
+      const { messages, pdf } = (await engine.build(paper(text), "main.tex", options))!;
+      assert.deepEqual(messages, []);
+      assert.ok((await fontTypes(pdf!)).includes("Type3"), text);
+      const clean = (await create().build(paper(text), "main.tex", options))!;
+      assert.equal(stable(pdf) === stable(clean.pdf), true, text);
+    }
+  });
+}
+
+for (const program of KEEPING) {
+  test(`asking for single fonts gives the PDF of the whole font map with ${program}`, { skip: missing }, async () => {
+    // Fonts are replaced, added and removed. The last one has an encoding and shares its name with others.
+    const changes = [
+      "=cmr10 CMR10 <cmss10.pfb", "+cmtt10 CMTT10 <cmss10.pfb", "+other CMSL10 <cmsl10.pfb", "-cmbx10 CMBX10 <cmbx10.pfb"
+    ].map((line) => ({
+      pdflatex: `\\pdfmapline{${line}}`,
+      lualatex: `\\pdfextension mapline {${line}}`,
+      xelatex: `\\special{pdf:mapline ${line.startsWith("-") ? "-cmbx10" : line.replace("=", "")}}`,
+      latex: ""
+    })[program]);
+    const files = { "main.tex": new TextEncoder().encode([
+      "\\documentclass{article}", "\\begin{document}", ...changes,
+      ...["cmr10", "cmtt10", "cmsl10", "cmbx10", "cmbx12", "ec-lmr10", "ec-qplr", "ptmr8t", "ptmro8t"].map((name) => (
+        `{\\font\\x=${name} \\x Text in a font.}\n`
+      )),
+      "\\end{document}", ""
+    ].join("\n")) };
+    const [single, whole] = await Promise.all([{}, { wholeMap: true }].map((options) => (
+      load(options)().build(files, "main.tex", { now: NOW, program })
+    )));
+    assert.ok(single!.pdf);
+    assert.deepEqual(single!.messages, whole!.messages);
+    assert.equal(stable(single!.pdf), stable(whole!.pdf));
+    // The font that was removed is drawn by Metafont. xdvipdfmx finds its outlines without the map.
+    assert.deepEqual((await fontTypes(single!.pdf!)).sort(), program === "xelatex" ? ["outlines"] : ["Type3", "outlines"]);
   });
 }
 

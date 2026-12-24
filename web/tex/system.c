@@ -28,23 +28,39 @@ int system(const char *command) {
   return command ? status : 0;
 }
 /* The host can leave what a command prints in a file, whose name comes before the command. */
-FILE *popen(const char *command, const char *mode) {
+static int latexd_ask(const char *command) {
   static unsigned count;
-  if (*mode == 'r') {
-    char name[32];
-    snprintf(name, sizeof name, "latexd-output-%u.txt", count);
-    size_t length = strlen(name) + strlen(command) + 3;
-    char *request = malloc(length);
-    snprintf(request, length, "\1%s\1%s", name, command);
-    int status = latexd_system(request);
-    free(request);
-    if (status != -1) {
-      count++;
-      return fopen(name, "r");
-    }
+  char name[32];
+  snprintf(name, sizeof name, "latexd-output-%u.txt", count);
+  size_t length = strlen(name) + strlen(command) + 3;
+  char *request = malloc(length);
+  snprintf(request, length, "\1%s\1%s", name, command);
+  int status = latexd_system(request);
+  free(request);
+  if (status == -1) {
+    latexd_need_program();
+    return -1;
   }
-  latexd_need_program();
-  return NULL;
+  count++;
+  return open(name, O_RDONLY);
+}
+FILE *popen(const char *command, const char *mode) {
+  if (*mode != 'r') {
+    latexd_need_program();
+    return NULL;
+  }
+  int answer = latexd_ask(command);
+  return answer < 0 ? NULL : fdopen(answer, "r");
+}
+/* For `latexd-scripts.h`. The arguments have no spaces or other characters that a shell would change. */
+int latexd_start(char *const arguments[]) {
+  char command[512];
+  size_t length = 0;
+  for (char *const *word = arguments; *word; word++) {
+    int written = snprintf(command + length, sizeof command - length, length ? " %s" : "%s", *word);
+    if (written < 0 || (length += written) >= sizeof command) return -1;
+  }
+  return latexd_ask(command);
 }
 int pclose(FILE *stream) { return stream ? fclose(stream) : -1; }
 int pipe(int ends[2]) { (void)ends; latexd_need_program(); return -1; }
@@ -96,6 +112,26 @@ __attribute__((weak)) void longjmp(jmp_buf environment, int value) { (void)envir
 /* C++ code only throws when there is no memory left. */
 void *__cxa_allocate_exception(unsigned long size) { (void)size; abort(); }
 void __cxa_throw(void *object, void *type, void (*destroy)(void *)) { (void)object; (void)type; (void)destroy; abort(); }
+
+/* `malloc` asks for 64 KiB at a time. Each time the memory grows takes browsers a while, so it grows by at
+   least 1 MiB. */
+void *sbrk(intptr_t increment) {
+  static size_t given;
+  size_t size = __builtin_wasm_memory_size(0) * 65536;
+  if (!given) given = size;
+  size_t start = given;
+  if (increment < 0) abort();
+  if (start + increment > size) {
+    size_t pages = (start + increment - size + 65535) / 65536;
+    if (__builtin_wasm_memory_grow(0, pages < 16 ? 16 : pages) == (size_t)-1
+        && __builtin_wasm_memory_grow(0, pages) == (size_t)-1) {
+      errno = ENOMEM;
+      return (void *)-1;
+    }
+  }
+  given += increment;
+  return (void *)start;
+}
 
 __attribute__((constructor)) static void enter_project(void) {
   const char *directory = getenv("LATEXD_DIRECTORY");

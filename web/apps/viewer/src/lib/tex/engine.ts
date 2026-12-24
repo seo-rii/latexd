@@ -1,6 +1,7 @@
 /** Builds LaTeX documents with TeX engines, continuing from checkpoints of earlier runs. */
 import { Drafts, editsOf, PATIENCE_MS } from "./drafts.ts";
 import { Figures, GS_ENVIRONMENT } from "./figures.ts";
+import { Fonts } from "./fonts.ts";
 import { ImageStore } from "./images.ts";
 import { CODE, installed, Pictures, SLOW_LINE_MS, WORTHWHILE_MS, type SlowLine } from "./pictures.ts";
 import { folderOf, PROGRAMS, type TexProgram } from "./programs.ts";
@@ -106,6 +107,7 @@ export class TexEngine {
   private document = 0;
   private images = new ImageStore();
   private readonly figures: Figures;
+  private readonly fonts: Fonts;
   private pictures = new Pictures();
   private project: Map<string, Uint8Array> = new Map();
   /** Of the last complete run. */
@@ -129,6 +131,7 @@ export class TexEngine {
       list: (path) => library.list?.(path) ?? []
     };
     this.figures = new Figures(programs);
+    this.fonts = new Fonts(programs);
   }
 
   /** Resolves to null when the build was stopped because it is outdated. */
@@ -324,7 +327,9 @@ export class TexEngine {
     return { ...result, terminal: `${result.terminal}\nERROR - ${reason} (exit code ${result.exitCode})\n` };
   }
 
-  private readonly execute: TexRun["execute"] = (...command) => this.figures.run(...command);
+  private readonly execute: TexRun["execute"] = (command, read, now) => (
+    this.figures.run(command, read, now) ?? this.fonts.run(command, now)
+  );
 
   /** The PDF of a run. Some engines leave it to another program. */
   private print(

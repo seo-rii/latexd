@@ -14,7 +14,9 @@ compile_tex pdftex pdftex -O2 '-DLATEXD_STREAM(file)=file' "${engine[@]}"
 compile pdftex/pdftexextra "$web2c/pdftexdir/pdftexextra.c" -O2 "${engine[@]}"
 compile pdftex/synctex "$web2c/synctexdir/synctex.c" -Oz "${engine[@]}"
 compile pdftex/md5 "$web2c/libmd5/md5.c" -Oz "${tex[@]}"
-for name in avl avlstuff epdf mapfile pkin subfont tounicode utils vfpacket writeenc writefont \
+ask_for_fonts "$web2c/pdftexdir/mapfile.c" pdftex-map 4
+compile pdftex/mapfile "$objects/source/pdftex-map.c" -O2 "${pdftex[@]}"
+for name in avl avlstuff epdf pkin subfont tounicode utils vfpacket writeenc writefont \
   writeimg writejbig2 writejpg writepng writet1 writet3 writettf writezip; do
   compile "pdftex/$name" "$web2c/pdftexdir/$name.c" -O2 "${pdftex[@]}"
 done

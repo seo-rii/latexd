@@ -1,6 +1,6 @@
 import { TexEngine } from "./engine.ts";
 import { usesGhostscript } from "./figures.ts";
-import { PackedLibrary, type TexIndex } from "./library.ts";
+import { inflate, PackedLibrary, type TexIndex } from "./library.ts";
 import { PROGRAMS, usesBiber, type TexProgram } from "./programs.ts";
 import type { TexRequest, TexResponse } from "./protocol.ts";
 import { SyncTex, type PagePlace } from "./synctex.ts";
@@ -120,23 +120,20 @@ async function open(assets: string): Promise<Opened> {
     const total = [...programs.map((name) => index.modules[name]), ...packs.map((pack) => index.packs[pack])]
       .reduce((sum, { size }) => sum + size, 0);
     let loaded = 0;
-    const get = async (name: string) => {
-      const response = await fetchAsset(`${assets}/${name}`, (bytes) => {
-        loaded += bytes;
-        scope.postMessage({ type: "progress", loaded, total });
-      });
-      return new Uint8Array(await response.arrayBuffer());
-    };
+    const get = (name: string) => fetchAsset(`${assets}/${name}`, (bytes) => {
+      loaded += bytes;
+      scope.postMessage({ type: "progress", loaded, total });
+    });
     await Promise.all([
       ...programs.map(async (name) => {
-        modules.set(name, await WebAssembly.compile(await get(index.modules[name].name) as BufferSource));
+        modules.set(name, await WebAssembly.compile(await (await get(index.modules[name].name)).arrayBuffer()));
       }),
-      ...packs.map(async (pack) => library.add(pack, await get(index.packs[pack].name)))
+      ...packs.map(async (pack) => library.add(pack, await inflate((await get(index.packs[pack].name)).body!)))
     ]);
   };
   const fetchPack = async (name: string) => {
     fetching();
-    return new Uint8Array(await (await fetchAsset(`${assets}/${name}`, () => {})).arrayBuffer());
+    return inflate((await fetchAsset(`${assets}/${name}`, () => {})).body!);
   };
   return {
     engine,

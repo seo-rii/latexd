@@ -1,8 +1,8 @@
 # TeX for WebAssembly
 
-The browser-only viewer builds documents with pdfTeX, XeTeX, LuaTeX, dvips, BibTeX, Biber and Ghostscript themselves, compiled for WebAssembly. The
-daemon uses the same engines of TeX on macOS and Windows, where it cannot copy a running process. This directory holds what is needed
-to compile it. The result is not part of the repository.
+The browser-only viewer builds documents with pdfTeX, XeTeX, LuaTeX, dvips, BibTeX, Biber, Metafont and Ghostscript
+themselves, compiled for WebAssembly. The daemon uses the same engines of TeX on macOS and Windows, where it cannot copy a
+running process. This directory holds what is needed to compile it. The result is not part of the repository.
 
 On Ubuntu 24.04:
 
@@ -14,6 +14,9 @@ sudo apt-get install --no-install-recommends clang lld llvm wasi-libc libclang-r
   texlive-lang-korean texlive-lang-european texlive-lang-french texlive-lang-german \
   texlive-lang-italian texlive-lang-portuguese texlive-lang-spanish \
   texlive-lang-greek texlive-lang-cyrillic texlive-lang-czechslovak texlive-lang-polish \
+  texlive-lang-arabic texlive-lang-chinese texlive-lang-other latex-cjk-chinese-arphic-gbsn00lp \
+  latex-cjk-chinese-arphic-gkai00mp latex-cjk-chinese-arphic-bsmi00lp latex-cjk-chinese-arphic-bkai00mp \
+  latex-cjk-japanese-wadalab latex-cjk-korean \
   texlive-xetex texlive-luatex biber cm-super lmodern tex-gyre fonts-lmodern fonts-texgyre fonts-texgyre-math \
   texlive-fonts-extra-links fontconfig
 ```
@@ -58,7 +61,13 @@ knows exceptions only in their standard form, so `compile.sh` lets npm fetch a n
   another format. dvips turns its output into PostScript, and Ghostscript that into PDF, with the options of `ps2pdf`.
 - `engines/gs.sh` compiles Ghostscript, which turns PostScript figures into PDF. The engines and xdvipdfmx start it as they
   do elsewhere, but `system.c` hands the command to the host. `figures.ts` in the viewer runs Ghostscript for it, does
-  what the script `epstopdf` does, and keeps the figures for later runs. No other command is run.
+  what the script `epstopdf` does, and keeps the figures for later runs.
+- `engines/mf.sh` compiles Metafont and gftopk, for fonts that TeX Live has only as programs for Metafont. The engines
+  would start the scripts `mktexpk` and `mktextfm` for these. With `include/latexd-scripts.h`, they ask the host instead,
+  and `fonts.ts` in the viewer draws the font, once for all runs. No other command is run.
+- `names.c` lets the programs ask the host where a file is, and `maps.sed` lets them ask for the lines of a font in the
+  font map. Otherwise, each run would read a list of 100,000 files and a map with 31,000 fonts first. The daemon does not
+  answer such questions, so there the engines read the lists of the installed TeX.
 - `engines/biber.sh` compiles Perl with the modules of Biber that have parts in C into one program. It builds Perl for
   this machine first, which writes some of the C code, and changes the configuration with `biber/config.sh`. The parts
   in Perl are those of the installed packages, without their manuals. `biber/lib` replaces modules that call other
@@ -66,10 +75,11 @@ knows exceptions only in their standard form, so `compile.sh` lets npm fetch a n
   tables in C, larger than everything else in Biber together. `biber/tables.pl` writes them into files, and a
   database fetches the one that it needs. `biber/start.pl` loads what every bibliography needs. The memory after that
   is the start of all runs, so only the first one takes longer.
-- `build-tex.mjs` generates the LaTeX formats and puts packages and fonts into packs. The core packs have what the
-  example, `common.tex` and `common-unicode.tex` use. The others are fetched when a document first asks for a file
-  in them. LuaLaTeX prepares every font before its first use. The results for common fonts are in the packs. Words are
-  divided in the languages for which TeX Live has patterns installed here.
+- `build-tex.mjs` generates the LaTeX formats and puts packages and fonts into packs, which it compresses: GitHub Pages
+  allows a site 1 GB, and this one takes about 930 MB. It names the large packages and families of fonts that are
+  left out. The core packs have what the example, `common.tex` and `common-unicode.tex` use. The others are fetched
+  when a document first asks for a file in them. LuaLaTeX prepares every font before its first use. The results for
+  common fonts are in the packs. Words are divided in the languages for which TeX Live has patterns installed here.
 - `web/apps/viewer/src/lib/tex/system.ts` is the operating system that the engine sees. It hands out project
   files line by line, so the engine never holds text that it has not used yet. In the daemon,
   `crates/tex-native-session/src/portable` does this.

@@ -80,7 +80,7 @@ export class Figures {
 }
 
 /** The words of a command. Those with special characters are in quotes. */
-function wordsOf(command: string) {
+export function wordsOf(command: string) {
   return Array.from(command.matchAll(/(?:'[^']*'|"[^"]*"|[^\s'"])+/g), ([word]) => word.replace(/'([^']*)'|"([^"]*)"/g, "$1$2"));
 }
 

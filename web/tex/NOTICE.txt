@@ -11,6 +11,8 @@ These programs of TeX Live 2023 are compiled for WebAssembly:
     dvips-*.wasm                            dvips                               public domain, and GPL, version 2 or later,
                                                                                 for the changes that make it use kpathsea
     bibtex-*.wasm                           BibTeX                              Knuth's license for TeX
+    mf-*.wasm                               Metafont                            Knuth's license for TeX
+    gftopk-*.wasm                           GFtoPK of METAFONTware              its source states no conditions
 
 This one runs Biber 2.19 (Artistic License 2.0):
 
@@ -26,7 +28,7 @@ later), and LuaTeX with HarfBuzz, Graphite2 and zziplib (LGPL, version 2 or late
 libxml2 (MIT), btparse (LGPL, version 2 or later), sombok (Artistic License or GPL) and the compiled parts of modules
 that have the license of Perl, of DateTime (Artistic License 2.0) and of List::MoreUtils (Apache License 2.0).
 Ghostscript is linked with FreeType, libpng, zlib, libjpeg of the Independent JPEG Group and Little CMS (MIT). The
-packs core-gs-*.txt and gs-*.txt hold its parts in PostScript, its color profiles and its fonts, those of URW++ (AGPL,
+packs core-gs-*.pack and gs-*.pack hold its parts in PostScript, its color profiles and its fonts, those of URW++ (AGPL,
 version 3, with an exception for documents that use them) and Droid Sans Fallback (Apache License 2.0). The complete
 source code is that of the source packages of Ubuntu 24.04:
 
@@ -54,14 +56,15 @@ and of the packages with names that end with -perl in this list,
 together with the scripts and the code that connects it to a browser and remembers pictures, in this project.
 The scripts there also make the changes to these programs. The main loop of TeX tells when it has read a line,
 xdvipdfmx goes on without a picture that it cannot convert, and XeTeX reads a list of fonts instead of asking fontconfig.
+The programs also ask the browser where files are and which lines of the font map they need.
 
     https://github.com/seo-rii/latexd/tree/main/web/tex
     https://github.com/seo-rii/latexd/blob/main/crates/tex-native-session/shim/images.h
 
-The *.txt files hold LaTeX packages and fonts of TeX Live and data of ICU, one file after another. index.json says
-where each one is. The packages are unmodified and come with their own licenses, most often the LaTeX Project Public
-License. The license of a package is stated in its files and at https://ctan.org. The packs core-biber-*.txt and
-perl-*.txt hold Biber and Perl modules of Ubuntu 24.04. Their manuals are left out, and some modules are replaced by
+The *.pack files hold LaTeX packages and fonts of TeX Live and data of ICU, one file after another. They are compressed
+with deflate (RFC 1951). index.json says which files each one has. The packages are unmodified and come with their own licenses, most often the LaTeX Project Public
+License. The license of a package is stated in its files and at https://ctan.org. The packs core-biber-*.pack and
+perl-*.pack hold Biber and Perl modules of Ubuntu 24.04. Their manuals are left out, and some modules are replaced by
 those in web/tex/biber/lib. perl-copyright.txt has the authors and licenses.
 
 These programs are separate from latexd, which starts them and reads the files that they write.

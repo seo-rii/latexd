@@ -11,10 +11,12 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { deflateRaw } from "node:zlib";
 
 import { TexEngine } from "../apps/viewer/src/lib/tex/engine.ts";
 import { PROGRAMS } from "../apps/viewer/src/lib/tex/programs.ts";
-import { PROJECT, runTex } from "../apps/viewer/src/lib/tex/system.ts";
+import { FONTS, NAMES, PROJECT, runTex } from "../apps/viewer/src/lib/tex/system.ts";
 
 const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const settings = path.join(web, "tex");
@@ -25,35 +27,49 @@ if (!engine) {
 }
 
 /**
- * Packages and font families with more than this many bytes are left out, apart from the listed
- * packages and the fonts that every document may use.
+ * Packages and font families with more than this many bytes are left out, apart from the listed ones and
+ * the fonts that every document may use.
  */
-const LARGE_PACKAGE = 700_000;
-const LARGE_PACKAGES = new Set([
-  "babel", "base", "beamer", "biblatex", "caption", "circuitikz", "dehyph-exptl", "doclicense", "glossaries", "hyperref",
-  "hyph-utf8",
-  "koma-script", "l3kernel", "libertine", "lualibs", "luaotfload", "mhchem", "pdfx", "pgf", "pgfplots", "polyglossia",
-  "ucs", "unicode-data", "xypic"
-]);
+const LARGE_PACKAGE = 6_000_000;
+const LARGE_PACKAGES = new Set(["circuitikz", "hyph-utf8", "luaotfload"]);
 /** Directories with programs for the command line that are written in Lua. */
 const LUA_PROGRAMS = new Set([
   "checkcites", "context", "getmap", "glossaries", "l3build", "luafindfont", "luaotfload", "lwarp", "texdoc", "texfindpkg",
   "texlive"
 ]);
-const LARGE_FONTS = 2_000_000;
-const LARGE_FONT_FAMILIES = new Set([
-  "cabin", "fontawesome5", "inter", "libertine", "libertinust1math", "mathabx-type1", "mnsymbol", "nanumtype1", "newpx", "newtx", "newtxsf",
-  "stix", "stix2-type1", "tipa", "txfonts"
+const LARGE_FONTS = 25_000_000;
+const LARGE_FONT_FAMILIES = new Set(["nanumtype1"]);
+/** Other large families of which the site only has what most documents in Latin script use. */
+const REDUCED_FONT_FAMILIES = new Set(["alegreya", "fira", "lato", "montserrat", "noto", "roboto"]);
+const RARE_ENCODINGS = /-(ly1|t2[abc]|t5|x2|lgr|qx|ot2|cs|l7x|il2|texnansi)(--?\w+)?\.(tfm|vf)$/i;
+/** Hardly any document asks for this encoding, and it would take 12 MB. */
+const UNUSED_ENCODING = /-ly1(--?\w+)?\.(tfm|vf)$/i;
+/** A document has to ask for these weights. */
+const RARE_WEIGHTS = /-(Hairline|Thin|ExtraLight|Light|Medium|Semi[bB]old|Heavy|ExtraBold|Black)(It|Italic)?(-.*)?\.\w+$/;
+/** The usual shapes of the font that LaTeX takes for Greek letters in text. The other ones take 65 MB. */
+const GREEK_FONTS = /\/cbfonts\/g(rm[ino]|rx[in]|smn|sxn|ttn)\d+\.(pfb|tfm)$/;
+/** Metafont draws the fonts that TeX Live has in no other form. Of those too, large families are left out. */
+const LARGE_SOURCES = 500_000;
+/** The initials of `yfonts`, and what other fonts for Metafont share. */
+const WANTED_SOURCES = new Set(["gothic", "cm", "modes", "sauter", "symbols"]);
+/**
+ * Smaller families that would still take 75 MB. They have runes, Ethiopic, the styles of old books, or letters
+ * for which documents name other fonts.
+ */
+const RARE_FONT_FAMILIES = new Set([
+  "allrunes", "coelacanth", "drm", "ethiop-t1", "garamond-libre", "inter", "ipaex-type1", "opentype/coelacanth",
+  "opentype/drm", "opentype/gnu-freefont", "truetype/ektype-tanka"
 ]);
 /** OpenType and TrueType fonts are not reduced to a few encodings, and few documents use most families. */
-const LARGE_OUTLINES = 3_000_000;
+const LARGE_OUTLINES = 10_000_000;
 const LARGE_OUTLINE_FAMILIES = new Set([
-  ...["cm-unicode", "ebgaramond", "fira", "gnu-freefont", "kpfonts-otf", "libertine", "libertinus-fonts", "lm",
-    "newcomputermodern", "plex", "sourcesanspro", "stix2-otf", "tex-gyre"].map((name) => `opentype/${name}`),
-  "truetype/dejavu"
+  "opentype/fandol", "opentype/fira", "opentype/gentium-tug", "opentype/lato", "opentype/newcomputermodern"
 ]);
-/** The Korean fonts that packages choose on their own. */
-const KOREAN_FONTS = /\/unfonts-core\/Un(Batang|Dotum)(Bold)?\.ttf$/;
+/** The Korean fonts that packages choose on their own, and the usual styles of large families. */
+const COMMON_OUTLINES = new RegExp([
+  "/unfonts-core/Un(Batang|Dotum)(Bold)?\\.ttf$", "/inter/Inter-(Regular|Italic|Bold|BoldItalic)\\.otf$",
+  "/(alegreya|roboto|noto)/[^/]*-(Regular|Italic|Bold|BoldItalic|Medium|Light)\\.(otf|ttf)$"
+].join("|"));
 /** Packages whose fonts every document may use. */
 const FONT_PACKAGES = "texlive-base texlive-latex-base texlive-latex-recommended texlive-fonts-recommended cm-super cm-super-minimal lmodern tex-gyre".split(" ");
 /** Files next to packages that only other engines and programs read. */
@@ -65,6 +81,7 @@ const TYPES = {
   metapost: /\.(mp|mpxl)$/,
   // LuaTeX looks for modules there. Everything else is a program.
   scripts: /\.lua$/,
+  metafont: /\.(mf|ini)$/,
   dvips: /\.(pro|enc|map|cfg|pfb)$|^config[^/]*$/
 };
 /** Where Debian keeps Perl modules, in the order of the search. */
@@ -133,7 +150,7 @@ function collect() {
   for (const root of roots) {
     for (const kind of [
       "tex/latex", "tex/xelatex", "tex/lualatex", "tex/generic", "tex/xetex", "tex/luatex", "tex/plain", "bibtex",
-      "dvips", "metapost", "scripts"
+      "dvips", "metafont", "metapost", "scripts"
     ]) {
       const directory = path.join(root, kind);
       if (!existsSync(directory)) {
@@ -180,15 +197,15 @@ function collect() {
       }
       for (const [file, absolute, size] of walk(directory)) {
         const name = `fonts/${kind}/${file}`;
-        if (!TYPES.fonts.test(file)) {
+        if (!TYPES.fonts.test(file) || UNUSED_ENCODING.test(file)) {
           continue;
         }
         const parts = file.split("/");
         const family = parts[Math.min(1, parts.length - 2)] ?? "";
-        const isCommon = common.has(name);
+        const isCommon = common.has(name) || GREEK_FONTS.test(name);
         const outline = /^fonts\/(opentype|truetype)\//.test(name);
         const key = outline ? `${kind}/${family}` : family;
-        fonts.push({ name, absolute, size, key, outline, isCommon: outline ? KOREAN_FONTS.test(name) : isCommon });
+        fonts.push({ name, absolute, size, key, outline, isCommon: outline ? COMMON_OUTLINES.test(name) : isCommon });
         if (outline || !isCommon) {
           familySizes.set(key, (familySizes.get(key) ?? 0) + size);
         }
@@ -198,15 +215,47 @@ function collect() {
   const left = new Set();
   for (const { name, absolute, size, key, outline, isCommon } of fonts) {
     const [limit, listed] = outline ? [LARGE_OUTLINES, LARGE_OUTLINE_FAMILIES] : [LARGE_FONTS, LARGE_FONT_FAMILIES];
-    if (isCommon || familySizes.get(key) <= limit || listed.has(key)) {
+    const reduced = !outline && REDUCED_FONT_FAMILIES.has(key) && !RARE_ENCODINGS.test(name) && !RARE_WEIGHTS.test(name);
+    const small = familySizes.get(key) <= limit && !RARE_FONT_FAMILIES.has(key);
+    if (isCommon || small || listed.has(key) || reduced) {
       offer(name, absolute, size);
     } else {
       left.add(key);
     }
   }
-  console.log(`large font families that were left out: ${[...left].join(", ")}`);
+  for (const [family, sources] of metafontFamilies(fonts)) {
+    if (sources.reduce((sum, { size }) => sum + size, 0) <= LARGE_SOURCES || WANTED_SOURCES.has(family)) {
+      sources.forEach(({ name, absolute, size }) => offer(name, absolute, size));
+    } else {
+      left.add(family);
+    }
+  }
+  console.log(`font families that were left out: ${[...left].join(", ")}`);
   console.log(`large packages that were left out: ${leftOut.join(", ")}`);
   return files;
+}
+
+/** The sources for Metafont in the directories that have a font without outlines. */
+function metafontFamilies(fonts) {
+  const stem = (name) => path.basename(name).replace(/\.\w+$/, "");
+  const map = readFileSync(execFileSync("kpsewhich", ["pdftex.map"], { encoding: "utf8" }).trim(), "latin1");
+  const drawn = new Set(map.match(/^[^%\s]\S*/gm));
+  const metrics = new Set();
+  for (const { name } of fonts) {
+    (name.endsWith(".vf") ? drawn : metrics).add(stem(name));
+  }
+  const families = new Map();
+  for (const root of roots.map((root) => path.join(root, "fonts/source")).filter((root) => existsSync(root))) {
+    for (const [file, absolute, size] of walk(root)) {
+      if (/\.(mf|cal|cmn|gen|mac|map|uni|xtr)$/.test(file)) {
+        const directory = path.dirname(file);
+        families.set(directory, [...(families.get(directory) ?? []), { name: `fonts/source/${file}`, absolute, size }]);
+      }
+    }
+  }
+  return Array.from(families, ([directory, sources]) => [path.basename(directory), sources]).filter(([family, sources]) => (
+    WANTED_SOURCES.has(family) || sources.some(({ name }) => metrics.has(stem(name)) && !drawn.has(stem(name)))
+  ));
 }
 
 let perlLicenses = "";
@@ -273,7 +322,7 @@ const generate = (name, content) => {
   files.set(name, { size: bytes.length });
 };
 generate("/cnf/texmf.cnf", readFileSync(path.join(settings, "texmf.cnf")));
-const MODULES = ["pdftex", "xetex", "xdvipdfmx", "luahbtex", "dvips", "bibtex", "biber", "gs"];
+const MODULES = ["pdftex", "xetex", "xdvipdfmx", "luahbtex", "dvips", "mf", "gftopk", "bibtex", "biber", "gs"];
 for (const name of MODULES.filter((name) => name !== "biber" && name !== "gs")) {
   generate(`/bin/${name}`, "");
 }
@@ -390,6 +439,13 @@ for (const [program, recipe] of Object.entries(PROGRAMS)) {
   }
   generate(`/texmf-var/web2c/${program}.fmt`, dumped);
 }
+const base = runTex(module("mf"), library, {
+  arguments: ["/bin/mf", "-ini", "-progname=mf", "-interaction=nonstopmode", "mf.ini"], environment, inputs: new Map(), now: Date.now()
+});
+if (base.exitCode !== 0) {
+  throw new Error(`cannot prepare Metafont:\n${base.terminal.slice(-2000)}`);
+}
+generate("/texmf-var/web2c/mf.base", base.outputs.get(`${PROJECT}/mf.base`));
 refresh();
 
 /** Builds documents, and returns what LuaTeX has written about their fonts. */
@@ -473,19 +529,8 @@ const publish = (name, extension, bytes) => {
   return file;
 };
 const contents = (name) => generated.get(name) ?? readFileSync(files.get(name).absolute);
-// Web servers compress text, so the packs are named as if they were text.
 const packs = [];
-const addPack = (label, names) => {
-  const listed = [];
-  for (const name of names) {
-    if (listed.at(-1)?.[0] !== path.dirname(name)) {
-      listed.push([path.dirname(name), []]);
-    }
-    listed.at(-1)[1].push(path.basename(name), files.get(name).size);
-  }
-  const bytes = Buffer.concat(names.map(contents));
-  packs.push({ name: publish(label, "txt", bytes), size: bytes.length, directories: listed });
-};
+const addPack = (label, names) => packs.push({ label, names });
 const cores = Object.fromEntries(Object.keys(PROGRAMS).map((program) => [program, []]));
 for (const programs of new Set(Array.from(users.values(), String))) {
   for (const program of programs.split(",")) {
@@ -521,11 +566,29 @@ for (const [key, names] of groups) {
   }
   addPack(key, pack);
 }
+// GitHub allows a site only 1 GB, and servers do not compress every kind of file. So the page inflates the packs.
+const compress = promisify(deflateRaw);
+const written = [];
+const writePacks = async (waiting) => {
+  for (const [index, { label, names }] of waiting) {
+    const directories = [];
+    for (const name of names) {
+      if (directories.at(-1)?.[0] !== path.dirname(name)) {
+        directories.push([path.dirname(name), []]);
+      }
+      directories.at(-1)[1].push(path.basename(name), files.get(name).size);
+    }
+    const bytes = await compress(Buffer.concat(names.map(contents)), { level: 9 });
+    written[index] = { name: publish(label, "pack", bytes), size: bytes.length, directories };
+  }
+};
+const waiting = packs.entries();
+await Promise.all(Array.from({ length: 4 }, () => writePacks(waiting)));
 const modules = Object.fromEntries(MODULES.map((name) => {
   const bytes = readFileSync(path.join(engine, `${name}.wasm`));
   return [name, { name: publish(name, "wasm", bytes), size: bytes.length }];
 }));
-writeFileSync(path.join(output, "index.json"), JSON.stringify({ modules, environment, cores, packs }));
+writeFileSync(path.join(output, "index.json"), JSON.stringify({ modules, environment: { ...environment, LATEXD_NAMES: NAMES, LATEXD_MAP: FONTS }, cores, packs: written }));
 // For the daemon, which looks for engines under these names.
 mkdirSync(path.join(output, "engines"));
 for (const name of readdirSync(path.join(engine, "daemon"))) {
@@ -534,10 +597,10 @@ for (const name of readdirSync(path.join(engine, "daemon"))) {
 writeFileSync(path.join(output, "README.txt"), readFileSync(path.join(settings, "NOTICE.txt")));
 writeFileSync(path.join(output, "perl-copyright.txt"), perlLicenses);
 writeFileSync(path.join(output, "ghostscript-copying.txt"), readFileSync(path.join(engine, "gs/COPYING")));
-const total = packs.reduce((sum, pack) => sum + pack.size, 0);
-console.log(`${files.size} files in ${packs.length} packs, ${(total / 1e6).toFixed(1)} MB`);
+const total = written.reduce((sum, pack) => sum + pack.size, 0);
+console.log(`${files.size} files in ${written.length} packs, ${(total / 1e6).toFixed(1)} MB`);
 for (const [program, core] of Object.entries(cores)) {
   const { engine: name, title } = PROGRAMS[program] ?? { engine: program, title: program === "gs" ? "Ghostscript" : "Biber" };
-  const size = core.reduce((sum, pack) => sum + packs[pack].size, modules[name].size);
+  const size = core.reduce((sum, pack) => sum + written[pack].size, modules[name].size);
   console.log(`${title} starts with ${(size / 1e6).toFixed(1)} MB`);
 }

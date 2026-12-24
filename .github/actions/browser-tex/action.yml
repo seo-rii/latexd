@@ -25,7 +25,10 @@ runs:
           texlive-fonts-recommended texlive-fonts-extra texlive-plain-generic texlive-pstricks texlive-metapost \
           texlive-lang-korean texlive-lang-european texlive-lang-french texlive-lang-german \
           texlive-lang-italian texlive-lang-portuguese texlive-lang-spanish texlive-lang-greek \
-          texlive-lang-cyrillic texlive-lang-czechslovak texlive-lang-polish \
+          texlive-lang-cyrillic texlive-lang-czechslovak texlive-lang-polish texlive-lang-arabic texlive-lang-chinese \
+          texlive-lang-other latex-cjk-chinese-arphic-gbsn00lp latex-cjk-chinese-arphic-gkai00mp \
+          latex-cjk-chinese-arphic-bsmi00lp latex-cjk-chinese-arphic-bkai00mp latex-cjk-japanese-wadalab \
+          latex-cjk-korean \
           texlive-xetex texlive-luatex biber cm-super lmodern tex-gyre \
           fonts-lmodern fonts-texgyre fonts-texgyre-math texlive-fonts-extra-links fontconfig
 
