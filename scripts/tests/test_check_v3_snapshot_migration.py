@@ -38,7 +38,7 @@ EXPECTED_RESULTS = {
     },
     "pre_reader_envelope_to_candidate": {
         "accepted": True,
-        "replay_safe": True,
+        "replay_safe": False,
         "output": "R",
     },
     "candidate_versioned_envelope": {
@@ -48,7 +48,7 @@ EXPECTED_RESULTS = {
     },
     "candidate_supported_muskip_capability_envelope": {
         "reuse": "hit",
-        "replay_safe": True,
+        "replay_safe": False,
         "output": "[2.5mu][3mu][3mu]",
     },
     "supported_muskip_envelope_to_pre_reader": {

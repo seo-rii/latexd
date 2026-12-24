@@ -16,6 +16,9 @@ from typing import Any
 
 
 DEFAULT_BASELINE = "00c8ee3"
+# A checkpoint is replayed only if the VM hash in its metadata is that of the attached snapshot. The
+# pre-reader hashed the members of the state in another order, and the muskip document replaces the
+# snapshot without a new hash. Both are readable, and the document is built again from its source.
 EXPECTED_PRE_READER_RESULTS = {
     "raw_field_only": {
         "accepted": True,
@@ -51,7 +54,7 @@ EXPECTED_PRE_READER_RESULTS = {
     },
     "pre_reader_envelope_to_candidate": {
         "accepted": True,
-        "replay_safe": True,
+        "replay_safe": False,
         "output": "R",
     },
     "candidate_versioned_envelope": {
@@ -61,7 +64,7 @@ EXPECTED_PRE_READER_RESULTS = {
     },
     "candidate_supported_muskip_capability_envelope": {
         "reuse": "hit",
-        "replay_safe": True,
+        "replay_safe": False,
         "output": "[2.5mu][3mu][3mu]",
     },
     "supported_muskip_envelope_to_pre_reader": {
