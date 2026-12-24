@@ -20,7 +20,7 @@ every edit is typeset from the start there. See
 [the decision and its measurements](./docs/adr-native-engine-checkpoints.md).
 
 The [viewer on GitHub Pages](https://seorii.page/latexd/) does the same without
-any installation, with pdfTeX, XeTeX, LuaTeX, BibTeX, and Biber compiled for WebAssembly.
+any installation, with pdfTeX, XeTeX, LuaTeX, dvips, BibTeX, and Biber compiled for WebAssembly.
 
 The internal compiler needs no TeX installation. It can process a growing subset
 of arXiv-like projects, but it remains a structured compatibility renderer
@@ -51,8 +51,8 @@ tracked in [`docs/math-rendering-plan.md`](./docs/math-rendering-plan.md).
 - Browser preview shell with WebSocket updates and source-preview bridge flows.
 - Incremental previews with unmodified TeX engines, including BibTeX and biber,
   that show finished pages while a slow build is still running.
-- Browser-only editor and preview with pdfLaTeX, XeLaTeX, LuaLaTeX, BibTeX, Biber,
-  and the packages of TeX Live in WebAssembly.
+- Browser-only editor and preview with pdfLaTeX, XeLaTeX, LuaLaTeX, LaTeX with dvips, BibTeX,
+  Biber, and the packages of TeX Live in WebAssembly.
 - Internal TeX lexer, token model, VM, mini LaTeX bootstrap, semantic aux scan,
   Document IR, page layout, and structured PDF/SVG output.
 - Checkpoint and page-reuse infrastructure for incremental rebuild work.
@@ -115,10 +115,9 @@ curl.exe --create-dirs --output-dir "$env:LOCALAPPDATA/latexd/engines" -O "https
 
 The first is for pdfLaTeX and for LaTeX with dvips, the second for LuaLaTeX, and the last three are for XeLaTeX.
 `engines/` next to the daemon and the directory in `LATEXD_ENGINES` work as well.
-[`web/tex`](./web/tex) tells how to compile them. Without an engine, with MiKTeX, and for
-documents that start other programs, the installed engine typesets every edit from the
-start. On macOS, that is also so for XeLaTeX with fonts that need Core Text, which are those
-without OpenType tables.
+[`web/tex`](./web/tex) tells how to compile them. Without an engine and with MiKTeX, the
+installed engine typesets every edit from the start. On macOS, that is also so for XeLaTeX with
+fonts that need Core Text, which are those without OpenType tables.
 
 ## Quick Start
 
@@ -139,6 +138,14 @@ from `00README`, or from the sources when there is none:
 
 ```bash
 cargo run --release -p latexd -- serve --root path/to/paper
+```
+
+A document can only start the programs that TeX Live allows, such as `makeindex` and the
+`latexminted` of `minted` 3. Some packages, such as older versions of `minted`, need more. If
+you trust the document, let it run any command:
+
+```bash
+cargo run --release -p latexd -- serve --root path/to/paper --shell-escape
 ```
 
 Run the daemon against the bundled sample project with the internal compiler:

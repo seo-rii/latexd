@@ -71,7 +71,10 @@ Creative Commons licenses:
 - `scripts/check_native_papers.py` makes 18 kinds of edits, such as words, formulas,
   citations, figures, images, bibliographies, and the preamble, and compares incremental
   and clean PDFs byte for byte. The `Papers` workflow runs it every week for all papers,
-  and for some of them when a pull request changes the engine sessions.
+  and for some of them when a pull request changes the engine sessions. On macOS and Windows,
+  it also takes the manuals in
+  [`lualatex-manuals.json`](../fixtures/arxiv-oracle/lualatex-manuals.json) from CTAN, because
+  papers rarely need LuaLaTeX.
 - `scripts/check_native_preview.py` edits papers under a running daemon, compares every
   published page with the complete PDF by pixels, and reports when the edited page became
   visible and when the build was published. With `--references` it also compares the

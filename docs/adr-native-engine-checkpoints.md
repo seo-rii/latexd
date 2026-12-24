@@ -81,6 +81,21 @@ and the font, color, and width where it stands. All are forgotten when the pream
 file, or a line with a definition changes. This only makes drafts. The document itself is
 always typeset by an engine that knows nothing of this.
 
+### Programs that a document starts
+
+TeX Live lets every document start a few programs, such as `makeindex`, `repstopdf`, and
+`latexminted`. The user can allow all commands with `latexd serve --shell-escape`, which `minted`
+before its version 3 needs, for example. A project cannot ask for this itself.
+
+The engine does not see which files another program reads. A program that TeX Live allows works on
+files that TeX has written or looked for before, so all files that TeX has only looked for count as
+read when such a program starts. For other commands, that is each file of the project that TeX has
+not read itself, and each that the command names. When one of them changes, the run continues from a
+checkpoint before the command, and a checkpoint behind a command never comes back once its input
+has changed, because the files that the command wrote are gone. What a program writes
+is kept for the next pass, which runs if TeX has looked for one of these files. Commands end with
+the run that has started them.
+
 ### Alternatives
 
 - **Complete the internal engine.** For most papers it is years away.
@@ -119,8 +134,7 @@ The same rules for passes, drafts, and images apply as on Linux.
 The daemon uses the packages, fonts, and settings of the installed TeX Live, and only the
 engines are those of TeX Live 2023. The first document waits for nothing: until the engine
 is compiled and has its LaTeX format, which happens once, documents are typeset with the
-installed engine. A document that starts another program, such as `kpsewhich` through
-`\input|`, goes back to the installed engine too. BibTeX and biber are always the installed ones.
+installed engine. BibTeX, biber, and the programs that a document starts are always the installed ones.
 `xdvipdfmx` runs like the engines, because the installed one would compress all images and
 convert all figures again after each edit. For figures it starts the installed Ghostscript. The
 installed `xdvipdfmx` takes over when it cannot convert a document.
@@ -152,7 +166,8 @@ under the GPL. All of these are separate programs next to the daemon and the vie
 
 The decision was made with the 48 papers above. The checks below also use 44 more papers,
 chosen in the same way with another seed. Those for other engines and for BibLaTeX
-[follow below](#papers-for-other-engines). All are listed in
+[follow below](#papers-for-other-engines), and [so do manuals](#manuals-for-lualatex) that were written for LuaLaTeX.
+All papers are listed in
 [`native-papers.json`](../fixtures/arxiv-oracle/native-papers.json). The first 92 build with
 the number of pages that the PDFs on arXiv have.
 
@@ -268,6 +283,18 @@ daemon's own engines, which ran on Linux here:
 | LaTeX with dvips, 25 papers | 100 | 0.89 and 2.2 | 14.3 | 2.0 |
 | LuaLaTeX, 10 papers | 40 | 2.4 and 9.9 | 15.6 | 11.7 |
 
+We also compared the number of pages with the PDFs on arXiv, for all 82 papers. 78 have the same
+number. For two, the PDF on arXiv is made of two documents, and the pages of both together are as
+many. The other two papers come with a bibliography from a newer version of BibLaTeX than the
+installed one, and without the database. They have two pages less.
+
+Under the running daemon, 84 of the papers for all engines got three edits each, or fewer if
+they have little text. We compared each page of the preview with the complete PDF by pixels
+again: in 243 edits with 5,662 pages, none was wrong. This found two mistakes, which are
+corrected now. The daemon did not split a PDF with references to objects that do not exist, and
+the tool that draws the pages for this check could not draw some of the fonts, for which it now
+asks a second one.
+
 The browser's engine got up to three edits of each paper in Node.js. All were identical to clean
 builds again. The last row has the papers with BibLaTeX, two of them for XeLaTeX, without the
 `.bbl` files that they come with, so that Biber runs:
@@ -277,6 +304,7 @@ builds again. The last row has the papers with BibLaTeX, two of them for XeLaTeX
 | XeLaTeX, 38 papers | 111 | 0.94 and 2.6 | 1.3 and 4.0 | 12.2 | 6.8 |
 | pdfLaTeX with BibLaTeX, 19 papers | 57 | 0.43 and 0.65 | 0.96 and 2.3 | 3.8 | 7.9 |
 | LuaLaTeX, 10 papers | 30 | 1.1 and 5.9 | 2.8 and 11.3 | 38.8 | 17.7 |
+| LaTeX with dvips, 25 papers | 75 | 1.2 and 2.2 | 1.3 and 2.5 | 7.0 | 4.1 |
 | With Biber, 17 papers | 51 | 0.46 and 0.68 | 1.0 and 2.0 | 2.8 | 8.1 |
 
 LuaLaTeX needs the most memory. In a paper with fonts for Chinese, Japanese, and Korean, the
@@ -291,6 +319,34 @@ an edit of a paper with 48 of them takes 0.8 to 1.3 seconds, and a clean build 7
 Windows, the installed `xdvipdfmx` would compress all images again. For one paper that takes 28
 seconds on Linux. With the daemon's own, a whole edit takes 3.4 to 4.1. There, checkpoints of
 XeTeX also ended whenever the daemon wrote its list of fonts again, even without a change.
+
+### Manuals for LuaLaTeX
+
+The papers for LuaLaTeX above were written for XeLaTeX. Documents that run Lua code are
+the manuals of packages for LuaLaTeX in TeX Live. We took 48 of them. 28 could be used: the others
+need fonts or files that were not installed, or other programs, one was not finished after ten
+minutes, and three give another PDF each time, also without latexd. Each got six edits, and up to
+three in the browser's engine:
+
+| Seconds | Edits | Median and 90% | Longest | First build, median |
+| --- | --- | --- | --- | --- |
+| Installed LuaLaTeX | 168 | 0.69 and 2.8 | 14.4 | 3.8 |
+| Engine for macOS and Windows | 168 | 1.2 and 4.6 | 20.5 | 5.9 |
+| Browser engine in Node.js | 66 | 1.0 and 3.9 | 9.0 | 10.3 |
+
+With the installed engine, all edits were identical to clean builds. The engine for macOS and
+Windows ran on Linux, where we could compare it with clean builds of the installed LuaLaTeX. 162
+edits were identical. The other six are of one manual that prints the date with `os.date`, which
+this engine takes from the fixed time of the comparison. In the browser's engine, 22 of the
+manuals have text for these edits, and all were identical to clean builds of the same engine. One
+more makes no PDF there, because its font is not on the site.
+
+None of the papers uses MetaPost, and this had hidden a mistake: it did not work at all in
+LuaTeX as WebAssembly, in the browser and for macOS and Windows. It fills its tables inside of
+assertions, and these were left out when it was compiled. The manuals also showed that this
+LuaTeX could not read archives, that the site had neither the files of MetaPost nor the modules
+in `scripts`, that the index was missing in builds without checkpoints, and that an archive
+could change unnoticed on Linux.
 
 ### On macOS and Windows
 
@@ -314,7 +370,17 @@ checkpoint, and the others started at the beginning. In milliseconds:
 | 2611.40558, dvips | 2,048 and 2,658 | 3,266 | 2,306 and 2,624 | 3,256 |
 
 2611.39048 makes a tagged PDF, for which this version of LaTeX does much more than that of 2023:
-one pass takes 16 seconds on Windows. LuaLaTeX runs there only with small documents.
+one pass takes 16 seconds on Windows, and about a third of it comes behind the last page, where
+LaTeX writes the structure of the document. The daemon shows the edited page long before. On
+Linux, with the same TeX Live, it came after 0.7 to 0.8 seconds with the installed engine and
+after 1.4 to 2.2 with that for macOS and Windows, and the document after 12 to 24 and 23 to 44.
+The first build took 67 and 127. Before, the daemon could not split a tagged PDF of this version
+into pages, because each page refers to the structure of the whole document.
+
+With TeX Live 2026, 19 of 20 manuals for LuaLaTeX build with the engine for macOS and Windows, on
+Linux. All 114 edits were identical to clean builds of this engine. On the systems themselves, the
+workflow takes the ten manuals in
+[`lualatex-manuals.json`](../fixtures/arxiv-oracle/lualatex-manuals.json).
 
 The papers are not in the repository. To repeat the checks:
 
@@ -331,17 +397,17 @@ The [`Papers`](../.github/workflows/papers.yml) workflow runs the first check ev
 - A document that reads the size or time of a file with `\pdffilesize` or
   `\pdffilemoddate`, without reading the file, does not notice when it changes.
 - The engine comes from the arXiv manifest, then from a `% !TeX program` line, then from
-  packages in the main file that pdfLaTeX rejects, such as `fontspec`. A document for
-  `latex` and dvips, such as one with PSTricks, is recognized only by the first two.
+  packages and options in the main file that pdfLaTeX rejects, such as `fontspec`, `luacode`,
+  `pstricks`, or `dvips`. One that is loaded by a file or class of the project is not noticed.
 - Recorded pictures are those in the environments `tikzpicture`, `tikzcd`, `circuitikz`,
   `quantikz`, and `forest`, and those of `\tikz`. LaTeX with dvips has none. Pages behind other
   slow parts, such as large tables, still have to wait. In the browser, a new edit waits until
   the engine has finished the picture that it is drawing or recording.
-- Shell escape stays restricted to the programs that TeX Live allows by default, such as the
-  one that converts PostScript figures. Documents that need more (`minted` before its
-  version 3, for example) build only if they ship the generated files. On macOS and Windows,
-  and in the browser, only PostScript figures are converted without the installed engine.
-- LuaLaTeX was only measured with papers that were written for other engines, and on macOS and
-  Windows only with small documents. In the browser, it takes the longest and needs the most memory.
+- In the browser, a document can start no programs, apart from the conversion of PostScript
+  figures. `minted` works there only with the files that it has generated elsewhere.
+- With `--shell-escape`, a command that reads files outside of the project, or data from the
+  network, is not repeated when these change.
+- We found no papers for LuaLaTeX, so it was measured with manuals and with papers for XeLaTeX.
+  In the browser, it takes the longest and needs the most memory.
 - The preview requires the same packages as a build on the command line. Missing
   packages are reported as diagnostics.
