@@ -89,6 +89,9 @@ pub struct EngineCommand {
     pub recorder: Utf8PathBuf,
     /// Whether the document may run any command. The arguments have to say so too.
     pub unrestricted: bool,
+    /// Whether the recorder output can lack files that were read. LuaTeX leaves out archives and what
+    /// `io.lines` reads.
+    pub hides_reads: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -1176,7 +1179,7 @@ impl EngineSession {
         }
     }
 
-    /// Tells which files the user has written. Commands of the document can read them.
+    /// Tells which files the user has written. Commands and Lua code of the document can read them.
     pub fn set_project<'a>(&mut self, paths: impl Iterator<Item = &'a Utf8PathBuf>) {
         self.project = Arc::new(paths.cloned().collect());
     }
@@ -1979,7 +1982,15 @@ impl EngineSession {
             subprocesses: true,
             log: Arc::new(ReadLog {
                 // Nobody knows the commands, so there may have been one.
-                assumed: files_of_commands(&[""], &entries, &self.inputs(files)),
+                assumed: files_of_commands(
+                    &[""],
+                    &entries,
+                    &RunInputs {
+                        files: files.clone(),
+                        project: (self.command.unrestricted || self.command.hides_reads)
+                            .then(|| self.project.clone()),
+                    },
+                ),
                 commanded: self.command.unrestricted,
                 entries,
                 existing: Some(files.clone()),
@@ -2331,6 +2342,7 @@ mod tests {
                 directory: Utf8PathBuf::new(),
                 recorder: "main.fls".into(),
                 unrestricted: false,
+                hides_reads: false,
             };
             EngineSession::start(Utf8Path::new("/"), command, SessionLimits::default()).unwrap()
         };

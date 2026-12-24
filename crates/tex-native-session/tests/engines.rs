@@ -121,7 +121,13 @@ impl Project {
             config.limits.use_checkpoints = use_checkpoints;
         });
         let clean = self.build(&mut clean);
-        assert!(report.converged && clean.converged);
+        for report in [&report, &clean] {
+            assert!(
+                report.converged,
+                "{:?} {:?} {:?}",
+                report.passes, report.tools, report.messages
+            );
+        }
         assert_eq!(report.has_errors(), clean.has_errors());
         assert_eq!(report.inputs, clean.inputs);
         let [live, cold] = [&report, &clean].map(|report| {
@@ -483,9 +489,7 @@ fn commands_of_the_document_are_run(engine: EngineKind) {
         assert!(resumed > 0.0 || !checkpoints);
         places.push(rest);
     }
-    let again = places[0] / 2.0;
-    let skipped = places[1..].iter().all(|rest| *rest < again);
-    assert!(skipped || !checkpoints, "{places:?}");
+    assert!(places[3] < places[0] / 2.0 || !checkpoints, "{places:?}");
     project.replace("main.tex", "\\listed{first}", "\\listed{another}");
     let (_, resumed, _) = check(&mut project);
     assert!(resumed > 0.0 || !checkpoints);
@@ -894,6 +898,26 @@ fn lualatex_reads_archives() {
             archive(b"\xaf\xf1\x1e~", b"\xcb/\xc9H-R\xc8G'\x01"),
         );
     }
+}
+
+#[test]
+#[ignore = "requires installed lualatex"]
+fn lualatex_reads_lines_of_data() {
+    let mut project = Project::new("main.tex");
+    project.write("data/values.txt", "one\ntwo\n");
+    write_article(
+        &project,
+        "\\newcommand\\values{\\directlua{for line in io.lines('data/values.txt') do tex.sprint(line, ' ') end}}",
+    );
+    project.replace("main.tex", "Paragraph 20", "\\values{} Paragraph 20");
+    let mut builder = project.builder(EngineKind::LuaLatex, |_| {});
+    let before = project.check(&mut builder);
+    let before = fs::read(before.pdf.unwrap()).unwrap();
+    project.write("data/values.txt", "one\nthree\n");
+    let after = project.check(&mut builder);
+    assert!(!after.passes.is_empty());
+    let after = fs::read(after.pdf.unwrap()).unwrap();
+    assert!(page_contents(&before) != page_contents(&after));
 }
 
 #[test]

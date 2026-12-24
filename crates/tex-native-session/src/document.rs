@@ -255,6 +255,7 @@ impl DocumentBuilder {
             recorder: config.directory.join(format!("{stem}.fls")),
             directory: config.directory.clone(),
             unrestricted: config.shell_escape,
+            hides_reads: config.engine == EngineKind::LuaLatex,
         };
         let mut session = EngineSession::start(mirror.root(), command, config.limits.clone())?;
         if let Some(epoch) = config.epoch {
@@ -322,13 +323,11 @@ impl DocumentBuilder {
         let changed = self.mirror.sync(sources)?;
         self.session.note_changes(&changed, self.mirror.files());
         self.session.note_edits(&changed, &before);
-        if self.config.shell_escape {
-            self.session.set_project(self.mirror.project().keys());
-            // A command can have looked for a new file.
-            if changed.iter().any(|path| !before.contains_key(path)) {
-                self.session.reset();
-                self.last = None;
-            }
+        self.session.set_project(self.mirror.project().keys());
+        // A command can have looked for a new file.
+        if self.config.shell_escape && changed.iter().any(|path| !before.contains_key(path)) {
+            self.session.reset();
+            self.last = None;
         }
         self.session.check_installed_files();
         if !changed.is_empty()
@@ -432,7 +431,11 @@ impl DocumentBuilder {
             };
             self.session.adopt(&mut run, self.mirror.files(), settled);
             self.session.note_changes(&updated, self.mirror.files());
-            converged = run.log.mismatches(self.mirror.files()).is_empty();
+            let mismatches = run.log.mismatches(self.mirror.files());
+            converged = mismatches.is_empty();
+            if passes.len() == self.config.max_passes && !converged {
+                tracing::warn!(?mismatches, "the document changes in every pass");
+            }
             let produced = run.written.contains(&native);
             self.finished = Some((run.log.clone(), run.total));
             expected = Some(run.total + self.conversion / 2);
