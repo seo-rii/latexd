@@ -14,7 +14,7 @@ use camino::{Utf8Path, Utf8PathBuf};
 
 use crate::{
     diagnostics::{Message, Severity, parse_transcript},
-    figures::Lent,
+    figures::{LIFE, Lent},
     mirror::{FileMap, Mirror, SourceFile},
     platform,
     session::{
@@ -926,11 +926,15 @@ impl DocumentBuilder {
             }
             for (program, arguments) in steps {
                 let mut command = Command::new(program);
-                let mut lent = None;
+                // A program that is stopped does not delete its temporary files.
+                let lent = figures.lend().ok();
+                if let Some(lent) = &lent {
+                    command.env("TMPDIR", lent.folder());
+                }
                 if *program == "xdvipdfmx" {
-                    lent = figures.lend().ok();
-                    if let Some(lent) = &lent {
-                        lent.show(&mut command);
+                    if lent.is_some() {
+                        // It also finds the figures there.
+                        command.args(["-I", LIFE]);
                     }
                     // It can read past the end of large object streams in figures. That is harmless
                     // where glibc puts them between other data, and not in pages of their own.

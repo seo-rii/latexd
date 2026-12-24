@@ -77,7 +77,9 @@ test("the example is typeset by pdfTeX, and edits continue from a checkpoint", a
   await expect(page.getByText("Undefined control sequence")).toHaveCount(0);
 });
 
-test("a long document shows an edit before all pages are typeset", async ({ page }) => {
+test("a long document shows an edit before all pages are typeset", async ({ page, browserName }) => {
+  // Long enough for the page to show something early. See `playwright.wasm.config.ts` about Firefox.
+  const steps = browserName === "firefox" ? 200_000 : 600_000;
   await open(page);
   const parts = Array.from({ length: 14 }, (_, index) => `\\section{Part ${index}}\nText ${index} of the paper.\n\\slow\n\\clearpage`);
   await page.locator('input[accept*=".zip"]').setInputFiles({
@@ -85,7 +87,7 @@ test("a long document shows an edit before all pages are typeset", async ({ page
     mimeType: "text/x-tex",
     buffer: Buffer.from(paper(parts.join("\n")).replace("\\begin", [
       "\\newcount\\steps",
-      "\\newcommand{\\slow}{\\steps=0 \\loop\\ifnum\\steps<200000 \\advance\\steps by 1 \\repeat}",
+      `\\newcommand{\\slow}{\\steps=0 \\loop\\ifnum\\steps<${steps} \\advance\\steps by 1 \\repeat}`,
       "\\begin"
     ].join("\n")))
   });

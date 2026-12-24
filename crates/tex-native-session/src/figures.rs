@@ -7,7 +7,6 @@
 use std::{
     fs, io,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 /// Longer than any session, in hours.
@@ -45,13 +44,7 @@ impl Converted {
 }
 
 impl Lent {
-    /// Tells xdvipdfmx where they are.
-    pub fn show(&self, converter: &mut Command) {
-        converter
-            .env("TMPDIR", self.folder.path())
-            .args(["-I", LIFE]);
-    }
-
+    /// The folder for temporary files, where xdvipdfmx looks for the figures.
     pub fn folder(&self) -> &Path {
         self.folder.path()
     }

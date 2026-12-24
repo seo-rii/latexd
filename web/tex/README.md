@@ -76,10 +76,10 @@ knows exceptions only in their standard form, so `compile.sh` lets npm fetch a n
   database fetches the one that it needs. `biber/start.pl` loads what every bibliography needs. The memory after that
   is the start of all runs, so only the first one takes longer.
 - `build-tex.mjs` generates the LaTeX formats and puts packages and fonts into packs, which it compresses: GitHub Pages
-  allows a site 1 GB, and this one takes about 930 MB. It names the large packages and families of fonts that are
+  allows a site 1 GB, and this one takes about 945 MB. It names the large packages and families of fonts that are
   left out. The core packs have what the example, `common.tex` and `common-unicode.tex` use. The others are fetched
   when a document first asks for a file in them. LuaLaTeX prepares every font before its first use. The results for
-  common fonts are in the packs. Words are divided in the languages for which TeX Live has patterns installed here.
+  common fonts and the usual Korean ones are in the packs. Words are divided in the languages for which TeX Live has patterns installed here.
 - `web/apps/viewer/src/lib/tex/system.ts` is the operating system that the engine sees. It hands out project
   files line by line, so the engine never holds text that it has not used yet. In the daemon,
   `crates/tex-native-session/src/portable` does this.

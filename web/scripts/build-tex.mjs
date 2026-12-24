@@ -67,9 +67,16 @@ const LARGE_OUTLINE_FAMILIES = new Set([
 ]);
 /** The Korean fonts that packages choose on their own, and the usual styles of large families. */
 const COMMON_OUTLINES = new RegExp([
-  "/unfonts-core/Un(Batang|Dotum)(Bold)?\\.ttf$", "/inter/Inter-(Regular|Italic|Bold|BoldItalic)\\.otf$",
+  "/unfonts-(core/Un(Batang|Dotum|Graphic|Dinaru|Pilgi)(Bold|Light)?|extra/Un(Taza|Yetgul))\\.ttf$", "/inter/Inter-(Regular|Italic|Bold|BoldItalic)\\.otf$",
   "/(alegreya|roboto|noto)/[^/]*-(Regular|Italic|Bold|BoldItalic|Medium|Light)\\.(otf|ttf)$"
 ].join("|"));
+/** LuaLaTeX needs seconds to prepare these fonts for their first use. What it makes is in packs of its own. */
+const PREPARED = [
+  "\\usepackage{kotex}",
+  ...["TeX Gyre Termes", "TeX Gyre Pagella", "TeX Gyre Heros", "Libertinus Serif", "STIX Two Text"].map((family) => (
+    `\\usepackage{fontspec}\\setmainfont{${family}}`
+  ))
+];
 /** Packages whose fonts every document may use. */
 const FONT_PACKAGES = "texlive-base texlive-latex-base texlive-latex-recommended texlive-fonts-recommended cm-super cm-super-minimal lmodern tex-gyre".split(" ");
 /** Files next to packages that only other engines and programs read. */
@@ -480,6 +487,14 @@ learn(await build("lualatex", [{
 // The browser would have to fetch all fonts to make the index again.
 generate("/texmf-var/tex/luatex/luaotfload.conf", "[db]\n  update-live = false\n");
 refresh();
+console.log("preparing fonts for LuaLaTeX");
+learn(await build("lualatex", PREPARED.map((preamble) => ({
+  "main.tex": Buffer.from([
+    `\\documentclass{article}${preamble}\\begin{document}`,
+    ...["\\rmfamily", "\\sffamily"].map((family) => `${family} a\\textbf{b}\\textit{c}\\textbf{\\textit{d}} 가\\textbf{나}`),
+    "\\end{document}"
+  ].join("\n"))
+}))));
 
 // Documents with BibLaTeX start with these parts of Biber.
 used.clear();
