@@ -360,8 +360,8 @@ None of the papers uses MetaPost, and this had hidden a mistake: it did not work
 LuaTeX as WebAssembly, in the browser and for macOS and Windows. It fills its tables inside of
 assertions, and these were left out when it was compiled. The manuals also showed that this
 LuaTeX could not read archives, that the site had neither the files of MetaPost nor the modules
-in `scripts`, that the index was missing in builds without checkpoints, and that an archive
-could change unnoticed on Linux.
+in `scripts`, that the index was missing in builds without checkpoints, and that an archive could change
+unnoticed.
 
 ### On macOS and Windows
 
