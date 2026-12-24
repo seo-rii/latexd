@@ -10,12 +10,14 @@ const paper = (body: string) => [
 ].join("\n");
 
 let problems: string[] = [];
+// Firefox runs exceptions in this form, but advises to use the newer one, which older browsers do not know.
+const NOT_A_PROBLEM = /WebAssembly exception handling 'try' instruction is deprecated/;
 
 test.beforeEach(({ page }) => {
   problems = [];
   page.on("pageerror", (error) => problems.push(error.message));
   page.on("console", (message) => {
-    if (["error", "warning"].includes(message.type())) {
+    if (["error", "warning"].includes(message.type()) && !NOT_A_PROBLEM.test(message.text())) {
       problems.push(message.text());
     }
   });

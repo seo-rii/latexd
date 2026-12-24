@@ -12,11 +12,15 @@ const hasTex = existsSync(path.join(viewerRoot, ".svelte-kit/output/client/tex/i
 export default defineConfig({
   testDir: "./test",
   testMatch: hasTex ? "tex-mode.spec.ts" : "browser-mode.spec.ts",
-  timeout: hasTex ? 60_000 : 30_000,
+  timeout: hasTex ? 120_000 : 30_000,
+  // The Firefox of Playwright has no optimizing compiler for WebAssembly, so engines take four times as long.
+  expect: { timeout: hasTex ? 20_000 : 5_000 },
   workers: 1,
+  projects: (hasTex ? ["chromium", "firefox", "webkit"] as const : ["chromium"] as const).map((browserName) => ({
+    name: browserName, use: { browserName }
+  })),
   use: {
     baseURL: "http://127.0.0.1:4390/latexd/",
-    browserName: "chromium",
     headless: true,
     trace: "on-first-retry"
   },

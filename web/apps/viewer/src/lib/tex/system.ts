@@ -7,6 +7,7 @@
  */
 
 import type { ImageStore } from "./images.ts";
+import { pagesOf, restorePages } from "./memory.ts";
 
 /** Read-only files that are not part of the project, such as LaTeX packages. */
 export interface TexLibrary {
@@ -112,8 +113,6 @@ const FILETYPE = { character: 2, directory: 3, regular: 4 };
 export const SOURCE = /\.(tex|ltx|bbl|aux|toc|lof|lot|out|sty|cls|cfg|def|clo|fd|bbx|cbx|lbx|txt|tikz|pgf|ind|gls)$/i;
 /** Files of one run that the next one reads. */
 export const CARRIED = /\.(aux|toc|lof|lot|out|nav|snm|vrb|loa|lol|bcf|run\.xml|thm)$/;
-const PAGE = 65536;
-const EMPTY_PAGE = new Uint8Array(PAGE);
 /** The folder that the engine is started in. */
 export const PROJECT = "/work";
 /** Folders with a file for each name of a package or font, which says where it is, and for each font, which has
@@ -266,14 +265,9 @@ class System {
   }
 
   private save(): Checkpoint {
-    const { buffer } = this.engine.memory;
     // Most of the memory is the same as before, so checkpoints share it. Each page is an array of its
     // own, which goes away with the last checkpoint that needs it.
-    const memory = Array.from({ length: buffer.byteLength / PAGE }, (_, page) => {
-      const current = new Uint8Array(buffer, page * PAGE, PAGE);
-      const previous = this.lastMemory?.[page] ?? EMPTY_PAGE;
-      return samePage(previous, current) ? previous : current.slice();
-    });
+    const memory = pagesOf(this.engine.memory, this.lastMemory ?? []);
     this.lastMemory = memory;
     return {
       memory,
@@ -297,13 +291,7 @@ class System {
   }
 
   private restore(from: Checkpoint) {
-    const { memory } = this.engine;
-    const pages = memory.buffer.byteLength / PAGE;
-    if (from.memory.length > pages) {
-      memory.grow(from.memory.length - pages);
-    }
-    const target = new Uint8Array(memory.buffer);
-    from.memory.forEach((page, index) => target.set(page, index * PAGE));
+    restorePages(this.engine.memory, from.memory);
     this.lastMemory = from.memory;
     this.stack = from.stack;
     this.engine.__stack_pointer.value = from.stack;
@@ -861,17 +849,6 @@ export function resolve(path: string) {
 function sameBytes(left: Uint8Array, right: Uint8Array, length: number) {
   for (let index = 0; index < length; index += 1) {
     if (left[index] !== right[index]) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function samePage(left: Uint8Array, right: Uint8Array) {
-  const a = new BigInt64Array(left.buffer, left.byteOffset, PAGE / 8);
-  const b = new BigInt64Array(right.buffer, right.byteOffset, PAGE / 8);
-  for (let index = 0; index < a.length; index += 1) {
-    if (a[index] !== b[index]) {
       return false;
     }
   }

@@ -406,10 +406,10 @@ jobs:
       - name: Compare incremental builds with clean builds
         run: pnpm -C web --filter @latexd/viewer-app test:tex
 
-      - name: Install Chromium
-        run: pnpm -C web --filter @latexd/viewer-app exec playwright install --with-deps chromium
+      - name: Install Chromium, Firefox and WebKit
+        run: pnpm -C web --filter @latexd/viewer-app exec playwright install --with-deps chromium firefox webkit
 
-      - name: Edit papers in the browser
+      - name: Edit papers in the browsers
         run: pnpm -C web test:e2e:wasm
 
   component-diff:

@@ -13,6 +13,7 @@ import { bibliographyMessages, messagesOf } from "../src/lib/tex/engine.ts";
 import { onItsOwnPage, usesGhostscript } from "../src/lib/tex/figures.ts";
 import { ImageStore } from "../src/lib/tex/images.ts";
 import { inflate, PackedLibrary, type TexIndex } from "../src/lib/tex/library.ts";
+import { pagesOf, restorePages } from "../src/lib/tex/memory.ts";
 import { changesPictures, firstPlace, placeOf } from "../src/lib/tex/pictures.ts";
 import { discover, folderOf, programOf, usesBiber } from "../src/lib/tex/programs.ts";
 import { decode, encode, entriesOf, isEditable, isIgnored } from "../src/lib/tex/project.ts";
@@ -529,4 +530,32 @@ test("Ghostscript is expected for figures that have no other form", () => {
   assert.equal(usesGhostscript(["main.tex", "a.eps"]), true);
   assert.equal(usesGhostscript(["main.tex", "a.eps", "a.pdf", "b.EPS", "b-eps-converted-to.pdf"]), false);
   assert.equal(usesGhostscript(["main.tex", "a.pdf"]), false);
+});
+
+test("copies of an engine's memory share the pages that are the same", () => {
+  const PAGE = 65536;
+  const memory = new WebAssembly.Memory({ initial: 4 });
+  const write = (at: number, value: number) => { new Uint8Array(memory.buffer)[at] = value; };
+  write(5, 1);
+  write(2 * PAGE + 9, 2);
+  const one = pagesOf(memory, []);
+  assert.equal(one.length, 4);
+  assert.equal(one[1], one[3], "empty pages are the same array");
+  assert.deepEqual([one[0][5], one[2][9]], [1, 2]);
+
+  write(5, 3);
+  write(2 * PAGE - 1, 4);
+  memory.grow(1);
+  write(4 * PAGE, 5);
+  const before = new Uint8Array(memory.buffer).slice();
+  const two = pagesOf(memory, one);
+  assert.deepEqual(new Uint8Array(memory.buffer), before, "the memory stays as it is");
+  assert.deepEqual([two[0][5], two[1][PAGE - 1], two[4][0]], [3, 4, 5]);
+  assert.equal(two[2], one[2]);
+  assert.equal(two[3], one[3]);
+  assert.deepEqual([one[0][5], one[1][PAGE - 1]], [1, 0], "the older copy stays as it is");
+
+  const other = new WebAssembly.Memory({ initial: 2 });
+  restorePages(other, two);
+  assert.deepEqual(new Uint8Array(other.buffer), before);
 });

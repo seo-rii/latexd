@@ -87,6 +87,8 @@ knows exceptions only in their standard form, so `compile.sh` lets npm fetch a n
 - `web/apps/viewer/src/lib/tex/engine.ts` decides when to take checkpoints and which one still fits the
   edited project, and runs TeX and BibTeX or Biber until the references are settled. A long build shows its finished
   pages early. `drafts.ts` decides when, and a copy of the engine that is told to end the document there writes them.
+  `memory.ts` copies the memory of an engine for a checkpoint. It looks for the pages that are new with a few lines of
+  WebAssembly, because loops in JavaScript take up to 20 times as long in some browsers.
 - `web/apps/viewer/src/lib/tex/pictures.ts` keeps TikZ pictures that take long. When nothing else is to do, they are
   recorded with `crates/tex-native-session/tex/pictures.tex`, and then a draft shows all pages before the engine
   draws the pictures again.
@@ -97,5 +99,9 @@ version of the project, for which it stops the running build.
 ## Tests
 
 `pnpm -C web --filter @latexd/viewer-app test:tex` edits the example with every program and compares each result with
-a complete build, byte by byte. `pnpm -C web test:e2e:wasm` uses the page in Chromium. It tests the internal compiler instead
-when there is no `static/tex`.
+a complete build, byte by byte. `pnpm -C web test:e2e:wasm` uses the page in Chromium, Firefox and WebKit, which Safari has.
+Add `--project chromium` for a single one. It tests the internal compiler in Chromium instead when there is no `static/tex`.
+
+The engines throw exceptions in the older form of WebAssembly, which all browsers run. Firefox logs a warning about it.
+`compile.sh` also makes engines with the newer form, for the daemon. The Firefox of Playwright has no optimizing compiler
+for WebAssembly, so it takes about four times as long as the released one.
