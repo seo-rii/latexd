@@ -134,7 +134,8 @@ pnpm -C web build
 ```
 
 Preview a paper with the installed TeX engine. The engine and the main file come
-from `00README`, or from the sources when there is none:
+from `00README`, or from the sources when there is none. A line such as
+`% !TeX program = xelatex` at the top of the document chooses the engine as well:
 
 ```bash
 cargo run --release -p latexd -- serve --root path/to/paper

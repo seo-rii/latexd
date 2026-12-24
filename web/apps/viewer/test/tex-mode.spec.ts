@@ -186,6 +186,25 @@ for (const [name, title, preamble, body] of [
   });
 }
 
+test("the program changes when a package needs another one", async ({ page }) => {
+  await open(page);
+  await page.locator('input[accept*=".zip"]').setInputFiles({
+    name: "paper.zip",
+    mimeType: "application/zip",
+    buffer: Buffer.from(zip({
+      "main.tex": text(paper("An old sentence.").replace("\\begin", () => "\\usepackage{house}\n\\begin")),
+      "house.sty": text("\\RequirePackage{fontspec}\n")
+    }))
+  });
+  await expect(pages(page)).toContainText("An old sentence.", { timeout: 45_000 });
+  await expect(page.getByLabel("Program")).toHaveText(/Automatic \(XeLaTeX\)/);
+  await expect(status(page)).toHaveText(/^Typeset in /);
+  await caretBehind(page, "An old");
+  await page.keyboard.type(" but good");
+  await expect(pages(page)).toContainText("An old but good sentence.");
+  await expect(status(page)).toHaveText(/^Updated in .*, continuing at line \d+/);
+});
+
 test("a document with PSTricks is typeset by LaTeX with dvips", async ({ page }) => {
   await open(page);
   await page.locator('input[accept*=".zip"]').setInputFiles({

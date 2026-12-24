@@ -446,3 +446,56 @@ async fn native_drafts_show_the_edited_page_before_the_build_ends() {
         "the published preview is untouched"
     );
 }
+
+#[tokio::test]
+#[ignore = "requires installed pdflatex, xelatex, latex, dvips and ghostscript"]
+async fn native_builds_change_to_the_engine_that_a_package_needs() {
+    let source = |text: &str| {
+        let pages = (0..6)
+            .map(|index| format!("Page {index} of the {text}.\n\\newpage\n"))
+            .collect::<String>();
+        format!(
+            "\\documentclass{{article}}\n\\usepackage{{house}}\n\\begin{{document}}\n{pages}\
+             \\end{{document}}\n"
+        )
+    };
+    // The document does not show what this file loads.
+    let mut daemon = Daemon::start(&[
+        ("main.tex", &source("first text")),
+        ("house.sty", "\\RequirePackage{fontspec}\n"),
+    ]);
+    let banner = |daemon: &Daemon, rev: u64| {
+        let transcript = daemon.state.build_root.join(format!("rev-{rev}/main.log"));
+        let transcript = fs::read_to_string(transcript).unwrap();
+        transcript.split(',').next().unwrap().to_owned()
+    };
+    daemon.save("main.tex", &source("first text"));
+    let first = daemon.committed().await;
+    assert_eq!(banner(&daemon, first.rev), "This is XeTeX");
+    assert!(first.diagnostics.is_empty(), "{:?}", first.diagnostics);
+
+    // The next build does not try the other engine again.
+    daemon.save("main.tex", &source("second text"));
+    let second = daemon.committed().await;
+    assert_eq!(banner(&daemon, second.rev), "This is XeTeX");
+    #[cfg(target_os = "linux")]
+    {
+        let meta = daemon.build_meta(second.rev);
+        let resumed = meta["native"]["passes_us"][0][0].as_u64();
+        assert!(resumed.is_some_and(|resumed| resumed > 0), "{meta}");
+    }
+
+    // Another setup may need another engine.
+    daemon.save("house.sty", "\\RequirePackage[dvips]{hyperref}\n");
+    let third = daemon.committed().await;
+    let transcript = daemon
+        .state
+        .build_root
+        .join(format!("rev-{}/main.log", third.rev));
+    let transcript = fs::read_to_string(transcript).unwrap();
+    assert!(transcript.contains("Output written on main.dvi"));
+    assert!(third.diagnostics.is_empty(), "{:?}", third.diagnostics);
+    daemon.save("house.sty", "\\RequirePackage{hyperref}\n");
+    let last = daemon.committed().await;
+    assert_eq!(banner(&daemon, last.rev), "This is pdfTeX");
+}

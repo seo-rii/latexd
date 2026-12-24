@@ -40,11 +40,79 @@ pub(crate) fn installed_engine(mode: CompilerMode) -> Option<EngineKind> {
         .then_some(engine)
 }
 
+/// The engine that a document needs, if `engine` has said that it cannot typeset it.
+fn needed_engine(transcript: &[u8], engine: EngineKind) -> Option<CompilerMode> {
+    // TeX breaks lines anywhere.
+    let mut said = String::from_utf8_lossy(transcript).into_owned();
+    said.retain(|character| !character.is_whitespace());
+    let says = |texts: &[&str]| texts.iter().any(|text| said.contains(text));
+    let for_both = says(&[
+        "packagerequireseitherXeTeX",
+        "XeTeXorLuaTeXisrequired",
+        "Cannotberunwithpdf",
+    ]);
+    let for_luatex = says(&[
+        "LuaTeXisrequired",
+        "LuaLaTeXismandatory",
+        "\\ifnum\\luatexversion",
+    ]);
+    match engine {
+        EngineKind::PdfLatex if for_both => Some(CompilerMode::XeLatex),
+        EngineKind::PdfLatex | EngineKind::XeLatex if for_luatex => Some(CompilerMode::LuaLatex),
+        EngineKind::PdfLatex
+            if says(&["XeTeXisrequired", "packagerequiresXeTeX", "onlywithXeTeX"]) =>
+        {
+            Some(CompilerMode::XeLatex)
+        }
+        EngineKind::PdfLatex
+            if says(&[
+                "WrongDVImodedriveroption`dvips'",
+                "WrongDVImodedriveroption`hypertex'",
+                "Unknowngraphicsextension:.EPS.",
+                "Unknowngraphicsextension:.ps.",
+            ]) =>
+        {
+            Some(CompilerMode::LatexDvipsPs2Pdf)
+        }
+        _ => None,
+    }
+}
+
+/// Changes when the document may need another engine than before.
+fn setup_of(request: &CompileRequest, sources: &[SourceFile]) -> Result<blake3::Hash> {
+    let mut setup = blake3::Hasher::new();
+    let main =
+        fs::read(request.root.join(&request.toplevel)).context("failed to read the document")?;
+    let begin = b"\\begin{document}";
+    let preamble = main.windows(begin.len()).position(|text| text == begin);
+    setup.update(request.build_root.as_str().as_bytes());
+    setup.update(request.toplevel.as_str().as_bytes());
+    setup.update(&main[..preamble.unwrap_or(main.len())]);
+    for file in sources {
+        if matches!(file.path.extension(), Some("sty" | "cls")) {
+            let hash = match file.hash {
+                Some(hash) => hash,
+                None => blake3::hash(&fs::read(&file.source)?),
+            };
+            setup.update(file.path.as_str().as_bytes());
+            setup.update(hash.as_bytes());
+        }
+    }
+    Ok(setup.finalize())
+}
+
+#[derive(Default)]
+struct Sessions {
+    active: Option<ActiveDocument>,
+    /// The engine for a document that does not tell it, and the setup that needs it.
+    discovered: Option<(blake3::Hash, EngineKind)>,
+}
+
 /// The engine session of the most recently compiled document. It outlives each
 /// build, because its checkpoints are what makes the next build incremental.
 #[derive(Clone, Default)]
 pub(crate) struct NativeEngines {
-    active: Arc<Mutex<Option<ActiveDocument>>>,
+    sessions: Arc<Mutex<Sessions>>,
     /// Whether documents may run any command.
     pub shell_escape: bool,
 }
@@ -134,45 +202,68 @@ impl NativeEngines {
         context: &NativeContext,
     ) -> Result<NativeOutcome, NativeFailure> {
         let sources = project_sources(&request.root, &request.toplevel, context)?;
-        let key = DocumentKey {
-            build_root: request.build_root.clone(),
-            toplevel: request.toplevel.clone(),
-            directory: if request.manifest.compile_from_root {
-                Utf8PathBuf::new()
-            } else {
-                request
-                    .toplevel
-                    .parent()
-                    .map(Utf8Path::to_owned)
-                    .unwrap_or_default()
-            },
-            engine,
-            day: local_epoch() / 86_400,
-        };
+        let setup = request
+            .manifest
+            .compiler_is_assumed
+            .then(|| setup_of(request, &sources))
+            .transpose()?;
         // A panicking build leaves nothing worth resuming.
-        let mut active = self.active.lock().unwrap_or_else(|poisoned| {
-            let mut active = poisoned.into_inner();
-            *active = None;
-            active
+        let mut sessions = self.sessions.lock().unwrap_or_else(|poisoned| {
+            let mut sessions = poisoned.into_inner();
+            sessions.active = None;
+            sessions
         });
-        if active.as_ref().is_none_or(|document| document.key != key) {
-            *active = None;
-            *active = Some(ActiveDocument::start(key, self.shell_escape)?);
-        }
-        let document = active.as_mut().context("engine session is missing")?;
-        let (report, draft_pages) = build_with_drafts(document, request, context, &sources);
-        let report = match report {
-            Ok(report) => report,
-            Err(RunError::Cancelled) => return Err(NativeFailure::Cancelled),
-            Err(error) => {
-                let message = error.to_string();
-                return Err(NativeFailure::Failed {
-                    message,
-                    diagnostics: Vec::new(),
-                });
-            }
+        let mut engine = match sessions.discovered {
+            Some((known, engine)) if Some(known) == setup => engine,
+            _ => engine,
         };
-        publish(document, request, pdf_path, context, &draft_pages, &report)
+        loop {
+            let key = DocumentKey {
+                build_root: request.build_root.clone(),
+                toplevel: request.toplevel.clone(),
+                directory: if request.manifest.compile_from_root {
+                    Utf8PathBuf::new()
+                } else {
+                    request
+                        .toplevel
+                        .parent()
+                        .map(Utf8Path::to_owned)
+                        .unwrap_or_default()
+                },
+                engine,
+                day: local_epoch() / 86_400,
+            };
+            let active = &mut sessions.active;
+            if active.as_ref().is_none_or(|document| document.key != key) {
+                *active = None;
+                *active = Some(ActiveDocument::start(key, self.shell_escape)?);
+            }
+            let document = active.as_mut().context("engine session is missing")?;
+            let (report, draft_pages) = build_with_drafts(document, request, context, &sources);
+            let report = match report {
+                Ok(report) => report,
+                Err(RunError::Cancelled) => return Err(NativeFailure::Cancelled),
+                Err(error) => {
+                    let message = error.to_string();
+                    return Err(NativeFailure::Failed {
+                        message,
+                        diagnostics: Vec::new(),
+                    });
+                }
+            };
+            if let Some(setup) = setup
+                && report.has_errors()
+                && let Ok(transcript) = fs::read(document.transcript())
+                && let Some(needed) = needed_engine(&transcript, engine)
+                && let Some(other) = installed_engine(needed)
+            {
+                tracing::info!(?needed, "the document needs another engine");
+                sessions.discovered = Some((setup, other));
+                engine = other;
+                continue;
+            }
+            return publish(document, request, pdf_path, context, &draft_pages, &report);
+        }
     }
 }
 
@@ -308,6 +399,14 @@ impl ActiveDocument {
             _workspace: workspace,
         })
     }
+
+    fn transcript(&self) -> Utf8PathBuf {
+        let stem = self.key.toplevel.file_stem().unwrap_or("main");
+        self.builder
+            .workspace()
+            .join(&self.key.directory)
+            .join(format!("{stem}.log"))
+    }
 }
 
 fn publish(
@@ -321,9 +420,7 @@ fn publish(
     let rev_dir = request.build_root.join(format!("rev-{}", request.rev));
     let workspace = document.builder.workspace();
     let stem = request.toplevel.file_stem().unwrap_or("main");
-    let transcript = workspace
-        .join(&document.key.directory)
-        .join(format!("{stem}.log"));
+    let transcript = document.transcript();
     if transcript.exists() {
         fs::copy(&transcript, rev_dir.join(format!("{stem}.log")))
             .context("failed to keep the engine transcript")?;
@@ -586,4 +683,64 @@ fn line_starts(text: &str) -> Vec<u32> {
     );
     starts.push(text.len() as u32 + 1);
     starts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn engines_tell_when_a_document_is_for_another_one() {
+        use {CompilerMode as Mode, EngineKind as Engine};
+        for (engine, said, needed) in [
+            (
+                Engine::PdfLatex,
+                "fontspec.sty:45: Fatal Package\n fontspec Error: The fontspec package requires either XeTeX or\n(fontspec)                      LuaTeX.",
+                Some(Mode::XeLatex),
+            ),
+            (
+                Engine::PdfLatex,
+                "unicode-math.sty:40: Packa\nge unicode-math Error: Cannot be run with pdftex!\n(unicode-math)                Use XeLaTeX or LuaLaTeX instead.",
+                Some(Mode::XeLatex),
+            ),
+            (
+                Engine::PdfLatex,
+                "xeCJK.sty:43: Critical Package \nxeCJK Error: The xeCJK package requires XeTeX to function.",
+                Some(Mode::XeLatex),
+            ),
+            (
+                Engine::PdfLatex,
+                "* XeTeX is required to compile this document.\n* Sorry!",
+                Some(Mode::XeLatex),
+            ),
+            (
+                Engine::PdfLatex,
+                "piton.sty:56: Critical Package\n piton Error: LuaLaTeX is mandatory.",
+                Some(Mode::LuaLatex),
+            ),
+            (
+                Engine::XeLatex,
+                "luacode.sty:51: Package luac\node Error: LuaTeX is required for this package. Aborting..",
+                Some(Mode::LuaLatex),
+            ),
+            (
+                Engine::PdfLatex,
+                "hyperref.sty:4062: Package hyp\nerref Error: Wrong DVI mode driver option `dvips',\n(hyperref)                because pdfTeX or LuaTeX is running in PDF mode.",
+                Some(Mode::LatexDvipsPs2Pdf),
+            ),
+            (
+                Engine::PdfLatex,
+                "main.tex:9: LaTeX Error: Unknown graphics extension: .EPS.",
+                Some(Mode::LatexDvipsPs2Pdf),
+            ),
+            (
+                Engine::PdfLatex,
+                "main.tex:9: Undefined control sequence.",
+                None,
+            ),
+            (Engine::LuaLatex, "l.55 \\ifnum\\luatexversion", None),
+        ] {
+            assert_eq!(needed_engine(said.as_bytes(), engine), needed, "{said}");
+        }
+    }
 }

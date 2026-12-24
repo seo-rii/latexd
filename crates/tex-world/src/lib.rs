@@ -72,6 +72,8 @@ pub struct SourceEntry {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectManifest {
     pub compiler: CompilerMode,
+    /// Nothing in the project tells the compiler, so this is only the most likely one.
+    pub compiler_is_assumed: bool,
     pub texlive_version: TexLiveVersion,
     pub compile_from_root: bool,
     pub allow_shell_escape: bool,
@@ -224,12 +226,12 @@ impl ProjectManifest {
         if detected {
             toplevels.push(detect_toplevel(root)?);
         }
-        let compiler = declared_compiler
-            .or_else(|| {
-                let source = read_tex_source_lossy(&root.join(&toplevels[0])).ok()?;
-                declared_program(&source).or_else(|| required_engine(&source))
-            })
-            .unwrap_or_default();
+        let known_compiler = declared_compiler.or_else(|| {
+            let source = read_tex_source_lossy(&root.join(&toplevels[0])).ok()?;
+            declared_program(&source).or_else(|| required_engine(&source))
+        });
+        let compiler_is_assumed = known_compiler.is_none();
+        let compiler = known_compiler.unwrap_or_default();
         let supported_image_exts = raw_manifest
             .as_ref()
             .and_then(|manifest| manifest.supported_image_exts.clone())
@@ -253,6 +255,7 @@ impl ProjectManifest {
         let Some(raw_manifest) = raw_manifest else {
             return Ok(Self {
                 compiler,
+                compiler_is_assumed,
                 texlive_version: TexLiveVersion::default(),
                 compile_from_root,
                 allow_shell_escape: false,
@@ -269,6 +272,7 @@ impl ProjectManifest {
         };
         Ok(Self {
             compiler,
+            compiler_is_assumed,
             texlive_version: raw_manifest
                 .texlive_version
                 .as_ref()

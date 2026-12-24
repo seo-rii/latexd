@@ -5,7 +5,7 @@
   import type { TexMessage } from "./engine.ts";
   import exampleBibliography from "./example/references.bib?raw";
   import exampleDocument from "./example/main.tex?raw";
-  import { isTexProgram, PROGRAMS, programOf, type TexProgram } from "./programs.ts";
+  import { discover, isTexProgram, PROGRAMS, programOf, type Discovered, type TexProgram } from "./programs.ts";
   import { decode, encode, entriesOf, isEditable, isIgnored } from "./project.ts";
   import type { TexPreview, TexResult } from "./protocol.ts";
   import TexEditor from "./TexEditor.svelte";
@@ -48,6 +48,7 @@
   let changedAt = 0;
   /** Whether the pages show the last change. */
   let current = $state(false);
+  let discovered = $state.raw<Discovered | null>(null);
   let edited: { file: string; line: number } | null = null;
   let pause: ReturnType<typeof setTimeout> | undefined;
   let errorPause: ReturnType<typeof setTimeout> | undefined;
@@ -59,7 +60,7 @@
   const errors = $derived(result?.messages.filter(({ severity }) => severity === "error") ?? []);
   const warnings = $derived(result?.messages.filter(({ severity }) => severity === "warning") ?? []);
   const errorLines = $derived(errors.flatMap(({ file, line }) => (file === active && line ? [line] : [])));
-  const wanted = $derived(files[entry] ? programOf(files, entry) : "pdflatex");
+  const wanted = $derived(files[entry] ? programOf(files, entry, discovered) : "pdflatex");
   const program = $derived(choice ?? wanted);
   const title = $derived(entry.replace(/^.*\/|\.[^.]*$/g, ""));
   const pdfUrl = $derived(result?.pdf
@@ -225,6 +226,7 @@
     const request = ++serial;
     const change = changedAt;
     const document = documents;
+    const asked = { files, entry, program, automatic: !choice };
     clearTimeout(errorPause);
     building = true;
     fetching = false;
@@ -245,6 +247,15 @@
         return;
       }
       const broken = next.messages.some(({ severity }) => severity === "error");
+      const found = broken && asked.automatic ? discover(asked.files, asked.entry, next.log, asked.program) : null;
+      if (found) {
+        discovered = found;
+        // A newer build has the wrong program too, and finds that out itself.
+        if (request === serial && !choice) {
+          void build();
+        }
+        return;
+      }
       if (request !== serial) {
         if (next.pdf && !broken) {
           preview = { pdf: next.pdf, complete: true };

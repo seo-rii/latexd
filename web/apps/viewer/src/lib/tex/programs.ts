@@ -61,15 +61,61 @@ export function folderOf(files: Record<string, Uint8Array>, entry: string): stri
   return toplevelsOf(files).includes(entry) ? [] : entry.split("/").slice(0, -1);
 }
 
-/** The same rules as in `crates/tex-world`: a manifest, a comment in the document, or its packages. */
-export function programOf(files: Record<string, Uint8Array>, entry: string): TexProgram {
+/** The program for a document that does not tell it, and the setup that needs it. */
+export type Discovered = { program: TexProgram; setup: unknown[] };
+
+/** The same rules as in `crates/latexd`: what the project tells, what a build has shown, or the most likely one. */
+export function programOf(
+  files: Record<string, Uint8Array>, entry: string, discovered: Discovered | null = null
+): TexProgram {
+  const told = toldProgram(files, entry);
+  if (told || !discovered) {
+    return told ?? "pdflatex";
+  }
+  const setup = setupOf(files, entry);
+  const same = setup.length === discovered.setup.length && setup.every((part, at) => part === discovered.setup[at]);
+  return same ? discovered.program : "pdflatex";
+}
+
+/** Reads in the log of a build with `program` that the document needs another one. */
+export function discover(
+  files: Record<string, Uint8Array>, entry: string, log: string, program: TexProgram
+): Discovered | null {
+  const needed = toldProgram(files, entry) ? null : neededProgram(log, program);
+  return needed && { program: needed, setup: setupOf(files, entry) };
+}
+
+/** A manifest, a comment in the document, or its packages. */
+function toldProgram(files: Record<string, Uint8Array>, entry: string) {
   const { compiler, process } = manifestOf(files);
   const declared = named(String(compiler ?? process?.compiler ?? ""));
-  if (declared) {
-    return declared;
-  }
   const source = files[entry] ? decode(files[entry]).text : "";
-  return declaredIn(source) ?? requiredBy(source) ?? "pdflatex";
+  return declared ?? declaredIn(source) ?? requiredBy(source);
+}
+
+/** What decides about the program. Files are never changed in place. */
+function setupOf(files: Record<string, Uint8Array>, entry: string): unknown[] {
+  const [preamble] = (files[entry] ? decode(files[entry]).text : "").split("\\begin{document}");
+  return [entry, preamble, ...Object.keys(files).filter((name) => /\.(sty|cls)$/.test(name)).sort().map((name) => files[name])];
+}
+
+function neededProgram(log: string, program: TexProgram): TexProgram | null {
+  // TeX breaks lines anywhere.
+  const said = log.replace(/\s+/g, "");
+  if (program === "pdflatex" && /packagerequireseitherXeTeX|XeTeXorLuaTeXisrequired|Cannotberunwithpdf/.test(said)) {
+    return "xelatex";
+  }
+  if (["pdflatex", "xelatex"].includes(program)
+    && /LuaTeXisrequired|LuaLaTeXismandatory|\\ifnum\\luatexversion/.test(said)) {
+    return "lualatex";
+  }
+  if (program !== "pdflatex") {
+    return null;
+  }
+  if (/XeTeXisrequired|packagerequiresXeTeX|onlywithXeTeX/.test(said)) {
+    return "xelatex";
+  }
+  return /WrongDVImodedriveroption`(dvips|hypertex)'|Unknowngraphicsextension:\.(EPS|ps)\./.test(said) ? "latex" : null;
 }
 
 function named(name: string): TexProgram | undefined {

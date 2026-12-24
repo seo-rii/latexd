@@ -81,6 +81,21 @@ and the font, color, and width where it stands. All are forgotten when the pream
 file, or a line with a definition changes. This only makes drafts. The document itself is
 always typeset by an engine that knows nothing of this.
 
+### Which engine
+
+The engine comes from the arXiv manifest, then from a `% !TeX program` line, then from packages and
+options in the main file that pdfLaTeX rejects, such as `fontspec`, `luacode`, `pstricks`, or
+`dvips`. Without any of these, it is pdfLaTeX. When pdfLaTeX then says that a package needs
+another engine, for example because a class of the project loads `fontspec`, the build starts again
+with that one. The daemon keeps it until the preamble, a class, or a package of the project
+changes.
+
+We took 83 of the [papers for other engines](#papers-for-other-engines) without their manifests.
+The main file was found in all of them. The rules above gave 56 another engine than their
+authors had used, always pdfLaTeX, and 48 of these have no errors with it. Five need another
+engine, which they now get. Three have characters that pdfLaTeX does not know, which it reports
+as errors.
+
 ### Programs that a document starts
 
 TeX Live lets every document start a few programs, such as `makeindex`, `repstopdf`, and
@@ -396,9 +411,9 @@ The [`Papers`](../.github/workflows/papers.yml) workflow runs the first check ev
 
 - A document that reads the size or time of a file with `\pdffilesize` or
   `\pdffilemoddate`, without reading the file, does not notice when it changes.
-- The engine comes from the arXiv manifest, then from a `% !TeX program` line, then from
-  packages and options in the main file that pdfLaTeX rejects, such as `fontspec`, `luacode`,
-  `pstricks`, or `dvips`. One that is loaded by a file or class of the project is not noticed.
+- A document that works with several engines and does not tell which one is typeset by
+  pdfLaTeX, so its fonts and pages can differ from what the author sees. A line such as
+  `% !TeX program = xelatex` helps.
 - Recorded pictures are those in the environments `tikzpicture`, `tikzcd`, `circuitikz`,
   `quantikz`, and `forest`, and those of `\tikz`. LaTeX with dvips has none. Pages behind other
   slow parts, such as large tables, still have to wait. In the browser, a new edit waits until

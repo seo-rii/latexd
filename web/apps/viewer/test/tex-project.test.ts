@@ -14,13 +14,38 @@ import { onItsOwnPage, usesGhostscript } from "../src/lib/tex/figures.ts";
 import { ImageStore } from "../src/lib/tex/images.ts";
 import { PackedLibrary } from "../src/lib/tex/library.ts";
 import { changesPictures, firstPlace, placeOf } from "../src/lib/tex/pictures.ts";
-import { folderOf, programOf, usesBiber } from "../src/lib/tex/programs.ts";
+import { discover, folderOf, programOf, usesBiber } from "../src/lib/tex/programs.ts";
 import { decode, encode, entriesOf, isEditable, isIgnored } from "../src/lib/tex/project.ts";
 import type { TexRequest, TexResponse, TexResult } from "../src/lib/tex/protocol.ts";
 import { SyncTex } from "../src/lib/tex/synctex.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 const text = (value: Uint8Array) => new TextDecoder().decode(value);
+
+test("a build shows that a document needs another program", () => {
+  const files = {
+    "main.tex": bytes("\\documentclass{house}\n\\begin{document}x\\end{document}"),
+    "house.cls": bytes("\\LoadClass{article}\\RequirePackage{fontspec}")
+  };
+  const log = "fontspec.sty:45: Fatal Package\n fontspec Error: The fontspec package requires either XeTeX or\n(fontspec) LuaTeX.";
+  const found = discover(files, "main.tex", log, "pdflatex")!;
+  assert.equal(found.program, "xelatex");
+  assert.equal(programOf(files, "main.tex"), "pdflatex");
+  assert.equal(programOf(files, "main.tex", found), "xelatex");
+  const edited = { ...files, "main.tex": bytes("\\documentclass{house}\n\\begin{document}y\\end{document}") };
+  assert.equal(programOf(edited, "main.tex", found), "xelatex");
+  assert.equal(programOf({ ...files, "house.cls": bytes("\\LoadClass{article}") }, "main.tex", found), "pdflatex");
+
+  const needed = (said: string, program: Parameters<typeof discover>[3] = "pdflatex") =>
+    discover(files, "main.tex", said, program)?.program;
+  assert.equal(needed("Package hyp\nerref Error: Wrong DVI mode driver option `dvips',"), "latex");
+  assert.equal(needed("LaTeX Error: Unknown graphics extension: .EPS."), "latex");
+  assert.equal(needed("luacode Error: LuaTeX is required for this package.", "xelatex"), "lualatex");
+  assert.equal(needed("Undefined control sequence."), undefined);
+  // The project says what it wants.
+  const told = { ...files, "main.tex": bytes("% !TeX program = pdflatex\n\\documentclass{house}") };
+  assert.equal(discover(told, "main.tex", log, "pdflatex"), null);
+});
 
 test("the main file is the document that is most likely meant", () => {
   const document = "\\documentclass{article}\n\\begin{document}x\\end{document}";
