@@ -8,7 +8,8 @@
 //! the clean builds, but notes when drafts are ready and keeps the last complete one.
 //! `DIFFERENTIAL_PLAIN=1` makes them without checkpoints, with the installed engine
 //! in any case. `DIFFERENTIAL_START=0.1` edits only the first tenth of the text, so
-//! that a long part of the document follows.
+//! that a long part of the document follows. `DIFFERENTIAL_SHELL_ESCAPE=1` lets the
+//! document run any command.
 
 use std::{
     fs,
@@ -52,6 +53,7 @@ fn main() -> Result<()> {
         if from_root {
             config.directory = Utf8PathBuf::new();
         }
+        config.shell_escape = std::env::var_os("DIFFERENTIAL_SHELL_ESCAPE").is_some();
         config.limits.use_checkpoints = !plain || name == "live";
         config
     };

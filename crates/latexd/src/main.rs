@@ -47,6 +47,9 @@ struct ServeCli {
     editor_bin: Option<String>,
     #[arg(long = "editor-arg")]
     editor_args: Vec<String>,
+    /// Let the document run any command, as packages such as minted need. Only for documents that you trust.
+    #[arg(long)]
+    shell_escape: bool,
 }
 
 #[derive(Debug, Args)]
@@ -132,6 +135,7 @@ async fn main() -> Result<()> {
                     program,
                     args: command.editor_args,
                 }),
+                shell_escape: command.shell_escape,
             })
             .await
         }

@@ -87,6 +87,8 @@ pub struct EngineCommand {
     pub directory: Utf8PathBuf,
     /// Recorder output, used only when checkpoints are unavailable.
     pub recorder: Utf8PathBuf,
+    /// Whether the document may run any command. The arguments have to say so too.
+    pub unrestricted: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -160,26 +162,106 @@ pub fn is_font_cache(path: &Utf8Path) -> bool {
             .is_some_and(|name| name.starts_with("luaotfload-names."))
 }
 
+/// A file that a command of the document may have read.
+#[derive(Debug, Clone)]
+struct Assumed {
+    version: Option<FileVersion>,
+    /// The command names it.
+    named: bool,
+}
+
+/// Whether `command` names the file `path`, perhaps like TeX without its extension.
+fn names(command: &str, path: &Utf8Path) -> bool {
+    let is_part = |character: char| character.is_alphanumeric() || "_-./".contains(character);
+    let stem = path.with_extension("");
+    command.contains(['*', '?'])
+        || path.file_name().is_some_and(|name| command.contains(name))
+        || command
+            .split(|character| !is_part(character))
+            .any(|word| word == stem || Some(word) == path.file_stem())
+}
+
+/// Files that are made for TeX, and not to be read by a command that does not name them.
+fn is_for_tex(path: &Utf8Path) -> bool {
+    const EXTENSIONS: [&str; 15] = [
+        "tex", "ltx", "sty", "cls", "clo", "cfg", "def", "bbx", "cbx", "lbx", "pdf", "eps", "png",
+        "jpg", "jpeg",
+    ];
+    path.extension().is_some_and(|extension| {
+        EXTENSIONS
+            .iter()
+            .any(|known| extension.eq_ignore_ascii_case(known))
+    })
+}
+
+/// What `commands` may have read. Nobody sees that, so it is each file of the project that TeX has not
+/// read itself, or that a command names.
+fn files_of_commands(
+    commands: &[&str],
+    entries: &HashMap<Utf8PathBuf, Dependency>,
+    inputs: &RunInputs,
+) -> HashMap<Utf8PathBuf, Assumed> {
+    let read = |path: &Utf8PathBuf| {
+        entries.get(path).is_some_and(|dependency| {
+            matches!(
+                dependency.observed,
+                Observation::Prefix(_) | Observation::Whole
+            )
+        })
+    };
+    let bibliography = commands.iter().any(|command| command.contains("bib"));
+    let assumed = |path: &Utf8PathBuf| {
+        let named = commands.iter().any(|command| names(command, path));
+        // TeX gets these from BibTeX or Biber, for which others care.
+        let other = matches!(path.extension(), Some("bib" | "bst")) && !bibliography;
+        (named || !other && !read(path)).then(|| {
+            let version = inputs.files.get(path).cloned();
+            (path.clone(), Assumed { version, named })
+        })
+    };
+    match &inputs.project {
+        Some(project) if !commands.is_empty() => project.iter().filter_map(assumed).collect(),
+        _ => HashMap::new(),
+    }
+}
+
+/// What a run can read when it starts.
+#[derive(Debug, Clone, Default)]
+struct RunInputs {
+    files: Arc<FileMap>,
+    /// The files that the user has written, if the document may run any command.
+    project: Option<Arc<BTreeSet<Utf8PathBuf>>>,
+}
+
 /// Everything a point in the execution has learned about the file system.
 #[derive(Debug, Clone)]
 pub struct ReadLog {
     entries: HashMap<Utf8PathBuf, Dependency>,
+    assumed: HashMap<Utf8PathBuf, Assumed>,
+    /// Whether commands have run that may have written any file.
+    commanded: bool,
     /// The files that existed when the run started. Only known if the log does
     /// not tell which files the engine missed.
     existing: Option<Arc<FileMap>>,
 }
 
 impl ReadLog {
-    fn parse<'a>(mut fields: impl Iterator<Item = &'a str>, inputs: &FileMap) -> Result<Self> {
+    fn parse<'a>(mut fields: impl Iterator<Item = &'a str>, inputs: &RunInputs) -> Result<Self> {
         let count: usize = fields.next().context("missing log length")?.parse()?;
         let mut entries = HashMap::with_capacity(count.min(1 << 20));
+        let mut commands = Vec::new();
         for _ in 0..count {
             let field = fields.next().context("truncated read log")?;
             let kind = field.chars().next().context("empty read log entry")?;
             let mut parts = field[kind.len_utf8()..].splitn(3, ':');
             let consumed: u64 = parts.next().context("missing length")?.parse()?;
             let stamp: u64 = parts.next().context("missing stamp")?.parse()?;
-            let path = Utf8PathBuf::from(parts.next().context("missing path")?);
+            let path = parts.next().context("missing path")?;
+            if kind == 'C' {
+                commands.push(path.strip_prefix("$ ").unwrap_or(path));
+                continue;
+            }
+            let path = Utf8PathBuf::from(path);
             let observed = match kind {
                 'P' => Observation::Prefix(consumed as usize),
                 'A' => Observation::Whole,
@@ -191,11 +273,13 @@ impl ReadLog {
             if matches!(observed, Observation::System(..)) && is_font_cache(&path) {
                 continue;
             }
-            let version = inputs.get(&path).cloned();
+            let version = inputs.files.get(&path).cloned();
             entries.insert(path, Dependency { observed, version });
         }
-        add_sources_of_figures(&mut entries, inputs);
+        add_sources_of_figures(&mut entries, &inputs.files);
         Ok(Self {
+            assumed: files_of_commands(&commands, &entries, inputs),
+            commanded: !commands.is_empty(),
             entries,
             existing: None,
         })
@@ -203,6 +287,11 @@ impl ReadLog {
 
     /// Whether `path` would look the same to this execution prefix now.
     fn holds(&self, path: &Utf8Path, files: &FileMap) -> bool {
+        if let Some(assumed) = self.assumed.get(path)
+            && assumed.version.as_ref() != files.get(path)
+        {
+            return false;
+        }
         let Some(dependency) = self.entries.get(path) else {
             return true;
         };
@@ -223,17 +312,29 @@ impl ReadLog {
         }
     }
 
-    /// Files that other programs have made in this run did not exist when it began.
-    fn adopt(&mut self, files: &FileMap) {
+    /// Files that other programs have made in this run did not exist when it began, and those in `made`
+    /// were different. `read` are those that TeX has read itself.
+    fn adopt(
+        &mut self,
+        files: &FileMap,
+        made: &BTreeSet<Utf8PathBuf>,
+        read: &HashSet<Utf8PathBuf>,
+    ) {
         for (path, dependency) in &mut self.entries {
             let read = matches!(
                 dependency.observed,
                 Observation::Prefix(_) | Observation::Whole
             );
-            if read && dependency.version.is_none() {
+            if read && (dependency.version.is_none() || made.contains(path)) {
                 dependency.version = files.get(path).cloned();
+                if dependency.version.is_none() {
+                    // A command has made it, and another one has removed it.
+                    dependency.observed = Observation::Present;
+                }
             }
         }
+        self.assumed
+            .retain(|path, assumed| assumed.named || !is_for_tex(path) || !read.contains(path));
     }
 
     pub fn mismatches(&self, files: &FileMap) -> Vec<Utf8PathBuf> {
@@ -245,6 +346,7 @@ impl ReadLog {
         });
         self.entries
             .keys()
+            .chain(self.assumed.keys())
             .filter(|path| !path.is_absolute() && !self.holds(path, files))
             .chain(appeared)
             .cloned()
@@ -259,8 +361,13 @@ impl ReadLog {
             .all(|(path, _)| self.holds(path, files))
     }
 
-    /// Project files whose content was read, relative to the project root.
+    /// Project files whose content was read, or may have been, relative to the project root.
     pub fn project_inputs(&self) -> impl Iterator<Item = &Utf8Path> {
+        let assumed = self.assumed.keys().map(Utf8PathBuf::as_path);
+        self.read_by_engine().chain(assumed)
+    }
+
+    pub fn read_by_engine(&self) -> impl Iterator<Item = &Utf8Path> {
         self.entries.iter().filter_map(|(path, dependency)| {
             matches!(
                 dependency.observed,
@@ -689,7 +796,9 @@ pub struct EngineSession {
     acceptor: Option<JoinHandle<()>>,
     closing: Arc<AtomicBool>,
     checkpoints: Vec<Checkpoint>,
-    run_inputs: BTreeMap<u64, Arc<FileMap>>,
+    run_inputs: BTreeMap<u64, RunInputs>,
+    /// The files that the user has written.
+    project: Arc<BTreeSet<Utf8PathBuf>>,
     /// The files the next run would see.
     current: Arc<FileMap>,
     system: HashMap<Utf8PathBuf, (u64, u64)>,
@@ -773,6 +882,7 @@ impl EngineSession {
             closing,
             checkpoints: Vec::new(),
             run_inputs: BTreeMap::new(),
+            project: Arc::default(),
             current: Arc::default(),
             system: HashMap::new(),
             pictures: Pictures::default(),
@@ -816,14 +926,16 @@ impl EngineSession {
         self.last = Default::default();
     }
 
-    /// Tells what other programs have made in `run`, which now is in `files`.
-    pub fn adopt(&mut self, run: &mut FinishedRun, files: &FileMap) {
+    /// Tells what other programs have made in `run`, which now is in `files`. Before, those in `made`
+    /// were different.
+    pub fn adopt(&mut self, run: &mut FinishedRun, files: &FileMap, made: &BTreeSet<Utf8PathBuf>) {
         if run.subprocesses {
             self.drain_events();
-            Arc::make_mut(&mut run.log).adopt(files);
+            let read = run.log.read_by_engine().map(Utf8Path::to_owned).collect();
+            Arc::make_mut(&mut run.log).adopt(files, made, &read);
             let own = |checkpoint: &&mut Checkpoint| checkpoint.run == run.id;
             for checkpoint in self.checkpoints.iter_mut().filter(own) {
-                checkpoint.log.adopt(files);
+                checkpoint.log.adopt(files, made, &read);
             }
         }
     }
@@ -845,6 +957,14 @@ impl EngineSession {
                 }
             }
         }
+        self.drop_replaced_checkpoints();
+    }
+
+    /// If the inputs of a command have changed, other files than it had written will be there. An engine
+    /// cannot continue behind it, even if its inputs come back.
+    fn drop_replaced_checkpoints(&mut self) {
+        self.checkpoints
+            .retain(|checkpoint| !checkpoint.log.commanded || checkpoint.mismatched.is_empty());
     }
 
     /// Drops checkpoints that loaded an installed file which has since changed.
@@ -926,6 +1046,7 @@ impl EngineSession {
                 images: Utf8PathBuf::from_path_buf(portable.images.clone())
                     .map_err(|_| anyhow::anyhow!("the temporary directory is not UTF-8"))?,
                 interval: self.limits.checkpoint_interval,
+                unrestricted: self.command.unrestricted,
             };
             let run = self.begin_run(files);
             let engine = portable::start_cold(&engine, session, run, &self.sender)
@@ -1048,10 +1169,23 @@ impl EngineSession {
             .map(|(index, _)| index)
     }
 
+    fn inputs(&self, files: &Arc<FileMap>) -> RunInputs {
+        RunInputs {
+            files: files.clone(),
+            project: self.command.unrestricted.then(|| self.project.clone()),
+        }
+    }
+
+    /// Tells which files the user has written. Commands of the document can read them.
+    pub fn set_project<'a>(&mut self, paths: impl Iterator<Item = &'a Utf8PathBuf>) {
+        self.project = Arc::new(paths.cloned().collect());
+    }
+
     fn begin_run(&mut self, files: &Arc<FileMap>) -> u64 {
         let run = self.next_run;
         self.next_run += 1;
-        self.run_inputs.insert(run, files.clone());
+        let inputs = self.inputs(files);
+        self.run_inputs.insert(run, inputs);
         while self.run_inputs.len() > 4 {
             self.run_inputs.pop_first();
         }
@@ -1078,6 +1212,9 @@ impl EngineSession {
             .env("max_print_line", "10000")
             .env("error_line", "254")
             .env("half_error_line", "238");
+        if self.command.unrestricted {
+            command.env("LATEXD_SESSION_UNRESTRICTED", "1");
+        }
         if self.use_checkpoints {
             command
                 .env("LD_PRELOAD", self.runtime.path().join("forkserver.so"))
@@ -1090,7 +1227,7 @@ impl EngineSession {
                     self.limits.checkpoint_interval.as_secs_f64().to_string(),
                 );
         }
-        let child = command.spawn().map_err(|error| {
+        let child = platform::spawn(&mut command).map_err(|error| {
             RunError::Other(
                 anyhow::Error::new(error)
                     .context(format!("failed to start engine {}", self.command.program)),
@@ -1213,7 +1350,7 @@ impl EngineSession {
         }
         if let Some(mut child) = root {
             if result.is_err() {
-                let _ = child.kill();
+                platform::stop(&mut child);
             }
             let _ = child.wait();
         }
@@ -1600,11 +1737,14 @@ impl EngineSession {
                 self.remember_installed_files(&log);
                 self.clock += 1;
                 // Registration can lose the race against the end of its run.
-                let mismatched = if Arc::ptr_eq(&inputs, &self.current) {
+                let mismatched = if Arc::ptr_eq(&inputs.files, &self.current) {
                     HashSet::new()
                 } else {
                     log.mismatches(&self.current).into_iter().collect()
                 };
+                if log.commanded && !mismatched.is_empty() {
+                    return false;
+                }
                 self.checkpoints.push(Checkpoint {
                     engine,
                     run,
@@ -1779,8 +1919,7 @@ impl EngineSession {
                 None
             };
             if let Some(failure) = failure {
-                let _ = child.kill();
-                let _ = child.wait();
+                platform::stop(&mut child);
                 return Err(failure);
             }
             std::thread::sleep(Duration::from_millis(5));
@@ -1839,6 +1978,9 @@ impl EngineSession {
             removed: BTreeSet::new(),
             subprocesses: true,
             log: Arc::new(ReadLog {
+                // Nobody knows the commands, so there may have been one.
+                assumed: files_of_commands(&[""], &entries, &self.inputs(files)),
+                commanded: self.command.unrestricted,
                 entries,
                 existing: Some(files.clone()),
             }),
@@ -2080,6 +2222,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn commands_name_files_of_the_project() {
+        for (command, path) in [
+            ("texcount main.tex", "main.tex"),
+            (
+                "pdflatex -jobname \"main-figure0\" \"\\input{main}\"",
+                "main.tex",
+            ),
+            ("python3 ./plot.py > table.txt", "scripts/plot.py"),
+            ("python3 count.py --from=parts/one", "parts/one.tex"),
+            ("wc *.tex", "main.tex"),
+        ] {
+            assert!(names(command, path.into()), "{command}");
+        }
+        for (command, path) in [
+            (
+                "pygmentize -l python -o _minted-main/1F.pygtex main.pyg",
+                "main.tex",
+            ),
+            ("mkdir -p _minted-main", "main.tex"),
+            ("python3 plot.py", "main.tex"),
+        ] {
+            assert!(!names(command, path.into()), "{command}");
+        }
+    }
+
+    #[test]
     fn checkpoints_that_save_little_go_first() {
         let standing = |cost, last_used, stale| Standing {
             cost: Duration::from_millis(cost),
@@ -2162,6 +2330,7 @@ mod tests {
                 args: Vec::new(),
                 directory: Utf8PathBuf::new(),
                 recorder: "main.fls".into(),
+                unrestricted: false,
             };
             EngineSession::start(Utf8Path::new("/"), command, SessionLimits::default()).unwrap()
         };

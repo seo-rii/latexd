@@ -214,7 +214,7 @@ static int compress_collected(struct z_stream *stream, int flush) {
 }
 
 static int read_packed(const char *path, struct bytes *bytes) {
-  int fd = open(path, O_RDONLY | O_CLOEXEC);
+  int fd = openat(AT_FDCWD, path, O_RDONLY | O_CLOEXEC);
   if (fd < 0) return 0;
   struct stat st;
   int complete = 0;
@@ -248,7 +248,7 @@ static int load_packed(const char *path) {
 static void store_packed(const char *path, const unsigned char *data, size_t length) {
   char temporary[PATH_MAX + 96];
   snprintf(temporary, sizeof temporary, "%s.%d", path, (int)getpid());
-  int fd = open(temporary, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+  int fd = openat(AT_FDCWD, temporary, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
   if (fd < 0) return;
   int failed = write_all(fd, data, length);
   if (close(fd) || failed || real_rename(temporary, path)) real_unlink(temporary);
@@ -563,7 +563,7 @@ EXPORT int INTERPOSE(compress2)(unsigned char *out, unsigned long *out_length, c
   /* The same input can give another result here than in pieces. */
   hash_bytes(in, length, (uint64_t)level + 100, hash);
   packed_path(path, sizeof path, hash);
-  int fd = open(path, O_RDONLY | O_CLOEXEC);
+  int fd = openat(AT_FDCWD, path, O_RDONLY | O_CLOEXEC);
   if (fd >= 0) {
     int complete = !fstat(fd, &st) && (uint64_t)st.st_size <= *out_length &&
                    read_exact(fd, out, (size_t)st.st_size) == 0;

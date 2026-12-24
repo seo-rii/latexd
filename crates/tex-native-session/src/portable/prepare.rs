@@ -314,8 +314,16 @@ fn prepare(recipe: &'static Recipe, source: &Path, program: &Utf8Path) -> Result
         engine: Arc::new(Engine {
             engine: runtime,
             linked,
-            arguments: arguments(&[format!("-fmt={}", to_guest(&format))]),
+            arguments: {
+                let mut rest = vec![format!("-fmt={}", to_guest(&format))];
+                if recipe.engine == "luahbtex" {
+                    // It has none, but would load the files for them if any command may run.
+                    rest.push("--nosocket".to_owned());
+                }
+                arguments(&rest)
+            },
             environment,
+            programs: installation.programs.clone(),
             installed: Arc::default(),
             converter: converter.map(Arc::new),
         }),

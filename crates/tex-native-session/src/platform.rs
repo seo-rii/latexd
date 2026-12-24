@@ -1,6 +1,10 @@
 //! The few things that differ between operating systems.
 
-use std::time::SystemTime;
+use std::{
+    io,
+    process::{Child, Command},
+    time::SystemTime,
+};
 
 use camino::{Utf8Path, Utf8PathBuf};
 
@@ -122,11 +126,31 @@ fn drive_to_host(path: &str) -> String {
 #[cfg(unix)]
 pub use std::os::unix::net::{UnixListener as Listener, UnixStream as Stream};
 
+/// Stops a process, and the programs that it has started if it leads a group.
 #[cfg(unix)]
 pub fn kill(pid: i32) {
     if let Some(pid) = rustix::process::Pid::from_raw(pid) {
+        let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::KILL);
         let _ = rustix::process::kill_process(pid, rustix::process::Signal::KILL);
     }
+}
+
+/// Starts `command` so that [`stop`] also reaches the programs that it starts.
+pub fn spawn(command: &mut Command) -> io::Result<Child> {
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(command, 0);
+    command.spawn()
+}
+
+pub fn stop(child: &mut Child) {
+    #[cfg(unix)]
+    kill(child.id() as i32);
+    #[cfg(windows)]
+    let _ = Command::new("taskkill")
+        .args(["/T", "/F", "/PID", &child.id().to_string()])
+        .output();
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 /// Memory of a process on Linux in bytes: all of it with shared pages split between

@@ -59,6 +59,8 @@ pub struct Engine {
     /// What the engine is called with before the arguments of the document.
     arguments: Vec<String>,
     environment: Vec<(String, String)>,
+    /// Directory of the other programs of its TeX Live.
+    programs: Utf8PathBuf,
     installed: Arc<InstalledFiles>,
     /// For XeTeX.
     pub converter: Option<Arc<Converter>>,
@@ -76,6 +78,8 @@ pub struct Session {
     pub images: Utf8PathBuf,
     /// Minimum time between checkpoints.
     pub interval: Duration,
+    /// Whether the document may run any command.
+    pub unrestricted: bool,
 }
 
 /// A run before it reads an input line.
@@ -279,7 +283,13 @@ fn execute(run: Run, stop: &Arc<Stop>) -> anyhow::Result<Event> {
     );
     if run.draft.is_none() {
         let directory = session.root.join(&session.directory);
-        let programs = Programs::new(Allowed::Repstopdf, &directory, session.epoch, stop);
+        let allowed = if session.unrestricted {
+            Allowed::Everything
+        } else {
+            Allowed::Harmless
+        };
+        let mut programs = Programs::new(allowed, &directory, session.epoch, stop);
+        programs.installation = Some(engine.programs.clone());
         host.programs = Some(programs);
     }
     let mut store = Store::new(&engine.engine, host);

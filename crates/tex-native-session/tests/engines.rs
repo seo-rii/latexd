@@ -104,11 +104,20 @@ impl Project {
 
     /// Builds incrementally and cold, and requires the same document.
     fn check(&mut self, builder: &mut DocumentBuilder) -> BuildReport {
+        self.check_with(builder, |_| {})
+    }
+
+    fn check_with(
+        &mut self,
+        builder: &mut DocumentBuilder,
+        configure: impl FnOnce(&mut DocumentConfig),
+    ) -> BuildReport {
         let report = self.build(builder);
         let engine = builder.config().engine;
         // Where processes cannot be copied, a build without checkpoints uses another engine.
         let use_checkpoints = checkpoints_supported() || builder.config().limits.use_checkpoints;
         let mut clean = self.builder(engine, |config| {
+            configure(config);
             config.limits.use_checkpoints = use_checkpoints;
         });
         let clean = self.build(&mut clean);
@@ -414,6 +423,210 @@ fn builds_continue_inside_of_a_file_in_the_document() {
     }
 }
 
+/// Nothing tells which files a command reads.
+fn commands_of_the_document_are_run(engine: EngineKind) {
+    let (copy, append, remove) = if cfg!(windows) {
+        ("copy /Y tables\\string\\\\", "type", "del")
+    } else {
+        ("cp tables/", "cat", "rm")
+    };
+    let mut project = Project::new("main.tex");
+    // The packages that color listings look for a program in this way, and remove what they have written.
+    let preamble = format!(
+        "\\makeatletter\\ifdefined\\ShellEscape\\else\\ifdefined\\directlua         \\def\\ShellEscape#1{{\\directlua{{os.execute(\"\\luaescapestring{{#1}}\")}}}}         \\else\\def\\ShellEscape#1{{\\immediate\\write18{{#1}}}}\\fi\\fi\\makeatother\n         \\ShellEscape{{echo found> \\jobname.flag}}         \\IfFileExists{{\\jobname.flag}}{{\\ShellEscape{{{remove} \\jobname.flag}}}}{{\\errmessage{{no commands}}}}\n         \\newwrite\\listing\\newcommand\\listed[1]{{\\immediate\\openout\\listing=\\jobname.lst          \\immediate\\write\\listing{{#1}}\\immediate\\closeout\\listing         \\ShellEscape{{{append} \\jobname.lst> listed-#1.txt}}\\input{{listed-#1.txt}}         \\ShellEscape{{{remove} \\jobname.lst}}}}"
+    );
+    write_article(&project, &preamble);
+    let insert = |place: usize, text: &str| {
+        let place = format!("Paragraph {place} explains");
+        project.replace("main.tex", &place, &format!("{text}\n\n{place}"));
+    };
+    insert(
+        20,
+        &format!("\\ShellEscape{{{copy}numbers.txt copied.txt}}\\input{{copied.txt}}"),
+    );
+    // This takes much longer than everything else together.
+    insert(
+        10,
+        "\\begingroup\\count0=0 \\loop\\ifnum\\count0<1200000 \\advance\\count0 by 1 \\repeat\\endgroup",
+    );
+    insert(30, "\\listed{first}");
+    insert(50, "\\listed{second}");
+    project.write("tables/numbers.txt", "one two three\n");
+    project.write("tables/readme.txt", "Nobody reads this.\n");
+
+    let configure = |config: &mut DocumentConfig| {
+        config.shell_escape = true;
+        config.limits.checkpoint_interval = Duration::from_millis(1);
+        config.limits.checkpoints = 200;
+    };
+    let mut builder = project.builder(engine, configure);
+    let checkpoints = builder.wait_for_checkpoints();
+    let mut check = |project: &mut Project| {
+        let report = project.check_with(&mut builder, configure);
+        assert!(!report.has_errors(), "{:?}", report.messages);
+        let (resumed, rest) = report.passes.first().map_or((0.0, 0.0), |pass| {
+            (pass.resumed_ms, pass.total_ms - pass.resumed_ms)
+        });
+        (fs::read(report.pdf.unwrap()).unwrap(), resumed, rest)
+    };
+    let (before, _, _) = check(&mut project);
+
+    // The place of an edit decides where the build continues, in spite of all commands before it.
+    let mut places = Vec::new();
+    for paragraph in [1, 25, 40, 59] {
+        project.replace(
+            "main.tex",
+            &format!("Paragraph {paragraph} explains"),
+            &format!("Paragraph {paragraph} states"),
+        );
+        let (_, resumed, rest) = check(&mut project);
+        assert!(resumed > 0.0 || !checkpoints);
+        places.push(rest);
+    }
+    let again = places[0] / 2.0;
+    let skipped = places[1..].iter().all(|rest| *rest < again);
+    assert!(skipped || !checkpoints, "{places:?}");
+    project.replace("main.tex", "\\listed{first}", "\\listed{another}");
+    let (_, resumed, _) = check(&mut project);
+    assert!(resumed > 0.0 || !checkpoints);
+
+    // The document does not say that it depends on this file.
+    project.write("tables/numbers.txt", "four five six\n");
+    let (after, _, _) = check(&mut project);
+    assert!(page_contents(&before) != page_contents(&after));
+
+    // Without the permission, nothing runs.
+    let mut restricted = project.builder(engine, |_| {});
+    assert!(project.build(&mut restricted).has_errors());
+}
+
+#[test]
+#[ignore = "requires installed pdflatex"]
+fn pdflatex_runs_commands_if_allowed() {
+    commands_of_the_document_are_run(EngineKind::PdfLatex);
+}
+
+#[test]
+#[ignore = "requires installed xelatex"]
+fn xelatex_runs_commands_if_allowed() {
+    commands_of_the_document_are_run(EngineKind::XeLatex);
+}
+
+#[test]
+#[ignore = "requires installed lualatex"]
+fn lualatex_runs_commands_if_allowed() {
+    commands_of_the_document_are_run(EngineKind::LuaLatex);
+}
+
+#[test]
+#[ignore = "requires installed pdflatex"]
+fn commands_can_print_a_part_of_the_document() {
+    let print = if cfg!(windows) { "type" } else { "cat" };
+    let mut project = Project::new("main.tex");
+    write_article(&project, "");
+    for paragraph in [10, 30] {
+        let place = format!("Paragraph {paragraph} explains");
+        let input = format!("\\input{{|\"{print} part-{paragraph}.txt\"}}\n\n{place}");
+        project.replace("main.tex", &place, &input);
+        let lines = (0..30).map(|line| format!("Line {line} of part {paragraph}.\n\n"));
+        project.write(&format!("part-{paragraph}.txt"), lines.collect::<String>());
+    }
+    let configure = |config: &mut DocumentConfig| {
+        config.shell_escape = true;
+        config.limits.checkpoint_interval = Duration::from_millis(1);
+        config.limits.checkpoints = 200;
+    };
+    let mut builder = project.builder(EngineKind::PdfLatex, configure);
+    let checkpoints = builder.wait_for_checkpoints();
+    project.check_with(&mut builder, configure);
+    for (path, from, to) in [
+        ("part-30.txt", "Line 15 of", "Line 16 of"),
+        ("main.tex", "Paragraph 40 explains", "Paragraph 40 states"),
+        ("part-10.txt", "Line 29 of", "Line 30 of"),
+        ("part-30.txt", "Line 16 of", "Line 15 of"),
+    ] {
+        project.replace(path, from, to);
+        let report = project.check_with(&mut builder, configure);
+        assert!(!report.has_errors(), "{:?}", report.messages);
+        assert_eq!(resumed(&report), checkpoints);
+    }
+}
+
+#[test]
+#[ignore = "requires installed pdflatex and makeindex"]
+fn harmless_programs_can_make_files_that_are_missing_at_first() {
+    let mut project = Project::new("main.tex");
+    write_article(&project, "\\newwrite\\terms");
+    // The first pass only finds out that there is no index.
+    project.replace(
+        "main.tex",
+        "Paragraph 5 ",
+        "\\InputIfFileExists{terms.out}{}{No index.}\n\nParagraph 5 ",
+    );
+    project.replace(
+        "main.tex",
+        "\\end{document}",
+        "\\immediate\\openout\\terms=terms.in\n\
+         \\immediate\\write\\terms{\\string\\indexentry{first term}{1}}\n\
+         \\immediate\\closeout\\terms\n\\immediate\\write18{makeindex -o terms.out terms.in}\n\\end{document}",
+    );
+    let mut builder = project.builder(EngineKind::PdfLatex, |_| {});
+    let checkpoints = builder.wait_for_checkpoints();
+    for (from, to) in [
+        ("Paragraph 50 explains", "Paragraph 50 states"),
+        ("first term", "another term"),
+        ("Paragraph 50 states", "Paragraph 50 explains"),
+    ] {
+        let report = project.check(&mut builder);
+        assert!(!report.has_errors(), "{:?}", report.messages);
+        let index = fs::read_to_string(builder.config().workspace.join("terms.out")).unwrap();
+        assert!(index.contains("term, 1"), "{index}");
+        let source = fs::read_to_string(project.root().join("main.tex")).unwrap();
+        let transcript = String::from_utf8_lossy(
+            &fs::read(builder.config().workspace.join("main.log")).unwrap(),
+        )
+        .into_owned();
+        assert!(
+            transcript.contains("(./terms.out"),
+            "{source}\n{transcript}"
+        );
+        project.replace("main.tex", from, to);
+    }
+    assert_eq!(resumed(&project.check(&mut builder)), checkpoints);
+}
+
+#[test]
+#[ignore = "requires installed pdflatex"]
+fn commands_end_with_their_run() {
+    let wait = if cfg!(windows) {
+        "echo now> started.txt && ping -n 4 127.0.0.1 >nul && echo now> late.txt"
+    } else {
+        "echo now> started.txt && sleep 3 && echo now> late.txt"
+    };
+    let mut project = Project::new("main.tex");
+    write_article(
+        &project,
+        &format!("\\immediate\\write18{{{}}}", wait.replace('&', "\\string&")),
+    );
+    let mut builder = project.builder(EngineKind::PdfLatex, |config| config.shell_escape = true);
+    let folder = builder.config().workspace.clone();
+    let cancel = Cancel::default();
+    std::thread::scope(|scope| {
+        let build = scope.spawn(|| builder.build(&project.sources(), &cancel));
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while !folder.join("started.txt").exists() {
+            assert!(Instant::now() < deadline, "the command does not run");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        cancel.cancel();
+        let start = Instant::now();
+        assert!(matches!(build.join().unwrap(), Err(RunError::Cancelled)));
+        assert!(start.elapsed() < Duration::from_secs(2));
+    });
+    std::thread::sleep(Duration::from_secs(4));
+    assert!(!folder.join("late.txt").exists());
+}
+
 /// TeX Live has no outlines of this font, so another program draws it when it is first used.
 #[test]
 #[ignore = "requires installed pdflatex and metafont"]
@@ -600,6 +813,87 @@ fn errors_still_produce_a_document_and_are_repaired() {
     assert!(report.pdf.is_none());
     project.replace("main.tex", "\\begin{document}\\stop", "\\begin{document}");
     project.check(&mut builder);
+}
+
+#[test]
+#[ignore = "requires installed lualatex"]
+fn errors_in_pictures_of_metapost_do_not_stop_lualatex() {
+    let mut project = Project::new("main.tex");
+    write_article(
+        &project,
+        "\\newcommand\\metapost[1]{\\directlua{\
+        local mp = mplib.new({ini_version = true}) \
+        local status = mp:execute([[#1]]).status \
+        texio.write_nl('Status ' .. status) tex.print('Status ' .. status)}}",
+    );
+    project.replace(
+        "main.tex",
+        "Paragraph 20",
+        "\\metapost{show 1;} Paragraph 20",
+    );
+    let mut builder = project.builder(EngineKind::LuaLatex, |_| {});
+    for (code, status) in [
+        ("show 1;", "Status 0"),
+        ("errmessage 1;", "Status 2"),
+        ("numeric x; x = 1;", "Status 0"),
+    ] {
+        project.replace("main.tex", "show 1;", code);
+        let report = project.check(&mut builder);
+        assert!(report.pdf.is_some());
+        let transcript = fs::read(builder.config().workspace.join("main.log")).unwrap();
+        assert!(
+            String::from_utf8_lossy(&transcript).contains(status),
+            "{code}"
+        );
+        project.replace("main.tex", code, "show 1;");
+    }
+}
+
+#[test]
+#[ignore = "requires installed lualatex"]
+fn lualatex_reads_archives() {
+    // One file, `words.txt`.
+    let archive = |checksum: &[u8], data: &[u8]| {
+        let entry = [
+            b"\x14\0\0\0\x08\0\0\0!\0",
+            checksum,
+            b"\n\0\0\0\x17\0\0\0\t\0\0\0",
+        ]
+        .concat();
+        [
+            b"PK\x03\x04".as_slice(),
+            &entry,
+            b"words.txt",
+            data,
+            b"PK\x01\x02\x14\x03",
+            &entry,
+            &[0; 14],
+            b"words.txtPK\x05\x06\0\0\0\0\x01\0\x01\0\x37\0\0\0\x31\0\0\0\0\0",
+        ]
+        .concat()
+    };
+    let mut project = Project::new("main.tex");
+    project.write("words.zip", archive(b"O|\xff\\", b"K\xcb,*.QHC'\x01"));
+    write_article(
+        &project,
+        "\\newcommand\\words{\\directlua{\
+        local archive = zip.open('words.zip') \
+        local words = archive:open('words.txt'):read('*a') \
+        texio.write_nl('Words: ' .. words) tex.print(words)}}",
+    );
+    project.replace("main.tex", "Paragraph 20", "\\words{} Paragraph 20");
+    let mut builder = project.builder(EngineKind::LuaLatex, |_| {});
+    for words in ["first first first first", "other other other other"] {
+        let report = project.check(&mut builder);
+        assert!(!report.has_errors(), "{:?}", report.messages);
+        let log = fs::read(builder.config().workspace.join("main.log")).unwrap();
+        let log = String::from_utf8_lossy(&log);
+        assert!(log.contains(&format!("Words: {words}")), "{log}");
+        project.write(
+            "words.zip",
+            archive(b"\xaf\xf1\x1e~", b"\xcb/\xc9H-R\xc8G'\x01"),
+        );
+    }
 }
 
 #[test]
@@ -954,6 +1248,35 @@ fn an_edited_page_is_shown_before_the_next_one_is_finished() {
 }
 
 #[test]
+#[ignore = "requires installed pdflatex and makeindex"]
+fn the_index_follows_the_text() {
+    for use_checkpoints in [true, false] {
+        let mut project = Project::new("main.tex");
+        write_article(&project, "\\usepackage{makeidx}\\makeindex");
+        project.replace(
+            "main.tex",
+            "\\end{document}",
+            "\\printindex\n\\end{document}",
+        );
+        project.replace("main.tex", "Paragraph 20", "\\index{first}Paragraph 20");
+        let mut builder = project.builder(EngineKind::PdfLatex, |config| {
+            config.limits.use_checkpoints = use_checkpoints;
+        });
+        let index = |builder: &DocumentBuilder| {
+            fs::read_to_string(builder.config().workspace.join("main.ind")).unwrap()
+        };
+        let report = project.build(&mut builder);
+        assert!(report.converged && !report.has_errors());
+        assert!(index(&builder).contains("first"));
+        project.replace("main.tex", "\\index{first}", "\\index{second}");
+        assert!(project.build(&mut builder).converged);
+        assert!(index(&builder).contains("second") && !index(&builder).contains("first"));
+        let log = fs::read(builder.config().workspace.join("main.log")).unwrap();
+        assert!(String::from_utf8_lossy(&log).contains("(./main.ind"));
+    }
+}
+
+#[test]
 #[ignore = "requires installed pdflatex"]
 fn slow_passes_are_shown_before_references_settle() {
     for use_checkpoints in [true, false] {
@@ -972,6 +1295,26 @@ fn slow_passes_are_shown_before_references_settle() {
                 .any(|draft| draft.len() == last.len() && *draft != last)
         );
     }
+}
+
+#[test]
+#[ignore = "requires installed pdflatex"]
+fn later_edits_continue_from_checkpoints_of_continued_runs() {
+    let mut project = Project::new("main.tex");
+    project.write("main.tex", slow_article(8, false));
+    let mut builder = project.builder(EngineKind::PdfLatex, |_| {});
+    if !builder.wait_for_checkpoints() {
+        return;
+    }
+    project.build(&mut builder);
+    let mut place = |page: u32| {
+        let text = format!("Page {page} begins");
+        project.replace("main.tex", &text, &text.replace("begins", "starts"));
+        project.check(&mut builder).passes[0].resumed_ms
+    };
+    // Everything behind the second page has only been typeset by a process that continued there.
+    let second = place(2);
+    assert!(place(7) > second * 1.5, "{second}");
 }
 
 #[test]

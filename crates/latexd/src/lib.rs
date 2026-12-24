@@ -79,6 +79,8 @@ pub struct ServeArgs {
     pub compiler_args: Vec<String>,
     pub tile_renderer: TileRendererConfig,
     pub editor_bridge: Option<EditorBridgeConfig>,
+    /// Lets the document run any command. That is only safe if its author is trusted.
+    pub shell_escape: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -966,7 +968,8 @@ pub async fn serve(args: ServeArgs) -> Result<()> {
         artifacts_root,
         world: world.clone(),
         compiler: CompilerDriver::new(args.compiler_bin, args.compiler_args)
-            .with_preview_artifacts(),
+            .with_preview_artifacts()
+            .with_shell_escape(args.shell_escape),
         tile_renderer: args.tile_renderer,
         editor_bridge: args.editor_bridge,
         raster_cache: RwLock::new(BTreeMap::new()),

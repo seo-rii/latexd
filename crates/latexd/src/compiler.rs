@@ -1489,6 +1489,13 @@ impl CompilerDriver {
         self
     }
 
+    /// Lets documents run any command when an installed TeX engine compiles them. The project itself
+    /// cannot ask for that, because it may be somebody else's.
+    pub fn with_shell_escape(mut self, allowed: bool) -> Self {
+        self.native.shell_escape = allowed;
+        self
+    }
+
     pub async fn compile(&self, request: CompileRequest) -> Result<CompileOutcome, CompileFailure> {
         self.compile_with_previous_revision(request, None, None, PreviewContext::default())
             .await

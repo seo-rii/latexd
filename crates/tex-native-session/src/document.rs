@@ -16,6 +16,7 @@ use crate::{
     diagnostics::{Message, Severity, parse_transcript},
     figures::Lent,
     mirror::{FileMap, Mirror, SourceFile},
+    platform,
     session::{
         Cancel, Converter, DraftDocument, DraftRequest, EngineCommand, EngineSession, FinishedRun,
         MIN_DRAFT_DELAY, Mark, ReadLog, RunError, SessionLimits,
@@ -73,6 +74,7 @@ pub struct DocumentConfig {
     pub toplevel: Utf8PathBuf,
     /// Directory to run in, relative to the project root.
     pub directory: Utf8PathBuf,
+    /// Lets the document run any command. That is only safe if its author is trusted.
     pub shell_escape: bool,
     pub synctex: bool,
     pub max_passes: usize,
@@ -191,6 +193,8 @@ pub struct DocumentBuilder {
     mirror: Mirror,
     session: EngineSession,
     /// Last bibliography or index run by the file it was requested from.
+    /// What commands of the document have written, apart from what TeX has.
+    made_by_commands: BTreeSet<Utf8PathBuf>,
     tools: BTreeMap<Utf8PathBuf, ToolState>,
     last: Option<(FinishedRun, BuildReport)>,
     /// What the last finished pass read, and its engine CPU time.
@@ -250,6 +254,7 @@ impl DocumentBuilder {
             args,
             recorder: config.directory.join(format!("{stem}.fls")),
             directory: config.directory.clone(),
+            unrestricted: config.shell_escape,
         };
         let mut session = EngineSession::start(mirror.root(), command, config.limits.clone())?;
         if let Some(epoch) = config.epoch {
@@ -259,6 +264,7 @@ impl DocumentBuilder {
             config,
             mirror,
             session,
+            made_by_commands: BTreeSet::new(),
             tools: BTreeMap::new(),
             last: None,
             finished: None,
@@ -316,6 +322,14 @@ impl DocumentBuilder {
         let changed = self.mirror.sync(sources)?;
         self.session.note_changes(&changed, self.mirror.files());
         self.session.note_edits(&changed, &before);
+        if self.config.shell_escape {
+            self.session.set_project(self.mirror.project().keys());
+            // A command can have looked for a new file.
+            if changed.iter().any(|path| !before.contains_key(path)) {
+                self.session.reset();
+                self.last = None;
+            }
+        }
         self.session.check_installed_files();
         if !changed.is_empty()
             && let Some(report) = self.recall()?
@@ -406,9 +420,17 @@ impl DocumentBuilder {
                 status: run.status,
             });
             let mut updated = self.absorb(&run)?;
+            let made = self.absorb_files_of_commands(&run)?;
+            updated.extend(made.iter().cloned());
             updated.extend(self.run_tools(&run, &mut tools, cancel)?);
             updated.extend(self.drop_stale_outputs(&run)?);
-            self.session.adopt(&mut run, self.mirror.files());
+            // If a command writes something else each time, the document would never settle.
+            let settled = if self.config.shell_escape && passes.len() > 1 {
+                &made
+            } else {
+                &BTreeSet::new()
+            };
+            self.session.adopt(&mut run, self.mirror.files(), settled);
             self.session.note_changes(&updated, self.mirror.files());
             converged = run.log.mismatches(self.mirror.files()).is_empty();
             let produced = run.written.contains(&native);
@@ -567,16 +589,28 @@ impl DocumentBuilder {
             .cloned()
             .collect::<BTreeSet<_>>();
         if run.subprocesses {
-            paths.extend(
-                run.log
-                    .unknown_files(self.mirror.files())
-                    .into_iter()
-                    .filter(|path| {
-                        !self.is_presentation(path) && self.mirror.root().join(path).is_file()
-                    }),
-            );
+            let mut made = run.log.unknown_files(self.mirror.files());
+            made.retain(|path| {
+                !self.is_presentation(path) && self.mirror.root().join(path).is_file()
+            });
+            // The document may have looked for them before they were there. The next pass finds them.
+            self.made_by_commands.extend(made.iter().cloned());
+            paths.extend(made);
         }
         self.mirror.absorb(paths.iter().map(Utf8PathBuf::as_path))
+    }
+
+    /// Finds what programs that the document has started have written.
+    fn absorb_files_of_commands(&mut self, run: &FinishedRun) -> Result<BTreeSet<Utf8PathBuf>> {
+        if !run.subprocesses {
+            return Ok(BTreeSet::new());
+        }
+        let read = run.log.read_by_engine().map(Utf8Path::to_owned).collect();
+        let mut made = self.mirror.changed_files(&read)?;
+        made.retain(|path| !self.is_presentation(path) && !run.written.contains(path));
+        self.mirror.absorb(made.iter().map(Utf8PathBuf::as_path))?;
+        self.made_by_commands.extend(made.iter().cloned());
+        Ok(made)
     }
 
     fn drop_stale_outputs(&mut self, run: &FinishedRun) -> Result<BTreeSet<Utf8PathBuf>> {
@@ -586,6 +620,8 @@ impl DocumentBuilder {
                 .values()
                 .flat_map(|state| state.outputs.iter().cloned()),
         );
+        // Commands can read what other commands have made.
+        keep.extend(self.made_by_commands.iter().cloned());
         // Files made by helper programs are identified by having been read.
         keep.extend(run.log.project_inputs().map(Utf8Path::to_owned));
         self.mirror.retain_generated(&keep)
@@ -749,7 +785,8 @@ impl DocumentBuilder {
             "idx" => {
                 let version = files.get(path)?;
                 let result = directory.join(format!("{stem}.ind"));
-                if !run.log.probed(&result) || version.bytes.as_ref()?.is_empty() {
+                let wanted = run.log.probed(&result) || self.is_missed(&format!("{stem}.ind"));
+                if !wanted || version.bytes.as_ref()?.is_empty() {
                     return None;
                 }
                 key.update(version.hash.as_bytes());
@@ -763,6 +800,15 @@ impl DocumentBuilder {
             }
             _ => None,
         }
+    }
+
+    /// Whether LaTeX says that it has not found a file. Without checkpoints, only files that are there
+    /// get recorded.
+    fn is_missed(&self, name: &str) -> bool {
+        let transcript = fs::read(self.mirror.root().join(self.job_file("log")));
+        transcript.is_ok_and(|bytes| {
+            String::from_utf8_lossy(&bytes).contains(&format!("No file {name}."))
+        })
     }
 
     fn report(
@@ -1021,12 +1067,11 @@ fn last_words(file: &mut fs::File) -> std::io::Result<String> {
 fn run_command(command: &mut Command, cancel: &Cancel) -> Result<Option<String>, RunError> {
     let mut said = tempfile::tempfile().ok();
     let errors = said.as_ref().and_then(|file| file.try_clone().ok());
-    let spawned = command
+    command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(errors.map_or_else(Stdio::null, Stdio::from))
-        .spawn();
-    let mut child = match spawned {
+        .stderr(errors.map_or_else(Stdio::null, Stdio::from));
+    let mut child = match platform::spawn(command) {
         Ok(child) => child,
         Err(error) => {
             tracing::warn!("failed to start {:?}: {error}", command.get_program());
@@ -1050,8 +1095,7 @@ fn run_command(command: &mut Command, cancel: &Cancel) -> Result<Option<String>,
         }
         let cancelled = cancel.is_cancelled();
         if cancelled || Instant::now() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
+            platform::stop(&mut child);
             return if cancelled {
                 Err(RunError::Cancelled)
             } else {

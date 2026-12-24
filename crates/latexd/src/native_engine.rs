@@ -43,7 +43,11 @@ pub(crate) fn installed_engine(mode: CompilerMode) -> Option<EngineKind> {
 /// The engine session of the most recently compiled document. It outlives each
 /// build, because its checkpoints are what makes the next build incremental.
 #[derive(Clone, Default)]
-pub(crate) struct NativeEngines(Arc<Mutex<Option<ActiveDocument>>>);
+pub(crate) struct NativeEngines {
+    active: Arc<Mutex<Option<ActiveDocument>>>,
+    /// Whether documents may run any command.
+    pub shell_escape: bool,
+}
 
 impl std::fmt::Debug for NativeEngines {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -146,14 +150,14 @@ impl NativeEngines {
             day: local_epoch() / 86_400,
         };
         // A panicking build leaves nothing worth resuming.
-        let mut active = self.0.lock().unwrap_or_else(|poisoned| {
+        let mut active = self.active.lock().unwrap_or_else(|poisoned| {
             let mut active = poisoned.into_inner();
             *active = None;
             active
         });
         if active.as_ref().is_none_or(|document| document.key != key) {
             *active = None;
-            *active = Some(ActiveDocument::start(key)?);
+            *active = Some(ActiveDocument::start(key, self.shell_escape)?);
         }
         let document = active.as_mut().context("engine session is missing")?;
         let (report, draft_pages) = build_with_drafts(document, request, context, &sources);
@@ -287,7 +291,7 @@ fn draft_pages(
 }
 
 impl ActiveDocument {
-    fn start(key: DocumentKey) -> Result<Self> {
+    fn start(key: DocumentKey, shell_escape: bool) -> Result<Self> {
         fs::create_dir_all(&key.build_root)?;
         let workspace = tempfile::Builder::new()
             .prefix("engine-")
@@ -297,6 +301,7 @@ impl ActiveDocument {
             .map_err(|_| anyhow::anyhow!("the engine workspace path is not UTF-8"))?;
         let mut config = DocumentConfig::new(root, key.engine, key.toplevel.clone());
         config.directory = key.directory.clone();
+        config.shell_escape = shell_escape;
         Ok(Self {
             builder: DocumentBuilder::new(config)?,
             key,

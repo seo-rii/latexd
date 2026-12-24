@@ -1,7 +1,7 @@
 //! What an engine sees of the file system. Outputs stay in memory until it ends.
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     fmt::Write as _,
     fs, io,
     sync::{Arc, Mutex},
@@ -251,6 +251,8 @@ pub struct Files {
     added: Option<Arc<(String, Places)>>,
     /// Another program ran during this run, and may have made files.
     ran_program: bool,
+    /// Those that may have read any file.
+    commands: BTreeSet<String>,
 }
 
 /// Lines that took less are not noted.
@@ -291,6 +293,7 @@ impl Files {
             slow_lines: Vec::new(),
             added: None,
             ran_program: false,
+            commands: BTreeSet::new(),
         }
     }
 
@@ -418,11 +421,13 @@ impl Files {
         })
     }
 
-    /// The engine can now observe the length, so a prefix is not enough.
+    /// The engine can now observe the length, so a prefix is not enough. Whoever asks for it does not
+    /// read lines, and may need all bytes at once.
     fn length_is_known(&mut self, descriptor: i32) {
         if let Ok(file) = self.file(descriptor)
             && file.by_line
         {
+            file.by_line = false;
             let path = file.path.clone();
             self.observe(&path, Kind::Whole);
         }
@@ -830,6 +835,12 @@ impl Files {
         Ok(())
     }
 
+    /// Like [`Self::before_program`] for a command that may read any file.
+    pub fn before_command(&mut self, command: &str) -> io::Result<()> {
+        self.commands.insert(command.to_owned());
+        self.before_program()
+    }
+
     /// Another program will read `input` and write `output`, which nothing else has to know of.
     pub fn hand_over(&mut self, input: &str, output: &str) -> io::Result<()> {
         let (input, output) = (self.normalize(input), self.normalize(output));
@@ -903,7 +914,10 @@ impl Files {
 
     /// What was read in the form in which native engines report it.
     pub fn report_log(&self, report: &mut String) {
-        let _ = write!(report, "{}\0", self.log.len());
+        let _ = write!(report, "{}\0", self.log.len() + self.commands.len());
+        for command in &self.commands {
+            let _ = write!(report, "C0:0:$ {command}\0");
+        }
         for (path, entry) in &self.log {
             let kind = match entry.kind {
                 Kind::Prefix => 'P',

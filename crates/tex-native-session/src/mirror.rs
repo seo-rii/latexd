@@ -319,6 +319,36 @@ impl Mirror {
         for (path, bytes) in damaged {
             self.store(&path, |target| fs::write(target, &bytes))?;
         }
+        for path in self.all_files()? {
+            if !self.files.contains_key(&path) && !untracked(&path) {
+                fs::remove_file(self.root.join(path))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The files that are not what this mirror knows, because a command of the document has written
+    /// them. The project's own are only compared if TeX has `read` them.
+    pub fn changed_files(&self, read: &BTreeSet<Utf8PathBuf>) -> Result<BTreeSet<Utf8PathBuf>> {
+        let mut changed = self.generated.clone();
+        for path in self.all_files()? {
+            let own = self.project.contains_key(&path) && !self.generated.contains(&path);
+            let same = own && !read.contains(&path)
+                || self.files.get(&path).is_some_and(|version| {
+                    fs::read(self.root.join(&path))
+                        .is_ok_and(|bytes| blake3::hash(&bytes) == version.hash)
+                });
+            if same {
+                changed.remove(&path);
+            } else {
+                changed.insert(path);
+            }
+        }
+        Ok(changed)
+    }
+
+    fn all_files(&self) -> Result<Vec<Utf8PathBuf>> {
+        let mut files = Vec::new();
         let mut directories = vec![Utf8PathBuf::new()];
         while let Some(directory) = directories.pop() {
             for entry in self.root.join(&directory).read_dir_utf8()? {
@@ -326,12 +356,12 @@ impl Mirror {
                 let path = directory.join(entry.file_name());
                 if entry.file_type()?.is_dir() {
                     directories.push(path);
-                } else if !self.files.contains_key(&path) && !untracked(&path) {
-                    fs::remove_file(entry.path())?;
+                } else {
+                    files.push(path);
                 }
             }
         }
-        Ok(())
+        Ok(files)
     }
 
     /// Copies a file that is not tracked, such as a finished PDF, into place.

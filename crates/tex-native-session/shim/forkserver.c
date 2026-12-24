@@ -60,6 +60,7 @@ static int (*real_access)(const char *, int);
 static int (*real_remove)(const char *);
 static int (*real_unlink)(const char *);
 static int (*real_rename)(const char *, const char *);
+static pid_t (*real_fork)(void);
 static int (*real_system)(const char *);
 static FILE *(*real_popen)(const char *, const char *);
 static int (*real_pclose)(FILE *);
@@ -73,6 +74,7 @@ static void resolve(void) {
   real_remove = dlsym(RTLD_NEXT, "remove");
   real_unlink = dlsym(RTLD_NEXT, "unlink");
   real_rename = dlsym(RTLD_NEXT, "rename");
+  real_fork = dlsym(RTLD_NEXT, "fork");
   real_system = dlsym(RTLD_NEXT, "system");
   real_popen = dlsym(RTLD_NEXT, "popen");
   real_pclose = dlsym(RTLD_NEXT, "pclose");
@@ -88,7 +90,7 @@ static int real_stat(const char *path, struct stat *st) {
 
 /* ---- state -------------------------------------------------------------- */
 
-enum { READ_PARTIAL = 'P', READ_WHOLE = 'A', PROBE_ABSENT = 'N', PROBE_PRESENT = 'E', READ_SYSTEM = 'S' };
+enum { READ_PARTIAL = 'P', READ_WHOLE = 'A', PROBE_ABSENT = 'N', PROBE_PRESENT = 'E', READ_SYSTEM = 'S', COMMAND = 'C' };
 
 struct log_entry {
   char *path;
@@ -133,6 +135,8 @@ static char socket_path[sizeof(((struct sockaddr_un *)0)->sun_path)];
 static char root[PATH_MAX], working_directory[PATH_MAX];
 static size_t root_length;
 static uint64_t subprocesses;
+/* The document may run any command. */
+static int unrestricted;
 static int unsafe_streams;
 static int started_reading;
 static uint64_t snapshot_sequence;
@@ -390,7 +394,7 @@ static int overlay_store(struct overlay *file, const char *target) {
   char temporary[PATH_MAX * 2 + 32];
   if (!file->exists) return real_unlink(target) && errno != ENOENT ? -1 : 0;
   snprintf(temporary, sizeof temporary, "%s.latexd-%ld", target, (long)getpid());
-  int fd = open(temporary, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+  int fd = openat(AT_FDCWD, temporary, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
   if (fd < 0) return -1;
   int failed = 0;
   size_t left = file->size;
@@ -514,6 +518,8 @@ static void watch_supervisor(void) {
 
 static void announce_run(void) {
   struct message hello;
+  /* The supervisor stops the commands of a run with it. */
+  setpgid(0, 0);
   run_fd = connect_supervisor();
   if (run_fd < 0) _exit(98);
   watch_supervisor();
@@ -527,7 +533,7 @@ static void announce_run(void) {
 /* ---- checkpoints -------------------------------------------------------- */
 
 static unsigned char *load_file(const char *path, size_t *length) {
-  int fd = open(disk_path(path), O_RDONLY | O_CLOEXEC);
+  int fd = openat(AT_FDCWD, disk_path(path), O_RDONLY | O_CLOEXEC);
   struct stat st;
   if (fd < 0) return NULL;
   if (fstat(fd, &st) || !S_ISREG(st.st_mode)) {
@@ -602,7 +608,7 @@ static void serve_checkpoint(int fd) {
     char *command = checked(malloc((size_t)length + 1));
     if (read_exact(fd, command, length)) _exit(0);
     command[length] = 0;
-    pid_t child = fork();
+    pid_t child = real_fork();
     if (child) {
       /* On failure the supervisor sees no matching run and falls back. */
       char status = child > 0 ? '+' : '-';
@@ -656,7 +662,7 @@ static void serve_checkpoint(int fd) {
 
 static void checkpoint(double now) {
   if (draft_target) return;
-  pid_t child = fork();
+  pid_t child = real_fork();
   if (child) {
     if (child > 0) snapshot_sequence++;
     /* Include the fork itself so expensive images are taken less often. */
@@ -664,6 +670,7 @@ static void checkpoint(double now) {
     return;
   }
   close(run_fd);
+  setpgid(0, 0);
   cpu_base = last_checkpoint = now;
   int fd = connect_supervisor();
   if (fd < 0) _exit(0);
@@ -876,7 +883,7 @@ static FILE *shim_fopen(const char *name, const char *mode) {
         result = open_stream(stream, mode, overlay_stream_read, NULL);
       }
     } else if (!is_project(path) || is_binary(path)) {
-      int fd = open(name, O_RDONLY | O_CLOEXEC);
+      int fd = openat(AT_FDCWD, name, O_RDONLY | O_CLOEXEC);
       if (fd >= 0) {
         if (is_project(path))
           log_observe(path, READ_WHOLE);
@@ -981,6 +988,40 @@ EXPORT FILE *freopen(const char *name, const char *mode, FILE *stream) {
 EXPORT FILE *freopen64(const char *name, const char *mode, FILE *stream) {
   return freopen(name, mode, stream);
 }
+
+/* Libraries read fonts and archives without a stream. This library itself uses `openat` in order not to
+ * get here. */
+static void before_open(const char *name) {
+  char *path = normalize(name);
+  if (is_project(path)) {
+    struct overlay *file = overlay_find(path);
+    struct stat st;
+    if (file)
+      store_outputs();
+    else if (!real_stat(disk_path(path), &st))
+      log_observe(path, S_ISREG(st.st_mode) ? READ_WHOLE : PROBE_PRESENT);
+    else
+      log_observe(path, PROBE_ABSENT);
+  }
+  free(path);
+}
+
+EXPORT int open(const char *name, int flags, ...) {
+  mode_t mode = 0;
+  if (flags & (O_CREAT | O_TMPFILE)) {
+    va_list arguments;
+    va_start(arguments, flags);
+    mode = va_arg(arguments, mode_t);
+    va_end(arguments);
+  }
+  if (active && !in_shim && (flags & O_ACCMODE) == O_RDONLY && !(flags & O_DIRECTORY)) {
+    in_shim = 1;
+    before_open(name);
+    in_shim = 0;
+  }
+  return openat(AT_FDCWD, name, flags, mode);
+}
+EXPORT int open64(const char *name, int flags, ...) __attribute__((alias("open")));
 
 /* ---- metadata probes ---------------------------------------------------- */
 
@@ -1109,10 +1150,17 @@ EXPORT int rename(const char *from, const char *to) {
 /* ---- subprocesses and time ---------------------------------------------- */
 
 /* What other programs read is not seen here. It can be the files that the document has looked for, such
- * as a figure that is converted. */
-static void before_subprocess(void) {
+ * as a figure that is converted. If any command may run, the supervisor decides from its text. */
+static void before_subprocess(const char *command) {
   store_outputs();
   subprocesses++;
+  if (unrestricted) {
+    char *entry = NULL;
+    /* A long one can name any file. */
+    if (asprintf(&entry, "$ %s", strlen(command) < 2000 ? command : "*") < 0) die("latexd shim: out of memory\n");
+    log_observe(entry, COMMAND);
+    free(entry);
+  }
   for (size_t index = 0; index < log_count; index++) {
     struct stat st;
     if (log_entries[index].kind == PROBE_PRESENT && !real_stat(disk_path(log_entries[index].path), &st) &&
@@ -1124,14 +1172,14 @@ static void before_subprocess(void) {
 EXPORT int system(const char *command) {
   resolve();
   if (draft_target) _exit(95);
-  if (active && command) before_subprocess();
+  if (active && command) before_subprocess(command);
   return real_system(command);
 }
 
 EXPORT FILE *popen(const char *command, const char *mode) {
   resolve();
   if (draft_target) _exit(95);
-  if (active) before_subprocess();
+  if (active) before_subprocess(command);
   FILE *pipe = real_popen(command, mode);
   if (active && pipe) unsafe_streams++;
   return pipe;
@@ -1141,6 +1189,13 @@ EXPORT int pclose(FILE *pipe) {
   resolve();
   if (active && unsafe_streams) unsafe_streams--;
   return real_pclose(pipe);
+}
+
+/* `os.spawn` of LuaTeX. */
+EXPORT pid_t fork(void) {
+  resolve();
+  if (active && unrestricted) before_subprocess("*");
+  return real_fork();
 }
 
 /* Seeds and start timestamps are taken before the first project line is read;
@@ -1235,6 +1290,7 @@ __attribute__((constructor)) static void initialize(void) {
   root_length = strlen(root);
   strcpy(socket_path, path);
   run_id = (uint64_t)environment_number("LATEXD_SESSION_RUN", 0);
+  unrestricted = getenv("LATEXD_SESSION_UNRESTRICTED") != NULL;
   interval_seconds = environment_number("LATEXD_SESSION_INTERVAL", interval_seconds);
   interval_ratio = environment_number("LATEXD_SESSION_RATIO", interval_ratio);
   fixed_time.tv_sec = (time_t)environment_number("SOURCE_DATE_EPOCH", 0);
