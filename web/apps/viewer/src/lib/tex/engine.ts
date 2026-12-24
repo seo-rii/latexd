@@ -187,7 +187,9 @@ export class TexEngine {
       const carried = new Map(Array.from(outcome.outputs).filter(([path]) => CARRIED.test(path)));
       // A document can hold its bibliography in a `filecontents` environment.
       const written = Array.from(outcome.outputs).filter(([path]) => DATABASE.test(path));
-      const bbl = await this.makeBibliography(new Map([...inputs, ...written, ...carried]), carried, job, now);
+      const bbl = await this.makeBibliography(
+        new Map([...inputs, ...written, ...carried]), carried, project.get(`${job}.bbl`) ?? null, job, now
+      );
       if (bbl) {
         carried.set(`${job}.bbl`, bbl);
       }
@@ -257,17 +259,27 @@ export class TexEngine {
   }
 
   /** Runs BibTeX or Biber when the document asks for it and its input is new. */
-  private async makeBibliography(inputs: Map<string, Uint8Array>, written: Map<string, Uint8Array>, job: string, now: number) {
+  private async makeBibliography(
+    inputs: Map<string, Uint8Array>, written: Map<string, Uint8Array>, finished: Uint8Array | null, job: string, now: number
+  ) {
     const databases = Array.from(inputs.keys()).filter((path) => DATABASE.test(path));
     const control = written.get(`${job}.bcf`);
     const texts = Array.from(inputs).filter(([path]) => path.endsWith(".aux"))
       .map(([, bytes]) => new TextDecoder("latin1").decode(bytes));
     const asked = texts.join("\n").match(/^\\(citation|bibdata|bibstyle)\{.*\}/gm) ?? [];
-    if (!(control || asked.some((line) => line.startsWith("\\bibdata"))) || !databases.length) {
+    // Papers often come with the finished bibliography, but without its databases.
+    if (
+      !(control || asked.some((line) => line.startsWith("\\bibdata"))) || !databases.length
+      || (finished && !databases.some((path) => path.endsWith(".bib")))
+    ) {
+      this.bibliography = null;
       return null;
     }
     const read = new Map(databases.map((path) => [path, inputs.get(path)!]));
     read.set("asked", control ?? new TextEncoder().encode(asked.join("\n")));
+    if (finished) {
+      read.set("finished", finished);
+    }
     if (!this.bibliography || !sameFiles(read, this.bibliography.inputs)) {
       const name = job.slice(PROJECT.length + 1);
       const result = control
@@ -275,9 +287,14 @@ export class TexEngine {
         : runTex(this.programs.module("bibtex"), this.library, {
           arguments: ["/bin/bibtex", name], environment: this.programs.environment, inputs, now
         });
+      const made = result.outputs.get(`${job}.bbl`) ?? null;
+      const entries = (bytes: Uint8Array) => new TextDecoder("latin1").decode(bytes).split("\\bibitem").length - 1;
+      // RevTeX writes a database of its own, and then BibTeX lists nothing but the entries of that one.
+      const incomplete = made && finished && /I couldn't open (database|style) file/.test(result.terminal)
+        && entries(finished) > entries(made);
       this.bibliography = {
         inputs: read,
-        bbl: result.outputs.get(`${job}.bbl`) ?? null,
+        bbl: incomplete ? null : made,
         // The terminal has a character for each byte.
         log: new TextDecoder().decode(Uint8Array.from(result.terminal, (character) => character.charCodeAt(0)))
       };

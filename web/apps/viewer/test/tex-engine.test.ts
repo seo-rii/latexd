@@ -208,6 +208,40 @@ test("documents that arXiv names are compiled from the root", { skip: missing },
   assert.match((await pageTexts(pdf!)).join(" "), /From the root\.\s*From the folder\.\s*\[1\].*The TeXbook/);
 });
 
+test("finished bibliographies are kept without their databases", { skip: missing }, async () => {
+  const encode = (text: string) => new TextEncoder().encode(text);
+  // RevTeX writes a database for its settings and for footnotes.
+  const paper = (notes: boolean) => encode([
+    "\\documentclass{article}", ...(notes ? [
+      "\\newwrite\\notes", "\\immediate\\openout\\notes=mainNotes.bib",
+      "\\immediate\\write\\notes{@misc{note, title={A note}}}", "\\immediate\\closeout\\notes"
+    ] : []),
+    "\\begin{document}", "\\cite{knuth,lamport,note}", "\\bibliographystyle{own}",
+    `\\bibliography{${notes ? "mainNotes,refs" : "refs"}}`, "\\end{document}"
+  ].join("\n"));
+  const files: Record<string, Uint8Array> = {
+    "main.tex": paper(true),
+    "main.bbl": encode([
+      "\\begin{thebibliography}{2}", "\\bibitem{knuth} Finished entry one.", "\\bibitem{lamport} Finished entry two.",
+      "\\end{thebibliography}"
+    ].join("\n")),
+    "own.bst": encode([
+      "ENTRY {title} {} {}", "FUNCTION {misc} {newline$ \"\\bibitem{\" cite$ * \"} \" * write$ title write$ newline$}",
+      "FUNCTION {book} {misc}", "READ", "FUNCTION {begin} {\"\\begin{thebibliography}{9}\" write$ newline$}", "EXECUTE {begin}",
+      "ITERATE {call.type$}", "FUNCTION {end} {newline$ \"\\end{thebibliography}\" write$ newline$}", "EXECUTE {end}"
+    ].join("\n"))
+  };
+  const engine = load()();
+  const text = async (files: Record<string, Uint8Array>) => (
+    (await pageTexts((await engine.build(files, "main.tex", { now: NOW }))!.pdf!)).join(" ")
+  );
+  assert.match(await text(files), /Finished entry two/);
+  assert.match(await text({ ...files, "main.tex": paper(false) }), /Finished entry two/);
+  const complete = { ...files, "refs.bib": encode("@book{knuth, title={The TeXbook}}") };
+  assert.match(await text(complete), /A note.*The TeXbook|The TeXbook.*A note/);
+  assert.match(await text(files), /Finished entry two/);
+});
+
 test("errors and pages lead to files of the project", { skip: missing }, async () => {
   const engine = load()();
   const files = {

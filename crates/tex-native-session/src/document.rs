@@ -700,7 +700,24 @@ impl DocumentBuilder {
                             .iter()
                             .any(|needle| contains(bytes, needle))
                 });
-            if !useful && previous.iter().any(|(_, version)| version.is_some()) {
+            // RevTeX writes a database of its own. When a paper comes with the finished
+            // bibliography only, BibTeX lists nothing but the entries of that one.
+            let entries = |files: &FileMap| {
+                let bytes = files.get(result)?.bytes.as_deref()?;
+                Some(bytes.windows(8).filter(|part| part == b"\\bibitem").count())
+            };
+            let incomplete = !success
+                && entries(self.mirror.project()) > entries(self.mirror.files())
+                && request.outputs.iter().any(|path| {
+                    let version = self.mirror.files().get(path);
+                    version
+                        .and_then(|version| version.bytes.as_deref())
+                        .is_some_and(|bytes| contains(bytes, b"I couldn't open database file"))
+                });
+            if incomplete {
+                self.mirror.restore(result, None)?;
+                changed.insert(result.clone());
+            } else if !useful && previous.iter().any(|(_, version)| version.is_some()) {
                 for (path, version) in previous {
                     self.mirror.restore(&path, version)?;
                     changed.insert(path);

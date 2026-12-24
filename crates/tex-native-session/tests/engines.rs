@@ -789,6 +789,49 @@ fn included_files_and_bibliographies_are_followed() {
     project.check(&mut builder);
 }
 
+/// RevTeX writes a database for its settings and for footnotes.
+#[test]
+#[ignore = "requires installed pdflatex and bibtex"]
+fn finished_bibliographies_are_kept_without_their_databases() {
+    let mut project = Project::new("main.tex");
+    project.write(
+        "main.tex",
+        format!(
+            "\\documentclass{{article}}\n\\newwrite\\notes\n\\immediate\\openout\\notes=mainNotes.bib\n\
+             \\immediate\\write\\notes{{@misc{{note, title={{A note}}}}}}\n\\immediate\\closeout\\notes\n\
+             \\begin{{document}}\n{}\\cite{{knuth,lamport,note}}\n\
+             \\bibliographystyle{{plain}}\n\\bibliography{{mainNotes,refs}}\n\\end{{document}}\n",
+            paragraphs(30)
+        ),
+    );
+    let finished = "\\begin{thebibliography}{2}\n\\bibitem{knuth} Finished entry one.\n\
+                    \\bibitem{lamport} Finished entry two.\n\\end{thebibliography}\n";
+    project.write("main.bbl", finished);
+    let mut builder = project.builder(EngineKind::PdfLatex, |_| {});
+    let shown = |report: &BuildReport, text: &str| {
+        let pdf = fs::read(report.pdf.as_ref().unwrap()).unwrap();
+        let document = lopdf::Document::load_mem(&pdf).unwrap();
+        let pages = document.get_pages().keys().copied().collect::<Vec<_>>();
+        let letters = |text: &str| text.replace(char::is_whitespace, "");
+        letters(&document.extract_text(&pages).unwrap()).contains(&letters(text))
+    };
+    let report = project.check(&mut builder);
+    assert!(shown(&report, "Finished entry two"));
+    project.replace("main.tex", "Paragraph 3 ", "Section 3 ");
+    let report = project.check(&mut builder);
+    assert!(shown(&report, "Finished entry two"));
+
+    project.write(
+        "refs.bib",
+        "@book{knuth, author={Donald Knuth}, title={The TeXbook}, year=1984}\n",
+    );
+    let report = project.check(&mut builder);
+    assert!(shown(&report, "The TeXbook") && !shown(&report, "Finished entry"));
+    fs::remove_file(project.root().join("refs.bib")).unwrap();
+    let report = project.check(&mut builder);
+    assert!(shown(&report, "Finished entry two"));
+}
+
 #[test]
 #[ignore = "requires installed pdflatex"]
 fn errors_still_produce_a_document_and_are_repaired() {
