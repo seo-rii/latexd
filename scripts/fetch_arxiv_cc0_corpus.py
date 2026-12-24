@@ -130,6 +130,8 @@ def extract_source(source: Path, target: Path, toplevel: str, force: bool) -> No
                     payload = raw.read(MAX_SOURCE_FILE_BYTES + 1)
             if len(payload) > MAX_SOURCE_FILE_BYTES:
                 raise ValueError("source file exceeds extraction budget")
+            if payload.startswith(b"%PDF-"):
+                raise ValueError(f"{source.name}: submitted as PDF, without TeX source")
             output_name = Path(toplevel).name or "main.tex"
             (prepared / output_name).write_bytes(payload)
         if target.exists():
