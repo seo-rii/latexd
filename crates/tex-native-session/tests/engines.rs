@@ -431,10 +431,10 @@ fn builds_continue_inside_of_a_file_in_the_document() {
 
 /// Nothing tells which files a command reads.
 fn commands_of_the_document_are_run(engine: EngineKind) {
-    let (copy, append, remove) = if cfg!(windows) {
-        ("copy /Y tables\\string\\\\", "type", "del")
+    let (copy, append, remove, above) = if cfg!(windows) {
+        ("copy /Y tables\\string\\\\", "type", "del", "..\\string\\")
     } else {
-        ("cp tables/", "cat", "rm")
+        ("cp tables/", "cat", "rm", "../")
     };
     let mut project = Project::new("main.tex");
     // The packages that color listings look for a program in this way, and remove what they have written.
@@ -455,8 +455,12 @@ fn commands_of_the_document_are_run(engine: EngineKind) {
             "\\begingroup\\count0=0 \\loop\\ifnum\\count0<{steps} \\advance\\count0 by 1 \\repeat\\endgroup"
         )
     };
-    // This takes much longer than everything else together.
-    insert(10, &wait(1_200_000));
+    // It counts how often the engine comes by here.
+    insert(
+        5,
+        &format!("\\ShellEscape{{echo here>> {above}passes.txt}}"),
+    );
+    insert(10, &wait(400_000));
     insert(30, "\\listed{first}");
     insert(50, "\\listed{second}");
     // After the last command, there is a checkpoint for the edit at the end.
@@ -471,29 +475,33 @@ fn commands_of_the_document_are_run(engine: EngineKind) {
     };
     let mut builder = project.builder(engine, configure);
     let checkpoints = builder.wait_for_checkpoints();
+    let counted = builder.workspace().with_file_name("passes.txt");
     let mut check = |project: &mut Project| {
+        let passes = || fs::read_to_string(&counted).map_or(0, |text| text.lines().count());
+        let before = passes();
+        let report = project.build(&mut builder);
+        let passes = passes() - before;
+        assert!(report.converged, "{:?}", report.passes);
+        let resumed = report.passes.first().map_or(0.0, |pass| pass.resumed_ms);
+        // The clean build writes to the same file.
         let report = project.check_with(&mut builder, configure);
         assert!(!report.has_errors(), "{:?}", report.messages);
-        let (resumed, rest) = report.passes.first().map_or((0.0, 0.0), |pass| {
-            (pass.resumed_ms, pass.total_ms - pass.resumed_ms)
-        });
-        (fs::read(report.pdf.unwrap()).unwrap(), resumed, rest)
+        (fs::read(report.pdf.unwrap()).unwrap(), resumed, passes)
     };
-    let (before, _, _) = check(&mut project);
+    let (before, _, passes) = check(&mut project);
+    assert!(passes > 0);
 
     // The place of an edit decides where the build continues, in spite of all commands before it.
-    let mut places = Vec::new();
     for paragraph in [1, 25, 40, 59] {
         project.replace(
             "main.tex",
             &format!("Paragraph {paragraph} explains"),
             &format!("Paragraph {paragraph} states"),
         );
-        let (_, resumed, rest) = check(&mut project);
+        let (_, resumed, passes) = check(&mut project);
         assert!(resumed > 0.0 || !checkpoints);
-        places.push(rest);
+        assert!((passes > 0) == (paragraph == 1) || !checkpoints);
     }
-    assert!(places[3] < places[0] / 2.0 || !checkpoints, "{places:?}");
     project.replace("main.tex", "\\listed{first}", "\\listed{another}");
     let (_, resumed, _) = check(&mut project);
     assert!(resumed > 0.0 || !checkpoints);
