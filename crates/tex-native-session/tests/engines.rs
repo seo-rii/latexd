@@ -128,7 +128,13 @@ impl Project {
                 report.passes, report.tools, report.messages
             );
         }
-        assert_eq!(report.has_errors(), clean.has_errors());
+        assert_eq!(
+            report.has_errors(),
+            clean.has_errors(),
+            "{:?}\nand in a clean build {:?}",
+            report.messages,
+            clean.messages
+        );
         assert_eq!(report.inputs, clean.inputs);
         let [live, cold] = [&report, &clean].map(|report| {
             if engine == EngineKind::LatexDvips && !cfg!(target_os = "linux") {
@@ -500,7 +506,10 @@ fn commands_of_the_document_are_run(engine: EngineKind) {
         );
         let (_, resumed, passes) = check(&mut project);
         assert!(resumed > 0.0 || !checkpoints);
-        assert!((passes > 0) == (paragraph == 1) || !checkpoints);
+        assert!(
+            (passes > 0) == (paragraph == 1) || !checkpoints,
+            "paragraph {paragraph}: {passes} passes from its beginning, first from {resumed} ms"
+        );
     }
     project.replace("main.tex", "\\listed{first}", "\\listed{another}");
     let (_, resumed, _) = check(&mut project);
