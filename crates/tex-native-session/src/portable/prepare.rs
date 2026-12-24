@@ -335,7 +335,9 @@ fn prepare(recipe: &'static Recipe, source: &Path, program: &Utf8Path) -> Result
 /// One process at a time makes what is missing, and the others find it. This ends with the file.
 fn alone(path: &Utf8Path) -> Option<fs::File> {
     let mut options = fs::OpenOptions::new();
-    let file = options.create(true).append(true).open(path).ok()?;
+    // Windows does not lock a file that is only open for appending.
+    options.create(true).write(true).truncate(false);
+    let file = options.open(path).ok()?;
     file.lock().ok()?;
     Some(file)
 }
