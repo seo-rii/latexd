@@ -274,6 +274,9 @@ fn prepare_page(
         destinations,
         original_file,
     )?;
+    // These number the pages and links of a tagged PDF. Without its structure they mean nothing,
+    // and an edit changes those of all later pages.
+    page.remove(b"StructParents");
     let mut context = paint_context.clone();
     if let Some(local) = local_destinations {
         for (key, value) in local.iter() {
@@ -660,6 +663,8 @@ fn rewrite_action(
         bail!("external PDF annotation action graph exceeds preview budget");
     }
     let mut action = source.dereference(action)?.1.as_dict()?.clone();
+    // In a tagged PDF, a link also names its target in the structure of the whole document.
+    action.remove(b"SD");
     let mut remote = false;
     if action.get(b"S").and_then(Object::as_name).ok() == Some(b"GoTo") {
         if let Some(destination) =
@@ -775,6 +780,7 @@ fn rewrite_annotations(
     for original in annotations {
         let (annotation_id, annotation) = source.dereference(&original)?;
         let mut annotation = annotation.as_dict()?.clone();
+        annotation.remove(b"StructParent");
         if let Ok(destination) = annotation.get(b"Dest") {
             if annotation.get(b"A").is_ok() {
                 bail!("external PDF annotation has ambiguous Dest and A entries");
@@ -904,7 +910,8 @@ fn hash_object(
                 hash.update(b"object");
                 let object = match view.overrides.get(id) {
                     Some(object) => object,
-                    None => view.source.get_object(*id)?,
+                    // Figures can refer to an object that they do not have, which reads as null.
+                    None => view.source.get_object(*id).unwrap_or(&Object::Null),
                 };
                 hash_object(view, object, hash, seen, depth + 1)?;
             }
@@ -2071,6 +2078,64 @@ mod tests {
         source.save_to(&mut bytes).unwrap();
         let (third, _) = extract_page_artifacts(&bytes, root, 3, "main.pdf").unwrap();
         assert_ne!(second[0].content_hash, third[0].content_hash);
+    }
+
+    #[test]
+    fn external_pages_can_refer_to_objects_that_do_not_exist() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = Utf8Path::from_path(tmp.path()).unwrap();
+        let mut source = fixture();
+        let missing = source.new_object_id();
+        let pages = source.get_pages();
+        let page = source.get_dictionary_mut(pages[&1]).unwrap();
+        page.set(
+            "Group",
+            dictionary! {"S" => "Transparency", "CS" => Object::Reference(missing)},
+        );
+        let mut bytes = Vec::new();
+        source.save_to(&mut bytes).unwrap();
+        let (pages, artifacts) = extract_page_artifacts(&bytes, root, 1, "main.pdf").unwrap();
+        assert_eq!((pages.len(), artifacts.len()), (2, 2));
+        let extracted = Document::load(root.join(&pages[0].pdf_artifact_path)).unwrap();
+        assert_eq!(extracted.extract_text(&[1]).unwrap().trim(), "Alpha");
+    }
+
+    #[test]
+    fn external_pages_leave_out_the_structure_of_a_tagged_pdf() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = Utf8Path::from_path(tmp.path()).unwrap();
+        let mut ids = Vec::new();
+        for elements in [1, 300] {
+            let mut source = fixture();
+            let pages = source.get_pages();
+            // Every element refers to the one before.
+            let mut element = source.add_object(dictionary! {"S" => "Document"});
+            for _ in 0..elements {
+                element = source.add_object(dictionary! {"S" => "P", "P" => element});
+            }
+            let link = source.add_object(dictionary! {
+                "Type" => "Annot", "Subtype" => "Link", "StructParent" => elements,
+                "Rect" => vec![1.into(), 1.into(), 9.into(), 9.into()],
+                "A" => dictionary! {
+                    "S" => "GoTo", "SD" => vec![element.into(), "Fit".into()],
+                    "D" => vec![pages[&1].into(), "Fit".into()],
+                },
+            });
+            let page = source.get_dictionary_mut(pages[&1]).unwrap();
+            page.set("StructParents", elements + 1);
+            page.set("Annots", vec![link.into()]);
+            let mut bytes = Vec::new();
+            source.save_to(&mut bytes).unwrap();
+            let (pages, _) = extract_page_artifacts(&bytes, root, 1, "main.pdf").unwrap();
+            let extracted = Document::load(root.join(&pages[0].pdf_artifact_path)).unwrap();
+            assert!(!extracted.objects.values().any(|object| {
+                object
+                    .as_dict()
+                    .is_ok_and(|dictionary| dictionary.has(b"P"))
+            }));
+            ids.push(pages[0].page_id.clone());
+        }
+        assert_eq!(ids[0], ids[1]);
     }
 
     #[test]
