@@ -335,6 +335,65 @@ Windows, the installed `xdvipdfmx` would compress all images again. For one pape
 seconds on Linux. With the daemon's own, a whole edit takes 3.4 to 4.1. There, checkpoints of
 XeTeX also ended whenever the daemon wrote its list of fonts again, even without a change.
 
+### Papers drawn at random
+
+The papers above were chosen: they had to build here, or to use a certain engine. To see what
+happens with any paper, we took the first 1,300 records of two days in the metadata of arXiv, and
+kept the 1,005 recent papers under Creative Commons licenses. We shuffled them and took the first
+160. 12 of them were submitted as PDF only. The other 148 are all listed in
+[`random-papers.json`](../fixtures/arxiv-oracle/random-papers.json): 138 for pdfLaTeX, six for
+XeLaTeX, and four for LaTeX with dvips.
+
+All 148 were typeset, and every edit was again compared with a clean build of the installed engines:
+
+| Random papers | Papers | Edits | Identical |
+| --- | --- | --- | --- |
+| Installed engines | 148 | 888 | 888 |
+| Engines for macOS and Windows, on Linux | 148 | 296 | 296 |
+| Browser engine, in Node.js | 148 | 444 | 444 |
+
+An edit took 0.40 seconds in the median with the installed engines, 1.3 in nine of ten cases, and
+4.9 at most, in the 93 papers that we took last. With the engines for macOS and Windows, it was
+0.47, 1.4, and 10.1 seconds in all papers. The browser's engine is compared with clean builds of its
+own. It took 0.51, 1.6, and 6.4 seconds with two papers at a time, where clean builds took 4.2, 13,
+and 36. The edited page was there after 0.42, 0.77, and 2.7 seconds.
+
+Under the running daemon, the papers got 435 edits with 10,406 pages. 9,225 of the pages were
+taken from the version before, and none was wrong. For the first 55 papers, one at a time, the
+edited page was there after 0.33 seconds in the median, 0.62 in nine of ten cases, and 1.7 at
+most, and the complete document after 0.51, 1.5, and 9.7. In 161 of these 165 edits, the page
+came within a second.
+
+These papers showed two mistakes, which are corrected now:
+
+- One paper had no pages in the preview. It switches the compression of PDFs off. pdfTeX then
+  writes comments between the objects, and the library that splits the PDF lost all of them.
+- Two papers lost most of their references, and with them one or two pages. RevTeX writes a small
+  database of its own, so latexd started BibTeX, but the authors had not submitted the other
+  database. The result replaced the finished `.bbl` file. Now that file stays when BibTeX does not
+  find a database and has fewer entries.
+
+In the browser, eight of the papers had no PDF at first, and two more had errors. They use fonts or
+packages that the site did not have, because it would have become too large for GitHub Pages:
+Source Serif, XCharter, EB Garamond, Thai, Greek, `ctex`, `glossaries-extra`, and the font `bbm`, for
+which TeX Live has no outlines. This led to three changes:
+
+- The packs on the site are compressed, and have nearly all fonts and packages of TeX Live now. Its
+  build names those that it leaves out.
+- Metafont and `gftopk` run in the browser, and draw fonts that have no outlines. Of 207 such fonts,
+  205 were identical to those that the installed programs draw. One uses random numbers, and the
+  other needs a file that the document itself would have to write.
+- More fonts made the list of files and the font map so long that reading them at each start took a
+  noticeable part of short runs. Now the engines ask the host for single names and fonts. All 148
+  papers have the same PDF with this and with the whole font map, and building them all took 895
+  seconds instead of 991.
+
+The second mistake above was in PDFs that looked complete, and clean builds had it as well. With
+`--references`, the check of the daemon therefore also compares the words of the first preview with
+those of the PDF on arXiv now. Three of the 148 papers differ. Two of the PDFs are made of two
+documents. For the third, arXiv used the `.bbl` file of the authors, which belongs to an older
+text, and latexd makes a new one from their database.
+
 ### Manuals for LuaLaTeX
 
 The papers for LuaLaTeX above were written for XeLaTeX. Documents that run Lua code are
@@ -425,6 +484,8 @@ The [`Papers`](../.github/workflows/papers.yml) workflow runs the first check ev
   the engine has finished the picture that it is drawing or recording.
 - In the browser, a document can start no programs, apart from the conversion of PostScript
   figures. `minted` works there only with the files that it has generated elsewhere.
+- The preview shows one document of a project. The PDF of a paper on arXiv can also contain a
+  supplement with its own main file, as in four of the 322 papers. `--main` chooses the document.
 - With `--shell-escape`, a command that reads files outside of the project, or data from the
   network, is not repeated when these change.
 - We found no papers for LuaLaTeX, so it was measured with manuals and with papers for XeLaTeX.
