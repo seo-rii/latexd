@@ -442,6 +442,42 @@ LuaTeX could not read archives, that the site had neither the files of MetaPost 
 in `scripts`, that the index was missing in builds without checkpoints, and that an archive could change
 unnoticed.
 
+### Other documents
+
+Not every document is a paper. We wrote twelve of other kinds: Korean with `kotex` for all three
+engines and with the class `oblivoir`, Chinese, three talks with Beamer, two theses with nine
+chapters in `\include`, an index and a bibliography, a CV, and an exam. All 216 edits with the
+installed engines were identical to clean builds, and so were 36 in the browser's engine. This also
+led to two changes of the site. It has all Korean fonts now that packages choose on their own, and
+what LuaLaTeX makes of the Korean and of five other families of fonts. For STIX Two, making that
+took six seconds.
+
+Talks take longest. Some themes of Beamer draw a dot for every frame on each page, so TeX needs 5.6
+seconds for one pass over a talk with 42 pages. Edits of it take 3.2 seconds in the median until all
+later pages are typeset again. The browser's engine has the edited page after 0.4 to 0.9 seconds.
+
+### Long sessions
+
+We edited one paper 300 times under the daemon, without a pause. From the 25th edit on, the 24
+processes with checkpoints took 152 to 170 MB, the daemon 82 to 111 MB, and the files 50 to 73 MB,
+and the edits did not become slower. With two larger papers and up to 108 edits, the daemon stayed
+below 190 and 460 MB. In Chromium, 400 edits of the first paper took the page from 584 to 598 MB.
+
+### Other browsers
+
+The tests of the page run in Chromium, Firefox and WebKit. At first, two of them took too long in
+WebKit. 80 to 90% of its time went into checkpoints, namely into the loop that looks for the pages
+of the memory that have changed. In Chromium, this loop was fast or slow by chance. It is a small
+function in WebAssembly now:
+
+| Seconds | WebKit | Chromium |
+| --- | --- | --- |
+| The example, first build | 3.0 instead of 7.5 | 3.2 instead of 5.4 |
+| A short document for XeLaTeX | 0.85 instead of 4.4 | 0.85 instead of 2.3 |
+
+The Firefox of Playwright cannot optimize WebAssembly. In the released Firefox 162, the example
+takes 2.5 seconds, and edits of it 0.13 to 0.16.
+
 ### On macOS and Windows
 
 In pull requests, the `Papers` workflow edits a sixteenth of the papers on the virtual machines

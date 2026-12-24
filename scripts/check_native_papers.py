@@ -141,6 +141,8 @@ def main():
         "papers": len(results),
         "edits": sum(result.get("edits", 0) for result in results.values()),
         "same": sum(result.get("matched", 0) for result in results.values()),
+        # Where the edits find no text, they only add a comment, and nothing is typeset again.
+        "comments": sum(step.get("kind") == "comment" for result in results.values() for step in result.get("steps", [])),
         "failed": failed,
     }
     print(json.dumps(summary))
