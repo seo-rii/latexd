@@ -243,6 +243,7 @@ fn prepare(recipe: &'static Recipe, source: &Path, program: &Utf8Path) -> Result
         .and_then(|directory| Utf8PathBuf::from_path_buf(directory).ok())
         .context("the user has no directory for caches")?;
     fs::create_dir_all(&cache).with_context(|| format!("failed to create {cache}"))?;
+    let _alone = alone(&cache.join(format!("{}.lock", recipe.engine)));
     let (runtime, linked, digest) = load(source, &cache)?;
 
     // TeX Live finds its files from the directory of the program. It ends when there is no such
@@ -331,6 +332,14 @@ fn prepare(recipe: &'static Recipe, source: &Path, program: &Utf8Path) -> Result
     })
 }
 
+/// One process at a time makes what is missing, and the others find it. This ends with the file.
+fn alone(path: &Utf8Path) -> Option<fs::File> {
+    let mut options = fs::OpenOptions::new();
+    let file = options.create(true).append(true).open(path).ok()?;
+    file.lock().ok()?;
+    Some(file)
+}
+
 /// Reads a program and makes it ready to run. The last part of the result identifies it.
 pub fn load(
     source: &Path,
@@ -364,8 +373,11 @@ fn compile(runtime: &wasmtime::Engine, bytes: &[u8], cached: &Utf8Path) -> Resul
     let module = Module::new(runtime, bytes)
         .map_err(anyhow::Error::from)
         .context("the engine cannot be compiled")?;
-    if let Ok(compiled) = module.serialize() {
-        replace(cached, &compiled)?;
+    if let Ok(compiled) = module.serialize()
+        && let Err(error) = replace(cached, &compiled)
+    {
+        // Windows does not replace the file of an engine that another process runs.
+        tracing::debug!("the compiled engine is not kept: {error:#}");
     }
     Ok(module)
 }
@@ -643,6 +655,31 @@ fn read_record(path: &Utf8Path) -> Option<Inputs> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_engine_runs_when_its_compiled_form_cannot_be_kept() {
+        let directory = tempfile::tempdir().unwrap();
+        let taken = Utf8PathBuf::from_path_buf(directory.path().join("taken")).unwrap();
+        fs::create_dir_all(taken.join("folder")).unwrap();
+        let smallest = b"\0asm\x01\0\0\0";
+        assert!(replace(&taken, smallest).is_err());
+        assert!(compile(runtime().unwrap(), smallest, &taken).is_ok());
+    }
+
+    #[test]
+    fn engines_are_prepared_one_after_another() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = Utf8PathBuf::from_path_buf(directory.path().join("lock")).unwrap();
+        let first = alone(&path).unwrap();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            scope.spawn(|| sender.send(alone(&path).is_some()).unwrap());
+            let early = receiver.recv_timeout(std::time::Duration::from_millis(100));
+            assert!(early.is_err());
+            drop(first);
+            assert!(receiver.recv().unwrap());
+        });
+    }
 
     #[test]
     fn the_use_of_a_format_does_not_look_like_a_change() {

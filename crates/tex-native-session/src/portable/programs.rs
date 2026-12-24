@@ -84,6 +84,10 @@ impl Programs {
                 _ => return Ok(-1),
             },
         };
+        if command.starts_with("mktex") {
+            // The installed engine makes a missing font, and later runs find it.
+            return Ok(-1);
+        }
         let call = match self.allowed {
             Allowed::Harmless => harmless(command),
             Allowed::Ghostscript => ghostscript(command),
