@@ -327,6 +327,8 @@ fn execute(run: Run, stop: &Arc<Stop>) -> anyhow::Result<Event> {
     let status = if stored.is_ok() { status & 0xff } else { 96 };
     let programs = store.data().programs.as_ref();
     let programs = programs.map_or(0, |programs| programs.count);
+    // Those before the checkpoint count too.
+    let programs = programs.max(files.ran_program.into());
     let mut fields = format!("F\0{status}\0{}\0{programs}\0", total.as_micros());
     files.report_slow_lines(&mut fields);
     files.report_outputs(&mut fields);

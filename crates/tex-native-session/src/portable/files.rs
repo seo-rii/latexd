@@ -250,7 +250,7 @@ pub struct Files {
     /// A line for a draft, and the inputs and offsets where it is added.
     added: Option<Arc<(String, Places)>>,
     /// Another program ran during this run, and may have made files.
-    ran_program: bool,
+    pub ran_program: bool,
     /// Those that may have read any file.
     commands: BTreeSet<String>,
 }

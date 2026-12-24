@@ -450,13 +450,17 @@ fn commands_of_the_document_are_run(engine: EngineKind) {
         20,
         &format!("\\ShellEscape{{{copy}numbers.txt copied.txt}}\\input{{copied.txt}}"),
     );
+    let wait = |steps: usize| {
+        format!(
+            "\\begingroup\\count0=0 \\loop\\ifnum\\count0<{steps} \\advance\\count0 by 1 \\repeat\\endgroup"
+        )
+    };
     // This takes much longer than everything else together.
-    insert(
-        10,
-        "\\begingroup\\count0=0 \\loop\\ifnum\\count0<1200000 \\advance\\count0 by 1 \\repeat\\endgroup",
-    );
+    insert(10, &wait(1_200_000));
     insert(30, "\\listed{first}");
     insert(50, "\\listed{second}");
+    // After the last command, there is a checkpoint for the edit at the end.
+    insert(55, &wait(200_000));
     project.write("tables/numbers.txt", "one two three\n");
     project.write("tables/readme.txt", "Nobody reads this.\n");
 
