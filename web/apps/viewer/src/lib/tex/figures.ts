@@ -6,7 +6,7 @@ type Conversion = { options: string; source: Uint8Array; pdf: Uint8Array | null 
 const SOURCE = `${PROJECT}/figure.eps`;
 const RESULT = `${PROJECT}/figure.pdf`;
 /** Where Ghostscript finds what `build-tex.mjs` puts under `/gs`. */
-const SEARCHED = { GS_LIB: "/gs/Resource/Init:/gs/Resource/Font:/gs/iccprofiles" };
+export const GS_ENVIRONMENT = { GS_LIB: "/gs/Resource/Init:/gs/Resource/Font:/gs/iccprofiles" };
 /** What epstopdf asks Ghostscript for. */
 const EPSTOPDF = [
   "-q", "-dSAFER", "-dNOPAUSE", "-dBATCH", "-dCompatibilityLevel=1.5", "-sDEVICE=pdfwrite", "-dPDFSETTINGS#/prepress",
@@ -64,7 +64,7 @@ export class Figures {
     if (!found) {
       const { exitCode, outputs } = runTex(this.module("gs"), this.library, {
         arguments: ["/bin/gs", ...options, `-sOutputFile=${RESULT}`, SOURCE, "-c", "quit"],
-        environment: { ...this.environment, ...SEARCHED },
+        environment: { ...this.environment, ...GS_ENVIRONMENT },
         inputs: new Map([[SOURCE, source]]),
         now
       });

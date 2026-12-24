@@ -8,6 +8,8 @@ These programs of TeX Live 2023 are compiled for WebAssembly:
     xetex-*.wasm, engines/xetex.wasm        XeTeX                               MIT-style license
     engines/icudt74l.dat                    data of ICU for XeTeX               Unicode License
     xdvipdfmx-*.wasm                        xdvipdfmx                           GPL, version 2 or later
+    dvips-*.wasm                            dvips                               public domain, and GPL, version 2 or later,
+                                                                                for the changes that make it use kpathsea
     bibtex-*.wasm                           BibTeX                              Knuth's license for TeX
 
 This one runs Biber 2.19 (Artistic License 2.0):
@@ -18,14 +20,15 @@ This one is Ghostscript 10.02.1 (GNU Affero General Public License, version 3, s
 
     gs-*.wasm                               Ghostscript                         AGPL, version 3
 
-The first ones are linked with kpathsea (LGPL), libpng and zlib. XeTeX is also linked with ICU (Unicode License), HarfBuzz (MIT),
-Graphite2 (LGPL, version 2.1 or later), FreeType (FreeType License) and TECkit (LGPL, version 2.1 or later), and LuaTeX
-with HarfBuzz and Graphite2. Perl is linked with libxml2 (MIT), btparse (LGPL, version 2 or later), sombok (Artistic
-License or GPL) and the compiled parts of modules that have the license of Perl, of DateTime (Artistic License 2.0)
-and of List::MoreUtils (Apache License 2.0). Ghostscript is linked with FreeType, libpng, zlib, libjpeg of the Independent
-JPEG Group and Little CMS (MIT). The packs core-gs-*.txt and gs-*.txt hold its parts in PostScript, its color profiles
-and its fonts, those of URW++ (AGPL, version 3, with an exception for documents that use them) and Droid Sans
-Fallback (Apache License 2.0). The complete source code is that of the source packages of Ubuntu 24.04:
+The first ones are linked with kpathsea (LGPL), libpng and zlib. XeTeX is also linked with ICU (Unicode License),
+HarfBuzz (MIT), Graphite2 (LGPL, version 2.1 or later), FreeType (FreeType License) and TECkit (LGPL, version 2.1 or
+later), and LuaTeX with HarfBuzz, Graphite2 and zziplib (LGPL, version 2 or later, or MPL 1.1). Perl is linked with
+libxml2 (MIT), btparse (LGPL, version 2 or later), sombok (Artistic License or GPL) and the compiled parts of modules
+that have the license of Perl, of DateTime (Artistic License 2.0) and of List::MoreUtils (Apache License 2.0).
+Ghostscript is linked with FreeType, libpng, zlib, libjpeg of the Independent JPEG Group and Little CMS (MIT). The
+packs core-gs-*.txt and gs-*.txt hold its parts in PostScript, its color profiles and its fonts, those of URW++ (AGPL,
+version 3, with an exception for documents that use them) and Droid Sans Fallback (Apache License 2.0). The complete
+source code is that of the source packages of Ubuntu 24.04:
 
     https://launchpad.net/ubuntu/noble/+source/texlive-bin
     https://launchpad.net/ubuntu/noble/+source/zlib
@@ -35,6 +38,7 @@ Fallback (Apache License 2.0). The complete source code is that of the source pa
     https://launchpad.net/ubuntu/noble/+source/graphite2
     https://launchpad.net/ubuntu/noble/+source/freetype
     https://launchpad.net/ubuntu/noble/+source/teckit
+    https://launchpad.net/ubuntu/noble/+source/zziplib
     https://launchpad.net/ubuntu/noble/+source/ghostscript
     https://launchpad.net/ubuntu/noble/+source/libjpeg9
     https://launchpad.net/ubuntu/noble/+source/perl

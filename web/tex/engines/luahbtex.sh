@@ -2,10 +2,12 @@
 translate mp.c mpmath.c mpmathdouble.c mpmathdecimal.c mpstrings.c psout.c tfmin.c
 use pplib
 use harfbuzz
+use zziplib
 luatexdir=$web2c/luatexdir
 fontforge=$luatexdir/luafontloader/fontforge
 lua_source=$texlive/libs/lua53/lua53-src/src
-lua=(-I"$lua_source" -DLUA_COMPAT_MODULE -DLUA_COMPAT_5_2 -DLUAI_HASHLIMIT=6)
+lua=(-I"$lua_source" -DLUA_COMPAT_MODULE -DLUA_COMPAT_5_2 -DLUAI_HASHLIMIT=6
+  '-Dl_kpse_popen(L,c,m)=(fflush(NULL),popen(c,m))' '-Dl_kpse_pclose(L,f)=((void)L,pclose(f))')
 luatex=("${tex[@]}" "${pplib[@]}" "${shaping[@]}" "${lua[@]}" -I"$luatexdir" -I"$luatexdir/unilib"
   -I"$web2c/mplibdir" -I"$fontforge/inc" -I"$fontforge/fontforge" -DLUA_FF_LIB=1 -D_NO_PYTHON=1
   -DX_DISPLAY_MISSING=1 -D__linux -DUSE_OUR_MEMORY=1 -DpdfTeX -DLUATEX_HARFBUZZ_ENABLED
@@ -48,11 +50,13 @@ compile luahbtex/setjmp "$here/setjmp.c" -O2 "${jumps[@]}"
 compile luahbtex/absent "$here/luatex.c" -Oz "${lua[@]}"
 compile luahbtex/synctex "$web2c/synctexdir/synctex.c" -Oz "${luatex[@]}"
 compile luahbtex/md5 "$web2c/libmd5/md5.c" -Oz "${tex[@]}"
+compile luahbtex/luazip "$luatexdir/luazip/src/luazip.c" -Oz "${lua[@]}" "${zzip[@]}"
 for name in compat mime lua_preload; do
   compile "luahbtex/socket-$name" "$luatexdir/luasocket/src/$name.c" -Oz "${lua[@]}"
 done
+# MetaPost puts names and strings into its tables inside of `assert`.
 for name in mp mpmath mpmathdouble mpmathdecimal mpstrings psout tfmin; do
-  compile "luahbtex/$name" "$native/texk/web2c/$name.c" -Oz "${luatex[@]}"
+  compile "luahbtex/$name" "$native/texk/web2c/$name.c" -Oz "${luatex[@]}" "${jumps[@]}" -UNDEBUG
 done
 for name in lmplib avl decContext decNumber; do
   compile "luahbtex/mplib-$name" "$web2c/mplibdir/$name.c" -Oz "${luatex[@]}"
@@ -63,7 +67,7 @@ for file in "$lua_source"/*.c; do
 done
 
 link_luahbtex() {
-  link luahbtex -O2 "${images[@]}" "${base_libraries[@]}" $(archives lua harfbuzz pplib libpng zlib) \
+  link luahbtex -O2 "${images[@]}" "${base_libraries[@]}" $(archives lua harfbuzz pplib zziplib libpng zlib) \
     -Wl,--export=total_pages -Wl,--wrap=stat
 }
 links+=(link_luahbtex)

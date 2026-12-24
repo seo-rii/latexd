@@ -43,12 +43,22 @@ test("a document is typeset by the program that it asks for", () => {
   assert.equal(program(packages("amsmath, graphicx")), "pdflatex");
   assert.equal(program(packages("amsmath, fontspec")), "xelatex");
   assert.equal(program(packages("luacode,fontspec")), "lualatex");
+  assert.equal(program(packages("luatodonotes")), "lualatex");
+  assert.equal(program(packages("piton")), "lualatex");
+  assert.equal(program(packages("luatex85")), "pdflatex");
+  assert.equal(program("\\documentclass{ltjsarticle}"), "lualatex");
+  assert.equal(program("\\newcommand\\now{\\directlua{tex.print(os.date())}}"), "lualatex");
   assert.equal(program(`%${packages("fontspec").replace("\n", "\n%")}`), "pdflatex");
   assert.equal(program(`\\usepackage{iftex}\\ifPDFTeX\\else${packages("fontspec")}\\fi`), "pdflatex");
   assert.equal(program(`% !TeX program = lualatex\n${packages("fontspec")}`), "lualatex");
   assert.equal(program(`% !TEX TS-program = xelatex\n${packages("amsmath")}`), "xelatex");
   assert.equal(program(packages("fontspec"), { "00README.json": bytes('{"process":{"compiler":"lualatex"}}') }), "lualatex");
   assert.equal(program(packages("fontspec"), { "00README.json": bytes("not JSON") }), "xelatex");
+  assert.equal(program(packages("pstricks, pst-node")), "latex");
+  assert.equal(program(packages("pst-node, auto-pst-pdf")), "pdflatex");
+  assert.equal(program("\\usepackage[%\n  a4paper,\n  dvips\n]{graphicx}"), "latex");
+  assert.equal(program("\\usepackage[dvips]{geometry}"), "pdflatex");
+  assert.equal(program("\\documentclass[dvips]{article}"), "latex");
 });
 
 test("the engine works in the folder of the document, or in the root if arXiv names the document", () => {
@@ -101,6 +111,21 @@ test("errors name a place in the document, and errors in packages do not", () =>
     { severity: "warning", text: "Token not allowed in a PDF string (Unicode).", file: null, line: null },
     { severity: "error", text: "Emergency stop.", file: null, line: null },
     { severity: "error", text: "pdfTeX error: pdftex (file bbm10): Font bbm10 at 600 not found", file: null, line: null }
+  ]);
+});
+
+test("errors of Lua say what is wrong", () => {
+  const log = [
+    "/texmf/ltluatex.lua:109: ", "Module luamplib Error: see above messages on input line 7", "", "stack traceback:",
+    "\t[C]: in function 'error'", "\t/texmf/ltluatex.lua:109: in function </texmf/ltluatex.lua:108>",
+    "Module luamplib Warning: no figures", "(luamplib)               here on input line 9",
+    "{pdftex.map}][\\directlua]:1: attempt to call a nil value", "stack traceback:", "\t[\\directlua]:1: in main chunk.",
+    "l.46 \\words", "         {}"
+  ].join("\n");
+  assert.deepEqual(messagesOf(log, () => null), [
+    { severity: "error", text: "Module luamplib Error: see above messages on input line 7", file: null, line: 7 },
+    { severity: "warning", text: "no figures here on input line 9", file: null, line: 9 },
+    { severity: "error", text: "attempt to call a nil value", file: null, line: 46 }
   ]);
 });
 

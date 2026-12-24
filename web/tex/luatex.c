@@ -12,7 +12,7 @@ int __wrap_stat(const char *path, struct stat *result) {
   return status;
 }
 
-/* Libraries that have no use without a network, processes and archives. */
+/* Libraries that have no use without a network and processes. */
 
 static int nothing(lua_State *L) {
   lua_newtable(L);
@@ -21,4 +21,3 @@ static int nothing(lua_State *L) {
 
 int luaopen_socket_core(lua_State *L) { return nothing(L); }
 int luaopen_ffi(lua_State *L) { return nothing(L); }
-int luaopen_zip(lua_State *L) { return nothing(L); }

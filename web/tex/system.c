@@ -27,8 +27,26 @@ int system(const char *command) {
   if (status == -1) latexd_need_program();
   return command ? status : 0;
 }
-FILE *popen(const char *command, const char *mode) { (void)command; (void)mode; latexd_need_program(); return NULL; }
-int pclose(FILE *stream) { (void)stream; return -1; }
+/* The host can leave what a command prints in a file, whose name comes before the command. */
+FILE *popen(const char *command, const char *mode) {
+  static unsigned count;
+  if (*mode == 'r') {
+    char name[32];
+    snprintf(name, sizeof name, "latexd-output-%u.txt", count);
+    size_t length = strlen(name) + strlen(command) + 3;
+    char *request = malloc(length);
+    snprintf(request, length, "\1%s\1%s", name, command);
+    int status = latexd_system(request);
+    free(request);
+    if (status != -1) {
+      count++;
+      return fopen(name, "r");
+    }
+  }
+  latexd_need_program();
+  return NULL;
+}
+int pclose(FILE *stream) { return stream ? fclose(stream) : -1; }
 int pipe(int ends[2]) { (void)ends; latexd_need_program(); return -1; }
 int fork(void) { errno = ENOSYS; return -1; }
 int wait(int *status) { (void)status; errno = ECHILD; return -1; }
@@ -45,7 +63,14 @@ int mkstemp(char *name) {
   return open(name, O_RDWR | O_CREAT | O_EXCL, 0600);
 }
 char *mktemp(char *name) { *name = 0; errno = ENOSYS; return name; }
-char *tmpnam(char *name) { (void)name; return NULL; }
+/* luaotfload writes the colored pictures of emoji into such files. */
+char *tmpnam(char *name) {
+  static char own[L_tmpnam];
+  static unsigned count;
+  if (!name) name = own;
+  snprintf(name, L_tmpnam, "latexd-tmp-%05u", count++ % 100000);
+  return name;
+}
 FILE *tmpfile(void) { errno = ENOSYS; return NULL; }
 
 /* WASI has no second descriptor for an open file. The browser offers one under this name. */

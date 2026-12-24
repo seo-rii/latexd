@@ -423,46 +423,108 @@ fn declared_program(source: &str) -> Option<CompilerMode> {
     })
 }
 
-/// The engine that a document needs because its preamble loads a package which
-/// stops with an error in pdfLaTeX. Documents that test for the engine themselves
+/// Packages that write other commands into the output for dvips than for pdfLaTeX.
+const DRIVEN: [&str; 5] = ["color", "graphics", "graphicx", "hyperref", "xcolor"];
+
+/// Packages for LuaTeX with names that do not begin with `lua`.
+const FOR_LUATEX: [&str; 19] = [
+    "combofont",
+    "emojicite",
+    "gitinfo-lua",
+    "linebreaker",
+    "nodetree",
+    "odsfile",
+    "penlightplus",
+    "piton",
+    "placeat",
+    "pyluatex",
+    "scikgtex",
+    "selnolig",
+    "showhyphenation",
+    "showkerning",
+    "spacekern",
+    "SympyCalc",
+    "truthtable",
+    "unitconv",
+    "yamlvars",
+];
+
+fn needs_luatex(name: &str) -> bool {
+    // These two also work with others.
+    (name.starts_with("lua") && !["luatex85", "luainputenc"].contains(&name))
+        || FOR_LUATEX.contains(&name)
+}
+
+/// The engine that a document needs because its preamble has a package or an option
+/// that does not work with pdfLaTeX. Documents that test for the engine themselves
 /// are meant for several, and work with the default.
 fn required_engine(source: &str) -> Option<CompilerMode> {
-    let mut packages = Vec::new();
+    let mut preamble = String::new();
     for line in source.lines().map(strip_comment) {
-        let lowercase = line.to_ascii_lowercase();
-        if ["pdftex", "xetex", "luatex", "tutex", "pdf", "engine"]
-            .iter()
-            .any(|engine| lowercase.contains(&format!("\\if{engine}")))
-        {
-            return None;
-        }
-        for command in ["\\usepackage", "\\RequirePackage"] {
-            for (position, _) in line.match_indices(command) {
-                let arguments = line[position + command.len()..].trim_start();
-                let names = match arguments.strip_prefix('[') {
-                    Some(options) => options.split_once(']').map_or("", |(_, names)| names),
-                    None => arguments,
-                };
-                if let Some((names, _)) = names
-                    .trim_start()
-                    .strip_prefix('{')
-                    .and_then(|names| names.split_once('}'))
-                {
-                    packages.extend(names.split(',').map(|name| name.trim().to_owned()));
-                }
-            }
-        }
-        if line.contains("\\begin{document}") {
+        let (before, begins) = match line.split_once("\\begin{document}") {
+            Some((before, _)) => (before, true),
+            None => (line, false),
+        };
+        preamble.extend([before, "\n"]);
+        if begins {
             break;
         }
     }
+    let lowercase = preamble.to_ascii_lowercase();
+    if ["pdftex", "xetex", "luatex", "tutex", "pdf", "engine"]
+        .iter()
+        .any(|engine| lowercase.contains(&format!("\\if{engine}")))
+    {
+        return None;
+    }
+    let mut packages = Vec::new();
+    let mut dvips = false;
+    let mut luatex = ["\\directlua", "\\luadirect", "\\luaexec"]
+        .iter()
+        .any(|command| preamble.contains(command));
+    for command in ["\\usepackage", "\\RequirePackage", "\\documentclass"] {
+        for (position, _) in preamble.match_indices(command) {
+            let arguments = preamble[position + command.len()..].trim_start();
+            let (options, names) = match arguments.strip_prefix('[') {
+                Some(options) => options.split_once(']').unwrap_or_default(),
+                None => ("", arguments),
+            };
+            let Some((names, _)) = names
+                .trim_start()
+                .strip_prefix('{')
+                .and_then(|names| names.split_once('}'))
+            else {
+                continue;
+            };
+            let names = names.split(',').map(str::trim);
+            let class = command == "\\documentclass";
+            dvips |= options.split(',').any(|option| option.trim() == "dvips")
+                && (class || names.clone().any(|name| DRIVEN.contains(&name)));
+            if class {
+                // Those of LuaTeX-ja.
+                luatex |= names.clone().any(|name| name.starts_with("ltj"));
+            } else {
+                packages.extend(names.map(str::to_owned));
+            }
+        }
+    }
     let loads = |names: &[&str]| packages.iter().any(|name| names.contains(&name.as_str()));
-    if loads(&["luacode", "luatexja", "luatexja-fontspec", "luamplib"]) {
+    if luatex || packages.iter().any(|name| needs_luatex(name)) {
         Some(CompilerMode::LuaLatex)
     } else if loads(&["fontspec", "unicode-math", "mathspec", "xltxtra", "xeCJK"]) {
         Some(CompilerMode::XeLatex)
-    } else {
+    } else if loads(&[
+        "auto-pst-pdf",
+        "pst-pdf",
+        "pstricks-pdf",
+        "pdftricks",
+        "pdftricks2",
+        "pstool",
+    ]) {
         None
+    } else {
+        let pstricks = |name: &String| name == "pstricks" || name.starts_with("pst-");
+        (dvips || packages.iter().any(pstricks)).then_some(CompilerMode::LatexDvipsPs2Pdf)
     }
 }
 
@@ -724,10 +786,30 @@ toplevel:
                 "\\usepackage{fontspec}\\usepackage{luacode}",
                 CompilerMode::LuaLatex,
             ),
+            ("\\usepackage[draft]{luatodonotes}", CompilerMode::LuaLatex),
+            ("\\usepackage{piton}", CompilerMode::LuaLatex),
+            ("\\usepackage{luatex85}", CompilerMode::PdfLatex),
+            (
+                "\\newcommand\\now{\\directlua{tex.print(os.date())}}",
+                CompilerMode::LuaLatex,
+            ),
             (
                 "\\usepackage{iftex}\n\\ifPDFTeX\\else\\usepackage{fontspec}\\fi",
                 CompilerMode::PdfLatex,
             ),
+            (
+                "\\usepackage{pstricks,pst-node}",
+                CompilerMode::LatexDvipsPs2Pdf,
+            ),
+            (
+                "\\usepackage{pst-node}\\usepackage{auto-pst-pdf}",
+                CompilerMode::PdfLatex,
+            ),
+            (
+                "\\usepackage[%\n  a4paper,\n  dvips\n]{graphicx}",
+                CompilerMode::LatexDvipsPs2Pdf,
+            ),
+            ("\\usepackage[dvips]{geometry}", CompilerMode::PdfLatex),
         ] {
             assert_eq!(compiler(preamble), expected, "{preamble}");
         }

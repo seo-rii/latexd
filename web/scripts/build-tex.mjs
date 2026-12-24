@@ -35,6 +35,11 @@ const LARGE_PACKAGES = new Set([
   "koma-script", "l3kernel", "libertine", "lualibs", "luaotfload", "mhchem", "pdfx", "pgf", "pgfplots", "polyglossia",
   "ucs", "unicode-data", "xypic"
 ]);
+/** Directories with programs for the command line that are written in Lua. */
+const LUA_PROGRAMS = new Set([
+  "checkcites", "context", "getmap", "glossaries", "l3build", "luafindfont", "luaotfload", "lwarp", "texdoc", "texfindpkg",
+  "texlive"
+]);
 const LARGE_FONTS = 2_000_000;
 const LARGE_FONT_FAMILIES = new Set([
   "cabin", "fontawesome5", "inter", "libertine", "libertinust1math", "mathabx-type1", "mnsymbol", "nanumtype1", "newpx", "newtx", "newtxsf",
@@ -56,7 +61,11 @@ const UNUSED = /\.(4ht|cmap|eps|ps|swf|mp4|gz|js|html|xml|xsl|csl|py|md|ltxml|bd
 const TYPES = {
   tex: { test: (name) => !UNUSED.test(name) },
   fonts: /\.(tfm|vf|pfb|enc|map|otf|ttf|ttc|tec)$|glyphlist\.txt$/,
-  bibtex: /\.(bst|bib|csf)$/
+  bibtex: /\.(bst|bib|csf)$/,
+  metapost: /\.(mp|mpxl)$/,
+  // LuaTeX looks for modules there. Everything else is a program.
+  scripts: /\.lua$/,
+  dvips: /\.(pro|enc|map|cfg|pfb)$|^config[^/]*$/
 };
 /** Where Debian keeps Perl modules, in the order of the search. */
 const PERL_ROOTS = [
@@ -123,7 +132,8 @@ function collect() {
   const common = commonFonts();
   for (const root of roots) {
     for (const kind of [
-      "tex/latex", "tex/xelatex", "tex/lualatex", "tex/generic", "tex/xetex", "tex/luatex", "tex/plain", "bibtex"
+      "tex/latex", "tex/xelatex", "tex/lualatex", "tex/generic", "tex/xetex", "tex/luatex", "tex/plain", "bibtex",
+      "dvips", "metapost", "scripts"
     ]) {
       const directory = path.join(root, kind);
       if (!existsSync(directory)) {
@@ -134,7 +144,7 @@ function collect() {
         if (!statSync(path.join(directory, name)).isDirectory()) {
           continue;
         }
-        if (kind === "bibtex" && name === "bib") {
+        if ((kind === "bibtex" && name === "bib") || (kind === "scripts" && LUA_PROGRAMS.has(name))) {
           continue;
         }
         const found = Array.from(walk(path.join(directory, name))).filter(([file]) => types.test(file));
@@ -263,7 +273,7 @@ const generate = (name, content) => {
   files.set(name, { size: bytes.length });
 };
 generate("/cnf/texmf.cnf", readFileSync(path.join(settings, "texmf.cnf")));
-const MODULES = ["pdftex", "xetex", "xdvipdfmx", "luahbtex", "bibtex", "biber", "gs"];
+const MODULES = ["pdftex", "xetex", "xdvipdfmx", "luahbtex", "dvips", "bibtex", "biber", "gs"];
 for (const name of MODULES.filter((name) => name !== "biber" && name !== "gs")) {
   generate(`/bin/${name}`, "");
 }
@@ -290,11 +300,13 @@ for (const [name, content] of perlModules()) {
   generate(name, content);
 }
 const available = new Set(Array.from(files.keys(), (name) => name.slice(name.lastIndexOf("/") + 1)));
-const map = readFileSync(execFileSync("kpsewhich", ["pdftex.map"], { encoding: "utf8" }).trim(), "latin1");
-generate("/texmf-var/fonts/map/pdftex.map", map.split("\n").filter((line) => {
-  const font = /<<?([^\s<]+\.pf[ab])/.exec(line);
-  return font && available.has(font[1]);
-}).join("\n").concat("\n"));
+for (const name of ["pdftex.map", "psfonts.map"]) {
+  const map = readFileSync(execFileSync("kpsewhich", [name], { encoding: "utf8" }).trim(), "latin1");
+  generate(`/texmf-var/fonts/map/${name}`, map.split("\n").filter((line) => {
+    const font = /<<?([^\s<]+\.pf[ab])/.exec(line);
+    return font && available.has(font[1]);
+  }).join("\n").concat("\n"));
+}
 
 // XeTeX finds fonts by their names in this list. Fields of the same kind end with the byte 31.
 const outlines = [...files.keys()].filter((name) => /^\/texmf\/fonts\/.*\.(otf|ttf|ttc)$/.test(name)).sort();
@@ -420,7 +432,7 @@ await build("pdflatex", [{
 }]);
 const perlUsed = new Set([...used].filter((name) => name.startsWith("/perl/")));
 
-// And these are the parts of Ghostscript for most figures.
+// And these are the parts of Ghostscript for most figures and for the output of dvips.
 used.clear();
 for (const program of Object.keys(PROGRAMS)) {
   await build(program, [{
@@ -436,9 +448,9 @@ const example = path.join(web, "apps/viewer/src/lib/tex/example");
 const exampleFiles = Object.fromEntries(readdirSync(example).map((name) => [name, readFileSync(path.join(example, name))]));
 /** The programs that need a file for these documents. It is loaded at the start, everything else on demand. */
 const users = new Map();
-for (const program of Object.keys(PROGRAMS)) {
+for (const [program, { engine }] of Object.entries(PROGRAMS)) {
   const samples = [
-    exampleFiles, { "main.tex": readFileSync(path.join(settings, program === "pdflatex" ? "common.tex" : "common-unicode.tex")) }
+    exampleFiles, { "main.tex": readFileSync(path.join(settings, engine === "pdftex" ? "common.tex" : "common-unicode.tex")) }
   ];
   if (program === "lualatex") {
     learn(await build(program, samples));
@@ -446,7 +458,9 @@ for (const program of Object.keys(PROGRAMS)) {
   used.clear();
   await build(program, samples);
   for (const name of used) {
-    users.set(name, [...(users.get(name) ?? []), program]);
+    if (!name.startsWith("/gs/")) {
+      users.set(name, [...(users.get(name) ?? []), program]);
+    }
   }
 }
 

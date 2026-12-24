@@ -22,7 +22,7 @@ runs:
         sudo apt-get update -qq
         sudo apt-get install -y -qq --no-install-recommends \
           texlive-latex-extra texlive-science texlive-publishers texlive-pictures texlive-bibtex-extra \
-          texlive-fonts-recommended texlive-fonts-extra texlive-plain-generic \
+          texlive-fonts-recommended texlive-fonts-extra texlive-plain-generic texlive-pstricks texlive-metapost \
           texlive-lang-korean texlive-lang-european texlive-lang-french texlive-lang-german \
           texlive-lang-italian texlive-lang-portuguese texlive-lang-spanish texlive-lang-greek \
           texlive-lang-cyrillic texlive-lang-czechslovak texlive-lang-polish \

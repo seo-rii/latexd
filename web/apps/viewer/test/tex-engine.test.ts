@@ -21,6 +21,9 @@ if (missing && process.env.LATEXD_REQUIRE_TEX_ASSETS) {
 }
 
 const NOW = 1_700_000_000_000;
+const ALL = Object.keys(PROGRAMS) as TexProgram[];
+/** Those that keep pictures of earlier builds. Ghostscript makes a new PDF of everything. */
+const KEEPING = ALL.filter((program) => program !== "latex");
 const example = path.join(viewer, "src/lib/tex/example");
 const paper = Object.fromEntries(readdirSync(example).map((name) => (
   [name, new Uint8Array(readFileSync(path.join(example, name)))]
@@ -75,7 +78,7 @@ async function pageTexts(pdf: Uint8Array) {
   return texts;
 }
 
-for (const program of Object.keys(PROGRAMS) as TexProgram[]) {
+for (const program of ALL) {
   test(`edits continue from a checkpoint and give the PDF of a complete build with ${program}`, { skip: missing }, async () => {
     const create = load();
     const engine = create();
@@ -106,6 +109,41 @@ for (const program of Object.keys(PROGRAMS) as TexProgram[]) {
   });
 }
 
+test("pictures of PSTricks are drawn with dvips", { skip: missing }, async () => {
+  const create = load();
+  const engine = create();
+  const options = { now: NOW, program: "latex" } as const;
+  const files = (label: string) => ({ "main.tex": new TextEncoder().encode([
+    "\\documentclass{article}", "\\usepackage{pst-plot,pst-node}", "\\begin{document}", "Some text.",
+    "\\begin{pspicture}(4,4)", "\\psplot{0}{3}{x 57.3 mul sin 2 add}", `\\rput(1,1){\\rnode{a}{${label}}}`,
+    "\\rput(3,3){\\rnode{b}{Second}}", "\\ncline{->}{a}{b}", "\\end{pspicture}", "\\end{document}", ""
+  ].join("\n")) });
+  const curves = async (pdf: Uint8Array) => {
+    const task = getDocument({ data: pdf.slice(), verbosity: 0 });
+    const { fnArray } = await (await (await task.promise).getPage(1)).getOperatorList();
+    await task.destroy();
+    return fnArray.filter((operator) => operator === OPS.constructPath).length;
+  };
+  const first = (await engine.build(files("First"), "main.tex", options))!;
+  assert.deepEqual(first.messages, []);
+  assert.ok(await curves(first.pdf!) >= 2);
+  const edited = (await engine.build(files("Third"), "main.tex", options))!;
+  assert.match((await pageTexts(edited.pdf!))[0], /Third.*Second/);
+  assert.equal(stable(edited.pdf) === stable((await create().build(files("Third"), "main.tex", options))!.pdf), true);
+});
+
+test("LuaTeX draws with MetaPost and goes on behind an error in a picture", { skip: missing }, async () => {
+  const picture = (code: string) => `\\begin{mplibcode}\nbeginfig(1);\n${code}\nendfig;\n\\end{mplibcode}`;
+  const main = [
+    "\\documentclass{article}", "\\usepackage{luamplib}", "\\begin{document}",
+    picture("draw fullcircle scaled 2cm withcolor red;\nlabel(btex Inside etex, origin);"),
+    picture("draw fullcircle scaled ;"), "Behind.", "\\end{document}"
+  ].join("\n");
+  const build = (await load()().build({ "main.tex": new TextEncoder().encode(main) }, "main.tex", { now: NOW, program: "lualatex" }))!;
+  assert.match((await pageTexts(build.pdf!))[0], /Inside.*Behind/s);
+  assert.deepEqual(build.messages.filter(({ severity }) => severity === "error").map(({ line }) => line), [14]);
+});
+
 test("LuaTeX does not continue inside of a loop that Lua has started", { skip: missing }, async () => {
   const create = load();
   const engine = create();
@@ -124,7 +162,7 @@ test("LuaTeX does not continue inside of a loop that Lua has started", { skip: m
   assert.equal(stable(edited.pdf) === stable((await create().build(files("New."), "main.tex", options))!.pdf), true);
 });
 
-for (const program of Object.keys(PROGRAMS) as TexProgram[]) {
+for (const program of ALL) {
   test(`PostScript figures are converted with ${program}`, { skip: missing }, async () => {
     const create = load();
     const engine = create();
@@ -249,7 +287,7 @@ test("BibLaTeX gets its bibliography from Biber", { skip: missing }, async () =>
   }]);
 });
 
-for (const program of Object.keys(PROGRAMS) as TexProgram[]) {
+for (const program of ALL) {
   test(`a document can hold its bibliography with ${program}`, { skip: missing }, async () => {
     const create = load();
     const engine = create();
@@ -291,7 +329,7 @@ test("Biber reads databases in the older encodings of East Asia", { skip: missin
   }
 });
 
-for (const program of Object.keys(PROGRAMS) as TexProgram[]) {
+for (const program of ALL) {
   test(`words are divided as in their language with ${program}`, { skip: missing }, async () => {
     const words = {
       english: "hy-phen-ation", ngerman: "Sil-ben-tren-nungs-al-go-rith-mus", french: "consti-tu-tion-nel-le-ment",
@@ -365,7 +403,7 @@ async function pagesWithForms(pdf: Uint8Array) {
   return pages;
 }
 
-for (const program of Object.keys(PROGRAMS) as TexProgram[]) {
+for (const program of KEEPING) {
   test(`pages behind slow pictures are shown with those of an earlier build with ${program}`, { skip: missing }, async () => {
     const create = load();
     const engine = create();
@@ -423,7 +461,7 @@ test("a build stops for a newer one, but only after it showed something or if th
   assert.equal(stable(last.pdf) === stable((await create().build(files, "main.tex", { now: NOW }))!.pdf), true);
 });
 
-for (const program of Object.keys(PROGRAMS) as TexProgram[]) {
+for (const program of KEEPING) {
   test(`a picture with transparency is compressed once with ${program}`, { skip: missing }, async () => {
     const [width, height] = [600, 450];
     const picture = (seed: number) => {

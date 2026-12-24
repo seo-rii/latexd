@@ -1,27 +1,55 @@
 /** The programs that make PDF from LaTeX, and which one of them a document needs. */
 import { decode, manifestOf, toplevelsOf } from "./project.ts";
 
-export type TexProgram = "pdflatex" | "xelatex" | "lualatex";
+export type TexProgram = "pdflatex" | "xelatex" | "lualatex" | "latex";
 
 type Recipe = {
   title: string;
   /** The engine, by the name of its file. */
   engine: string;
   arguments: string[];
-  /** Makes PDF from the output of an engine that does not write it on its own. */
-  converter?: { program: string; extension: string };
+  /** Make PDF from the output of an engine that does not write it on its own, one after the other. */
+  converters: Converter[];
+};
+
+type Converter = {
+  program: string;
+  /** The extensions of the files that it reads and writes. */
+  from: string;
+  to: string;
+  arguments: (from: string, to: string) => string[];
 };
 
 export const PROGRAMS: Record<TexProgram, Recipe> = {
-  pdflatex: { title: "pdfLaTeX", engine: "pdftex", arguments: [] },
+  pdflatex: { title: "pdfLaTeX", engine: "pdftex", arguments: [], converters: [] },
   xelatex: {
     title: "XeLaTeX",
     engine: "xetex",
     arguments: ["-no-pdf"],
-    converter: { program: "xdvipdfmx", extension: "xdv" }
+    converters: [{ program: "xdvipdfmx", from: "xdv", to: "pdf", arguments: (from, to) => ["-o", to, from] }]
   },
-  lualatex: { title: "LuaLaTeX", engine: "luahbtex", arguments: [] }
+  lualatex: { title: "LuaLaTeX", engine: "luahbtex", arguments: [], converters: [] },
+  latex: {
+    title: "LaTeX with dvips",
+    engine: "pdftex",
+    arguments: [],
+    converters: [
+      { program: "dvips", from: "dvi", to: "ps", arguments: (from, to) => ["-q", "-o", to, from] },
+      {
+        program: "gs",
+        from: "ps",
+        to: "pdf",
+        // As ps2pdf calls it.
+        arguments: (from, to) => [
+          "-dSAFER", "-dCompatibilityLevel=1.4", "-q", "-dNOPAUSE", "-dBATCH", "-sDEVICE=pdfwrite", `-sOutputFile=${to}`, from
+        ]
+      }
+    ]
+  }
 };
+
+/** Packages that write other commands into the output for dvips than for pdfLaTeX. */
+const DRIVEN = new Set(["color", "graphics", "graphicx", "hyperref", "xcolor"]);
 
 export const isTexProgram = (name: string): name is TexProgram => Object.hasOwn(PROGRAMS, name);
 
@@ -46,7 +74,7 @@ export function programOf(files: Record<string, Uint8Array>, entry: string): Tex
 
 function named(name: string): TexProgram | undefined {
   const programs: Record<string, TexProgram> = {
-    pdflatex: "pdflatex", latex: "pdflatex", latexdvips: "pdflatex", latexdvipsps2pdf: "pdflatex",
+    pdflatex: "pdflatex", latex: "latex", latexdvips: "latex", latexdvipsps2pdf: "latex",
     xelatex: "xelatex", lualatex: "lualatex"
   };
   return programs[name.toLowerCase().replace(/[^a-z0-9]/g, "")];
@@ -64,21 +92,53 @@ function declaredIn(source: string) {
   return null;
 }
 
-/** Packages that stop with an error in pdfLaTeX. Documents that test for the engine are meant for several. */
+/** Packages for LuaTeX with names that do not begin with `lua`. */
+const FOR_LUATEX = new Set([
+  "combofont", "emojicite", "gitinfo-lua", "linebreaker", "nodetree", "odsfile", "penlightplus",
+  "piton", "placeat", "pyluatex", "scikgtex", "selnolig", "showhyphenation", "showkerning",
+  "spacekern", "SympyCalc", "truthtable", "unitconv", "yamlvars"
+]);
+/** The first two also work with others. */
+const needsLuatex = (name: string) => /^lua(?!tex85$|inputenc$)/.test(name) || FOR_LUATEX.has(name);
+
+/**
+ * Packages and options that do not work with pdfLaTeX. Documents that test for the engine are meant for
+ * several.
+ */
 function requiredBy(source: string): TexProgram | null {
   const [preamble] = source.replace(/(^|[^\\])%.*/g, "$1").split("\\begin{document}");
   if (/\\if(pdftex|xetex|luatex|tutex|pdf|engine)/i.test(preamble)) {
     return null;
   }
-  const packages = new Set(Array.from(
-    preamble.matchAll(/\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{([^{}]*)\}/g),
-    ([, names]) => names.split(",").map((name) => name.trim())
-  ).flat());
+  const packages = new Set<string>();
+  let dvips = false;
+  // Classes of LuaTeX-ja have names like `ltjsarticle`.
+  let luatex = /\\(directlua|luadirect|luaexec)\b/.test(preamble);
+  const words = (list = "") => list.split(",").map((word) => word.trim());
+  for (const [, command, options, names] of preamble.matchAll(
+    /\\(usepackage|RequirePackage|documentclass)\s*(?:\[([^\]]*)\]\s*)?\{([^{}]*)\}/g
+  )) {
+    for (const name of words(names)) {
+      if (command === "documentclass") {
+        luatex ||= name.startsWith("ltj");
+      } else {
+        packages.add(name);
+      }
+    }
+    dvips ||= words(options).includes("dvips")
+      && (command === "documentclass" || words(names).some((name) => DRIVEN.has(name)));
+  }
   const loads = (...names: string[]) => names.some((name) => packages.has(name));
-  if (loads("luacode", "luatexja", "luatexja-fontspec", "luamplib")) {
+  if (luatex || Array.from(packages).some(needsLuatex)) {
     return "lualatex";
   }
-  return loads("fontspec", "unicode-math", "mathspec", "xltxtra", "xeCJK") ? "xelatex" : null;
+  if (loads("fontspec", "unicode-math", "mathspec", "xltxtra", "xeCJK")) {
+    return "xelatex";
+  }
+  if (loads("auto-pst-pdf", "pst-pdf", "pstricks-pdf", "pdftricks", "pdftricks2", "pstool")) {
+    return null;
+  }
+  return dvips || Array.from(packages).some((name) => /^pst(ricks$|-)/.test(name)) ? "latex" : null;
 }
 
 /** Whether a document is likely to need Biber for its bibliography. */

@@ -1,6 +1,6 @@
 # TeX for WebAssembly
 
-The browser-only viewer builds documents with pdfTeX, XeTeX, LuaTeX, BibTeX, Biber and Ghostscript themselves, compiled for WebAssembly. The
+The browser-only viewer builds documents with pdfTeX, XeTeX, LuaTeX, dvips, BibTeX, Biber and Ghostscript themselves, compiled for WebAssembly. The
 daemon uses the same engines of TeX on macOS and Windows, where it cannot copy a running process. This directory holds what is needed
 to compile it. The result is not part of the repository.
 
@@ -10,7 +10,7 @@ On Ubuntu 24.04:
 sudo apt-get install --no-install-recommends clang lld llvm wasi-libc libclang-rt-18-dev-wasm32 \
   libc++-18-dev-wasm32 libc++abi-18-dev-wasm32 binaryen bison flex g++ make libpng-dev zlib1g-dev icu-devtools dpkg-dev \
   texlive-latex-extra texlive-science texlive-publishers texlive-pictures texlive-bibtex-extra \
-  texlive-fonts-recommended texlive-fonts-extra texlive-plain-generic \
+  texlive-fonts-recommended texlive-fonts-extra texlive-plain-generic texlive-pstricks texlive-metapost \
   texlive-lang-korean texlive-lang-european texlive-lang-french texlive-lang-german \
   texlive-lang-italian texlive-lang-portuguese texlive-lang-spanish \
   texlive-lang-greek texlive-lang-cyrillic texlive-lang-czechslovak texlive-lang-polish \
@@ -54,7 +54,8 @@ knows exceptions only in their standard form, so `compile.sh` lets npm fetch a n
 - `fonts.c` replaces fontconfig. XeTeX finds fonts by their names in a list that `build-tex.mjs` makes, or for the
   daemon `crates/tex-native-session/src/portable/fonts.rs`. `luatex.c`
   replaces the parts of LuaTeX that need sockets or call functions of other programs.
-- XeTeX does not write PDF. xdvipdfmx makes it from the output.
+- XeTeX does not write PDF. xdvipdfmx makes it from the output. LaTeX with dvips, for PSTricks, is pdfTeX with
+  another format. dvips turns its output into PostScript, and Ghostscript that into PDF, with the options of `ps2pdf`.
 - `engines/gs.sh` compiles Ghostscript, which turns PostScript figures into PDF. The engines and xdvipdfmx start it as they
   do elsewhere, but `system.c` hands the command to the host. `figures.ts` in the viewer runs Ghostscript for it, does
   what the script `epstopdf` does, and keeps the figures for later runs. No other command is run.

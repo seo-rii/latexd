@@ -110,8 +110,9 @@ async function open(assets: string): Promise<Opened> {
     environment: index.environment
   });
   const load = (program: TexProgram) => {
-    const { engine: name, converter } = PROGRAMS[program];
-    return loadAll([name, ...(converter ? [converter.program] : [])], index.cores[program]);
+    const { engine: name, converters } = PROGRAMS[program];
+    const names = [name, ...converters.map(({ program }) => program)];
+    return loadAll(names, [...index.cores[program], ...(names.includes("gs") ? index.cores.gs : [])]);
   };
   const loadAll = async (names: string[], core: number[]) => {
     const programs = names.filter((name) => !modules.has(name));

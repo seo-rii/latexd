@@ -1,6 +1,6 @@
 /** Builds LaTeX documents with TeX engines, continuing from checkpoints of earlier runs. */
 import { Drafts, editsOf, PATIENCE_MS } from "./drafts.ts";
-import { Figures } from "./figures.ts";
+import { Figures, GS_ENVIRONMENT } from "./figures.ts";
 import { ImageStore } from "./images.ts";
 import { CODE, installed, Pictures, SLOW_LINE_MS, WORTHWHILE_MS, type SlowLine } from "./pictures.ts";
 import { folderOf, PROGRAMS, type TexProgram } from "./programs.ts";
@@ -313,28 +313,30 @@ export class TexEngine {
   private print(
     outputs: Map<string, Uint8Array>, inputs: Map<string, Uint8Array>, job: string, now: number
   ): { pdf: Uint8Array | null; messages: TexMessage[] } {
-    const { converter } = PROGRAMS[this.program];
-    if (!converter) {
-      const pdf = outputs.get(`${job}.pdf`);
-      return { pdf: pdf?.length ? pdf : null, messages: [] };
+    const files = new Map([...inputs, ...outputs]);
+    const messages: TexMessage[] = [];
+    // A PDF of the project itself is not the result.
+    let pages = outputs.get(`${job}.pdf`);
+    for (const { program, from, to, arguments: words } of PROGRAMS[this.program].converters) {
+      if (!files.get(`${job}.${from}`)?.length) {
+        return { pdf: null, messages };
+      }
+      const result = runTex(this.programs.module(program), this.library, {
+        arguments: [`/bin/${program}`, ...words(`${job}.${from}`, `${job}.${to}`)],
+        environment: { ...this.programs.environment, LATEXD_SESSION_PACKED: IMAGES, ...GS_ENVIRONMENT },
+        inputs: files,
+        now,
+        images: this.images,
+        execute: this.execute
+      });
+      messages.push(...converterMessages(program, result));
+      pages = result.exitCode === 0 ? result.outputs.get(`${job}.${to}`) : undefined;
+      if (!pages) {
+        return { pdf: null, messages };
+      }
+      files.set(`${job}.${to}`, pages);
     }
-    const source = `${job}.${converter.extension}`;
-    const pages = outputs.get(source);
-    if (!pages?.length) {
-      return { pdf: null, messages: [] };
-    }
-    const result = runTex(this.programs.module(converter.program), this.library, {
-      arguments: [`/bin/${converter.program}`, "-o", `${job}.pdf`, source],
-      environment: { ...this.programs.environment, LATEXD_SESSION_PACKED: IMAGES },
-      inputs: new Map([...inputs, ...outputs]),
-      now,
-      images: this.images,
-      execute: this.execute
-    });
-    const pdf = result.outputs.get(`${job}.pdf`);
-    return {
-      pdf: result.exitCode === 0 && pdf?.length ? pdf : null, messages: converterMessages(result.terminal)
-    };
+    return { pdf: pages?.length ? pages : null, messages };
   }
 
   private checkpointFor(inputs: Map<string, Uint8Array>) {
@@ -548,7 +550,8 @@ export class TexEngine {
   /** Records pictures that made the last build slow, so that later drafts have them. */
   async record(outdated: () => Promise<boolean>) {
     const begin = this.checkpoints.find(({ preamble }) => preamble);
-    if (!this.last || !begin) {
+    // A picture is shown as a page of a PDF, which dvips cannot do.
+    if (!this.last || !begin || this.program === "latex") {
       return;
     }
     const { run, slow, job } = this.last;
@@ -636,11 +639,20 @@ function firstDifference(checkpoint: Checkpoint, inputs: Map<string, Uint8Array>
 export function messagesOf(log: string, nameOf: (path: string) => string | null): TexMessage[] {
   const messages: TexMessage[] = [];
   // Packages mark the other lines of a message with their name.
-  const lines = log.replace(/^(.*\b(?:Package|Class) (\S+) (?:Error|Warning): .*)((?:\n\(\2\) .*)+)/gm, (_, first, name, rest) => (
+  const lines = log.replace(/^(.*\b(?:Package|Class|Module) (\S+) (?:Error|Warning): .*)((?:\n\(\2\) .*)+)/gm, (_, first, name, rest) => (
     first + rest.split(`\n(${name})`).map((line: string) => line.trim()).join(" ")
-  )).split("\n");
-  for (const text of lines) {
-    const error = /^([^:]+):(\d+): (.*)$/.exec(text);
+  // An error of a package in Lua has the place of `error`, and then the message.
+  )).replace(/^\S[^:]*:\d+: \n(?=.)/gm, "! ").split("\n");
+  for (const [index, text] of lines.entries()) {
+    // The number counts the lines of the code in Lua. Where that is comes after the error.
+    const code = /^[^\t]*\[\\directlua\]:\d+: (.*)$/.exec(text);
+    if (code) {
+      const place = lines.slice(index + 1, index + 40).map((line) => /^l\.(\d+) /.exec(line)).find(Boolean);
+      messages.push({ severity: "error", text: code[1], file: null, line: place ? Number(place[1]) : null });
+      continue;
+    }
+    // Lua lists the functions that led to an error behind tabs.
+    const error = /^([^:\t][^:]*):(\d+): (.*)$/.exec(text);
     if (error) {
       const file = nameOf(error[1]);
       // An error in a package is reported there, but it has its cause in the document.
@@ -649,10 +661,11 @@ export function messagesOf(log: string, nameOf: (path: string) => string | null)
     }
     const other = /^!(?: |(?=pdfTeX error: ))(.*)$/.exec(text);
     if (other) {
-      messages.push({ severity: "error", text: other[1], file: null, line: null });
+      const line = /on input line (\d+)/.exec(text);
+      messages.push({ severity: "error", text: other[1], file: null, line: line ? Number(line[1]) : null });
       continue;
     }
-    const warning = /^(?:LaTeX|Package \S+|Class \S+)(?: Font)? Warning: (.*)$/.exec(text);
+    const warning = /^(?:LaTeX|(?:Package|Class|Module) \S+)(?: Font)? Warning: (.*)$/.exec(text);
     if (warning) {
       const line = /on input line (\d+)/.exec(text);
       messages.push({ severity: "warning", text: warning[1], file: null, line: line ? Number(line[1]) : null });
@@ -662,10 +675,16 @@ export function messagesOf(log: string, nameOf: (path: string) => string | null)
 }
 
 /** Pictures that are left out are a common reason for a page that looks wrong. */
-function converterMessages(terminal: string): TexMessage[] {
-  return Array.from(terminal.matchAll(/^xdvipdfmx:(?:warning|fatal): (.*)$/gm), ([, text]) => (
-    { severity: "warning", text, file: null, line: null }
+function converterMessages(program: string, { terminal, exitCode }: TexRunResult): TexMessage[] {
+  const message = (severity: TexMessage["severity"], text: string) => ({ severity, text, file: null, line: null });
+  const messages = Array.from(terminal.matchAll(/^(?:xdvipdfmx:(?:warning|fatal)|dvips): (.*)$/gm), ([, text]) => (
+    message("warning", text)
   ));
+  if (exitCode !== 0) {
+    const reason = /^(?:Error: .*|.*fatal: .*|dvips: ! .*)$/m.exec(terminal)?.[0] ?? `exit code ${exitCode}`;
+    messages.push(message("error", `${program} could not make a PDF: ${reason}`));
+  }
+  return messages;
 }
 
 /** Warnings of BibTeX, and what Biber reports. */

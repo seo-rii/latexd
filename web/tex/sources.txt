@@ -6,6 +6,7 @@ harfbuzz
 graphite2
 freetype
 teckit
+zziplib
 perl
 libautovivification-perl
 libclone-perl

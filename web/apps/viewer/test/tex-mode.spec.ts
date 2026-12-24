@@ -186,6 +186,24 @@ for (const [name, title, preamble, body] of [
   });
 }
 
+test("a document with PSTricks is typeset by LaTeX with dvips", async ({ page }) => {
+  await open(page);
+  await page.locator('input[accept*=".zip"]').setInputFiles({
+    name: "main.tex",
+    mimeType: "text/x-tex",
+    buffer: Buffer.from(paper(
+      "An old sentence.\n\n\\begin{pspicture}(4,3)\\psframe(0,0)(4,3)\\rput(2,1.5){Inside}\\end{pspicture}"
+    ).replace("\\begin", () => "\\usepackage{pstricks}\n\\begin"))
+  });
+  await expect(pages(page)).toContainText("Inside", { timeout: 45_000 });
+  await expect(page.getByLabel("Program")).toHaveText(/Automatic \(LaTeX with dvips\)/);
+  await expect(status(page)).toHaveText(/^Typeset in /);
+  await caretBehind(page, "An old");
+  await page.keyboard.type(" but good");
+  await expect(pages(page)).toContainText("An old but good sentence.");
+  await expect(status(page)).toHaveText(/^Updated in .*, continuing at line \d+/);
+});
+
 test("the bibliography of a document with BibLaTeX is made by Biber", async ({ page }) => {
   await open(page);
   await page.locator('input[accept*=".zip"]').setInputFiles({
