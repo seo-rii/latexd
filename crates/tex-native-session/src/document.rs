@@ -899,8 +899,12 @@ impl DocumentBuilder {
     fn converter(&self) -> Option<Converter> {
         let steps: &[(&str, &[&str])] = match self.config.engine {
             EngineKind::PdfLatex | EngineKind::LuaLatex => return None,
-            // Large images take most of the time, and nobody has to send the PDF anywhere.
-            EngineKind::XeLatex => &[("xdvipdfmx", &["-q", "-z", "1", "-o", ".pdf", ".xdv"])],
+            // Large images take most of the time, and nobody has to send the PDF anywhere. `-C 0x20`
+            // leaves out the filter that is computed for all pixels before they are compressed.
+            EngineKind::XeLatex => &[(
+                "xdvipdfmx",
+                &["-q", "-z", "1", "-C", "0x20", "-o", ".pdf", ".xdv"],
+            )],
             EngineKind::LatexDvips => &[("dvips", &["-q", "-o", ".ps", ".dvi"]), PS2PDF],
         };
         let directory = self.mirror.root().join(&self.config.directory);

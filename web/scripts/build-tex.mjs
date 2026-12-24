@@ -333,7 +333,7 @@ generate("/texmf-var/tex/generic/config/pdftexconfig.tex", readFileSync(configur
 const converter = readFileSync(execFileSync("kpsewhich", ["-progname=dvipdfmx", "-format=other text files", "dvipdfmx.cfg"], {
   encoding: "utf8"
 }).trim(), "latin1").match(/^D .*\bgs .*$/m)[0];
-generate("/texmf-var/dvipdfmx/dvipdfmx.cfg", `V 5\nz 1\nf pdftex.map\n${converter}\n`);
+generate("/texmf-var/dvipdfmx/dvipdfmx.cfg", `V 5\nz 1\nC 0x0020\nf pdftex.map\n${converter}\n`);
 for (const [name, absolute, size] of walk(path.join(engine, "gs"))) {
   files.set(`/gs/${name}`, { absolute, size });
 }

@@ -138,6 +138,8 @@ impl Converter {
             self.program.as_str(),
             "-z",
             "1",
+            "-C",
+            "0x20",
             "-I",
             LIFE,
             "-o",

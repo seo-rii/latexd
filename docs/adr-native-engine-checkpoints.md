@@ -394,6 +394,21 @@ those of the PDF on arXiv now. Three of the 148 papers differ. Two of the PDFs a
 documents. For the third, arXiv used the `.bbl` file of the authors, which belongs to an older
 text, and latexd makes a new one from their database.
 
+After these corrections, we drew another 45 of the 845 papers that no check had used. 42 have
+TeX sources, and all of them were typeset. 252 edits with the installed engines and 126 with the
+browser's were identical to clean builds. Under the daemon, none of the 2,471 pages after 126 edits
+was wrong, and the edited page was there after 0.33 seconds in the median, 0.69 in nine of ten
+cases, and 2.6 at most. We could compare 40 of them with the PDFs on arXiv, and 37 have as many
+pages and the same words. One PDF there has the supplement behind the paper, and two papers have one
+or two pages more with TeX Live 2025, as they do here with that of 2026. In the browser, one of the
+42 shows its listings without colors, because `minted` cannot start a program there.
+
+The slowest of these papers, for XeLaTeX, has 250 MB of pixels in PNG files. `xdvipdfmx` computed a
+filter for all of them in every run, although their compressed form was known. It has an option to
+leave the filter out, which makes the PDF between 3% smaller and 37% larger. An edit of this paper
+takes 1.2 to 1.3 seconds now instead of 2.5 to 3.0, and in the browser 1.8 instead of 3.4. After this
+change, 192 edits of all 48 papers for XeLaTeX were identical again, and 42 edits in the browser.
+
 ### Manuals for LuaLaTeX
 
 The papers for LuaLaTeX above were written for XeLaTeX. Documents that run Lua code are
