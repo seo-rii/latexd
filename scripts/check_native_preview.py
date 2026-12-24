@@ -8,13 +8,14 @@ CORPUS holds one directory per paper. Papers are copied and never changed. For
 each edit the script records when the edited pages were first visible and when
 the build was published, and then compares each page of the preview with the same
 page of the complete PDF, pixel by pixel. With `--references DIR`, the number of
-pages is also compared with DIR/<paper>.pdf, for example the PDF that arXiv
-offers. It needs `mutool`, `pdftoppm`, and a TeX distribution with the packages
+pages and the words are also compared with DIR/<paper>.pdf, for example the PDF
+that arXiv offers. It needs `mutool`, `pdftoppm`, and a TeX distribution with the packages
 that the papers use.
 """
 
 import argparse
 import base64
+import collections
 import hashlib
 import json
 import os
@@ -30,6 +31,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
@@ -162,6 +164,24 @@ def page_count(path):
     return int(count[1]) if count else None
 
 
+def words(path):
+    """Counts the words of a PDF, whether or not letters are joined or a line divides them."""
+    text = subprocess.run(["pdftotext", str(path), "-"], capture_output=True, timeout=300).stdout
+    text = unicodedata.normalize("NFKC", text.decode(errors="replace"))
+    text = re.sub(r"[-\u00ad\u2010]\n", "", text)
+    return collections.Counter(re.findall(r"[^\W\d_]{4,}", text))
+
+
+def missing_words(document, reference, scratch):
+    """The share of the words of a PDF that another one does not have."""
+    expected = words(reference)
+    with tempfile.NamedTemporaryFile(dir=scratch, suffix=".pdf") as source:
+        source.write(document)
+        source.flush()
+        missing = expected - words(source.name)
+    return round(missing.total() / expected.total(), 4) if expected else None
+
+
 def edited(text, kind, choices):
     """Changes one word of a paragraph, or makes the paragraph longer."""
     lines = text.split("\n")
@@ -196,7 +216,8 @@ def check(paper, options):
         with log.open("w") as output:
             daemon = Daemon(options.latexd, project, output)
             try:
-                edit_paper(daemon, project, scratch, choices, options.edits, result)
+                reference = options.references and options.references / f"{paper.name}.pdf"
+                edit_paper(daemon, project, scratch, choices, options.edits, reference, result)
             except Exception as error:  # Report the paper and continue with the others.
                 result["error"] = repr(error)[:500]
                 result["log"] = log.read_text(errors="replace")[-1000:]
@@ -205,11 +226,13 @@ def check(paper, options):
     return result
 
 
-def edit_paper(daemon, project, scratch, choices, edits, result):
+def edit_paper(daemon, project, scratch, choices, edits, reference, result):
     start = time.monotonic()
     state = daemon.published(0)
     result["first_build_ms"] = (time.monotonic() - start) * 1e3
     result["pages"] = len(state["page_artifacts"])
+    if reference and reference.is_file():
+        result["missing_words"] = missing_words(daemon.get(state["pdf_url"]), reference, scratch)
     daemon.listen()
     time.sleep(0.1)
     sources = [file["file"] for file in state["source_snapshot"]]
@@ -306,6 +329,11 @@ def main():
             result["paper"]: [result.get("pages"), result["expected_pages"]]
             for result in results
             if result.get("pages") != result["expected_pages"]
+        }
+        summary["missing_words"] = {
+            result["paper"]: result["missing_words"]
+            for result in results
+            if (result.get("missing_words") or 0) > 0.02
         }
     for name in ("visible_ms", "published_ms"):
         times = sorted(step[name] for step in steps)
