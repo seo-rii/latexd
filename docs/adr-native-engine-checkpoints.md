@@ -356,6 +356,11 @@ this engine takes from the fixed time of the comparison. In the browser's engine
 manuals have text for these edits, and all were identical to clean builds of the same engine. One
 more makes no PDF there, because its font is not on the site.
 
+We also edited the manuals under the daemon, three times each, and compared each page of the
+preview with the same page of the complete PDF. None of the 72 edits of 24 manuals showed a wrong page. The edited page was visible after
+0.40 seconds in the median and 0.76 in 90%, and the whole document after 0.54 and 1.8. Three of the
+other four have no text for these edits, and one tells that it needs `--shell-escape`.
+
 None of the papers uses MetaPost, and this had hidden a mistake: it did not work at all in
 LuaTeX as WebAssembly, in the browser and for macOS and Windows. It fills its tables inside of
 assertions, and these were left out when it was compiled. The manuals also showed that this
