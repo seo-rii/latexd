@@ -1,0 +1,65 @@
+{
+  "description": "Manuals of packages for LuaLaTeX in TeX Live, for scripts/check_native_papers.py. They are downloaded from CTAN.",
+  "cases": [
+    {
+      "arxiv_id": "combofont",
+      "package": "combofont",
+      "toplevel": "combofont.tex",
+      "engine": "lualatex"
+    },
+    {
+      "arxiv_id": "linebreaker",
+      "package": "linebreaker",
+      "toplevel": "linebreaker-doc.tex",
+      "engine": "lualatex"
+    },
+    {
+      "arxiv_id": "lparse",
+      "package": "lparse",
+      "toplevel": "lparse-doc.tex",
+      "engine": "lualatex"
+    },
+    {
+      "arxiv_id": "lua-uni-algos",
+      "package": "lua-uni-algos",
+      "toplevel": "lua-uni-algos.tex",
+      "engine": "lualatex"
+    },
+    {
+      "arxiv_id": "luamplib",
+      "package": "luamplib",
+      "toplevel": "test-luamplib-latex.tex",
+      "engine": "lualatex"
+    },
+    {
+      "arxiv_id": "luaplot",
+      "package": "luaplot",
+      "toplevel": "luaplot.tex",
+      "engine": "lualatex"
+    },
+    {
+      "arxiv_id": "luaquotes",
+      "package": "luaquotes",
+      "toplevel": "luaquotes-documentation.tex",
+      "engine": "lualatex"
+    },
+    {
+      "arxiv_id": "luavlna",
+      "package": "luavlna",
+      "toplevel": "luavlna-doc.tex",
+      "engine": "lualatex"
+    },
+    {
+      "arxiv_id": "penlightplus",
+      "package": "penlightplus",
+      "toplevel": "penlightplus.tex",
+      "engine": "lualatex"
+    },
+    {
+      "arxiv_id": "truthtable",
+      "package": "truthtable",
+      "toplevel": "truthtable.tex",
+      "engine": "lualatex"
+    }
+  ]
+}

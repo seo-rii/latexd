@@ -8,18 +8,26 @@ The PDFs must be the same byte for byte, apart from the document ID. `--fetch`
 downloads the papers that CORPUS does not have yet from arXiv, and `--shard 2/8`
 takes the second eighth of them. It needs a TeX distribution with the packages
 that the papers use.
+
+With `--manifest fixtures/arxiv-oracle/lualatex-manuals.json`, the documents are
+manuals of packages for LuaLaTeX, and they are downloaded from CTAN.
 """
 
 import argparse
 import json
 import pathlib
+import shutil
 import subprocess
 import sys
+import tarfile
+import tempfile
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from statistics import median
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "fixtures" / "arxiv-oracle" / "native-papers.json"
+MANUALS = "https://mirror.ctan.org/systems/texlive/tlnet/archive/{}.doc.tar.xz"
 
 
 def shard(text):
@@ -27,6 +35,30 @@ def shard(text):
     if not 1 <= index <= count:
         raise argparse.ArgumentTypeError("expected INDEX/COUNT")
     return index, count
+
+
+def fetch_manual(case, corpus):
+    """Takes the folder with the source of a manual out of a package of TeX Live."""
+    with tempfile.TemporaryDirectory() as scratch:
+        archive = pathlib.Path(scratch, "archive.tar.xz")
+        for attempts_left in reversed(range(6)):
+            # Each request is sent to another mirror, and some of them do not work.
+            try:
+                url = MANUALS.format(case["package"])
+                with urllib.request.urlopen(url, timeout=60) as response:
+                    archive.write_bytes(response.read())
+                break
+            except OSError:
+                if not attempts_left:
+                    raise
+        with tarfile.open(archive) as files:
+            files.extractall(pathlib.Path(scratch, "files"), filter="data")
+        [main] = pathlib.Path(scratch, "files").rglob(case["toplevel"])
+        target = corpus / "sources" / case["arxiv_id"]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(main.parent, target)
+        # The manual itself is not one of its sources.
+        target.joinpath(case["toplevel"]).with_suffix(".pdf").unlink(missing_ok=True)
 
 
 def check(case, options):
@@ -82,10 +114,13 @@ def main():
     index, count = options.shard
     cases = cases[index - 1 :: count]
     missing = [
-        case["arxiv_id"]
-        for case in cases
-        if not (options.corpus / "sources" / case["arxiv_id"]).is_dir()
+        case for case in cases if not (options.corpus / "sources" / case["arxiv_id"]).is_dir()
     ]
+    if options.fetch:
+        for case in missing:
+            if "package" in case:
+                fetch_manual(case, options.corpus)
+        missing = [case["arxiv_id"] for case in missing if "package" not in case]
     if options.fetch and missing:
         command = [sys.executable, ROOT / "scripts" / "fetch_arxiv_cc0_corpus.py"]
         command += ["--manifest", options.manifest, "--output", options.corpus]

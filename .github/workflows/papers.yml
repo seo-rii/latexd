@@ -11,6 +11,7 @@ on:
       - ".github/workflows/papers.yml"
       - "crates/tex-native-session/**"
       - "fixtures/arxiv-oracle/native-papers.json"
+      - "fixtures/arxiv-oracle/lualatex-manuals.json"
       - "scripts/check_native_papers.py"
       - "web/tex/**"
 
@@ -103,12 +104,23 @@ jobs:
           python3 -I scripts/check_native_papers.py papers --fetch --edits 6 \
             --shard ${{ matrix.shard }} --workers 2 --with-checkpoints --report target/papers-report.json
 
+      # We found no papers for LuaLaTeX, so these are manuals of packages for it.
+      - name: Compare incremental builds with clean builds for LuaLaTeX
+        if: ${{ !cancelled() && startsWith(matrix.shard, '1/') }}
+        shell: bash
+        env:
+          LATEXD_ENGINES: ${{ github.workspace }}/target/tex/engine
+        run: |
+          python3 -I scripts/check_native_papers.py manuals --fetch --edits 6 \
+            --manifest fixtures/arxiv-oracle/lualatex-manuals.json \
+            --workers 2 --with-checkpoints --report target/manuals-report.json
+
       - name: Keep the report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: papers-${{ matrix.os }}-${{ strategy.job-index }}
-          path: target/papers-report.json
+          path: target/*-report.json
           if-no-files-found: ignore
 
   native-papers:

@@ -9,8 +9,8 @@ each edit the script records when the edited pages were first visible and when
 the build was published, and then compares each page of the preview with the same
 page of the complete PDF, pixel by pixel. With `--references DIR`, the number of
 pages is also compared with DIR/<paper>.pdf, for example the PDF that arXiv
-offers. It needs `mutool` and a TeX distribution with the packages that the
-papers use.
+offers. It needs `mutool`, `pdftoppm`, and a TeX distribution with the packages
+that the papers use.
 """
 
 import argparse
@@ -129,6 +129,31 @@ def rasters(data, scratch):
         return [hashlib.sha256(page.read_bytes()).hexdigest() for page in pages]
 
 
+def same_in_poppler(complete, page, number, scratch):
+    """Compares page `number` of a PDF with one that was cut out of it, with another program.
+
+    MuPDF may draw a page in a slightly different way after others, and it draws what a crop box has
+    outside of the media box. Both programs round the colors of images that they make smaller, so a
+    few of the 255 shades of gray do not matter here.
+    """
+    pictures = []
+    for data, wanted in ((complete, number), (page, 1)):
+        with tempfile.NamedTemporaryFile(dir=scratch, suffix=".pdf") as source:
+            source.write(data)
+            source.flush()
+            options = ["-r", "40", "-gray", "-cropbox", "-f", str(wanted), "-l", str(wanted)]
+            drawn = subprocess.run(
+                ["pdftoppm", *options, source.name], capture_output=True, timeout=300
+            )
+            pictures.append(drawn.stdout)
+    first, second = pictures
+    return (
+        len(first) == len(second) > 0
+        and first[:15] == second[:15]
+        and max(map(abs, map(int.__sub__, first, second))) <= 8
+    )
+
+
 def page_count(path):
     if not path.is_file():
         return None
@@ -213,20 +238,29 @@ def edit_paper(daemon, project, scratch, choices, edits, result):
             if any(page not in before for page in pages)
         ]
         pages = state["page_artifacts"]
-        complete = rasters(daemon.get(state["pdf_url"]), scratch)
+        document = daemon.get(state["pdf_url"])
+        parts = [daemon.get(page["pdf_url"]) for page in pages]
+        complete = rasters(document, scratch)
         with ThreadPoolExecutor(2) as pool:
-            single = list(pool.map(lambda page: rasters(daemon.get(page["pdf_url"]), scratch), pages))
+            single = list(pool.map(lambda part: rasters(part, scratch), parts))
+        wrong = [
+            index
+            for index in range(max(len(complete), len(single)))
+            if complete[index : index + 1] != (single[index] if index < len(single) else [])
+        ]
+        if len(complete) == len(parts):
+            wrong = [
+                index
+                for index in wrong
+                if not same_in_poppler(document, parts[index], index + 1, scratch)
+            ]
         result["steps"].append(
             {
                 "visible_ms": min([published, *visible]),
                 "published_ms": published,
                 "pages": len(pages),
                 "reused": sum(page["page_id"] in before for page in pages),
-                "wrong": [
-                    index
-                    for index in range(max(len(complete), len(single)))
-                    if complete[index : index + 1] != (single[index] if index < len(single) else [])
-                ],
+                "wrong": wrong,
             }
         )
 
