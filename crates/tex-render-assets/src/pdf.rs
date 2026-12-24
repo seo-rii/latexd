@@ -336,7 +336,7 @@ fn parse_page_box(document: &Document, value: &Object) -> Result<[f32; 4], Prepa
 fn parse_number(document: &Document, value: &Object) -> Result<f32, PreparePdfError> {
     match dereference(document, value)? {
         Object::Integer(value) => Ok(*value as f32),
-        Object::Real(value) => Ok(*value),
+        Object::Real(value) => Ok(*value as f32),
         _ => Err(PreparePdfError::new("expected a PDF number")),
     }
 }
@@ -532,9 +532,9 @@ impl<'a> PdfObjectCollector<'a> {
             Object::Null => Ok(PreparedPdfObject::Null),
             Object::Boolean(value) => Ok(PreparedPdfObject::Boolean { value: *value }),
             Object::Integer(value) => Ok(PreparedPdfObject::Integer { value: *value }),
-            Object::Real(value) if value.is_finite() => {
-                Ok(PreparedPdfObject::Real { value: *value })
-            }
+            Object::Real(value) if (*value as f32).is_finite() => Ok(PreparedPdfObject::Real {
+                value: *value as f32,
+            }),
             Object::Real(_) => Err(PreparePdfError::new("non-finite PDF real number")),
             Object::Name(value) => Ok(PreparedPdfObject::Name {
                 value: value.clone(),

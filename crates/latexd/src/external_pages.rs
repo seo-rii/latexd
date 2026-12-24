@@ -331,10 +331,7 @@ fn prepare_page(
     for name in ["MediaBox", "CropBox"] {
         page.set(
             name,
-            bounds
-                .into_iter()
-                .map(|v| Object::Real(v as f32))
-                .collect::<Vec<_>>(),
+            bounds.into_iter().map(Object::Real).collect::<Vec<_>>(),
         );
     }
     let mut hasher = blake3::Hasher::new();
@@ -849,7 +846,7 @@ fn number(source: &Document, value: &Object) -> Result<f64> {
     let (_, value) = source.dereference(value)?;
     let result = match value {
         Object::Integer(v) => *v as f64,
-        Object::Real(v) => f64::from(*v),
+        Object::Real(v) => *v,
         _ => bail!("invalid PDF number"),
     };
     if !result.is_finite() {
@@ -2096,6 +2093,66 @@ mod tests {
         source.save_to(&mut bytes).unwrap();
         let (pages, artifacts) = extract_page_artifacts(&bytes, root, 1, "main.pdf").unwrap();
         assert_eq!((pages.len(), artifacts.len()), (2, 2));
+        let extracted = Document::load(root.join(&pages[0].pdf_artifact_path)).unwrap();
+        assert_eq!(extracted.extract_text(&[1]).unwrap().trim(), "Alpha");
+    }
+
+    /// pdfTeX without compression, which `axessibility` asks for, writes a comment
+    /// with its number before every object of an object stream.
+    #[test]
+    fn external_pages_read_commented_object_streams() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = Utf8Path::from_path(tmp.path()).unwrap();
+        let (mut index, mut objects) = (String::new(), String::new());
+        for (id, object) in [
+            (1, "<< /Type /Catalog /Pages 2 0 R >>"),
+            (2, "<< /Type /Pages /Count 1 /Kids [3 0 R] >>"),
+            (
+                3,
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400.25 300] /Contents 5 0 R
+                 /Resources << /Font << /F1 4 0 R >> >> >>",
+            ),
+            (4, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+        ] {
+            index += &format!("{id} {} ", objects.len());
+            objects += &format!("% {id} 0 obj\n{object}\n");
+        }
+        let mut pdf = b"%PDF-1.5\n".to_vec();
+        let mut offsets = Vec::new();
+        for (id, dictionary, content) in [
+            (
+                5,
+                String::new(),
+                "BT /F1 12 Tf 10 20 Td (Alpha) Tj ET".into(),
+            ),
+            (
+                6,
+                format!("/Type /ObjStm /N 4 /First {}", index.len()),
+                index + &objects,
+            ),
+        ] {
+            offsets.push(pdf.len());
+            let length = content.len();
+            pdf.extend(
+                format!("{id} 0 obj\n<< {dictionary} /Length {length} >>\nstream\n{content}\nendstream\nendobj\n")
+                    .bytes(),
+            );
+        }
+        offsets.push(pdf.len());
+        let mut entries = vec![[0, 0, 0, 255]];
+        entries.extend((0..4).map(|index| [2, 0, 6, index]));
+        entries.extend(offsets.iter().map(|offset| {
+            let [high, low] = (*offset as u16).to_be_bytes();
+            [1, high, low, 0]
+        }));
+        pdf.extend(
+            b"7 0 obj\n<< /Type /XRef /Size 8 /W [1 2 1] /Root 1 0 R /Length 32 >>\nstream\n",
+        );
+        pdf.extend(entries.as_flattened());
+        pdf.extend(format!("\nendstream\nendobj\nstartxref\n{}\n%%EOF\n", offsets[2]).bytes());
+        let (pages, _) = extract_page_artifacts(&pdf, root, 1, "main.pdf").unwrap();
+        assert_eq!(pages.len(), 1);
+        assert_eq!(pages[0].natural_size_pt, Some([400.25, 300.0]));
         let extracted = Document::load(root.join(&pages[0].pdf_artifact_path)).unwrap();
         assert_eq!(extracted.extract_text(&[1]).unwrap().trim(), "Alpha");
     }
