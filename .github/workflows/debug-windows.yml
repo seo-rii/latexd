@@ -1,0 +1,66 @@
+# Temporary: finds out why commands of documents fail now and then on Windows.
+name: Debug Windows
+on:
+  push:
+    branches: [claude/great-cerf-zzadnj]
+    paths: [.github/workflows/debug-windows.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  repeat:
+    name: Repeat commands (scanner ${{ matrix.scanner }})
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        scanner: ["as it is", "off"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.94.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+      - uses: TeX-Live/setup-texlive-action@v3
+        with:
+          packages: scheme-basic xetex fontspec lm pgf epstopdf epstopdf-pkg dvips
+      - uses: actions/download-artifact@v4
+        with:
+          name: tex-engines
+          path: target/tex/engine
+          run-id: 51619885804
+          github-token: ${{ github.token }}
+      - name: Turn the scanner off
+        if: matrix.scanner == 'off'
+        run: Set-MpPreference -DisableRealtimeMonitoring $true
+      - name: Which programs watch files
+        run: |
+          Get-MpComputerStatus | Select-Object AntivirusEnabled, RealTimeProtectionEnabled, OnAccessProtectionEnabled, BehaviorMonitorEnabled | Format-List
+          Get-Service WSearch, WinDefend -ErrorAction SilentlyContinue | Format-Table
+          fltmc
+      - name: Files that are deleted and written again
+        run: |
+          $failed = 0
+          for ($i = 0; $i -lt 1500; $i++) {
+            cmd /S /C "echo found> probe.flag"
+            if ($LASTEXITCODE -ne 0) { $failed++ }
+            cmd /S /C "type probe.flag> nul"
+            cmd /S /C "del probe.flag"
+            if (Test-Path probe.flag) { $failed++ }
+          }
+          "$failed of 1500 failed"
+      - run: cargo test -p tex-native-session --test engines --no-run
+      - name: Repeat
+        env:
+          LATEXD_ENGINES: ${{ github.workspace }}/target/tex/engine
+          LATEXD_REQUIRE_CHECKPOINTS: "1"
+        run: |
+          $test = Get-ChildItem target/debug/deps/engines-*.exe | Select-Object -First 1
+          Set-Location crates/tex-native-session
+          for ($i = 0; $i -lt 12; $i++) {
+            & $test.FullName --include-ignored --test-threads 4 commands 2>&1 | Select-String "FAILED|panicked|clean build|paragraph|left:|right:|test result" | ForEach-Object { $_.Line }
+          }
+          exit 0
