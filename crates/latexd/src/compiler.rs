@@ -1584,6 +1584,7 @@ impl CompilerDriver {
             );
             let world = tex_world::ProjectWorld {
                 root: request.root.clone(),
+                main: None,
                 manifest: request.manifest.clone(),
             };
             let toplevel_source = read_tex_source_lossy(&request.root.join(&request.toplevel))

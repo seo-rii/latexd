@@ -85,6 +85,8 @@ pub struct ProjectManifest {
 #[derive(Debug, Clone)]
 pub struct ProjectWorld {
     pub root: Utf8PathBuf,
+    /// The main file, if the user has chosen it.
+    pub main: Option<Utf8PathBuf>,
     pub manifest: ProjectManifest,
 }
 
@@ -145,7 +147,26 @@ impl ProjectWorld {
     pub fn load(root: impl Into<Utf8PathBuf>) -> Result<Self> {
         let root = root.into();
         let manifest = ProjectManifest::discover(&root)?;
-        Ok(Self { root, manifest })
+        Ok(Self {
+            root,
+            main: None,
+            manifest,
+        })
+    }
+
+    /// Takes `main` for the document, whatever the project names or seems to be.
+    pub fn load_document(root: impl Into<Utf8PathBuf>, main: &Utf8Path) -> Result<Self> {
+        let root = root.into();
+        let main = normalize_relative_path(main)?;
+        if !root.join(&main).is_file() {
+            bail!("the main file {main} does not exist in {root}");
+        }
+        let manifest = ProjectManifest::discover_document(&root, Some(&main))?;
+        Ok(Self {
+            root,
+            main: Some(main),
+            manifest,
+        })
     }
 
     pub fn resolve_path(&self, base_file: &Utf8Path, target: &str) -> Result<Utf8PathBuf> {
@@ -186,6 +207,12 @@ impl ProjectWorld {
 
 impl ProjectManifest {
     pub fn discover(root: &Utf8Path) -> Result<Self> {
+        Self::discover_document(root, None)
+    }
+
+    /// Without `main`, the document is the one that the manifest names, or that looks most like a
+    /// complete paper.
+    pub fn discover_document(root: &Utf8Path, main: Option<&Utf8Path>) -> Result<Self> {
         let mut raw_manifest = None;
         for candidate in ["00README.yaml", "00README.yml", "00README.json", "00README"] {
             let path = root.join(candidate);
@@ -222,8 +249,13 @@ impl ProjectManifest {
             Some(raw_manifest) => raw_manifest.toplevels()?,
             None => Vec::new(),
         };
-        let detected = toplevels.is_empty();
-        if detected {
+        let detected = match main {
+            Some(main) => !toplevels.iter().any(|toplevel| toplevel == main),
+            None => toplevels.is_empty(),
+        };
+        if let Some(main) = main {
+            toplevels = vec![main.to_owned()];
+        } else if detected {
             toplevels.push(detect_toplevel(root)?);
         }
         let known_compiler = declared_compiler.or_else(|| {
@@ -766,6 +798,40 @@ toplevel:
             manifest.toplevels,
             vec![Utf8PathBuf::from("submission.tex")]
         );
+        assert!(manifest.compile_from_root);
+    }
+
+    #[test]
+    fn the_user_can_choose_another_document() {
+        let document = "\\documentclass{article}\n\\begin{document}\n\\end{document}\n";
+        let supplement = format!("% !TeX program = xelatex\n{document}");
+        let (_directory, root) = project(&[
+            ("main.tex", document),
+            ("supplement.tex", &supplement),
+            ("notes/notes.tex", document),
+        ]);
+        let load = |main: &str| ProjectWorld::load_document(root.clone(), main.into());
+        let manifest = load("./supplement.tex").expect("supplement").manifest;
+        assert_eq!(manifest.toplevels, ["supplement.tex"]);
+        assert_eq!(manifest.compiler, CompilerMode::XeLatex);
+        assert!(
+            !load("notes/notes.tex")
+                .expect("notes")
+                .manifest
+                .compile_from_root
+        );
+        assert!(load("missing.tex").is_err());
+        assert!(load("../main.tex").is_err());
+
+        fs::write(
+            root.join("00README.json"),
+            r#"{"sources":[{"usage":"toplevel","filename":"main.tex"},
+                {"usage":"toplevel","filename":"notes/notes.tex"}],"process":{"compiler":"lualatex"}}"#,
+        )
+        .expect("manifest");
+        let manifest = load("notes/notes.tex").expect("notes").manifest;
+        assert_eq!(manifest.toplevels, ["notes/notes.tex"]);
+        assert_eq!(manifest.compiler, CompilerMode::LuaLatex);
         assert!(manifest.compile_from_root);
     }
 

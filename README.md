@@ -141,6 +141,13 @@ from `00README`, or from the sources when there is none. A line such as
 cargo run --release -p latexd -- serve --root path/to/paper
 ```
 
+If a project has several documents, such as a paper and its supplement, choose the one to
+preview:
+
+```bash
+cargo run --release -p latexd -- serve --root path/to/paper --main supplement.tex
+```
+
 A document can only start the programs that TeX Live allows, such as `makeindex` and the
 `latexminted` of `minted` 3. Some packages, such as older versions of `minted`, need more. If
 you trust the document, let it run any command:

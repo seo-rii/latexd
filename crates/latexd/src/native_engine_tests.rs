@@ -23,6 +23,13 @@ struct Commit {
 
 impl Daemon {
     fn start(files: &[(&str, &str)]) -> Self {
+        Self::start_with(files, |root| tex_world::ProjectWorld::load(root).unwrap())
+    }
+
+    fn start_with(
+        files: &[(&str, &str)],
+        load: impl Fn(Utf8PathBuf) -> tex_world::ProjectWorld,
+    ) -> Self {
         let directory = tempfile::tempdir().unwrap();
         let root = Utf8PathBuf::from_path_buf(directory.path().to_owned()).unwrap();
         for (path, contents) in files {
@@ -39,7 +46,7 @@ impl Daemon {
             root: root.clone(),
             build_root,
             artifacts_root,
-            world: tex_world::ProjectWorld::load(root.clone()).unwrap(),
+            world: load(root.clone()),
             compiler: CompilerDriver::new(None, Vec::new()).with_preview_artifacts(),
             tile_renderer: TileRendererConfig::Mock,
             editor_bridge: None,
@@ -235,6 +242,29 @@ async fn native_builds_with_errors_are_published_with_their_location() {
     let live = daemon.state.live.read().await;
     assert_eq!(live.snapshot.last_applied_rev, commit.rev);
     assert!(!live.snapshot.diagnostics.is_empty());
+}
+
+#[tokio::test]
+#[ignore = "requires installed pdflatex"]
+async fn native_builds_show_the_document_that_the_user_chooses() {
+    let supplement = linked_pages(2);
+    let mut daemon = Daemon::start_with(
+        &[
+            ("main.tex", &linked_pages(5)),
+            ("supplement.tex", &supplement),
+        ],
+        |root| tex_world::ProjectWorld::load_document(root, "supplement.tex".into()).unwrap(),
+    );
+    daemon.save("supplement.tex", &supplement);
+    daemon.committed().await;
+    assert_eq!(daemon.state.live.read().await.page_metadata.len(), 3);
+
+    // Every build reads the project again.
+    let edited = supplement.replace("Body of 1,", "Quite new!");
+    daemon.save("supplement.tex", &edited);
+    let commit = daemon.committed().await;
+    assert_eq!(daemon.state.live.read().await.page_metadata.len(), 3);
+    assert_eq!(commit.ops.len(), 1);
 }
 
 #[tokio::test]

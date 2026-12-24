@@ -74,6 +74,8 @@ use crate::renderer_cache::{
 #[derive(Debug, Clone)]
 pub struct ServeArgs {
     pub root: Utf8PathBuf,
+    /// The main file, relative to the root, if it is not the one that latexd finds.
+    pub main: Option<Utf8PathBuf>,
     pub bind: String,
     pub compiler_bin: Option<String>,
     pub compiler_args: Vec<String>,
@@ -948,7 +950,10 @@ pub async fn serve(args: ServeArgs) -> Result<()> {
         .with_context(|| format!("failed to access project root {}", args.root))?;
     let root = Utf8PathBuf::from_path_buf(canonical_root)
         .map_err(|path| anyhow!("project root is not valid UTF-8: {}", path.display()))?;
-    let world = tex_world::ProjectWorld::load(root.clone())?;
+    let world = match &args.main {
+        Some(main) => tex_world::ProjectWorld::load_document(root.clone(), main)?,
+        None => tex_world::ProjectWorld::load(root.clone())?,
+    };
     let build_root = root.join(".latexd/build");
     let artifacts_root = root.join(".latexd/artifacts");
     tokio::fs::create_dir_all(build_root.as_std_path())
@@ -1258,6 +1263,7 @@ impl AppState {
             let project_revision = match ProjectRevision::capture_after(
                 &self.root,
                 &self.build_root,
+                self.world.main.as_deref(),
                 previous_revision.take(),
             )
             .await

@@ -124,17 +124,19 @@ impl ProjectRevision {
 
     #[cfg(test)]
     pub async fn capture(root: &Utf8Path, build_root: &Utf8Path) -> Result<Self> {
-        Self::capture_after(root, build_root, None).await
+        Self::capture_after(root, build_root, None, None).await
     }
 
     /// Files that did not change since `previous` are linked from its snapshot
-    /// instead of being read, hashed and copied again.
+    /// instead of being read, hashed and copied again. The user can name the `main` file.
     pub async fn capture_after(
         root: &Utf8Path,
         build_root: &Utf8Path,
+        main: Option<&Utf8Path>,
         previous: Option<Arc<Self>>,
     ) -> Result<Self> {
         let root = root.to_owned();
+        let main = main.map(Utf8Path::to_owned);
         let build_root = build_root.to_owned();
         tokio::task::spawn_blocking(move || {
             fs::create_dir_all(&build_root)?;
@@ -233,7 +235,7 @@ impl ProjectRevision {
                     }
                 }
             }
-            let manifest = ProjectManifest::discover(&snapshot_root)?;
+            let manifest = ProjectManifest::discover_document(&snapshot_root, main.as_deref())?;
             Ok(Self {
                 _directory: directory,
                 root: snapshot_root,
@@ -373,7 +375,7 @@ mod tests {
         };
 
         // Fresh files can still change within the resolution of their times.
-        let fresh = ProjectRevision::capture_after(root, &build_root, Some(first.clone()))
+        let fresh = ProjectRevision::capture_after(root, &build_root, None, Some(first.clone()))
             .await
             .unwrap();
         assert_ne!(inode(&first, "figure.eps"), inode(&fresh, "figure.eps"));
@@ -382,7 +384,7 @@ mod tests {
         fs::write(root.join("main.tex"), "new").unwrap();
         // The private copy of this one was damfirst by a compiler.
         fs::write(first.root.join("a.sty"), "damfirst").unwrap();
-        let next = ProjectRevision::capture_after(root, &build_root, Some(first.clone()))
+        let next = ProjectRevision::capture_after(root, &build_root, None, Some(first.clone()))
             .await
             .unwrap();
         assert_eq!(inode(&first, "figure.eps"), inode(&next, "figure.eps"));
