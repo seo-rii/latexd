@@ -8,6 +8,16 @@ from scripts import probe_pdftex_documents as probe
 
 
 class DocumentProbeTests(unittest.TestCase):
+    def test_does_not_start_a_process_without_resource_limits(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(probe.shutil, 'which', return_value='pdflatex'):
+            root = Path(tmp)
+            documents = probe.Documents(root)
+            with patch('scripts.probe_pdftex_format.resource', None), patch('subprocess.Popen') as popen:
+                with self.assertRaisesRegex(RuntimeError, 'POSIX resource limits'):
+                    documents.run(['pdflatex'], root, 'unsupported')
+                popen.assert_not_called()
+                self.assertEqual(list(root.iterdir()), [])
+
     def test_boundary_preserves_encoding_and_skips_comments(self):
         preamble = b'% \\begin{document}\r\n\\documentclass{article}\r\n% \xff\r\n'
         body = b'  \\begin {document}Alpha\r\n\\end{document}'

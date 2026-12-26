@@ -828,13 +828,13 @@ def build_corpus_manifest(case_inputs: dict[str, bytes]) -> dict[str, object]:
         },
         "rule_contract": {
             "format": rule_contract["format"],
-            "repository_path": str(RULE_CONTRACT.relative_to(REPOSITORY)),
+            "repository_path": RULE_CONTRACT.relative_to(REPOSITORY).as_posix(),
             "sha256": hashlib.sha256(RULE_CONTRACT.read_bytes()).hexdigest(),
         },
         "schema_version": 2,
         "source_oracle": {
             "format": fixture["format"],
-            "repository_path": str(EXPECTED_FIXTURE.relative_to(REPOSITORY)),
+            "repository_path": EXPECTED_FIXTURE.relative_to(REPOSITORY).as_posix(),
             "sha256": hashlib.sha256(EXPECTED_FIXTURE.read_bytes()).hexdigest(),
         },
         "cases": cases,

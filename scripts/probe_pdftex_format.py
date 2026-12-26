@@ -14,11 +14,15 @@ import json
 import os
 from pathlib import Path
 import re
-import resource
 import shutil
 import signal
 import subprocess
 import time
+
+if os.name == 'posix':
+    import resource
+else:
+    resource = None
 
 
 def digest(data: bytes) -> str:
@@ -51,6 +55,8 @@ class Probe:
         self.read_files: dict[str, dict] = {}
 
     def run(self, command: list[str], cwd: Path, label: str) -> dict:
+        if resource is None:
+            raise RuntimeError('running pdfTeX probes requires POSIX resource limits')
         log = cwd / f'probe-{label}.log'
         started = time.monotonic()
         with log.open('xb') as stream:
