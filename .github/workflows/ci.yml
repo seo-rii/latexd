@@ -259,10 +259,10 @@ jobs:
 
   component-diff:
     name: External component PDF diff
-    uses: seo-rii/latexd-tests/.github/workflows/_component-diff.yml@8c666c479f60dc623bb4dc52046d644983c7d56e
+    uses: seo-rii/latexd-tests/.github/workflows/_component-diff.yml@2b60fc24f11698654a38f5347b5a81d7cfe3a254
     with:
       latexd_ref: ${{ github.sha }}
-      suite_ref: 8c666c479f60dc623bb4dc52046d644983c7d56e
+      suite_ref: 2b60fc24f11698654a38f5347b5a81d7cfe3a254
       tier: smoke
     permissions:
       contents: read
@@ -270,10 +270,10 @@ jobs:
   licensed-corpus:
     name: External licensed corpus
     if: github.event_name == 'push'
-    uses: seo-rii/latexd-tests/.github/workflows/_test-latexd.yml@8c666c479f60dc623bb4dc52046d644983c7d56e
+    uses: seo-rii/latexd-tests/.github/workflows/_test-latexd.yml@2b60fc24f11698654a38f5347b5a81d7cfe3a254
     with:
       latexd_ref: ${{ github.sha }}
-      suite_ref: 8c666c479f60dc623bb4dc52046d644983c7d56e
+      suite_ref: 2b60fc24f11698654a38f5347b5a81d7cfe3a254
       tier: smoke
     permissions:
       contents: read
@@ -281,10 +281,10 @@ jobs:
   renderer-benchmark:
     name: External renderer benchmark
     if: github.event_name == 'push'
-    uses: seo-rii/latexd-tests/.github/workflows/_benchmark-latexd.yml@8c666c479f60dc623bb4dc52046d644983c7d56e
+    uses: seo-rii/latexd-tests/.github/workflows/_benchmark-latexd.yml@2b60fc24f11698654a38f5347b5a81d7cfe3a254
     with:
       latexd_ref: ${{ github.sha }}
-      suite_ref: 8c666c479f60dc623bb4dc52046d644983c7d56e
+      suite_ref: 2b60fc24f11698654a38f5347b5a81d7cfe3a254
       iterations: 3
     permissions:
       contents: read
