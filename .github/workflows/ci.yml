@@ -70,7 +70,7 @@ jobs:
       - name: Enforce production event-origin policy
         run: cargo clippy --quiet --workspace --lib --bins --no-deps -- -A warnings -D clippy::disallowed_methods
 
-      - name: Install Computer Modern fonts, pdfLaTeX and Ghostscript
+      - name: Install Computer Modern test fonts, pdfLaTeX and Ghostscript
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y texlive-fonts-recommended texlive-latex-base ghostscript
@@ -216,13 +216,33 @@ jobs:
       - name: Build web workspace
         run: pnpm -C web build
 
+      - name: Build the native daemon before Playwright starts its server timeout
+        run: cargo build --locked -p latexd --bin latexd
+
       - name: Run viewer end-to-end test
+        env:
+          LATEXD_LATENCY_EDITS: 5
         run: pnpm -C web test:e2e
+
+      - name: Retain daemon edit-to-visible samples
+        uses: actions/upload-artifact@v4
+        with:
+          name: daemon-edit-to-visible
+          path: web/apps/viewer/test-results/**/edit-to-visible.json
+          if-no-files-found: error
 
       - name: Run static WebAssembly viewer end-to-end test
         env:
+          LATEXD_LATENCY_EDITS: 5
           LATEXD_VIEWER_BASE_PATH: /latexd
         run: pnpm -C web test:e2e:wasm
+
+      - name: Retain browser edit-to-visible samples
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasi-edit-to-visible
+          path: web/apps/viewer/test-results/**/edit-to-visible.json
+          if-no-files-found: error
 
   component-diff:
     name: External component PDF diff

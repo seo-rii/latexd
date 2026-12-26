@@ -129,7 +129,10 @@ export class PreviewLatency {
     const committed = this.now();
     const { mode, submitted } = edit.request;
     edit.request.source = "";
-    const changed = new Set(pages.filter((id, index) => previous[index] !== id));
+    // IDs describe content occurrences across repagination. A moved page can
+    // already be decoded and visible while the actual edit is still offscreen.
+    const changed = new Set(pages);
+    for (const id of previous) changed.delete(id);
     if (!changed.size) {
       this.cancel("unchanged");
       return;
@@ -193,20 +196,25 @@ export async function waitForPreviewPaint(
     return Math.min(bounds.right, clip.right, innerWidth) > Math.max(bounds.left, clip.left, 0)
       && Math.min(bounds.bottom, clip.bottom, innerHeight) > Math.max(bounds.top, clip.top, 0);
   };
+  const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  const painted = async (target: Element) => {
+    const image = target instanceof HTMLImageElement ? target : null;
+    const src = image?.src;
+    if (image) await image.decode();
+    for (let i = 0; i < 2; i++) {
+      await frame();
+      if (src !== image?.src || !visible(target)) throw new Error("Page left the preview");
+    }
+  };
   const candidates = [];
   for (const page of viewport.querySelectorAll<HTMLElement>("[data-page-id]")) {
     if (!changed.has(page.dataset.pageId!)) continue;
     const target = page.querySelector(mode === "wasi" ? ":scope > svg" : ".page-image[src]");
     if (!target || !visible(target)) continue;
-    candidates.push(target instanceof HTMLImageElement
-      ? target.decode().then(() => target)
-      : Promise.resolve(target));
+    candidates.push(painted(target));
   }
   if (!candidates.length) return false;
-  const page = await Promise.any(candidates);
-  const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-  await frame();
-  if (!visible(page)) return false;
-  await frame();
-  return visible(page);
+  // Race the complete paint checks. The earliest decode may leave the viewport
+  // during layout correction even when another changed page stays visible.
+  return Promise.any(candidates).then(() => true, () => false);
 }

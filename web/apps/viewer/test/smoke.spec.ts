@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { measureVisibleEdits } from "./visible-edits";
 
 test("viewer app renders the bundled sample without request failures", async ({ page }) => {
   const failedApiResponses: Array<{ status: number; url: string }> = [];
@@ -85,21 +86,14 @@ test("editor saves rebuild and apply a new preview revision", async ({ page }) =
 
   const fileSelector = page.getByRole("combobox", { name: "LaTeX file" });
   await expect(fileSelector).toHaveValue("main.tex");
-  const editor = page.getByPlaceholder("Type LaTeX here…");
-  const original = await editor.inputValue();
   const appliedBefore = await page.locator(".studio-hero__chips").evaluate((node) => {
     const match = node.textContent?.match(/applied (\d+)/);
     return match ? Number(match[1]) : 0;
   });
 
-  // Keep the caret and the changed line together on the first visible page.
-  const firstLine = original.indexOf("Lorem ipsum");
-  expect(firstLine).toBeGreaterThan(0);
-  await editor.focus();
-  await editor.evaluate((node, start) => {
-    (node as HTMLTextAreaElement).setSelectionRange(start, start + "Lorem ipsum".length);
-  }, firstLine);
-  await page.keyboard.insertText("Viewer save integration check");
+  const trace = await measureVisibleEdits(
+    page, "daemon", "Lorem ipsum", "Viewer save integration check", appliedBefore
+  );
 
   await expect(page.locator(".editor-status")).toContainText("Saved main.tex", {
     timeout: 15_000
@@ -110,18 +104,9 @@ test("editor saves rebuild and apply a new preview revision", async ({ page }) =
       return match ? Number(match[1]) : 0;
     }),
     { timeout: 30_000 }
-  ).toBeGreaterThan(appliedBefore);
+  ).toBe(trace.samples.at(-1)!.revision);
   await expect(page.locator(".studio-hero__chips")).toContainText("idle");
   await expect(page.locator(".studio-hero__chips")).toContainText("last build ok");
-  await expect.poll(() => page.evaluate(() => window.latexdPreviewLatency?.().samples.length))
-    .toBe(1);
-  const trace = await page.evaluate(() => window.latexdPreviewLatency!());
-  expect(trace.samples[0].mode).toBe("daemon");
-  expect(trace.samples[0].revision).toBeGreaterThan(appliedBefore);
-  expect(trace.samples[0].commitToVisibleMs).toBeGreaterThan(0);
-  await test.info().attach("edit-to-visible", {
-    body: JSON.stringify(trace), contentType: "application/json"
-  });
   expect(failedApiResponses).toEqual([]);
 });
 

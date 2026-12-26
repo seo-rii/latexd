@@ -2,6 +2,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { expect, test } from "@playwright/test";
+import { measureVisibleEdits } from "./visible-edits";
 
 const testDirectory = path.dirname(fileURLToPath(import.meta.url));
 
@@ -102,27 +103,15 @@ test("static viewer renders display-list pages and retains PDF comparison output
   await expect(displayPage).toBeVisible();
   await expect(pdfPreview).toHaveCount(0);
 
-  await editor.focus();
-  await editor.evaluate((node) => {
-    const textarea = node as HTMLTextAreaElement;
-    const start = textarea.value.indexOf("Try it");
-    textarea.setSelectionRange(start, start + "Try it".length);
-  });
-  await page.keyboard.insertText("Edited in browser");
+  const trace = await measureVisibleEdits(page, "wasi", "Try it", "Edited in browser", 1);
+  const expectedRevision = String(trace.samples.length + 1);
 
   await expect(page.locator(".editor-status p")).toContainText("Compiled locally");
   await expect(page.locator(".studio-hero__chips")).toContainText("last build ok");
   await expect(displayPage.getByText("Edited in browser", { exact: true })).toBeVisible();
-  await expect(browserPreview).toHaveAttribute("data-build-revision", "2");
+  await expect(browserPreview).toHaveAttribute("data-build-revision", expectedRevision);
   await expect.poll(() => browserPreview.getAttribute("data-page-ids")).not.toBe(initialPageIds);
-  await expect.poll(() => page.evaluate(() => window.latexdPreviewLatency?.().samples.length))
-    .toBe(1);
-  const trace = await page.evaluate(() => window.latexdPreviewLatency!());
-  expect(trace.samples[0]).toMatchObject({ mode: "wasi", revision: 2, inputs: 1 });
-  expect(trace.samples[0].commitToVisibleMs).toBeGreaterThan(0);
-  await test.info().attach("edit-to-visible", {
-    body: JSON.stringify(trace), contentType: "application/json"
-  });
+  expect(trace.samples[0].revision).toBe(2);
   const updatedPageIds = await browserPreview.getAttribute("data-page-ids");
   const updatedPdfUrl = await pdfLink.getAttribute("href");
   expect(updatedPageIds).toBeTruthy();
@@ -138,7 +127,7 @@ test("static viewer renders display-list pages and retains PDF comparison output
   const afterFailure = await page.evaluate(() => window.latexdPreviewLatency!());
   expect(afterFailure.samples).toEqual(trace.samples);
   expect(afterFailure.excluded.failed).toBe(1);
-  await expect(browserPreview).toHaveAttribute("data-build-revision", "2");
+  await expect(browserPreview).toHaveAttribute("data-build-revision", expectedRevision);
   await expect(browserPreview).toHaveAttribute("data-page-ids", updatedPageIds!);
   await expect(pdfPreview).toHaveAttribute("src", updatedPdfUrl!);
   await expect(pdfLink).toHaveAttribute("href", updatedPdfUrl!);

@@ -1,13 +1,19 @@
 import { spawnSync } from "node:child_process";
 
-const command = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
+const wasi = process.argv.includes("--wasi");
 const env = {
   ...process.env,
-  LATEXD_VIEWER_BASE_PATH: "/viewer"
+  LATEXD_VIEWER_BASE_PATH: wasi ? "/latexd" : "/viewer",
+  VITE_LATEXD_BROWSER_ONLY: String(wasi)
 };
 
-for (const args of [["build"], ["exec", "playwright", "test"]]) {
-  const result = spawnSync(command, args, {
+// Reuse the package manager running this script. Node cannot directly spawn
+// pnpm.cmd on Windows, and inline shell environment assignments are not portable.
+const cli = process.env.npm_execpath;
+const playwright = ["exec", "playwright", "test"];
+if (wasi) playwright.push("--config", "playwright.wasm.config.ts");
+for (const args of [["run", "build"], playwright]) {
+  const result = spawnSync(cli ? process.execPath : "pnpm", cli ? [cli, ...args] : args, {
     env,
     stdio: "inherit"
   });

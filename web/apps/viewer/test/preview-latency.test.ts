@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 
-import { PreviewLatency } from "../src/lib/preview-latency.ts";
+import { PreviewLatency, waitForPreviewPaint } from "../src/lib/preview-latency.ts";
 
 const file = "private.tex";
 const content = "private edit";
@@ -53,6 +53,77 @@ test("only a newer accepted snapshot with matching source starts a paint measure
     commitToVisibleMs: 25,
     editToVisibleMs: 325
   }]);
+});
+
+test("an insertion cannot count an unchanged visible page as newly painted", async () => {
+  const candidates: string[][] = [];
+  const latency = new PreviewLatency(async (_, pages) => {
+    candidates.push([...pages]);
+    return pages.has("visible");
+  });
+  latency.daemonState({ ...daemon(1), pageIds: ["cover", "visible"] });
+  latency.input(file, 1);
+  latency.submit("daemon", 1, file, content, 1);
+  latency.daemonState({ ...daemon(2), pageIds: ["cover", "inserted", "visible"] });
+  await setImmediate();
+  assert.deepEqual(candidates, [["inserted"]]);
+  assert.equal(latency.snapshot().excluded.notVisible, 1);
+  assert.deepEqual(latency.snapshot().samples, []);
+});
+
+test("deleting or moving existing WASI pages produces no new paint candidate", async () => {
+  const latency = new PreviewLatency(async () => true);
+  for (const pages of [["last"], ["last", "first"]]) {
+    latency.input(file, 1);
+    latency.submit("wasi", 2, file, content);
+    latency.wasiCommitted(2, ["first", "last"], pages);
+    await setImmediate();
+  }
+  assert.equal(latency.snapshot().excluded.unchanged, 2);
+  assert.deepEqual(latency.snapshot().samples, []);
+});
+
+test("a second visible page can finish painting when the first decode loses its target", async (t) => {
+  const bounds = () => ({ left: 0, top: 0, right: 200, bottom: 200 });
+  class Image {
+    isConnected = true;
+    src = "page.svg";
+    getBoundingClientRect = bounds;
+    async decode() {}
+  }
+  const first = new Image();
+  const second = new Image();
+  const viewport = {
+    getBoundingClientRect: bounds,
+    querySelectorAll: () => [first, second].map((image, index) => ({
+      dataset: { pageId: String(index) },
+      querySelector: () => image
+    }))
+  };
+  const root = { querySelector: () => ({ shadowRoot: { querySelector: () => viewport } }) };
+  const globals = {
+    document: { hidden: false },
+    innerWidth: 200,
+    innerHeight: 200,
+    HTMLImageElement: Image,
+    requestAnimationFrame: (callback: () => void) => setImmediate().then(() => {
+      first.isConnected = false;
+      callback();
+    })
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    t.after(() => original
+      ? Object.defineProperty(globalThis, key, original)
+      : Reflect.deleteProperty(globalThis, key));
+  }
+  const wait = () => waitForPreviewPaint(
+    root as unknown as ParentNode, "daemon", new Set(["0", "1"]), new AbortController().signal
+  );
+  assert.equal(await wait(), true);
+  second.decode = async () => { second.src = "replacement.svg"; };
+  assert.equal(await wait(), false);
 });
 
 test("a new edit or revision cancels an outstanding paint and ignores late completions", async () => {
