@@ -125,6 +125,37 @@ test("editor saves rebuild and apply a new preview revision", async ({ page }) =
   expect(failedApiResponses).toEqual([]);
 });
 
+test("undo while saving restores the original file after the first write", async ({ page }) => {
+  const writes: string[] = [];
+  let release!: () => void;
+  const firstWrite = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/source-file", async (route) => {
+    const { file, content } = route.request().postDataJSON();
+    writes.push(content);
+    if (writes.length === 1) await firstWrite;
+    await route.fulfill({
+      json: { file, line_count: content.split("\n").length, byte_len: Buffer.byteLength(content) }
+    });
+  });
+
+  await page.goto("./", { waitUntil: "networkidle" });
+  const editor = page.getByPlaceholder("Type LaTeX here…");
+  const original = await editor.inputValue();
+  await editor.focus();
+  await page.keyboard.insertText("changed");
+  try {
+    await expect.poll(() => writes.length).toBe(1);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(editor).toHaveValue(original);
+  } finally {
+    release();
+  }
+  await expect(page.locator(".editor-status p")).toContainText("Saved main.tex");
+  expect(writes).toHaveLength(2);
+  expect(writes[0]).not.toBe(original);
+  expect(writes[1]).toBe(original);
+});
+
 test("editor keeps document scrolling stable while typing", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("./", { waitUntil: "networkidle" });

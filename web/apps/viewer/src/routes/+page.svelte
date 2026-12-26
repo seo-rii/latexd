@@ -18,6 +18,7 @@
     revokeBrowserAssetUrls
   } from "$lib/browser-assets";
   import type { BrowserSourceProvenance } from "$lib/browser-artifacts";
+  import { EditScheduler } from "$lib/edit-scheduler";
   import { PreviewLatency, waitForPreviewPaint } from "$lib/preview-latency";
   import { countBrowserTextFallbacks } from "$lib/display-list-renderer";
   import {
@@ -59,7 +60,7 @@
   let lastSavedContent = $state("");
   let loadSerial = 0;
   let saveSerial = 0;
-  let saveTimer: ReturnType<typeof setTimeout> | null = null;
+  const editorSaves = new EditScheduler(saveEditor);
   let previewSyncTimer: ReturnType<typeof setTimeout> | null = null;
   let lastEditorSyncKey = "";
   let suppressEditorSyncUntil = 0;
@@ -72,7 +73,6 @@
   let browserZoomPercent = $state(100);
   let browserDiagnostics = $state<string[]>([]);
   let browserEventCount = $state(0);
-  let browserCompileTimer: ReturnType<typeof setTimeout> | null = null;
   let browserCompileSerial = 0;
   const browserCompiler = createBrowserCompiler();
   let browserFiles = $state<Record<string, Uint8Array>>({});
@@ -124,12 +124,9 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       document.removeEventListener("visibilitychange", visibilityChanged);
       delete window.latexdPreviewLatency;
       latency.cancel();
+      editorSaves.cancel();
       browserCompileSerial += 1;
       browserCompiler.dispose();
-      if (browserCompileTimer) {
-        clearTimeout(browserCompileTimer);
-        browserCompileTimer = null;
-      }
       if (browserPdfUrl) {
         URL.revokeObjectURL(browserPdfUrl);
         browserPdfUrl = "";
@@ -177,17 +174,9 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
     }, 900);
     return () => {
       clearTimeout(browserFallbackTimer);
-      if (saveTimer) {
-        clearTimeout(saveTimer);
-        saveTimer = null;
-      }
       if (previewSyncTimer) {
         clearTimeout(previewSyncTimer);
         previewSyncTimer = null;
-      }
-      if (browserCompileTimer) {
-        clearTimeout(browserCompileTimer);
-        browserCompileTimer = null;
       }
       unsubscribeSocketMessages();
       unsubscribeSocketStatus();
@@ -288,16 +277,6 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
         previewState.building = false;
       }
     }
-  }
-
-  function queueBrowserCompile() {
-    if (browserCompileTimer) {
-      clearTimeout(browserCompileTimer);
-    }
-    browserCompileTimer = setTimeout(() => {
-      browserCompileTimer = null;
-      void compileBrowserSource(editorText);
-    }, 250);
   }
 
   function setBrowserZoom(percent: number) {
@@ -505,8 +484,10 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       if (!file || file === activeFile) {
         return;
       }
-      latency.cancel();
       if (activeFile) {
+        // Capture the outgoing file before switching without waiting for WASI.
+        void editorSaves.flush();
+        latency.cancel();
         browserTextFiles = { ...browserTextFiles, [activeFile]: editorText };
         browserFiles = {
           ...browserFiles,
@@ -524,7 +505,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       return;
     }
     if (activeFile && activeFile !== file) {
-      await flushSave();
+      await editorSaves.flush();
       latency.cancel();
     }
     const requestId = ++loadSerial;
@@ -569,20 +550,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
     }
   }
 
-  function queueSave() {
-    if (saveTimer) {
-      clearTimeout(saveTimer);
-    }
-    saveTimer = setTimeout(() => {
-      void flushSave();
-    }, 250);
-  }
-
-  async function flushSave() {
-    if (saveTimer) {
-      clearTimeout(saveTimer);
-      saveTimer = null;
-    }
+  async function saveEditor() {
     if (browserMode) {
       if (editorText !== lastSavedContent) {
         await compileBrowserSource(editorText);
@@ -590,6 +558,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       return;
     }
     if (!apiClient || !activeFile || editorText === lastSavedContent) {
+      latency.cancel("unchanged");
       if (activeFile && editorStatus === "dirty") {
         editorStatus = "ready";
         editorMessage = `Editing ${activeFile}`;
@@ -635,18 +604,15 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
     }
     latency.input(activeFile, event.timeStamp);
     if (document.hidden) latency.cancel("notVisible");
-    if (browserMode) {
-      if (browserCompileTimer) {
-        clearTimeout(browserCompileTimer);
-        browserCompileTimer = null;
-      }
-      if (previewState.building) {
-        browserCompileSerial += 1;
-        browserCompiler.cancel();
-        previewState.building = false;
-      }
+    if (browserMode && previewState.building) {
+      browserCompileSerial += 1;
+      browserCompiler.cancel();
+      previewState.building = false;
     }
-    if (event.currentTarget.value === lastSavedContent) {
+    // Undo during a PUT must restore the previous content *after* it succeeds.
+    const writeInFlight = !browserMode && editorSaves.busy;
+    if (!writeInFlight && event.currentTarget.value === lastSavedContent) {
+      editorSaves.cancel();
       latency.cancel("unchanged");
       editorStatus = "ready";
       editorMessage = `Editing ${activeFile}`;
@@ -654,12 +620,8 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
     }
     editorStatus = "dirty";
     editorMessage = `Unsaved edits in ${activeFile}`;
-    if (browserMode) {
-      queueBrowserCompile();
-      return;
-    }
-    queueSave();
-    queuePreviewSyncFromEditor();
+    editorSaves.schedule();
+    if (!browserMode) queuePreviewSyncFromEditor();
   }
 
   async function loadBrowserProject(event: Event) {
@@ -692,6 +654,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       return;
     }
     latency.cancel();
+    editorSaves.cancel();
     browserFiles = nextFiles;
     browserTextFiles = nextTextFiles;
     availableFiles = sourceFiles;
@@ -852,7 +815,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
           type="button"
           class="save-button"
           disabled={!activeFile || editorStatus === "saving" || editorText === lastSavedContent}
-          onclick={() => void flushSave()}
+          onclick={() => void editorSaves.flush()}
         >
           Save now
         </button>
