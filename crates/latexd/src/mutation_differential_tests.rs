@@ -305,8 +305,11 @@ fn observe(
                 let trace = work_trace.as_ref().context("live work trace")?;
                 if trace["full_pdf_exports"] != 0
                     || trace["debug_artifact_exports"] != 0
-                    || trace["checkpoint_fallback"] != "live_preview_cold_execution_output_reuse"
-                    || trace["restored_prefix_source_bytes"] != 0
+                    || fs::read_to_string(revision_dir.join("live-preview-execution-policy"))?
+                        != "live_preview_in_memory_preamble"
+                    || (trace["session_prefix_restores"] != 0
+                        && (trace["restored_prefix_source_bytes"] == 0
+                            || trace["skipped_execution_tokens"].as_u64().is_none()))
                 {
                     bail!("oracle did not exercise the production live execution policy: {trace}");
                 }
@@ -476,6 +479,7 @@ fn summarize_work(steps: &[Value], side: &str, edits_only: bool) -> Value {
         "vm_executions",
         "dispatched_tokens",
         "skipped_execution_tokens",
+        "session_prefix_restores",
         "reused_output_pages",
     ] {
         let measured = builds
@@ -496,29 +500,38 @@ async fn compile(
     applied: u64,
     changed_files: Vec<Utf8PathBuf>,
     comparison: ComparisonMode,
-    live_producer: bool,
+    session: Option<&mut crate::compiler::PreviewSession>,
 ) -> Result<Observation> {
     let build_root = root.join(".latexd/build");
     let start = Instant::now();
     let driver = CompilerDriver::new(Some("internal".into()), Vec::new());
-    let driver = if live_producer {
-        driver.with_preview_artifacts()
-    } else {
-        driver
+    let live_producer = session.is_some();
+    let request = CompileRequest {
+        root: root.to_owned(),
+        manifest: tex_world::ProjectManifest::discover(root)?,
+        toplevel: "main.tex".into(),
+        rev: revision,
+        build_root: build_root.clone(),
+        changed_files,
     };
-    let outcome = driver
-        .compile_for_preview(
-            CompileRequest {
-                root: root.to_owned(),
-                manifest: tex_world::ProjectManifest::discover(root)?,
-                toplevel: "main.tex".into(),
-                rev: revision,
-                build_root: build_root.clone(),
-                changed_files,
-            },
-            applied,
-        )
-        .await;
+    let outcome = if let Some(session) = session {
+        let capture = crate::project_revision::ProjectRevision::capture(root, &build_root).await?;
+        driver
+            .with_preview_artifacts()
+            .compile_captured_preview(
+                CompileRequest {
+                    root: capture.root.clone(),
+                    manifest: capture.manifest.clone(),
+                    ..request
+                },
+                applied,
+                &capture,
+                session,
+            )
+            .await
+    } else {
+        driver.compile_for_preview(request, applied).await
+    };
     observe(
         root,
         &build_root.join(format!("rev-{revision}")),
@@ -586,6 +599,7 @@ async fn run_mutations(
     let mut state = FixtureState::default();
     let mut history = vec![state.clone()];
     let mut applied = 0;
+    let mut session = crate::compiler::PreviewSession::default();
     let mut applied_files = ProjectFiles::new();
     let mut steps = Vec::new();
     let mut statuses = BTreeMap::<String, usize>::new();
@@ -641,7 +655,7 @@ async fn run_mutations(
             applied,
             changed_files.clone(),
             comparison,
-            comparison == ComparisonMode::LivePreview,
+            (comparison == ComparisonMode::LivePreview).then_some(&mut session),
         )
         .await?;
         let clean = compile(
@@ -650,7 +664,7 @@ async fn run_mutations(
             0,
             files.keys().map(Utf8PathBuf::from).collect(),
             comparison,
-            false,
+            None,
         )
         .await?;
         assert_artifacts_unchanged(&active_artifacts)?;
@@ -772,11 +786,11 @@ async fn run_mutations(
         if comparison == ComparisonMode::LivePreview {
             report["coverage_kind"] = json!("synthetic_live_preview_equivalence");
             report["artifact_mode"] = json!("production_live_preview_vs_independent_eager_clean");
-            report["execution_policy"] = json!("live_preview_cold_execution_output_reuse");
+            report["execution_policy"] = json!("live_preview_in_memory_preamble");
             report["comparison_contract"] = json!({
                 "exact": ["page_display_lists_and_provenance", "page_syncmap", "full_saved_sources_and_execution_origins", "aux", "legacy_output_text", "dependency_readset", "diagnostics_and_errors"],
                 "not_compared": ["RenderEvent_debug_JSON_absent_in_live", "DocumentIR_debug_JSON_absent_in_live", "whole_PDF_bytes_and_checkpoint_files"],
-                "live_policy_assertions": ["debug_and_whole_PDF_exports_absent", "checkpoints_absent", "valid_deferred_export_recipe", "cold_execution_policy_trace"],
+                "live_policy_assertions": ["debug_and_whole_PDF_exports_absent", "checkpoints_absent", "valid_deferred_export_recipe", "measured_preamble_restores"],
                 "clean_driver": "eager_and_independent_on_every_step",
                 "publication": "prepare_and_commit_every_success; failures_preserve_manifest; recover_after_every_GC",
             });
@@ -864,6 +878,13 @@ async fn run_mutations(
         }
     }
     if comparison == ComparisonMode::LivePreview {
+        if !steps.iter().any(|step| {
+            step["incremental"]["work_trace"]["skipped_execution_tokens"]
+                .as_u64()
+                .is_some_and(|n| n > 0)
+        }) {
+            bail!("live preview oracle never exercised a measured preamble restore");
+        }
         if gc_runs < 20 || gc_removed_revisions == 0 {
             bail!("live preview oracle requires at least 20 real GC checks and removed revisions");
         }
