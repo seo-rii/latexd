@@ -9,7 +9,9 @@
   intentional failures preserved the last good preview. External PDFs can
   now use [SyncTeX source anchors](./docs/hmr-protocol.md#keeping-the-selected-page-across-edits).
   The renderer reuses unchanged tiles across moved pages under a byte budget.
-  Chromium measures newly painted visible pages in both daemon and WASI modes.
+  Chromium measures the same multi-page edits in both daemon and WASI modes.
+  Reusing SVG nodes and glyph paths reduced the local WASI edit-to-visible
+  [p95 from 635 ms to 307–392 ms](./docs/testing-strategy.md#multi-page-wasi-paint-measurements).
   The [review table](./docs/math-rendering-plan.md#review-acceptance-status)
   tracks the remaining engine, continuation, fidelity and latency work.
 

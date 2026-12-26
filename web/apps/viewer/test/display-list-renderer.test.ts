@@ -13,7 +13,9 @@ import {
   browserGlyphPathData,
   browserLinkHref,
   browserPositionedGlyphOutlines,
-  prepareDisplayListOps
+  countBrowserTextFallbacks,
+  prepareDisplayListOps,
+  reconcileBrowserPages
 } from "../src/lib/display-list-renderer.ts";
 
 const textRun: Extract<BrowserDrawOp, { kind: "text_run" }> = {
@@ -246,6 +248,46 @@ test("browser artifact validation rejects over-budget glyph command streams", ()
     }),
     /invalid browser font manifest/
   );
+});
+
+test("display slots preserve moves, recycle vacant positions and always refresh provenance", () => {
+  const page = (id: string) => ({ ...pagesArtifact().pages[0]!, page_id: id });
+  const original = reconcileBrowserPages([], ["a", "b", "c"].map(page));
+  const next = ["c", "edited", "a"].map(page);
+  const updated = reconcileBrowserPages(original, next);
+  assert.deepEqual(updated.map((slot) => slot.key), original.map((slot) => slot.key).reverse());
+  updated.forEach((slot, index) => assert.equal(slot.page, next[index]));
+
+  // The first slot is still needed for the moved page. Its replacement
+  // cannot borrow that key even though the page count has not changed.
+  const moved = reconcileBrowserPages(original, ["new", "a", "c"].map(page));
+  assert.equal(moved[1]!.key, original[0]!.key);
+  assert.equal(new Set(moved.map((slot) => slot.key)).size, 3);
+  const inserted = reconcileBrowserPages(original, ["new", "a", "b", "c"].map(page));
+  assert.deepEqual(inserted.slice(1).map((slot) => slot.key), original.map((slot) => slot.key));
+  assert.equal(new Set(inserted.map((slot) => slot.key)).size, 4);
+  assert.deepEqual(reconcileBrowserPages(inserted, []), []);
+});
+
+test("glyph paths are built once per outline and fallback counts only check coverage", () => {
+  const font = structuredClone(fontAsset);
+  const outline = font.glyphs[1]!;
+  const commands = outline.commands;
+  let reads = 0;
+  Object.defineProperty(outline, "commands", { get() { reads++; return commands; } });
+  const pages = pagesArtifact().pages;
+  pages[0]!.ops = [textRun, textRun, { ...textRun, resolved_font: undefined }];
+  assert.equal(countBrowserTextFallbacks(pages, [font]), 1);
+  assert.equal(reads, 0);
+  const first = browserPositionedGlyphOutlines(textRun, [font])!;
+  const second = browserPositionedGlyphOutlines({ ...textRun, origin: { x: 30, y: 20 } }, [font])!;
+  assert.equal(reads, 1);
+  assert.equal(first[0]!.path, second[0]!.path);
+  assert.notEqual(first[0]!.transform, second[0]!.transform);
+
+  const subset = { ...font, glyphs: [outline] };
+  assert.equal(countBrowserTextFallbacks(pages, [subset]), 3);
+  assert.equal(browserPositionedGlyphOutlines(textRun, [subset]), null);
 });
 
 test("positioned Type1 glyphs use normalized paths and preserve empty glyphs", () => {

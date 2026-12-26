@@ -378,9 +378,10 @@ The first renderer slice landed on 2026-08-01:
   build's source snapshot so a failed edit cannot silently retarget old pages.
 - Fast Preview exposes 50–200% zoom in 10% steps without changing display-list
   coordinates or PDF output;
-- the keyed `page_id` loop preserves unchanged page DOM nodes, and the
-  multi-page E2E gate verifies that replacing a middle page retains the visible
-  tail page's scroll offset.
+- page IDs retain their DOM nodes across moves. When the page count is stable,
+  an in-place edit can reuse a vacated node at its own position. The renderer
+  always takes paint and source spans from the new artifact. Chromium checks
+  updated source selection, middle-page text and the tail page's scroll offset.
 
 The renderer-neutral positioned-glyph contract is also in place. A resolved
 text run carries one `ResolvedFontRef` containing the stable face ID,

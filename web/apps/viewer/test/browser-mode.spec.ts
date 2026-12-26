@@ -108,7 +108,13 @@ test("static viewer renders display-list pages and retains PDF comparison output
 
   await expect(page.locator(".editor-status p")).toContainText("Compiled locally");
   await expect(page.locator(".studio-hero__chips")).toContainText("last build ok");
-  await expect(displayPage.getByText("Edited in browser", { exact: true })).toBeVisible();
+  const editedHeading = displayPage.getByText("Edited in browser", { exact: true });
+  await expect(editedHeading).toBeVisible();
+  await editedHeading.click();
+  await expect.poll(() => editor.evaluate((node) => {
+    const input = node as HTMLTextAreaElement;
+    return input.value.slice(input.selectionStart, input.selectionEnd);
+  })).toBe("Edited in browser");
   await expect(browserPreview).toHaveAttribute("data-build-revision", expectedRevision);
   await expect.poll(() => browserPreview.getAttribute("data-page-ids")).not.toBe(initialPageIds);
   expect(trace.samples[0].revision).toBe(2);
@@ -148,7 +154,7 @@ test("WASI paints the same multi-page edits as the daemon workload", async ({ pa
   await expect(pages.nth(1)).toBeAttached();
 });
 
-test("unchanged display-list pages retain DOM identity and scroll position", async ({ page }) => {
+test("in-place edits refresh page content while preserving DOM identity and scroll", async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
 
@@ -196,6 +202,9 @@ Page three stable.
   expect(updatedIds[1]).not.toBe(originalIds[1]);
   expect(updatedIds[2]).toBe(originalIds[2]);
   await expect(pages.nth(0)).toHaveAttribute("data-dom-instance", "original-0");
+  await expect(pages.nth(1)).toHaveAttribute("data-dom-instance", "original-1");
+  await expect(pages.nth(1)).toContainText("edited");
+  await expect(pages.nth(1)).not.toContainText("before");
   await expect(pages.nth(2)).toHaveAttribute("data-dom-instance", "original-2");
   const updatedAnchorOffset = await browserPreview.evaluate((container) => {
     const anchor = container.querySelectorAll<HTMLElement>(".display-list-page")[2];

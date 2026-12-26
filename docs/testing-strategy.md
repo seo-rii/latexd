@@ -202,6 +202,25 @@ the next Playwright run clears the result directory. Both runs edit the same
 `arxiv-basic` text at the same viewport size and emit a workload identifier.
 Compiler wall times exclude the editor, scheduling, transport and paint.
 
+#### Multi-page WASI paint measurements
+
+The Windows Chromium runs below used the same release WASI module, the
+`arxiv-basic` fixture, a 1440 × 1000 viewport and 20 sequential first-paragraph
+edits per run. All edits were accepted. The baseline at `b3215a8d` rebuilt a
+changed page's SVG and serialized glyph outlines on every occurrence. The
+updated viewer reuses DOM nodes and indexes glyph paths per immutable font
+artifact. The percentiles use nearest rank and include the first and last edit.
+
+| Run | Edit to visible p50 / p95 (ms) | Commit to visible p50 / p95 (ms) |
+| --- | ---: | ---: |
+| Baseline | 566.5 / 634.7 | 406.1 / 473.6 |
+| Updated viewer | 219.9 / 306.8 | 56.0 / 146.1 |
+| Updated viewer, repeat | 263.3 / 392.0 | 84.8 / 236.7 |
+
+These are local observations on a synthetic document. Both updated p95
+values exceed 250 ms. The runs do not establish a representative latency
+budget or incremental WASI execution.
+
 ### Live Preview Policy
 
 `CompilerDriver::with_preview_artifacts()` avoids loading, recapturing, building,

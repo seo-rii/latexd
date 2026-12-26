@@ -10,8 +10,7 @@
   import {
     createBrowserCompiler,
     type BrowserBuildMetadata,
-    type BrowserFontAsset,
-    type BrowserPageDisplayList
+    type BrowserFontAsset
   } from "$lib/browser-compiler";
   import {
     materializeBrowserAssets,
@@ -20,7 +19,11 @@
   import type { BrowserSourceProvenance } from "$lib/browser-artifacts";
   import { EditScheduler } from "$lib/edit-scheduler";
   import { PreviewLatency, waitForPreviewPaint } from "$lib/preview-latency";
-  import { countBrowserTextFallbacks } from "$lib/display-list-renderer";
+  import {
+    type BrowserPageSlot,
+    countBrowserTextFallbacks,
+    reconcileBrowserPages
+  } from "$lib/display-list-renderer";
   import {
     resolveBrowserSourceSelection,
     type BrowserSourceSelection
@@ -66,7 +69,8 @@
   let suppressEditorSyncUntil = 0;
   const browserOnly = import.meta.env.VITE_LATEXD_BROWSER_ONLY === "true";
   let browserMode = $state(browserOnly);
-  let browserPages = $state.raw<BrowserPageDisplayList[]>([]);
+  let browserSlots = $state.raw<BrowserPageSlot[]>([]);
+  const browserPages = $derived(browserSlots.map((slot) => slot.page));
   let browserFonts = $state.raw<BrowserFontAsset[]>([]);
   let browserBuildMetadata = $state.raw<BrowserBuildMetadata | null>(null);
   let browserPreviewMode = $state<"display_list" | "pdf">("display_list");
@@ -237,7 +241,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       const previousPdfUrl = browserPdfUrl;
       const previousAssetUrls = browserAssetUrls;
       const previousPages = browserPages;
-      browserPages = result.page_artifact.pages;
+      browserSlots = reconcileBrowserPages(browserSlots, result.page_artifact.pages);
       browserFonts = result.page_artifact.fonts;
       browserBuildMetadata = result.build_metadata;
       browserDiagnostics = [...result.diagnostics, ...nextAssets.diagnostics];
@@ -958,9 +962,9 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
           </div>
           {#if browserPreviewMode === "display_list"}
             <div class="browser-display-document" aria-label="Compiler display-list pages">
-              {#each browserPages as page, index (page.page_id)}
+              {#each browserSlots as slot, index (slot.key)}
                 <DisplayListPage
-                  page={page}
+                  page={slot.page}
                   pageNumber={index + 1}
                   assetUrls={browserAssetUrls}
                   fonts={browserFonts}

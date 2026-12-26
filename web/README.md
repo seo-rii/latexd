@@ -74,8 +74,8 @@ Both modes load the multi-page `arxiv-basic` project and edit the same
 first paragraph in a 1440 × 1000 viewport. The WASI suite separately tests
 the starter document and failure recovery. Project loading is outside the
 timed interval. Each run waits for the previous paint before submitting
-the next edit. The count must
-be between 1 and 100. Each accepted edit needs a newer matching revision and
+the next edit. Choose between 1 and 100 edits. Each accepted edit needs a
+newer matching revision and
 a newly introduced page ID in the viewport. Moving a previously displayed
 page does not qualify. The test fails on any excluded edit.
 

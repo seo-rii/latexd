@@ -25,6 +25,25 @@ export type PreparedDisplayList = {
 
 type BrowserTextRun = Extract<BrowserDrawOp, { kind: "text_run" }>;
 
+export type BrowserPageSlot = { key: symbol; page: BrowserPageDisplayList };
+
+// Keep a moved page's DOM with its content. For an in-place replacement,
+// let Svelte update existing glyph nodes instead of rebuilding the whole SVG.
+// Only the DOM key survives. Paint, source spans and hit targets always come
+// from the incoming compiler artifact.
+export function reconcileBrowserPages(
+  previous: BrowserPageSlot[], pages: BrowserPageDisplayList[]
+): BrowserPageSlot[] {
+  const keys = new Map(previous.map(({ key, page }) => [page.page_id, key]));
+  const incoming = new Set(pages.map((page) => page.page_id));
+  return pages.map((page, index) => {
+    const old = previous[index];
+    const replace = previous.length === pages.length && old && !incoming.has(old.page.page_id);
+    const key = keys.get(page.page_id) ?? (replace ? old.key : Symbol());
+    return { key, page };
+  });
+}
+
 export type BrowserPositionedOutline = {
   glyph_id: number;
   path: string;
@@ -48,13 +67,14 @@ export function browserGlyphPathData(outline: BrowserGlyphOutline) {
   }).join(" ");
 }
 
-export function browserPositionedGlyphOutlines(
-  run: BrowserTextRun,
-  fonts: BrowserFontAsset[]
-): BrowserPositionedOutline[] | null {
+// Worker artifacts are immutable. Two revisions can have identical font
+// identities but supply different subsets of the font's glyphs.
+const glyphIndexes = new WeakMap<BrowserFontAsset, Map<number, BrowserGlyphOutline>>();
+const glyphPaths = new WeakMap<BrowserGlyphOutline, string>();
+
+function resolveGlyphIndex(run: BrowserTextRun, fonts: BrowserFontAsset[]) {
   const resolved = run.resolved_font;
-  const positionedGlyphs = run.glyphs;
-  if (!resolved || !positionedGlyphs) {
+  if (!resolved || !run.glyphs) {
     return null;
   }
   const font = fonts.find((candidate) => (
@@ -66,16 +86,34 @@ export function browserPositionedGlyphOutlines(
   if (!font) {
     return null;
   }
-  const outlines = new Map(font.glyphs.map((outline) => [outline.glyph_id, outline]));
+  let index = glyphIndexes.get(font);
+  if (!index) {
+    index = new Map(font.glyphs.map((outline) => [outline.glyph_id, outline]));
+    glyphIndexes.set(font, index);
+  }
+  return index;
+}
+
+export function browserPositionedGlyphOutlines(
+  run: BrowserTextRun,
+  fonts: BrowserFontAsset[]
+): BrowserPositionedOutline[] | null {
+  const outlines = resolveGlyphIndex(run, fonts);
+  if (!outlines || !run.glyphs) return null;
   const result: BrowserPositionedOutline[] = [];
-  for (const glyph of positionedGlyphs) {
+  for (const glyph of run.glyphs) {
     const outline = outlines.get(glyph.glyph_id);
     if (!outline) {
       return null;
     }
+    let path = glyphPaths.get(outline);
+    if (path === undefined) {
+      path = browserGlyphPathData(outline);
+      glyphPaths.set(outline, path);
+    }
     result.push({
       glyph_id: glyph.glyph_id,
-      path: browserGlyphPathData(outline),
+      path,
       transform: `matrix(${run.size_pt} 0 0 ${-run.size_pt} ${run.origin.x + glyph.offset.x} ${run.origin.y + glyph.offset.y})`
     });
   }
@@ -87,9 +125,11 @@ export function countBrowserTextFallbacks(
   fonts: BrowserFontAsset[]
 ) {
   let count = 0;
-  for (const op of pages.flatMap((page) => page.ops)) {
-    if (op.kind === "text_run" && browserPositionedGlyphOutlines(op, fonts) === null) {
-      count += 1;
+  for (const page of pages) {
+    for (const op of page.ops) {
+      if (op.kind !== "text_run") continue;
+      const index = resolveGlyphIndex(op, fonts);
+      if (!index || !op.glyphs?.every((glyph) => index.has(glyph.glyph_id))) count++;
     }
   }
   return count;
