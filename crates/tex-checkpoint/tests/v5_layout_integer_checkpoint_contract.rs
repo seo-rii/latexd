@@ -40,7 +40,7 @@ fn historical_and_future_layout_epochs_are_not_reusable() {
             .expect("build current checkpoint bundle");
     let tempdir = tempfile::tempdir().expect("tempdir");
     let current_wire = to_value(bundle).expect("encode current checkpoint bundle");
-    for epoch in [4, 5, CHECKPOINT_VM_SEMANTIC_EPOCH + 1, u32::MAX] {
+    for epoch in [4, 5, 6, CHECKPOINT_VM_SEMANTIC_EPOCH + 1, u32::MAX] {
         let mut wire = current_wire.clone();
         wire["vm_semantic_epoch"] = json!(epoch);
         let path = Utf8PathBuf::from_path_buf(

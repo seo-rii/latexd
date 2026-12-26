@@ -19,9 +19,9 @@ use tex_vm::{
 };
 
 pub const CHECKPOINT_UNSAFE_STATE: &str = "CHECKPOINT_UNSAFE_STATE";
-// Epoch 6 persists exact preamble output cursors, executes label anchors, and
-// discards commented line endings. Earlier cached states retain different effects.
-pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 6;
+// Epoch 7 preserves forced page breaks in VM inputs with semantic aux.
+// Earlier checkpoints can contain different input cursors and event prefixes.
+pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 7;
 
 const CHECKPOINT_DISK_SCHEMA_VERSION: u32 = 2;
 const CHECKPOINT_DISK_ENCODING: &str = "gzip+base64";

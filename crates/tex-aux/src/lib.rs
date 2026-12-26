@@ -1511,7 +1511,7 @@ pub fn materialize_project(
     toplevel: &Utf8Path,
     aux: &SemanticAux,
 ) -> Result<MaterializedProject> {
-    materialize_project_with_bibliography_policy(root, toplevel, aux, false)
+    materialize_project_for(root, toplevel, aux, MaterializationTarget::Text)
 }
 
 pub fn materialize_project_for_vm(
@@ -1519,14 +1519,20 @@ pub fn materialize_project_for_vm(
     toplevel: &Utf8Path,
     aux: &SemanticAux,
 ) -> Result<MaterializedProject> {
-    materialize_project_with_bibliography_policy(root, toplevel, aux, true)
+    materialize_project_for(root, toplevel, aux, MaterializationTarget::Vm)
 }
 
-fn materialize_project_with_bibliography_policy(
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MaterializationTarget {
+    Text,
+    Vm,
+}
+
+fn materialize_project_for(
     root: &Utf8Path,
     toplevel: &Utf8Path,
     aux: &SemanticAux,
-    preserve_bibliography_sources: bool,
+    target: MaterializationTarget,
 ) -> Result<MaterializedProject> {
     let scan = scan_project(root, toplevel)?;
     let bibliography_text_by_file = bibliography_text_by_file(&scan);
@@ -1576,7 +1582,7 @@ fn materialize_project_with_bibliography_policy(
     for (path, source) in &scan.files {
         if (preserve_jobname_bibliography && path == &jobname_bibliography)
             || explicit_bibliography_inputs.contains(path)
-            || (preserve_bibliography_sources && scan.bibliography_files.contains(path))
+            || (target == MaterializationTarget::Vm && scan.bibliography_files.contains(path))
         {
             files.insert(path.clone(), source.clone());
             rewrite_spans.insert(path.clone(), Vec::new());
@@ -1594,6 +1600,7 @@ fn materialize_project_with_bibliography_policy(
             &scan,
             &block_numbers,
             preserve_jobname_bibliography,
+            target,
         );
         files.insert(path.clone(), rewritten);
         rewrite_spans.insert(path.clone(), file_rewrite_spans);
@@ -2661,6 +2668,7 @@ fn rewrite_source(
     scan: &ProjectScan,
     block_numbers: &BTreeMap<usize, String>,
     preserve_jobname_bibliography: bool,
+    target: MaterializationTarget,
 ) -> (String, Vec<MaterializedRewriteSpan>) {
     let mut output = String::with_capacity(source.len());
     let mut rewrite_spans = Vec::new();
@@ -5447,6 +5455,7 @@ fn rewrite_source(
                         scan,
                         block_numbers,
                         preserve_jobname_bibliography,
+                        target,
                     );
                     let rendered = format!("({})", nested.trim());
                     let output_start_utf8 = output.len() as u32;
@@ -6268,6 +6277,27 @@ fn rewrite_source(
                     rendered,
                 });
                 index = cursor;
+                continue;
+            }
+            // The VM emits a page break only if the command executes. Stripping
+            // it here would let adding a label change the document's pagination.
+            "newpage" | "clearpage" | "cleardoublepage" if target == MaterializationTarget::Vm => {
+                output.push_str(&source[command_start..command_end]);
+                if source[command_end..].starts_with('\\') {
+                    // A following command can become bare text (\section{Title}
+                    // becomes Title). Keep the control word delimited and map
+                    // the inserted space back to the original token boundary.
+                    let output_start_utf8 = output.len() as u32;
+                    output.push(' ');
+                    rewrite_spans.push(MaterializedRewriteSpan {
+                        start_utf8: command_end as u32,
+                        end_utf8: command_end as u32,
+                        output_start_utf8,
+                        output_end_utf8: output.len() as u32,
+                        rendered: " ".into(),
+                    });
+                }
+                index = command_end;
                 continue;
             }
             "hspace" | "vspace" | "addvspace" | "hskip" | "vskip" | "kern" | "mkern"
@@ -9413,6 +9443,44 @@ mod tests {
             materialized.files[&Utf8PathBuf::from("main.tex")]
                 .contains("2 References\n\\input{main.bbl}")
         );
+    }
+
+    #[test]
+    fn vm_materialization_preserves_forced_page_breaks_and_label_offsets() {
+        let directory = tempdir().unwrap();
+        let root = Utf8Path::from_path(directory.path()).unwrap();
+        let path = Utf8Path::new("main.tex");
+        let source =
+            r"\begin{document}A\newpage B\clearpage C\cleardoublepage D\label{last}\end{document}";
+        fs::write(root.join(path), source).unwrap();
+        let aux = SemanticAux::default();
+        let vm = materialize_project_for_vm(root, path, &aux).unwrap();
+        let text = materialize_project(root, path, &aux).unwrap();
+        assert_eq!(vm.files[path], source);
+        for command in [r"\newpage", r"\clearpage", r"\cleardoublepage"] {
+            assert!(!text.files[path].contains(command));
+        }
+        let label = source.find(r"\label").unwrap() as u32;
+        assert_eq!(vm.rewrite_spans[path].len(), 1);
+        assert_eq!(vm.rewrite_spans[path][0].start_utf8, label);
+        assert_eq!(vm.rewrite_spans[path][0].output_start_utf8, label);
+    }
+
+    #[test]
+    fn vm_page_break_stays_delimited_before_a_rewritten_heading() {
+        let directory = tempdir().unwrap();
+        let root = Utf8Path::from_path(directory.path()).unwrap();
+        let path = Utf8Path::new("main.tex");
+        let source = r"A\newpage\section{Selected}\label{selected}";
+        fs::write(root.join(path), source).unwrap();
+        let vm = materialize_project_for_vm(root, path, &SemanticAux::default()).unwrap();
+        assert_eq!(vm.files[path], r"A\newpage Selected\label{selected}");
+        let boundary = source.find(r"\section").unwrap() as u32;
+        let spans = &vm.rewrite_spans[path];
+        assert_eq!(spans[0].start_utf8, boundary);
+        assert_eq!(spans[0].end_utf8, boundary);
+        assert_eq!(spans[1].start_utf8, boundary);
+        assert_eq!(spans[1].output_start_utf8, boundary + 1);
     }
 
     #[test]
