@@ -198,8 +198,9 @@ references. The separate component suite inspects rendered PDF content.
 
 For browser timings use the [Chromium edit runs](../web/README.md#edit-to-visible-measurements).
 The web workflow records five edits per mode and uploads each JSON trace before
-the next Playwright run clears the result directory. The fixtures differ by
-mode. Compiler wall times exclude the editor, scheduling, transport and paint.
+the next Playwright run clears the result directory. Both runs edit the same
+`arxiv-basic` text at the same viewport size and emit a workload identifier.
+Compiler wall times exclude the editor, scheduling, transport and paint.
 
 ### Live Preview Policy
 

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { measureVisibleEdits } from "./visible-edits";
+import { measureArxivBasicEdits } from "./visible-edits";
 
 test("viewer app renders the bundled sample without request failures", async ({ page }) => {
   const failedApiResponses: Array<{ status: number; url: string }> = [];
@@ -91,9 +91,7 @@ test("editor saves rebuild and apply a new preview revision", async ({ page }) =
     return match ? Number(match[1]) : 0;
   });
 
-  const trace = await measureVisibleEdits(
-    page, "daemon", "Lorem ipsum", "Viewer save integration check", appliedBefore
-  );
+  const trace = await measureArxivBasicEdits(page, "daemon", appliedBefore);
 
   await expect(page.locator(".editor-status")).toContainText("Saved main.tex", {
     timeout: 15_000

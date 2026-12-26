@@ -70,9 +70,11 @@ LATEXD_LATENCY_EDITS=20 pnpm test:e2e
 LATEXD_LATENCY_EDITS=20 pnpm test:e2e:wasm
 ```
 
-The daemon edits the first paragraph of a temporary copy of `arxiv-basic`.
-The WASI test edits the starter document's section heading. Each run waits
-for the previous edit's paint before submitting the next one. The count must
+Both modes load the multi-page `arxiv-basic` project and edit the same
+first paragraph in a 1440 × 1000 viewport. The WASI suite separately tests
+the starter document and failure recovery. Project loading is outside the
+timed interval. Each run waits for the previous paint before submitting
+the next edit. The count must
 be between 1 and 100. Each accepted edit needs a newer matching revision and
 a newly introduced page ID in the viewport. Moving a previously displayed
 page does not qualify. The test fails on any excluded edit.
@@ -81,11 +83,13 @@ Each run writes `apps/viewer/test-results/<test>/edit-to-visible.json` and
 attaches it to the Playwright result. Save the trace before running the other
 suite, since Playwright cleans the output directory. The trace contains
 per-edit submission, commit and visibility durations, nearest-rank p50/p95
-and exclusion counts. It omits source text and filenames. In the app,
+and exclusion counts. Check that the two `workload` objects match before
+comparing timings. They record the fixture, LF-normalized input hash, edit
+count and viewport. The trace omits source text. In the app,
 `window.latexdPreviewLatency()` returns the latest 100 accepted edits.
 
 The end timestamp is a browser paint opportunity after two animation frames
 with a visible decoded preview image or inline SVG. This excludes PDF plug-ins
-and does not measure physical screen presentation. The two test documents
-exercise different workloads, so report the renderer and fixture with any
-timings.
+and does not measure physical screen presentation. Report the build profile
+and renderer with any timings. CI uses a debug daemon and release WASI module.
+The short fixture does not establish representative paper latency.

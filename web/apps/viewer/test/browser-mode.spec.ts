@@ -2,7 +2,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { expect, test } from "@playwright/test";
-import { measureVisibleEdits } from "./visible-edits";
+import { arxivBasic, measureArxivBasicEdits, measureVisibleEdits } from "./visible-edits";
 
 const testDirectory = path.dirname(fileURLToPath(import.meta.url));
 
@@ -132,6 +132,20 @@ test("static viewer renders display-list pages and retains PDF comparison output
   await expect(pdfPreview).toHaveAttribute("src", updatedPdfUrl!);
   await expect(pdfLink).toHaveAttribute("href", updatedPdfUrl!);
   expect(pageErrors).toEqual([]);
+});
+
+test("WASI paints the same multi-page edits as the daemon workload", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("./", { waitUntil: "domcontentloaded" });
+  const preview = page.locator('[aria-label="WebAssembly document preview"]');
+  await expect(preview).toHaveAttribute("data-build-revision", "1", { timeout: 15_000 });
+  await page.locator('input[type="file"][webkitdirectory]').setInputFiles(fileURLToPath(arxivBasic));
+  await expect(preview).toHaveAttribute("data-build-revision", "2", { timeout: 15_000 });
+  const pages = preview.locator(".display-list-page");
+  await expect(pages.nth(1)).toBeAttached();
+  const trace = await measureArxivBasicEdits(page, "wasi", 2);
+  await expect(preview).toHaveAttribute("data-build-revision", String(2 + trace.samples.length));
+  await expect(pages.nth(1)).toBeAttached();
 });
 
 test("unchanged display-list pages retain DOM identity and scroll position", async ({ page }) => {

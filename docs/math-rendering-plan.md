@@ -773,7 +773,7 @@ multi-stage plan remains open where the following evidence is still missing:
 | Review area | Implemented boundary | Remaining exit condition |
 | --- | --- | --- |
 | Phase 0: revision/artifact correctness | Captured inputs, publication and GC guards, internal label/source anchors, external SyncTeX source anchors and stream read tracking | Complete resolver readsets and a frozen external execution environment |
-| Phase 1: common result and measurement | Native PDF page adapter, deferred export, execution and raster counters, matched edit-to-visible samples in Chromium | Representative latency measurements on a frozen profile and corpus |
+| Phase 1: common result and measurement | Native PDF page adapter, deferred export, execution and raster counters, matched Chromium edits on the same multi-page fixture in both modes | Representative latency measurements on a frozen profile and corpus |
 | Phase 2: execution core selection | 22 full-document probes, seven observed clean native PDFs, six fully matching restores and one divergent restore | 20–30 representative successful document pairs, continuation hooks, frozen package/font environment and final engine decision |
 | Phase 3: execution/shipout authority | Executed label anchors and actual display-page authority for aux page numbers | Eliminate authoritative source scanning; execute selected real kernel/class/packages |
 | Phase 4: safe prefix reuse | Shared event segments in memory and on disk, guarded in-memory preambles and measured skipped dispatches | Broader VM state sharing and verified continuation boundaries |
