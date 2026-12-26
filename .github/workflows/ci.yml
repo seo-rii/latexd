@@ -169,7 +169,8 @@ jobs:
 
   web:
     name: Web Test
-    runs-on: ubuntu-latest
+    # The locked Playwright release has Chromium dependencies for Noble.
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Check out repository
@@ -225,10 +226,10 @@ jobs:
 
   component-diff:
     name: External component PDF diff
-    uses: seo-rii/latexd-tests/.github/workflows/_component-diff.yml@da01f502622976f5cb85e486a2e38e897ba15419
+    uses: seo-rii/latexd-tests/.github/workflows/_component-diff.yml@3649ede37bb3cc1c746a6d377eeca593cb41c2d3
     with:
       latexd_ref: ${{ github.sha }}
-      suite_ref: da01f502622976f5cb85e486a2e38e897ba15419
+      suite_ref: 3649ede37bb3cc1c746a6d377eeca593cb41c2d3
       tier: smoke
     permissions:
       contents: read
@@ -236,10 +237,10 @@ jobs:
   licensed-corpus:
     name: External licensed corpus
     if: github.event_name == 'push'
-    uses: seo-rii/latexd-tests/.github/workflows/_test-latexd.yml@da01f502622976f5cb85e486a2e38e897ba15419
+    uses: seo-rii/latexd-tests/.github/workflows/_test-latexd.yml@3649ede37bb3cc1c746a6d377eeca593cb41c2d3
     with:
       latexd_ref: ${{ github.sha }}
-      suite_ref: da01f502622976f5cb85e486a2e38e897ba15419
+      suite_ref: 3649ede37bb3cc1c746a6d377eeca593cb41c2d3
       tier: smoke
     permissions:
       contents: read
@@ -247,10 +248,10 @@ jobs:
   renderer-benchmark:
     name: External renderer benchmark
     if: github.event_name == 'push'
-    uses: seo-rii/latexd-tests/.github/workflows/_benchmark-latexd.yml@da01f502622976f5cb85e486a2e38e897ba15419
+    uses: seo-rii/latexd-tests/.github/workflows/_benchmark-latexd.yml@3649ede37bb3cc1c746a6d377eeca593cb41c2d3
     with:
       latexd_ref: ${{ github.sha }}
-      suite_ref: da01f502622976f5cb85e486a2e38e897ba15419
+      suite_ref: 3649ede37bb3cc1c746a6d377eeca593cb41c2d3
       iterations: 3
     permissions:
       contents: read
