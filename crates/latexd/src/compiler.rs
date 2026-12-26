@@ -1658,6 +1658,7 @@ impl CompilerDriver {
                 || !aux_scan.citations.is_empty()
                 || !aux_scan.bibliography_files.is_empty();
             let mut semantic_aux = None::<SemanticAux>;
+            let mut converged_live_layout = None;
             let mut materialized_project = None::<MaterializedProject>;
             let mut semantic_pass_count = 0usize;
             let mut semantic_fixpoint_reached = !aux_sensitive;
@@ -1823,6 +1824,11 @@ impl CompilerDriver {
                         &candidate_layout.page_display_lists,
                     );
                     let converged = derived_aux.equivalent_to(&next_aux);
+                    // The final live pass has the same mounts, layout, asset
+                    // cache and PDF policy. Reuse it only on exact aux equality.
+                    if self.preview_artifacts && derived_aux == next_aux {
+                        converged_live_layout = Some(candidate_layout);
+                    }
                     semantic_aux = Some(derived_aux.clone());
                     materialized_project = Some(materialized);
                     final_build = Some(candidate_build);
@@ -2132,27 +2138,32 @@ impl CompilerDriver {
             let default_semantic_aux = SemanticAux::default();
             let empty_rewrite_spans = BTreeMap::new();
             let aux_view = semantic_aux.as_ref().unwrap_or(&default_semantic_aux);
-            let render_ir_capture = capture_internal_render_ir_from_project_run_with_asset_cache(
-                &request.root,
-                &build.run,
-                aux_view,
-                materialized_project
-                    .as_ref()
-                    .map_or(&empty_rewrite_spans, |materialized| {
-                        &materialized.rewrite_spans
-                    }),
-                &prepared_asset_cache_root,
-                !self.preview_artifacts,
-            )
-            .map_err(|error| CompileFailure {
-                diagnostics: vec![Diagnostic {
-                    level: DiagnosticLevel::Error,
-                    file: Some(request.toplevel.to_string()),
-                    line: None,
+            let render_ir_capture = if let Some(layout) = converged_live_layout {
+                trace.trace.reused_aux_layout = true;
+                layout
+            } else {
+                capture_internal_render_ir_from_project_run_with_asset_cache(
+                    &request.root,
+                    &build.run,
+                    aux_view,
+                    materialized_project
+                        .as_ref()
+                        .map_or(&empty_rewrite_spans, |materialized| {
+                            &materialized.rewrite_spans
+                        }),
+                    &prepared_asset_cache_root,
+                    !self.preview_artifacts,
+                )
+                .map_err(|error| CompileFailure {
+                    diagnostics: vec![Diagnostic {
+                        level: DiagnosticLevel::Error,
+                        file: Some(request.toplevel.to_string()),
+                        line: None,
+                        message: format!("failed to build render IR artifacts: {error}"),
+                    }],
                     message: format!("failed to build render IR artifacts: {error}"),
-                }],
-                message: format!("failed to build render IR artifacts: {error}"),
-            })?;
+                })?
+            };
             trace.phase("semantic_layout_assets_and_full_pdf");
             for envelope in &render_ir_capture.events.events {
                 if let Some(diagnostic) = map_missing_graphic_render_diagnostic(envelope)

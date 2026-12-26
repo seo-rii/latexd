@@ -30,6 +30,8 @@ pub(crate) struct CompileTrace {
     #[serde(default)]
     pub session_prefix_restores: usize,
     pub semantic_passes: usize,
+    #[serde(default)]
+    pub reused_aux_layout: bool,
     pub output_pages: usize,
     #[serde(default)]
     pub full_pdf_exports: usize,

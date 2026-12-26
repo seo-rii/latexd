@@ -1136,7 +1136,9 @@ impl AppState {
                 pending.extend(first_batch);
             }
 
-            let debounce = tokio::time::sleep(Duration::from_millis(150));
+            // Window is measured from the first event, even while further
+            // writes arrive. A steady typing stream cannot starve a build.
+            let debounce = tokio::time::sleep(Duration::from_millis(30));
             tokio::pin!(debounce);
             loop {
                 tokio::select! {

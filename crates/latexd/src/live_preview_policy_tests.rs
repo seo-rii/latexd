@@ -196,6 +196,8 @@ async fn live_preview_policy_preserves_twenty_revisions_sources_aux_and_artifact
                 .unwrap();
         }
         let (preview, observation) = compare_pair(root, &build_root, rev, rev - 1).await;
+        assert_eq!(observation["preview"]["reused_aux_layout"], true);
+        assert_eq!(observation["eager_clean"]["reused_aux_layout"], false);
         assert_eq!(preview.renderer_page_metadata.len(), 1);
         let page = &preview.renderer_page_metadata[0];
         if let Some(paint) = &first_paint {
