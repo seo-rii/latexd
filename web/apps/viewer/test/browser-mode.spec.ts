@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "@playwright/test";
 import { arxivBasic, measureArxivBasicEdits, measureVisibleEdits } from "./visible-edits";
+import { comparePreviewPdf } from "./preview-pdf";
 
 const testDirectory = path.dirname(fileURLToPath(import.meta.url));
 
@@ -269,6 +270,63 @@ Image removed.
     }
   }, imageUrl!)).toBe(false);
   expect(pageErrors).toEqual([]);
+});
+
+test("browser SVG and downloaded PDF agree on math, table, image and link pages", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1440 });
+  await page.goto("./", { waitUntil: "domcontentloaded" });
+  const preview = page.locator('[aria-label="WebAssembly document preview"]');
+  await expect(preview).toHaveAttribute("data-build-revision", "1", { timeout: 15_000 });
+  await page.locator('input[type="file"][webkitdirectory]').setInputFiles(
+    path.join(testDirectory, "fixtures/browser-image-project")
+  );
+  await expect(preview).toHaveAttribute("data-build-revision", "2", { timeout: 15_000 });
+  await page.getByPlaceholder("Type LaTeX here…").fill(String.raw`\documentclass{article}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\begin{document}
+\[ x^2 + y^2 = z^2 \]
+\newpage
+\begin{tabular}{|l|r|}
+\hline
+Item & Value \\
+\hline
+Alpha & 12 \\
+Beta & 345 \\
+\hline
+\end{tabular}
+\newpage
+\includegraphics[width=72pt]{figure.svg}
+\newpage
+\href{https://example.com/reference}{Visible reference}
+\end{document}`);
+  await expect(preview).toHaveAttribute("data-build-revision", "3", { timeout: 15_000 });
+  const pages = preview.locator(".display-list-page");
+  await expect(pages).toHaveCount(4);
+  const metrics = await comparePreviewPdf(page);
+  for (const [index, score] of metrics.entries()) {
+    const detail = `Page ${index + 1}: ${JSON.stringify(score)}`;
+    const minInk = [50, 400, 2000, 100][index];
+    expect(Math.min(score.svgInk, score.pdfInk), detail).toBeGreaterThan(minInk);
+    expect(Math.min(score.svgCoverage, score.pdfCoverage), detail).toBeGreaterThan(0.8);
+    for (let axis = 0; axis < 2; axis++) {
+      expect(Math.abs(score.svgSize[axis] - score.pdfSize[axis]), detail).toBeLessThanOrEqual(1);
+    }
+  }
+  // The light circle must remain above the orange rounded rectangle.
+  // Location alone misses occlusion when the two colors share a footprint.
+  const figure = metrics[2];
+  expect(Math.min(figure.svgOrange, figure.pdfOrange)).toBeGreaterThan(2000);
+  expect(Math.min(figure.svgCream, figure.pdfCream)).toBeGreaterThan(300);
+  await expect(pages.nth(0)).toContainText("x2+y2=z2");
+  const x = await pages.nth(0).getByRole("img", { name: "x", exact: true }).boundingBox();
+  const power = await pages.nth(0).getByRole("img", { name: "2", exact: true }).first().boundingBox();
+  expect(power!.y).toBeLessThan(x!.y);
+  expect(power!.x).toBeGreaterThan(x!.x);
+  await expect(pages.nth(1)).toContainText("Alpha");
+  await expect(pages.nth(1).locator("svg > rect").first()).toBeAttached();
+  await expect(pages.nth(2).locator("image")).toHaveCount(1);
+  await expect(pages.nth(3).locator('a[href="https://example.com/reference"]')).toHaveCount(1);
 });
 
 test("a busy compiler worker leaves controls responsive and is terminated on a new edit", async ({ page }) => {

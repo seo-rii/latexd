@@ -208,7 +208,9 @@ jobs:
           version: v0.14.0
 
       - name: Install Playwright Chromium
-        run: pnpm -C web --filter @latexd/viewer-app exec playwright install --with-deps chromium
+        run: |
+          pnpm -C web --filter @latexd/viewer-app exec playwright install --with-deps chromium
+          sudo apt-get install -y poppler-utils
 
       - name: Run web test suite
         run: pnpm -C web test
@@ -243,6 +245,17 @@ jobs:
           name: wasi-edit-to-visible
           path: web/apps/viewer/test-results/**/edit-to-visible.json
           if-no-files-found: error
+
+      - name: Retain browser and PDF page comparisons
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasi-preview-pdf
+          path: |
+            web/apps/viewer/test-results/**/preview.pdf
+            web/apps/viewer/test-results/**/page-*.png
+            web/apps/viewer/test-results/**/ink-coverage.json
+          if-no-files-found: warn
 
   component-diff:
     name: External component PDF diff

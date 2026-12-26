@@ -7,7 +7,8 @@ use crate::{
 };
 
 pub type PageId = String;
-pub const MATERIALIZED_GRAPHIC_ASSET_HASH_VERSION: u32 = 2;
+// Version 3 invalidates prepared SVG scenes that discarded cross-shape paint order.
+pub const MATERIALIZED_GRAPHIC_ASSET_HASH_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PageDisplayList {

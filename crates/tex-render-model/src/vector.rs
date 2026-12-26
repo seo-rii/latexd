@@ -23,6 +23,49 @@ pub struct VectorScene {
     pub embedded_images: Vec<VectorEmbeddedImage>,
 }
 
+/// Primitives stay grouped in storage, but PDF emission must follow the SVG
+/// painter's model. The source-order pair holds the drawing element's offset
+/// and the referenced child's rank within a `<use>` instance, if any.
+#[derive(Debug, Clone, Copy)]
+pub enum VectorPrimitive<'a> {
+    EmbeddedImage(&'a VectorEmbeddedImage),
+    Rect(&'a VectorRect),
+    Line(&'a VectorLine),
+    Ellipse(&'a VectorEllipse),
+    Poly(&'a VectorPoly),
+    Path(&'a VectorPath),
+    Text(&'a VectorText),
+}
+
+impl VectorScene {
+    pub fn paint_sequence(&self) -> Vec<VectorPrimitive<'_>> {
+        let mut items = Vec::new();
+        items.extend(
+            self.embedded_images
+                .iter()
+                .map(VectorPrimitive::EmbeddedImage),
+        );
+        items.extend(self.rects.iter().map(VectorPrimitive::Rect));
+        items.extend(self.lines.iter().map(VectorPrimitive::Line));
+        items.extend(self.ellipses.iter().map(VectorPrimitive::Ellipse));
+        items.extend(self.polys.iter().map(VectorPrimitive::Poly));
+        items.extend(self.paths.iter().map(VectorPrimitive::Path));
+        items.extend(self.texts.iter().map(VectorPrimitive::Text));
+        // Stable sorting keeps markers above their shape and text runs
+        // in expansion order. Old scenes default to the original group order.
+        items.sort_by_key(|item| match item {
+            VectorPrimitive::EmbeddedImage(item) => item.source_order,
+            VectorPrimitive::Rect(item) => item.source_order,
+            VectorPrimitive::Line(item) => item.source_order,
+            VectorPrimitive::Ellipse(item) => item.source_order,
+            VectorPrimitive::Poly(item) => item.source_order,
+            VectorPrimitive::Path(item) => item.source_order,
+            VectorPrimitive::Text(item) => item.source_order,
+        });
+        items
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct VectorPreserveAspectRatio {
     pub x_align: VectorAspectAlign,
@@ -106,6 +149,8 @@ pub struct VectorStrokeStyle {
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct VectorRect {
+    #[serde(default)]
+    pub source_order: (usize, usize),
     pub x_ratio: f32,
     pub y_ratio: f32,
     pub width_ratio: f32,
@@ -122,6 +167,8 @@ pub struct VectorRect {
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct VectorLine {
+    #[serde(default)]
+    pub source_order: (usize, usize),
     pub x1_ratio: f32,
     pub y1_ratio: f32,
     pub x2_ratio: f32,
@@ -135,6 +182,8 @@ pub struct VectorLine {
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct VectorEllipse {
+    #[serde(default)]
+    pub source_order: (usize, usize),
     pub cx_ratio: f32,
     pub cy_ratio: f32,
     pub rx_ratio: f32,
@@ -151,6 +200,8 @@ pub struct VectorEllipse {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VectorPoly {
+    #[serde(default)]
+    pub source_order: (usize, usize),
     pub points: Vec<(f32, f32)>,
     pub closed: bool,
     pub fill: Option<VectorPaint>,
@@ -165,6 +216,8 @@ pub struct VectorPoly {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VectorPath {
+    #[serde(default)]
+    pub source_order: (usize, usize),
     pub ops: Vec<VectorPathOp>,
     pub fill: Option<VectorPaint>,
     pub fill_rule: VectorFillRule,
@@ -178,6 +231,8 @@ pub struct VectorPath {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VectorText {
+    #[serde(default)]
+    pub source_order: (usize, usize),
     pub x_ratio: f32,
     pub y_ratio: f32,
     pub matrix_a: f32,
@@ -207,6 +262,8 @@ pub struct VectorText {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VectorEmbeddedImage {
+    #[serde(default)]
+    pub source_order: (usize, usize),
     pub x_ratio: f32,
     pub y_ratio: f32,
     pub width_ratio: f32,

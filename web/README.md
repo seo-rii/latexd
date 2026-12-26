@@ -53,11 +53,20 @@ supports multiple TeX/class/style/auxiliary sources, keeps binary graphics in
 memfs, and exposes the generated PDF for download. External programs such as
 Ghostscript, Poppler, and shell-escape commands remain native-only.
 
-Run the browser-only integration test after a static build:
+Run the browser-only integration test after a static build. Install Poppler's
+`pdfinfo` and `pdftoppm` on the test host for the visual checks. The deployed
+viewer does not need Poppler.
 
 ```sh
 pnpm test:e2e:wasm
 ```
+
+The visual test downloads the current PDF and captures the corresponding
+inline SVG pages in Chromium. It checks math superscript placement, table
+rules, overlapping SVG colors, link annotations and four page boxes. Inspect
+`preview.pdf`, `page-*-svg.png`, `page-*-pdf.png` and `ink-coverage.json` in
+the Playwright output or the CI artifact `wasi-preview-pdf` to investigate a
+failure. The comparison uses a white background and a two-pixel tolerance.
 
 ## Edit-to-visible measurements
 

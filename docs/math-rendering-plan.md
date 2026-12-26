@@ -456,7 +456,20 @@ Remaining P0.3 work:
   determine geometry;
 - make native/WASI display-list parity a gate before removing each remaining
   diagnosed CSS fallback;
-- add formula, table, image, link, and multi-page visual regression fixtures.
+- broaden visual coverage beyond the four-page Chromium/PDF regression below.
+
+The [browser comparison](../web/apps/viewer/test/preview-pdf.ts) checks a
+display formula, ruled table, SVG illustration and external link on separate
+pages from one build. It compares page dimensions and visible ink in both
+directions with a two-pixel tolerance, then checks the circle and background
+colors separately. This exposed an SVG export bug where the PDF painted a
+rounded rectangle over a later circle. Vector scenes now keep drawing order
+across primitive types and referenced children. Materialized graphic hash
+version 3 prevents reuse of scenes prepared with the old grouping.
+
+The browser-to-PDF comparison checks two outputs of the same compiler.
+The separate `latexd-tests` component suite compares native output with
+pdfLaTeX. Neither result establishes general TeX math or font compatibility.
 
 ## P1: Font And Metric Substrate
 

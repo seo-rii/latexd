@@ -12,7 +12,7 @@ use tex_render_model::{
     DrawOp, EmbeddedRasterImage, FontFamilyRequest, FontSeries, FontShape, GraphicAssetFormat,
     GraphicAssetRequest, ImageCrop, MaterializedGraphicAsset, PageDisplayList, Point,
     PositionedImage, Rect, VectorAspectAlign, VectorAspectScale, VectorClipRect, VectorDashArray,
-    VectorFillRule, VectorFontFamily, VectorPaint, VectorPaintOrder, VectorPathOp,
+    VectorFillRule, VectorFontFamily, VectorPaint, VectorPaintOrder, VectorPathOp, VectorPrimitive,
     VectorStrokeLineCap, VectorStrokeLineJoin, VectorStrokeStyle, VectorTextAnchor,
     VectorTextDecorationStyle,
 };
@@ -808,155 +808,6 @@ fn render_display_list_pdf_with_font_mode(
                                 && svg_width > 0.0
                                 && svg_height > 0.0
                             {
-                                for embedded_image in svg.embedded_images {
-                                    let image_element_x =
-                                        svg_rect.x + embedded_image.x_ratio * svg_width;
-                                    let image_element_y = svg_rect.y
-                                        + (1.0
-                                            - embedded_image.y_ratio
-                                            - embedded_image.height_ratio)
-                                            * svg_height;
-                                    let image_element_width =
-                                        embedded_image.width_ratio * svg_width;
-                                    let image_element_height =
-                                        embedded_image.height_ratio * svg_height;
-                                    if !image_element_x.is_finite()
-                                        || !image_element_y.is_finite()
-                                        || !image_element_width.is_finite()
-                                        || !image_element_height.is_finite()
-                                        || image_element_width <= 0.0
-                                        || image_element_height <= 0.0
-                                    {
-                                        continue;
-                                    }
-                                    let mut image_x = image_element_x;
-                                    let mut image_y = image_element_y;
-                                    let mut image_width = image_element_width;
-                                    let mut image_height = image_element_height;
-                                    if embedded_image.preserve_aspect_ratio.scale
-                                        != VectorAspectScale::None
-                                        && embedded_image.image.width > 0
-                                        && embedded_image.image.height > 0
-                                    {
-                                        let image_aspect_ratio = embedded_image.image.width as f32
-                                            / embedded_image.image.height as f32;
-                                        if image_aspect_ratio.is_finite()
-                                            && image_aspect_ratio > 0.0
-                                        {
-                                            let viewport_aspect =
-                                                image_element_width / image_element_height;
-                                            let fit_width = match embedded_image
-                                                .preserve_aspect_ratio
-                                                .scale
-                                            {
-                                                VectorAspectScale::None => image_element_width,
-                                                VectorAspectScale::Meet => {
-                                                    if viewport_aspect > image_aspect_ratio {
-                                                        image_element_height * image_aspect_ratio
-                                                    } else {
-                                                        image_element_width
-                                                    }
-                                                }
-                                                VectorAspectScale::Slice => {
-                                                    if viewport_aspect > image_aspect_ratio {
-                                                        image_element_width
-                                                    } else {
-                                                        image_element_height * image_aspect_ratio
-                                                    }
-                                                }
-                                            };
-                                            let fit_height =
-                                                match embedded_image.preserve_aspect_ratio.scale {
-                                                    VectorAspectScale::None => image_element_height,
-                                                    VectorAspectScale::Meet => {
-                                                        if viewport_aspect > image_aspect_ratio {
-                                                            image_element_height
-                                                        } else {
-                                                            image_element_width / image_aspect_ratio
-                                                        }
-                                                    }
-                                                    VectorAspectScale::Slice => {
-                                                        if viewport_aspect > image_aspect_ratio {
-                                                            image_element_width / image_aspect_ratio
-                                                        } else {
-                                                            image_element_height
-                                                        }
-                                                    }
-                                                };
-                                            if fit_width.is_finite()
-                                                && fit_height.is_finite()
-                                                && fit_width > 0.0
-                                                && fit_height > 0.0
-                                            {
-                                                let remaining_x = image_element_width - fit_width;
-                                                let remaining_y = image_element_height - fit_height;
-                                                let offset_x = match embedded_image
-                                                    .preserve_aspect_ratio
-                                                    .x_align
-                                                {
-                                                    VectorAspectAlign::Min => 0.0,
-                                                    VectorAspectAlign::Mid => remaining_x / 2.0,
-                                                    VectorAspectAlign::Max => remaining_x,
-                                                };
-                                                let offset_y = match embedded_image
-                                                    .preserve_aspect_ratio
-                                                    .y_align
-                                                {
-                                                    VectorAspectAlign::Min => remaining_y,
-                                                    VectorAspectAlign::Mid => remaining_y / 2.0,
-                                                    VectorAspectAlign::Max => 0.0,
-                                                };
-                                                image_x = image_element_x + offset_x;
-                                                image_y = image_element_y + offset_y;
-                                                image_width = fit_width;
-                                                image_height = fit_height;
-                                            }
-                                        }
-                                    }
-                                    let object_id = next_extra_object_id;
-                                    next_extra_object_id += 1;
-                                    let resource_name = format!("Im{next_page_image_index}");
-                                    next_page_image_index += 1;
-                                    image_resource_refs
-                                        .push(format!("/{resource_name} {object_id} 0 R"));
-                                    extra_objects.push(build_image_xobject(
-                                        object_id,
-                                        &embedded_image.image,
-                                    ));
-                                    let scoped_clip = push_pdf_svg_clip_rect(
-                                        &mut stream,
-                                        embedded_image.clip_rect,
-                                        &svg_rect,
-                                        svg_width,
-                                        svg_height,
-                                    );
-                                    let scoped_image_clip =
-                                        embedded_image.preserve_aspect_ratio.scale
-                                            == VectorAspectScale::Slice;
-                                    if scoped_image_clip {
-                                        stream.push_str(&format!(
-                                            "q {image_element_x} {image_element_y} {image_element_width} {image_element_height} re W n "
-                                        ));
-                                    }
-                                    let scoped_opacity = push_pdf_paint_opacity(
-                                        &mut stream,
-                                        &mut opacity_resource_keys,
-                                        embedded_image.opacity,
-                                        embedded_image.opacity,
-                                    );
-                                    stream.push_str(&format!(
-                                        "q {image_width} 0 0 {image_height} {image_x} {image_y} cm /{resource_name} Do Q "
-                                    ));
-                                    if scoped_opacity {
-                                        stream.push_str("Q ");
-                                    }
-                                    if scoped_image_clip {
-                                        stream.push_str("Q ");
-                                    }
-                                    if scoped_clip {
-                                        stream.push_str("Q ");
-                                    }
-                                }
                                 let push_pdf_shape_paint =
                                     |stream: &mut String,
                                      opacity_resource_keys: &mut Vec<(u16, u16)>,
@@ -1042,237 +893,359 @@ fn render_display_list_pdf_with_font_mode(
                                             push_stroke(stream, opacity_resource_keys);
                                         }
                                     };
-                                for rect in svg.rects {
-                                    let rect_x = svg_rect.x + rect.x_ratio * svg_width;
-                                    let rect_y = svg_rect.y
-                                        + (1.0 - rect.y_ratio - rect.height_ratio) * svg_height;
-                                    let rect_width = rect.width_ratio * svg_width;
-                                    let rect_height = rect.height_ratio * svg_height;
-                                    if rect_width.is_finite()
-                                        && rect_height.is_finite()
-                                        && rect_width > 0.0
-                                        && rect_height > 0.0
-                                    {
-                                        let scoped_clip = push_pdf_svg_clip_rect(
-                                            &mut stream,
-                                            rect.clip_rect,
-                                            &svg_rect,
-                                            svg_width,
-                                            svg_height,
-                                        );
-                                        let path = format!(
-                                            "{rect_x} {rect_y} {rect_width} {rect_height} re "
-                                        );
-                                        push_pdf_shape_paint(
-                                            &mut stream,
-                                            &mut opacity_resource_keys,
-                                            rect.fill,
-                                            rect.fill_rule,
-                                            rect.stroke,
-                                            rect.stroke_width_ratio,
-                                            rect.stroke_dasharray,
-                                            rect.stroke_style,
-                                            rect.paint_order,
-                                            &path,
-                                        );
-                                        if scoped_clip {
-                                            stream.push_str("Q ");
-                                        }
-                                    }
-                                }
-                                for line in svg.lines {
-                                    let x1 = svg_rect.x + line.x1_ratio * svg_width;
-                                    let y1 = svg_rect.y + (1.0 - line.y1_ratio) * svg_height;
-                                    let x2 = svg_rect.x + line.x2_ratio * svg_width;
-                                    let y2 = svg_rect.y + (1.0 - line.y2_ratio) * svg_height;
-                                    let stroke_width = line.stroke_width_ratio * svg_width;
-                                    if x1.is_finite()
-                                        && y1.is_finite()
-                                        && x2.is_finite()
-                                        && y2.is_finite()
-                                        && stroke_width.is_finite()
-                                        && stroke_width > 0.0
-                                    {
-                                        let scoped_clip = push_pdf_svg_clip_rect(
-                                            &mut stream,
-                                            line.clip_rect,
-                                            &svg_rect,
-                                            svg_width,
-                                            svg_height,
-                                        );
-                                        let scoped_stroke_state = push_pdf_stroke_state(
-                                            &mut stream,
-                                            line.stroke_dasharray,
-                                            line.stroke_style,
-                                            svg_width,
-                                        );
-                                        let scoped_opacity = push_pdf_paint_opacity(
-                                            &mut stream,
-                                            &mut opacity_resource_keys,
-                                            line.stroke.opacity,
-                                            line.stroke.opacity,
-                                        );
-                                        stream.push_str(&format!(
-                                            "{} {} {} RG {} w {} {} m {} {} l S ",
-                                            line.stroke.rgb.0,
-                                            line.stroke.rgb.1,
-                                            line.stroke.rgb.2,
-                                            stroke_width,
-                                            x1,
-                                            y1,
-                                            x2,
-                                            y2
-                                        ));
-                                        if scoped_opacity {
-                                            stream.push_str("Q ");
-                                        }
-                                        if scoped_stroke_state {
-                                            stream.push_str("Q ");
-                                        }
-                                        if scoped_clip {
-                                            stream.push_str("Q ");
-                                        }
-                                    }
-                                }
-                                for ellipse in svg.ellipses {
-                                    let center_x = svg_rect.x + ellipse.cx_ratio * svg_width;
-                                    let center_y =
-                                        svg_rect.y + (1.0 - ellipse.cy_ratio) * svg_height;
-                                    let radius_x = ellipse.rx_ratio * svg_width;
-                                    let radius_y = ellipse.ry_ratio * svg_height;
-                                    if center_x.is_finite()
-                                        && center_y.is_finite()
-                                        && radius_x.is_finite()
-                                        && radius_y.is_finite()
-                                        && radius_x > 0.0
-                                        && radius_y > 0.0
-                                    {
-                                        let kappa = 0.552_284_8_f32;
-                                        let path = format!(
-                                            "{} {} m {} {} {} {} {} {} c {} {} {} {} {} {} c {} {} {} {} {} {} c {} {} {} {} {} {} c h ",
-                                            center_x + radius_x,
-                                            center_y,
-                                            center_x + radius_x,
-                                            center_y + kappa * radius_y,
-                                            center_x + kappa * radius_x,
-                                            center_y + radius_y,
-                                            center_x,
-                                            center_y + radius_y,
-                                            center_x - kappa * radius_x,
-                                            center_y + radius_y,
-                                            center_x - radius_x,
-                                            center_y + kappa * radius_y,
-                                            center_x - radius_x,
-                                            center_y,
-                                            center_x - radius_x,
-                                            center_y - kappa * radius_y,
-                                            center_x - kappa * radius_x,
-                                            center_y - radius_y,
-                                            center_x,
-                                            center_y - radius_y,
-                                            center_x + kappa * radius_x,
-                                            center_y - radius_y,
-                                            center_x + radius_x,
-                                            center_y - kappa * radius_y,
-                                            center_x + radius_x,
-                                            center_y
-                                        );
-                                        let scoped_clip = push_pdf_svg_clip_rect(
-                                            &mut stream,
-                                            ellipse.clip_rect,
-                                            &svg_rect,
-                                            svg_width,
-                                            svg_height,
-                                        );
-                                        push_pdf_shape_paint(
-                                            &mut stream,
-                                            &mut opacity_resource_keys,
-                                            ellipse.fill,
-                                            ellipse.fill_rule,
-                                            ellipse.stroke,
-                                            ellipse.stroke_width_ratio,
-                                            ellipse.stroke_dasharray,
-                                            ellipse.stroke_style,
-                                            ellipse.paint_order,
-                                            &path,
-                                        );
-                                        if scoped_clip {
-                                            stream.push_str("Q ");
-                                        }
-                                    }
-                                }
-                                for poly in &svg.polys {
-                                    if poly.points.len() < 2 {
-                                        continue;
-                                    }
-                                    let mut path = String::new();
-                                    let mut points = poly.points.iter();
-                                    let Some(first) = points.next() else {
-                                        continue;
-                                    };
-                                    let first_x = svg_rect.x + first.0 * svg_width;
-                                    let first_y = svg_rect.y + (1.0 - first.1) * svg_height;
-                                    if !first_x.is_finite() || !first_y.is_finite() {
-                                        continue;
-                                    }
-                                    path.push_str(&format!("{first_x} {first_y} m "));
-                                    let mut valid = true;
-                                    for point in points {
-                                        let x = svg_rect.x + point.0 * svg_width;
-                                        let y = svg_rect.y + (1.0 - point.1) * svg_height;
-                                        if !x.is_finite() || !y.is_finite() {
-                                            valid = false;
-                                            break;
-                                        }
-                                        path.push_str(&format!("{x} {y} l "));
-                                    }
-                                    if !valid {
-                                        continue;
-                                    }
-                                    if poly.closed {
-                                        path.push_str("h ");
-                                    }
-                                    let scoped_clip = push_pdf_svg_clip_rect(
-                                        &mut stream,
-                                        poly.clip_rect,
-                                        &svg_rect,
-                                        svg_width,
-                                        svg_height,
-                                    );
-                                    push_pdf_shape_paint(
-                                        &mut stream,
-                                        &mut opacity_resource_keys,
-                                        poly.fill,
-                                        poly.fill_rule,
-                                        poly.stroke,
-                                        poly.stroke_width_ratio,
-                                        poly.stroke_dasharray,
-                                        poly.stroke_style,
-                                        poly.paint_order,
-                                        &path,
-                                    );
-                                    if scoped_clip {
-                                        stream.push_str("Q ");
-                                    }
-                                }
-                                for svg_path in &svg.paths {
-                                    if svg_path.ops.len() < 2 {
-                                        continue;
-                                    }
-                                    let mut path = String::new();
-                                    let mut valid = true;
-                                    for op in &svg_path.ops {
-                                        match op {
-                                            VectorPathOp::MoveTo(point) => {
-                                                let x = svg_rect.x + point.0 * svg_width;
-                                                let y = svg_rect.y + (1.0 - point.1) * svg_height;
-                                                if !x.is_finite() || !y.is_finite() {
-                                                    valid = false;
-                                                    break;
-                                                }
-                                                path.push_str(&format!("{x} {y} m "));
+                                for primitive in svg.paint_sequence() {
+                                    match primitive {
+                                        VectorPrimitive::EmbeddedImage(embedded_image) => {
+                                            let image_element_x =
+                                                svg_rect.x + embedded_image.x_ratio * svg_width;
+                                            let image_element_y = svg_rect.y
+                                                + (1.0
+                                                    - embedded_image.y_ratio
+                                                    - embedded_image.height_ratio)
+                                                    * svg_height;
+                                            let image_element_width =
+                                                embedded_image.width_ratio * svg_width;
+                                            let image_element_height =
+                                                embedded_image.height_ratio * svg_height;
+                                            if !image_element_x.is_finite()
+                                                || !image_element_y.is_finite()
+                                                || !image_element_width.is_finite()
+                                                || !image_element_height.is_finite()
+                                                || image_element_width <= 0.0
+                                                || image_element_height <= 0.0
+                                            {
+                                                continue;
                                             }
-                                            VectorPathOp::LineTo(point) => {
+                                            let mut image_x = image_element_x;
+                                            let mut image_y = image_element_y;
+                                            let mut image_width = image_element_width;
+                                            let mut image_height = image_element_height;
+                                            if embedded_image.preserve_aspect_ratio.scale
+                                                != VectorAspectScale::None
+                                                && embedded_image.image.width > 0
+                                                && embedded_image.image.height > 0
+                                            {
+                                                let image_aspect_ratio = embedded_image.image.width
+                                                    as f32
+                                                    / embedded_image.image.height as f32;
+                                                if image_aspect_ratio.is_finite()
+                                                    && image_aspect_ratio > 0.0
+                                                {
+                                                    let viewport_aspect =
+                                                        image_element_width / image_element_height;
+                                                    let fit_width = match embedded_image
+                                                        .preserve_aspect_ratio
+                                                        .scale
+                                                    {
+                                                        VectorAspectScale::None => {
+                                                            image_element_width
+                                                        }
+                                                        VectorAspectScale::Meet => {
+                                                            if viewport_aspect > image_aspect_ratio
+                                                            {
+                                                                image_element_height
+                                                                    * image_aspect_ratio
+                                                            } else {
+                                                                image_element_width
+                                                            }
+                                                        }
+                                                        VectorAspectScale::Slice => {
+                                                            if viewport_aspect > image_aspect_ratio
+                                                            {
+                                                                image_element_width
+                                                            } else {
+                                                                image_element_height
+                                                                    * image_aspect_ratio
+                                                            }
+                                                        }
+                                                    };
+                                                    let fit_height = match embedded_image
+                                                        .preserve_aspect_ratio
+                                                        .scale
+                                                    {
+                                                        VectorAspectScale::None => {
+                                                            image_element_height
+                                                        }
+                                                        VectorAspectScale::Meet => {
+                                                            if viewport_aspect > image_aspect_ratio
+                                                            {
+                                                                image_element_height
+                                                            } else {
+                                                                image_element_width
+                                                                    / image_aspect_ratio
+                                                            }
+                                                        }
+                                                        VectorAspectScale::Slice => {
+                                                            if viewport_aspect > image_aspect_ratio
+                                                            {
+                                                                image_element_width
+                                                                    / image_aspect_ratio
+                                                            } else {
+                                                                image_element_height
+                                                            }
+                                                        }
+                                                    };
+                                                    if fit_width.is_finite()
+                                                        && fit_height.is_finite()
+                                                        && fit_width > 0.0
+                                                        && fit_height > 0.0
+                                                    {
+                                                        let remaining_x =
+                                                            image_element_width - fit_width;
+                                                        let remaining_y =
+                                                            image_element_height - fit_height;
+                                                        let offset_x = match embedded_image
+                                                            .preserve_aspect_ratio
+                                                            .x_align
+                                                        {
+                                                            VectorAspectAlign::Min => 0.0,
+                                                            VectorAspectAlign::Mid => {
+                                                                remaining_x / 2.0
+                                                            }
+                                                            VectorAspectAlign::Max => remaining_x,
+                                                        };
+                                                        let offset_y = match embedded_image
+                                                            .preserve_aspect_ratio
+                                                            .y_align
+                                                        {
+                                                            VectorAspectAlign::Min => remaining_y,
+                                                            VectorAspectAlign::Mid => {
+                                                                remaining_y / 2.0
+                                                            }
+                                                            VectorAspectAlign::Max => 0.0,
+                                                        };
+                                                        image_x = image_element_x + offset_x;
+                                                        image_y = image_element_y + offset_y;
+                                                        image_width = fit_width;
+                                                        image_height = fit_height;
+                                                    }
+                                                }
+                                            }
+                                            let object_id = next_extra_object_id;
+                                            next_extra_object_id += 1;
+                                            let resource_name =
+                                                format!("Im{next_page_image_index}");
+                                            next_page_image_index += 1;
+                                            image_resource_refs
+                                                .push(format!("/{resource_name} {object_id} 0 R"));
+                                            extra_objects.push(build_image_xobject(
+                                                object_id,
+                                                &embedded_image.image,
+                                            ));
+                                            let scoped_clip = push_pdf_svg_clip_rect(
+                                                &mut stream,
+                                                embedded_image.clip_rect,
+                                                &svg_rect,
+                                                svg_width,
+                                                svg_height,
+                                            );
+                                            let scoped_image_clip =
+                                                embedded_image.preserve_aspect_ratio.scale
+                                                    == VectorAspectScale::Slice;
+                                            if scoped_image_clip {
+                                                stream.push_str(&format!(
+                                                    "q {image_element_x} {image_element_y} {image_element_width} {image_element_height} re W n "
+                                                ));
+                                            }
+                                            let scoped_opacity = push_pdf_paint_opacity(
+                                                &mut stream,
+                                                &mut opacity_resource_keys,
+                                                embedded_image.opacity,
+                                                embedded_image.opacity,
+                                            );
+                                            stream.push_str(&format!(
+                                                "q {image_width} 0 0 {image_height} {image_x} {image_y} cm /{resource_name} Do Q "
+                                            ));
+                                            if scoped_opacity {
+                                                stream.push_str("Q ");
+                                            }
+                                            if scoped_image_clip {
+                                                stream.push_str("Q ");
+                                            }
+                                            if scoped_clip {
+                                                stream.push_str("Q ");
+                                            }
+                                        }
+                                        VectorPrimitive::Rect(rect) => {
+                                            let rect_x = svg_rect.x + rect.x_ratio * svg_width;
+                                            let rect_y = svg_rect.y
+                                                + (1.0 - rect.y_ratio - rect.height_ratio)
+                                                    * svg_height;
+                                            let rect_width = rect.width_ratio * svg_width;
+                                            let rect_height = rect.height_ratio * svg_height;
+                                            if rect_width.is_finite()
+                                                && rect_height.is_finite()
+                                                && rect_width > 0.0
+                                                && rect_height > 0.0
+                                            {
+                                                let scoped_clip = push_pdf_svg_clip_rect(
+                                                    &mut stream,
+                                                    rect.clip_rect,
+                                                    &svg_rect,
+                                                    svg_width,
+                                                    svg_height,
+                                                );
+                                                let path = format!(
+                                                    "{rect_x} {rect_y} {rect_width} {rect_height} re "
+                                                );
+                                                push_pdf_shape_paint(
+                                                    &mut stream,
+                                                    &mut opacity_resource_keys,
+                                                    rect.fill,
+                                                    rect.fill_rule,
+                                                    rect.stroke,
+                                                    rect.stroke_width_ratio,
+                                                    rect.stroke_dasharray,
+                                                    rect.stroke_style,
+                                                    rect.paint_order,
+                                                    &path,
+                                                );
+                                                if scoped_clip {
+                                                    stream.push_str("Q ");
+                                                }
+                                            }
+                                        }
+                                        VectorPrimitive::Line(line) => {
+                                            let x1 = svg_rect.x + line.x1_ratio * svg_width;
+                                            let y1 =
+                                                svg_rect.y + (1.0 - line.y1_ratio) * svg_height;
+                                            let x2 = svg_rect.x + line.x2_ratio * svg_width;
+                                            let y2 =
+                                                svg_rect.y + (1.0 - line.y2_ratio) * svg_height;
+                                            let stroke_width = line.stroke_width_ratio * svg_width;
+                                            if x1.is_finite()
+                                                && y1.is_finite()
+                                                && x2.is_finite()
+                                                && y2.is_finite()
+                                                && stroke_width.is_finite()
+                                                && stroke_width > 0.0
+                                            {
+                                                let scoped_clip = push_pdf_svg_clip_rect(
+                                                    &mut stream,
+                                                    line.clip_rect,
+                                                    &svg_rect,
+                                                    svg_width,
+                                                    svg_height,
+                                                );
+                                                let scoped_stroke_state = push_pdf_stroke_state(
+                                                    &mut stream,
+                                                    line.stroke_dasharray,
+                                                    line.stroke_style,
+                                                    svg_width,
+                                                );
+                                                let scoped_opacity = push_pdf_paint_opacity(
+                                                    &mut stream,
+                                                    &mut opacity_resource_keys,
+                                                    line.stroke.opacity,
+                                                    line.stroke.opacity,
+                                                );
+                                                stream.push_str(&format!(
+                                                    "{} {} {} RG {} w {} {} m {} {} l S ",
+                                                    line.stroke.rgb.0,
+                                                    line.stroke.rgb.1,
+                                                    line.stroke.rgb.2,
+                                                    stroke_width,
+                                                    x1,
+                                                    y1,
+                                                    x2,
+                                                    y2
+                                                ));
+                                                if scoped_opacity {
+                                                    stream.push_str("Q ");
+                                                }
+                                                if scoped_stroke_state {
+                                                    stream.push_str("Q ");
+                                                }
+                                                if scoped_clip {
+                                                    stream.push_str("Q ");
+                                                }
+                                            }
+                                        }
+                                        VectorPrimitive::Ellipse(ellipse) => {
+                                            let center_x =
+                                                svg_rect.x + ellipse.cx_ratio * svg_width;
+                                            let center_y =
+                                                svg_rect.y + (1.0 - ellipse.cy_ratio) * svg_height;
+                                            let radius_x = ellipse.rx_ratio * svg_width;
+                                            let radius_y = ellipse.ry_ratio * svg_height;
+                                            if center_x.is_finite()
+                                                && center_y.is_finite()
+                                                && radius_x.is_finite()
+                                                && radius_y.is_finite()
+                                                && radius_x > 0.0
+                                                && radius_y > 0.0
+                                            {
+                                                let kappa = 0.552_284_8_f32;
+                                                let path = format!(
+                                                    "{} {} m {} {} {} {} {} {} c {} {} {} {} {} {} c {} {} {} {} {} {} c {} {} {} {} {} {} c h ",
+                                                    center_x + radius_x,
+                                                    center_y,
+                                                    center_x + radius_x,
+                                                    center_y + kappa * radius_y,
+                                                    center_x + kappa * radius_x,
+                                                    center_y + radius_y,
+                                                    center_x,
+                                                    center_y + radius_y,
+                                                    center_x - kappa * radius_x,
+                                                    center_y + radius_y,
+                                                    center_x - radius_x,
+                                                    center_y + kappa * radius_y,
+                                                    center_x - radius_x,
+                                                    center_y,
+                                                    center_x - radius_x,
+                                                    center_y - kappa * radius_y,
+                                                    center_x - kappa * radius_x,
+                                                    center_y - radius_y,
+                                                    center_x,
+                                                    center_y - radius_y,
+                                                    center_x + kappa * radius_x,
+                                                    center_y - radius_y,
+                                                    center_x + radius_x,
+                                                    center_y - kappa * radius_y,
+                                                    center_x + radius_x,
+                                                    center_y
+                                                );
+                                                let scoped_clip = push_pdf_svg_clip_rect(
+                                                    &mut stream,
+                                                    ellipse.clip_rect,
+                                                    &svg_rect,
+                                                    svg_width,
+                                                    svg_height,
+                                                );
+                                                push_pdf_shape_paint(
+                                                    &mut stream,
+                                                    &mut opacity_resource_keys,
+                                                    ellipse.fill,
+                                                    ellipse.fill_rule,
+                                                    ellipse.stroke,
+                                                    ellipse.stroke_width_ratio,
+                                                    ellipse.stroke_dasharray,
+                                                    ellipse.stroke_style,
+                                                    ellipse.paint_order,
+                                                    &path,
+                                                );
+                                                if scoped_clip {
+                                                    stream.push_str("Q ");
+                                                }
+                                            }
+                                        }
+                                        VectorPrimitive::Poly(poly) => {
+                                            if poly.points.len() < 2 {
+                                                continue;
+                                            }
+                                            let mut path = String::new();
+                                            let mut points = poly.points.iter();
+                                            let Some(first) = points.next() else {
+                                                continue;
+                                            };
+                                            let first_x = svg_rect.x + first.0 * svg_width;
+                                            let first_y = svg_rect.y + (1.0 - first.1) * svg_height;
+                                            if !first_x.is_finite() || !first_y.is_finite() {
+                                                continue;
+                                            }
+                                            path.push_str(&format!("{first_x} {first_y} m "));
+                                            let mut valid = true;
+                                            for point in points {
                                                 let x = svg_rect.x + point.0 * svg_width;
                                                 let y = svg_rect.y + (1.0 - point.1) * svg_height;
                                                 if !x.is_finite() || !y.is_finite() {
@@ -1281,492 +1254,590 @@ fn render_display_list_pdf_with_font_mode(
                                                 }
                                                 path.push_str(&format!("{x} {y} l "));
                                             }
-                                            VectorPathOp::CubicTo { ctrl1, ctrl2, to } => {
-                                                let ctrl1_x = svg_rect.x + ctrl1.0 * svg_width;
-                                                let ctrl1_y =
-                                                    svg_rect.y + (1.0 - ctrl1.1) * svg_height;
-                                                let ctrl2_x = svg_rect.x + ctrl2.0 * svg_width;
-                                                let ctrl2_y =
-                                                    svg_rect.y + (1.0 - ctrl2.1) * svg_height;
-                                                let to_x = svg_rect.x + to.0 * svg_width;
-                                                let to_y = svg_rect.y + (1.0 - to.1) * svg_height;
-                                                if !ctrl1_x.is_finite()
-                                                    || !ctrl1_y.is_finite()
-                                                    || !ctrl2_x.is_finite()
-                                                    || !ctrl2_y.is_finite()
-                                                    || !to_x.is_finite()
-                                                    || !to_y.is_finite()
-                                                {
-                                                    valid = false;
-                                                    break;
-                                                }
-                                                path.push_str(&format!(
-                                                    "{ctrl1_x} {ctrl1_y} {ctrl2_x} {ctrl2_y} {to_x} {to_y} c "
-                                                ));
+                                            if !valid {
+                                                continue;
                                             }
-                                            VectorPathOp::Close => {
+                                            if poly.closed {
                                                 path.push_str("h ");
                                             }
-                                        }
-                                    }
-                                    if !valid || path.is_empty() {
-                                        continue;
-                                    }
-                                    let scoped_clip = push_pdf_svg_clip_rect(
-                                        &mut stream,
-                                        svg_path.clip_rect,
-                                        &svg_rect,
-                                        svg_width,
-                                        svg_height,
-                                    );
-                                    push_pdf_shape_paint(
-                                        &mut stream,
-                                        &mut opacity_resource_keys,
-                                        svg_path.fill,
-                                        svg_path.fill_rule,
-                                        svg_path.stroke,
-                                        svg_path.stroke_width_ratio,
-                                        svg_path.stroke_dasharray,
-                                        svg_path.stroke_style,
-                                        svg_path.paint_order,
-                                        &path,
-                                    );
-                                    if scoped_clip {
-                                        stream.push_str("Q ");
-                                    }
-                                }
-                                for svg_text in &svg.texts {
-                                    let fill = svg_text.fill;
-                                    let mut x = svg_rect.x + svg_text.x_ratio * svg_width;
-                                    let mut y = svg_rect.y + (1.0 - svg_text.y_ratio) * svg_height;
-                                    let matrix_a = svg_text.matrix_a;
-                                    let matrix_b = svg_text.matrix_b;
-                                    let matrix_c = svg_text.matrix_c;
-                                    let matrix_d = svg_text.matrix_d;
-                                    let font_size = svg_text.font_size_ratio * svg_height;
-                                    let letter_spacing = svg_text.letter_spacing_ratio * svg_width;
-                                    let word_spacing = svg_text.word_spacing_ratio * svg_width;
-                                    let stroke_width = svg_text.stroke_width_ratio * svg_width;
-                                    if !x.is_finite()
-                                        || !y.is_finite()
-                                        || !matrix_a.is_finite()
-                                        || !matrix_b.is_finite()
-                                        || !matrix_c.is_finite()
-                                        || !matrix_d.is_finite()
-                                        || !font_size.is_finite()
-                                        || font_size <= 0.0
-                                        || !letter_spacing.is_finite()
-                                        || !word_spacing.is_finite()
-                                        || !stroke_width.is_finite()
-                                        || svg_text.text.is_empty()
-                                    {
-                                        continue;
-                                    }
-                                    let stroke = if stroke_width > 0.0 {
-                                        svg_text.stroke
-                                    } else {
-                                        None
-                                    };
-                                    if fill.is_none() && stroke.is_none() {
-                                        continue;
-                                    }
-                                    let estimated_advance = svg_text
-                                        .text
-                                        .chars()
-                                        .map(|ch| {
-                                            if ch.is_whitespace() {
-                                                0.33
-                                            } else if ch.is_ascii_punctuation() {
-                                                0.33
-                                            } else {
-                                                0.5
-                                            }
-                                        })
-                                        .sum::<f32>()
-                                        * font_size
-                                        + letter_spacing
-                                            * svg_text.text.chars().count().saturating_sub(1)
-                                                as f32
-                                        + word_spacing
-                                            * svg_text.text.chars().filter(|ch| *ch == ' ').count()
-                                                as f32;
-                                    match svg_text.anchor {
-                                        VectorTextAnchor::Start => {}
-                                        VectorTextAnchor::Middle => {
-                                            x -= matrix_a * estimated_advance / 2.0;
-                                            y -= matrix_b * estimated_advance / 2.0;
-                                        }
-                                        VectorTextAnchor::End => {
-                                            x -= matrix_a * estimated_advance;
-                                            y -= matrix_b * estimated_advance;
-                                        }
-                                    }
-                                    if !x.is_finite() || !y.is_finite() {
-                                        continue;
-                                    }
-                                    let (fill_opacity, stroke_opacity) = match (fill, stroke) {
-                                        (Some(fill), Some(stroke)) => {
-                                            (fill.opacity, stroke.opacity)
-                                        }
-                                        (Some(fill), None) => (fill.opacity, fill.opacity),
-                                        (None, Some(stroke)) => (stroke.opacity, stroke.opacity),
-                                        (None, None) => (1.0, 1.0),
-                                    };
-                                    let scoped_clip = push_pdf_svg_clip_rect(
-                                        &mut stream,
-                                        svg_text.clip_rect,
-                                        &svg_rect,
-                                        svg_width,
-                                        svg_height,
-                                    );
-                                    let scoped_stroke_state = if stroke.is_some() {
-                                        push_pdf_stroke_state(
-                                            &mut stream,
-                                            svg_text.stroke_dasharray,
-                                            svg_text.stroke_style,
-                                            svg_width,
-                                        )
-                                    } else {
-                                        false
-                                    };
-                                    let scoped_opacity = push_pdf_paint_opacity(
-                                        &mut stream,
-                                        &mut opacity_resource_keys,
-                                        fill_opacity,
-                                        stroke_opacity,
-                                    );
-                                    let font_resource = match (
-                                        svg_text.font_family,
-                                        svg_text.font_series,
-                                        svg_text.font_shape,
-                                    ) {
-                                        (
-                                            VectorFontFamily::Serif,
-                                            FontSeries::Regular,
-                                            FontShape::Upright,
-                                        ) => "F1",
-                                        (
-                                            VectorFontFamily::Serif,
-                                            FontSeries::Bold,
-                                            FontShape::Upright,
-                                        ) => "F2",
-                                        (
-                                            VectorFontFamily::Serif,
-                                            FontSeries::Regular,
-                                            FontShape::Italic,
-                                        ) => "F3",
-                                        (
-                                            VectorFontFamily::Serif,
-                                            FontSeries::Bold,
-                                            FontShape::Italic,
-                                        ) => "F4",
-                                        (
-                                            VectorFontFamily::Sans,
-                                            FontSeries::Regular,
-                                            FontShape::Upright,
-                                        ) => "F5",
-                                        (
-                                            VectorFontFamily::Sans,
-                                            FontSeries::Bold,
-                                            FontShape::Upright,
-                                        ) => "F6",
-                                        (
-                                            VectorFontFamily::Sans,
-                                            FontSeries::Regular,
-                                            FontShape::Italic,
-                                        ) => "F7",
-                                        (
-                                            VectorFontFamily::Sans,
-                                            FontSeries::Bold,
-                                            FontShape::Italic,
-                                        ) => "F8",
-                                        (
-                                            VectorFontFamily::Mono,
-                                            FontSeries::Regular,
-                                            FontShape::Upright,
-                                        ) => "F9",
-                                        (
-                                            VectorFontFamily::Mono,
-                                            FontSeries::Bold,
-                                            FontShape::Upright,
-                                        ) => "F10",
-                                        (
-                                            VectorFontFamily::Mono,
-                                            FontSeries::Regular,
-                                            FontShape::Italic,
-                                        ) => "F11",
-                                        (
-                                            VectorFontFamily::Mono,
-                                            FontSeries::Bold,
-                                            FontShape::Italic,
-                                        ) => "F12",
-                                    };
-                                    {
-                                        let mut push_text_run = |fill: Option<VectorPaint>,
-                                                                 stroke: Option<VectorPaint>,
-                                                                 text_render_mode: Option<u8>| {
-                                            if let Some(fill) = fill {
-                                                stream.push_str(&format!(
-                                                    "{} {} {} rg ",
-                                                    fill.rgb.0, fill.rgb.1, fill.rgb.2
-                                                ));
-                                            }
-                                            if let Some(stroke) = stroke {
-                                                stream.push_str(&format!(
-                                                    "{} {} {} RG {} w ",
-                                                    stroke.rgb.0,
-                                                    stroke.rgb.1,
-                                                    stroke.rgb.2,
-                                                    stroke_width
-                                                ));
-                                            }
-                                            stream.push_str(&format!(
-                                                "BT /{} {} Tf ",
-                                                font_resource, font_size
-                                            ));
-                                            if let Some(text_render_mode) = text_render_mode {
-                                                stream.push_str(&format!("{text_render_mode} Tr "));
-                                            }
-                                            if letter_spacing != 0.0 {
-                                                stream.push_str(&format!("{letter_spacing} Tc "));
-                                            }
-                                            if word_spacing != 0.0 {
-                                                stream.push_str(&format!("{word_spacing} Tw "));
-                                            }
-                                            stream.push_str(&format!(
-                                                "{} {} {} {} {} {} Tm (",
-                                                matrix_a, matrix_b, matrix_c, matrix_d, x, y
-                                            ));
-                                            stream.push_str(&escape_pdf_visible_text(&svg_text.text));
-                                            stream.push_str(") Tj ");
-                                            if text_render_mode.is_some() {
-                                                stream.push_str("0 Tr ");
-                                            }
-                                            stream.push_str("ET ");
-                                        };
-                                        if svg_text.paint_order == VectorPaintOrder::StrokeFill
-                                            && fill.is_some()
-                                            && stroke.is_some()
-                                        {
-                                            push_text_run(None, stroke, Some(1));
-                                            push_text_run(fill, None, None);
-                                        } else {
-                                            let text_render_mode =
-                                                stroke.map(|_| if fill.is_some() { 2 } else { 1 });
-                                            push_text_run(fill, stroke, text_render_mode);
-                                        }
-                                    }
-                                    if estimated_advance.is_finite()
-                                        && estimated_advance > 0.0
-                                        && (svg_text.decoration.underline
-                                            || svg_text.decoration.overline
-                                            || svg_text.decoration.line_through)
-                                    {
-                                        let decoration_paint = match svg_text.decoration_paint {
-                                            Some(decoration_paint) => decoration_paint,
-                                            None => fill.or(stroke),
-                                        };
-                                        if let Some(decoration_paint) = decoration_paint {
-                                            let stroke_width = svg_text
-                                                .decoration_thickness_ratio
-                                                .map(|thickness| thickness * svg_width)
-                                                .filter(|thickness| {
-                                                    thickness.is_finite() && *thickness > 0.0
-                                                })
-                                                .unwrap_or_else(|| (font_size * 0.05).max(0.25));
-                                            let decoration_dasharray = if svg_width.is_finite()
-                                                && svg_width > 0.0
-                                            {
-                                                match svg_text.decoration_style {
-                                                    VectorTextDecorationStyle::Solid => None,
-                                                    VectorTextDecorationStyle::Double => None,
-                                                    VectorTextDecorationStyle::Wavy => None,
-                                                    VectorTextDecorationStyle::Dashed => {
-                                                        let dash = stroke_width * 2.0 / svg_width;
-                                                        Some(VectorDashArray {
-                                                            values: [
-                                                                dash, dash, 0.0, 0.0, 0.0, 0.0,
-                                                                0.0, 0.0,
-                                                            ],
-                                                            len: 2,
-                                                            offset_ratio: 0.0,
-                                                        })
-                                                    }
-                                                    VectorTextDecorationStyle::Dotted => {
-                                                        let gap = stroke_width * 2.0 / svg_width;
-                                                        Some(VectorDashArray {
-                                                            values: [
-                                                                0.0, gap, 0.0, 0.0, 0.0, 0.0, 0.0,
-                                                                0.0,
-                                                            ],
-                                                            len: 2,
-                                                            offset_ratio: 0.0,
-                                                        })
-                                                    }
-                                                }
-                                            } else {
-                                                None
-                                            };
-                                            let decoration_stroke_style = VectorStrokeStyle {
-                                                linecap: match svg_text.decoration_style {
-                                                    VectorTextDecorationStyle::Dotted
-                                                    | VectorTextDecorationStyle::Wavy => {
-                                                        VectorStrokeLineCap::Round
-                                                    }
-                                                    _ => VectorStrokeLineCap::Butt,
-                                                },
-                                                linejoin: match svg_text.decoration_style {
-                                                    VectorTextDecorationStyle::Wavy => {
-                                                        VectorStrokeLineJoin::Round
-                                                    }
-                                                    _ => VectorStrokeLineJoin::Miter,
-                                                },
-                                                miterlimit: 10.0,
-                                            };
-                                            let scoped_decoration_style = push_pdf_stroke_state(
+                                            let scoped_clip = push_pdf_svg_clip_rect(
                                                 &mut stream,
-                                                decoration_dasharray,
-                                                decoration_stroke_style,
+                                                poly.clip_rect,
+                                                &svg_rect,
                                                 svg_width,
+                                                svg_height,
                                             );
-                                            let double_line_offset = stroke_width * 0.9;
-                                            {
-                                                let mut push_decoration_lines =
-                                                    |local_y_offset: f32| {
-                                                        if svg_text.decoration_style
-                                                            == VectorTextDecorationStyle::Wavy
-                                                        {
-                                                            let amplitude = (stroke_width * 0.8)
-                                                                .max(font_size * 0.03);
-                                                            let wavelength = (stroke_width * 4.0)
-                                                                .max(2.0)
-                                                                .min((font_size * 0.8).max(2.0));
-                                                            if !amplitude.is_finite()
-                                                                || amplitude <= 0.0
-                                                                || !wavelength.is_finite()
-                                                                || wavelength <= 0.0
-                                                            {
-                                                                return;
-                                                            }
-                                                            let segment_length = wavelength / 4.0;
-                                                            if !segment_length.is_finite()
-                                                                || segment_length <= 0.0
-                                                            {
-                                                                return;
-                                                            }
-                                                            let segment_count = (estimated_advance
-                                                                / segment_length)
-                                                                .ceil()
-                                                                .clamp(4.0, 96.0)
-                                                                as usize;
-                                                            let mut path = format!(
-                                                                "q {} {} {} RG {} w ",
-                                                                decoration_paint.rgb.0,
-                                                                decoration_paint.rgb.1,
-                                                                decoration_paint.rgb.2,
-                                                                stroke_width
-                                                            );
-                                                            for segment_index in 0..=segment_count {
-                                                                let local_x = estimated_advance
-                                                                    * segment_index as f32
-                                                                    / segment_count as f32;
-                                                                let wave_y_offset = local_y_offset
-                                                                    + (local_x / wavelength
-                                                                        * std::f32::consts::TAU)
-                                                                        .sin()
-                                                                        * amplitude;
-                                                                let point_x = x
-                                                                    + matrix_a * local_x
-                                                                    + matrix_c * wave_y_offset;
-                                                                let point_y = y
-                                                                    + matrix_b * local_x
-                                                                    + matrix_d * wave_y_offset;
-                                                                if !point_x.is_finite()
-                                                                    || !point_y.is_finite()
-                                                                {
-                                                                    return;
-                                                                }
-                                                                if segment_index == 0 {
-                                                                    path.push_str(&format!(
-                                                                        "{} {} m ",
-                                                                        point_x, point_y
-                                                                    ));
-                                                                } else {
-                                                                    path.push_str(&format!(
-                                                                        "{} {} l ",
-                                                                        point_x, point_y
-                                                                    ));
-                                                                }
-                                                            }
-                                                            path.push_str("S Q ");
-                                                            stream.push_str(&path);
-                                                            return;
-                                                        }
-                                                        let local_y_offsets = if svg_text
-                                                            .decoration_style
-                                                            == VectorTextDecorationStyle::Double
-                                                        {
-                                                            [
-                                                                local_y_offset - double_line_offset,
-                                                                local_y_offset + double_line_offset,
-                                                            ]
-                                                        } else {
-                                                            [local_y_offset, f32::NAN]
-                                                        };
-                                                        for local_y_offset in local_y_offsets {
-                                                            if !local_y_offset.is_finite() {
-                                                                continue;
-                                                            }
-                                                            let line_start_x =
-                                                                x + matrix_c * local_y_offset;
-                                                            let line_start_y =
-                                                                y + matrix_d * local_y_offset;
-                                                            let line_end_x = line_start_x
-                                                                + matrix_a * estimated_advance;
-                                                            let line_end_y = line_start_y
-                                                                + matrix_b * estimated_advance;
-                                                            if line_start_x.is_finite()
-                                                                && line_start_y.is_finite()
-                                                                && line_end_x.is_finite()
-                                                                && line_end_y.is_finite()
-                                                            {
-                                                                stream.push_str(&format!(
-                                                                    "q {} {} {} RG {} w {} {} m {} {} l S Q ",
-                                                                    decoration_paint.rgb.0,
-                                                                    decoration_paint.rgb.1,
-                                                                    decoration_paint.rgb.2,
-                                                                    stroke_width,
-                                                                    line_start_x,
-                                                                    line_start_y,
-                                                                    line_end_x,
-                                                                    line_end_y
-                                                                ));
-                                                            }
-                                                        }
-                                                    };
-                                                if svg_text.decoration.underline {
-                                                    push_decoration_lines(-font_size * 0.12);
-                                                }
-                                                if svg_text.decoration.overline {
-                                                    push_decoration_lines(font_size * 0.78);
-                                                }
-                                                if svg_text.decoration.line_through {
-                                                    push_decoration_lines(font_size * 0.3);
-                                                }
-                                            }
-                                            if scoped_decoration_style {
+                                            push_pdf_shape_paint(
+                                                &mut stream,
+                                                &mut opacity_resource_keys,
+                                                poly.fill,
+                                                poly.fill_rule,
+                                                poly.stroke,
+                                                poly.stroke_width_ratio,
+                                                poly.stroke_dasharray,
+                                                poly.stroke_style,
+                                                poly.paint_order,
+                                                &path,
+                                            );
+                                            if scoped_clip {
                                                 stream.push_str("Q ");
                                             }
                                         }
-                                    }
-                                    if scoped_opacity {
-                                        stream.push_str("Q ");
-                                    }
-                                    if scoped_stroke_state {
-                                        stream.push_str("Q ");
-                                    }
-                                    if scoped_clip {
-                                        stream.push_str("Q ");
+                                        VectorPrimitive::Path(svg_path) => {
+                                            if svg_path.ops.len() < 2 {
+                                                continue;
+                                            }
+                                            let mut path = String::new();
+                                            let mut valid = true;
+                                            for op in &svg_path.ops {
+                                                match op {
+                                                    VectorPathOp::MoveTo(point) => {
+                                                        let x = svg_rect.x + point.0 * svg_width;
+                                                        let y = svg_rect.y
+                                                            + (1.0 - point.1) * svg_height;
+                                                        if !x.is_finite() || !y.is_finite() {
+                                                            valid = false;
+                                                            break;
+                                                        }
+                                                        path.push_str(&format!("{x} {y} m "));
+                                                    }
+                                                    VectorPathOp::LineTo(point) => {
+                                                        let x = svg_rect.x + point.0 * svg_width;
+                                                        let y = svg_rect.y
+                                                            + (1.0 - point.1) * svg_height;
+                                                        if !x.is_finite() || !y.is_finite() {
+                                                            valid = false;
+                                                            break;
+                                                        }
+                                                        path.push_str(&format!("{x} {y} l "));
+                                                    }
+                                                    VectorPathOp::CubicTo { ctrl1, ctrl2, to } => {
+                                                        let ctrl1_x =
+                                                            svg_rect.x + ctrl1.0 * svg_width;
+                                                        let ctrl1_y = svg_rect.y
+                                                            + (1.0 - ctrl1.1) * svg_height;
+                                                        let ctrl2_x =
+                                                            svg_rect.x + ctrl2.0 * svg_width;
+                                                        let ctrl2_y = svg_rect.y
+                                                            + (1.0 - ctrl2.1) * svg_height;
+                                                        let to_x = svg_rect.x + to.0 * svg_width;
+                                                        let to_y =
+                                                            svg_rect.y + (1.0 - to.1) * svg_height;
+                                                        if !ctrl1_x.is_finite()
+                                                            || !ctrl1_y.is_finite()
+                                                            || !ctrl2_x.is_finite()
+                                                            || !ctrl2_y.is_finite()
+                                                            || !to_x.is_finite()
+                                                            || !to_y.is_finite()
+                                                        {
+                                                            valid = false;
+                                                            break;
+                                                        }
+                                                        path.push_str(&format!(
+                                                            "{ctrl1_x} {ctrl1_y} {ctrl2_x} {ctrl2_y} {to_x} {to_y} c "
+                                                        ));
+                                                    }
+                                                    VectorPathOp::Close => {
+                                                        path.push_str("h ");
+                                                    }
+                                                }
+                                            }
+                                            if !valid || path.is_empty() {
+                                                continue;
+                                            }
+                                            let scoped_clip = push_pdf_svg_clip_rect(
+                                                &mut stream,
+                                                svg_path.clip_rect,
+                                                &svg_rect,
+                                                svg_width,
+                                                svg_height,
+                                            );
+                                            push_pdf_shape_paint(
+                                                &mut stream,
+                                                &mut opacity_resource_keys,
+                                                svg_path.fill,
+                                                svg_path.fill_rule,
+                                                svg_path.stroke,
+                                                svg_path.stroke_width_ratio,
+                                                svg_path.stroke_dasharray,
+                                                svg_path.stroke_style,
+                                                svg_path.paint_order,
+                                                &path,
+                                            );
+                                            if scoped_clip {
+                                                stream.push_str("Q ");
+                                            }
+                                        }
+                                        VectorPrimitive::Text(svg_text) => {
+                                            let fill = svg_text.fill;
+                                            let mut x = svg_rect.x + svg_text.x_ratio * svg_width;
+                                            let mut y =
+                                                svg_rect.y + (1.0 - svg_text.y_ratio) * svg_height;
+                                            let matrix_a = svg_text.matrix_a;
+                                            let matrix_b = svg_text.matrix_b;
+                                            let matrix_c = svg_text.matrix_c;
+                                            let matrix_d = svg_text.matrix_d;
+                                            let font_size = svg_text.font_size_ratio * svg_height;
+                                            let letter_spacing =
+                                                svg_text.letter_spacing_ratio * svg_width;
+                                            let word_spacing =
+                                                svg_text.word_spacing_ratio * svg_width;
+                                            let stroke_width =
+                                                svg_text.stroke_width_ratio * svg_width;
+                                            if !x.is_finite()
+                                                || !y.is_finite()
+                                                || !matrix_a.is_finite()
+                                                || !matrix_b.is_finite()
+                                                || !matrix_c.is_finite()
+                                                || !matrix_d.is_finite()
+                                                || !font_size.is_finite()
+                                                || font_size <= 0.0
+                                                || !letter_spacing.is_finite()
+                                                || !word_spacing.is_finite()
+                                                || !stroke_width.is_finite()
+                                                || svg_text.text.is_empty()
+                                            {
+                                                continue;
+                                            }
+                                            let stroke = if stroke_width > 0.0 {
+                                                svg_text.stroke
+                                            } else {
+                                                None
+                                            };
+                                            if fill.is_none() && stroke.is_none() {
+                                                continue;
+                                            }
+                                            let estimated_advance = svg_text
+                                                .text
+                                                .chars()
+                                                .map(|ch| {
+                                                    if ch.is_whitespace() {
+                                                        0.33
+                                                    } else if ch.is_ascii_punctuation() {
+                                                        0.33
+                                                    } else {
+                                                        0.5
+                                                    }
+                                                })
+                                                .sum::<f32>()
+                                                * font_size
+                                                + letter_spacing
+                                                    * svg_text
+                                                        .text
+                                                        .chars()
+                                                        .count()
+                                                        .saturating_sub(1)
+                                                        as f32
+                                                + word_spacing
+                                                    * svg_text
+                                                        .text
+                                                        .chars()
+                                                        .filter(|ch| *ch == ' ')
+                                                        .count()
+                                                        as f32;
+                                            match svg_text.anchor {
+                                                VectorTextAnchor::Start => {}
+                                                VectorTextAnchor::Middle => {
+                                                    x -= matrix_a * estimated_advance / 2.0;
+                                                    y -= matrix_b * estimated_advance / 2.0;
+                                                }
+                                                VectorTextAnchor::End => {
+                                                    x -= matrix_a * estimated_advance;
+                                                    y -= matrix_b * estimated_advance;
+                                                }
+                                            }
+                                            if !x.is_finite() || !y.is_finite() {
+                                                continue;
+                                            }
+                                            let (fill_opacity, stroke_opacity) =
+                                                match (fill, stroke) {
+                                                    (Some(fill), Some(stroke)) => {
+                                                        (fill.opacity, stroke.opacity)
+                                                    }
+                                                    (Some(fill), None) => {
+                                                        (fill.opacity, fill.opacity)
+                                                    }
+                                                    (None, Some(stroke)) => {
+                                                        (stroke.opacity, stroke.opacity)
+                                                    }
+                                                    (None, None) => (1.0, 1.0),
+                                                };
+                                            let scoped_clip = push_pdf_svg_clip_rect(
+                                                &mut stream,
+                                                svg_text.clip_rect,
+                                                &svg_rect,
+                                                svg_width,
+                                                svg_height,
+                                            );
+                                            let scoped_stroke_state = if stroke.is_some() {
+                                                push_pdf_stroke_state(
+                                                    &mut stream,
+                                                    svg_text.stroke_dasharray,
+                                                    svg_text.stroke_style,
+                                                    svg_width,
+                                                )
+                                            } else {
+                                                false
+                                            };
+                                            let scoped_opacity = push_pdf_paint_opacity(
+                                                &mut stream,
+                                                &mut opacity_resource_keys,
+                                                fill_opacity,
+                                                stroke_opacity,
+                                            );
+                                            let font_resource = match (
+                                                svg_text.font_family,
+                                                svg_text.font_series,
+                                                svg_text.font_shape,
+                                            ) {
+                                                (
+                                                    VectorFontFamily::Serif,
+                                                    FontSeries::Regular,
+                                                    FontShape::Upright,
+                                                ) => "F1",
+                                                (
+                                                    VectorFontFamily::Serif,
+                                                    FontSeries::Bold,
+                                                    FontShape::Upright,
+                                                ) => "F2",
+                                                (
+                                                    VectorFontFamily::Serif,
+                                                    FontSeries::Regular,
+                                                    FontShape::Italic,
+                                                ) => "F3",
+                                                (
+                                                    VectorFontFamily::Serif,
+                                                    FontSeries::Bold,
+                                                    FontShape::Italic,
+                                                ) => "F4",
+                                                (
+                                                    VectorFontFamily::Sans,
+                                                    FontSeries::Regular,
+                                                    FontShape::Upright,
+                                                ) => "F5",
+                                                (
+                                                    VectorFontFamily::Sans,
+                                                    FontSeries::Bold,
+                                                    FontShape::Upright,
+                                                ) => "F6",
+                                                (
+                                                    VectorFontFamily::Sans,
+                                                    FontSeries::Regular,
+                                                    FontShape::Italic,
+                                                ) => "F7",
+                                                (
+                                                    VectorFontFamily::Sans,
+                                                    FontSeries::Bold,
+                                                    FontShape::Italic,
+                                                ) => "F8",
+                                                (
+                                                    VectorFontFamily::Mono,
+                                                    FontSeries::Regular,
+                                                    FontShape::Upright,
+                                                ) => "F9",
+                                                (
+                                                    VectorFontFamily::Mono,
+                                                    FontSeries::Bold,
+                                                    FontShape::Upright,
+                                                ) => "F10",
+                                                (
+                                                    VectorFontFamily::Mono,
+                                                    FontSeries::Regular,
+                                                    FontShape::Italic,
+                                                ) => "F11",
+                                                (
+                                                    VectorFontFamily::Mono,
+                                                    FontSeries::Bold,
+                                                    FontShape::Italic,
+                                                ) => "F12",
+                                            };
+                                            {
+                                                let mut push_text_run = |fill: Option<VectorPaint>,
+                                                                         stroke: Option<VectorPaint>,
+                                                                         text_render_mode: Option<u8>| {
+                                                    if let Some(fill) = fill {
+                                                        stream.push_str(&format!(
+                                                            "{} {} {} rg ",
+                                                            fill.rgb.0, fill.rgb.1, fill.rgb.2
+                                                        ));
+                                                    }
+                                                    if let Some(stroke) = stroke {
+                                                        stream.push_str(&format!(
+                                                            "{} {} {} RG {} w ",
+                                                            stroke.rgb.0,
+                                                            stroke.rgb.1,
+                                                            stroke.rgb.2,
+                                                            stroke_width
+                                                        ));
+                                                    }
+                                                    stream.push_str(&format!(
+                                                        "BT /{} {} Tf ",
+                                                        font_resource, font_size
+                                                    ));
+                                                    if let Some(text_render_mode) = text_render_mode {
+                                                        stream.push_str(&format!("{text_render_mode} Tr "));
+                                                    }
+                                                    if letter_spacing != 0.0 {
+                                                        stream.push_str(&format!("{letter_spacing} Tc "));
+                                                    }
+                                                    if word_spacing != 0.0 {
+                                                        stream.push_str(&format!("{word_spacing} Tw "));
+                                                    }
+                                                    stream.push_str(&format!(
+                                                        "{} {} {} {} {} {} Tm (",
+                                                        matrix_a, matrix_b, matrix_c, matrix_d, x, y
+                                                    ));
+                                                    stream.push_str(&escape_pdf_visible_text(&svg_text.text));
+                                                    stream.push_str(") Tj ");
+                                                    if text_render_mode.is_some() {
+                                                        stream.push_str("0 Tr ");
+                                                    }
+                                                    stream.push_str("ET ");
+                                                };
+                                                if svg_text.paint_order
+                                                    == VectorPaintOrder::StrokeFill
+                                                    && fill.is_some()
+                                                    && stroke.is_some()
+                                                {
+                                                    push_text_run(None, stroke, Some(1));
+                                                    push_text_run(fill, None, None);
+                                                } else {
+                                                    let text_render_mode = stroke.map(|_| {
+                                                        if fill.is_some() { 2 } else { 1 }
+                                                    });
+                                                    push_text_run(fill, stroke, text_render_mode);
+                                                }
+                                            }
+                                            if estimated_advance.is_finite()
+                                                && estimated_advance > 0.0
+                                                && (svg_text.decoration.underline
+                                                    || svg_text.decoration.overline
+                                                    || svg_text.decoration.line_through)
+                                            {
+                                                let decoration_paint =
+                                                    match svg_text.decoration_paint {
+                                                        Some(decoration_paint) => decoration_paint,
+                                                        None => fill.or(stroke),
+                                                    };
+                                                if let Some(decoration_paint) = decoration_paint {
+                                                    let stroke_width = svg_text
+                                                        .decoration_thickness_ratio
+                                                        .map(|thickness| thickness * svg_width)
+                                                        .filter(|thickness| {
+                                                            thickness.is_finite()
+                                                                && *thickness > 0.0
+                                                        })
+                                                        .unwrap_or_else(|| {
+                                                            (font_size * 0.05).max(0.25)
+                                                        });
+                                                    let decoration_dasharray =
+                                                        if svg_width.is_finite() && svg_width > 0.0
+                                                        {
+                                                            match svg_text.decoration_style {
+                                                            VectorTextDecorationStyle::Solid => {
+                                                                None
+                                                            }
+                                                            VectorTextDecorationStyle::Double => {
+                                                                None
+                                                            }
+                                                            VectorTextDecorationStyle::Wavy => None,
+                                                            VectorTextDecorationStyle::Dashed => {
+                                                                let dash =
+                                                                    stroke_width * 2.0 / svg_width;
+                                                                Some(VectorDashArray {
+                                                                    values: [
+                                                                        dash, dash, 0.0, 0.0, 0.0,
+                                                                        0.0, 0.0, 0.0,
+                                                                    ],
+                                                                    len: 2,
+                                                                    offset_ratio: 0.0,
+                                                                })
+                                                            }
+                                                            VectorTextDecorationStyle::Dotted => {
+                                                                let gap =
+                                                                    stroke_width * 2.0 / svg_width;
+                                                                Some(VectorDashArray {
+                                                                    values: [
+                                                                        0.0, gap, 0.0, 0.0, 0.0,
+                                                                        0.0, 0.0, 0.0,
+                                                                    ],
+                                                                    len: 2,
+                                                                    offset_ratio: 0.0,
+                                                                })
+                                                            }
+                                                        }
+                                                        } else {
+                                                            None
+                                                        };
+                                                    let decoration_stroke_style = VectorStrokeStyle {
+                                                        linecap: match svg_text.decoration_style {
+                                                            VectorTextDecorationStyle::Dotted
+                                                            | VectorTextDecorationStyle::Wavy => {
+                                                                VectorStrokeLineCap::Round
+                                                            }
+                                                            _ => VectorStrokeLineCap::Butt,
+                                                        },
+                                                        linejoin: match svg_text.decoration_style {
+                                                            VectorTextDecorationStyle::Wavy => {
+                                                                VectorStrokeLineJoin::Round
+                                                            }
+                                                            _ => VectorStrokeLineJoin::Miter,
+                                                        },
+                                                        miterlimit: 10.0,
+                                                    };
+                                                    let scoped_decoration_style =
+                                                        push_pdf_stroke_state(
+                                                            &mut stream,
+                                                            decoration_dasharray,
+                                                            decoration_stroke_style,
+                                                            svg_width,
+                                                        );
+                                                    let double_line_offset = stroke_width * 0.9;
+                                                    {
+                                                        let mut push_decoration_lines =
+                                                            |local_y_offset: f32| {
+                                                                if svg_text.decoration_style
+                                                                    == VectorTextDecorationStyle::Wavy
+                                                                {
+                                                                    let amplitude = (stroke_width * 0.8)
+                                                                        .max(font_size * 0.03);
+                                                                    let wavelength = (stroke_width * 4.0)
+                                                                        .max(2.0)
+                                                                        .min((font_size * 0.8).max(2.0));
+                                                                    if !amplitude.is_finite()
+                                                                        || amplitude <= 0.0
+                                                                        || !wavelength.is_finite()
+                                                                        || wavelength <= 0.0
+                                                                    {
+                                                                        return;
+                                                                    }
+                                                                    let segment_length = wavelength / 4.0;
+                                                                    if !segment_length.is_finite()
+                                                                        || segment_length <= 0.0
+                                                                    {
+                                                                        return;
+                                                                    }
+                                                                    let segment_count = (estimated_advance
+                                                                        / segment_length)
+                                                                        .ceil()
+                                                                        .clamp(4.0, 96.0)
+                                                                        as usize;
+                                                                    let mut path = format!(
+                                                                        "q {} {} {} RG {} w ",
+                                                                        decoration_paint.rgb.0,
+                                                                        decoration_paint.rgb.1,
+                                                                        decoration_paint.rgb.2,
+                                                                        stroke_width
+                                                                    );
+                                                                    for segment_index in 0..=segment_count {
+                                                                        let local_x = estimated_advance
+                                                                            * segment_index as f32
+                                                                            / segment_count as f32;
+                                                                        let wave_y_offset = local_y_offset
+                                                                            + (local_x / wavelength
+                                                                                * std::f32::consts::TAU)
+                                                                                .sin()
+                                                                                * amplitude;
+                                                                        let point_x = x
+                                                                            + matrix_a * local_x
+                                                                            + matrix_c * wave_y_offset;
+                                                                        let point_y = y
+                                                                            + matrix_b * local_x
+                                                                            + matrix_d * wave_y_offset;
+                                                                        if !point_x.is_finite()
+                                                                            || !point_y.is_finite()
+                                                                        {
+                                                                            return;
+                                                                        }
+                                                                        if segment_index == 0 {
+                                                                            path.push_str(&format!(
+                                                                                "{} {} m ",
+                                                                                point_x, point_y
+                                                                            ));
+                                                                        } else {
+                                                                            path.push_str(&format!(
+                                                                                "{} {} l ",
+                                                                                point_x, point_y
+                                                                            ));
+                                                                        }
+                                                                    }
+                                                                    path.push_str("S Q ");
+                                                                    stream.push_str(&path);
+                                                                    return;
+                                                                }
+                                                                let local_y_offsets = if svg_text
+                                                                    .decoration_style
+                                                                    == VectorTextDecorationStyle::Double
+                                                                {
+                                                                    [
+                                                                        local_y_offset - double_line_offset,
+                                                                        local_y_offset + double_line_offset,
+                                                                    ]
+                                                                } else {
+                                                                    [local_y_offset, f32::NAN]
+                                                                };
+                                                                for local_y_offset in
+                                                                    local_y_offsets
+                                                                {
+                                                                    if !local_y_offset.is_finite() {
+                                                                        continue;
+                                                                    }
+                                                                    let line_start_x = x + matrix_c
+                                                                        * local_y_offset;
+                                                                    let line_start_y = y + matrix_d
+                                                                        * local_y_offset;
+                                                                    let line_end_x = line_start_x
+                                                                        + matrix_a
+                                                                            * estimated_advance;
+                                                                    let line_end_y = line_start_y
+                                                                        + matrix_b
+                                                                            * estimated_advance;
+                                                                    if line_start_x.is_finite()
+                                                                        && line_start_y.is_finite()
+                                                                        && line_end_x.is_finite()
+                                                                        && line_end_y.is_finite()
+                                                                    {
+                                                                        stream.push_str(&format!(
+                                                                            "q {} {} {} RG {} w {} {} m {} {} l S Q ",
+                                                                            decoration_paint.rgb.0,
+                                                                            decoration_paint.rgb.1,
+                                                                            decoration_paint.rgb.2,
+                                                                            stroke_width,
+                                                                            line_start_x,
+                                                                            line_start_y,
+                                                                            line_end_x,
+                                                                            line_end_y
+                                                                        ));
+                                                                    }
+                                                                }
+                                                            };
+                                                        if svg_text.decoration.underline {
+                                                            push_decoration_lines(
+                                                                -font_size * 0.12,
+                                                            );
+                                                        }
+                                                        if svg_text.decoration.overline {
+                                                            push_decoration_lines(font_size * 0.78);
+                                                        }
+                                                        if svg_text.decoration.line_through {
+                                                            push_decoration_lines(font_size * 0.3);
+                                                        }
+                                                    }
+                                                    if scoped_decoration_style {
+                                                        stream.push_str("Q ");
+                                                    }
+                                                }
+                                            }
+                                            if scoped_opacity {
+                                                stream.push_str("Q ");
+                                            }
+                                            if scoped_stroke_state {
+                                                stream.push_str("Q ");
+                                            }
+                                            if scoped_clip {
+                                                stream.push_str("Q ");
+                                            }
+                                        }
                                     }
                                 }
                                 rendered_svg_vector = true;
@@ -4333,6 +4404,48 @@ mod tests {
         assert!(!pdf_text.contains("[unsupported image: figures/vector-fill-text.svg]"));
         assert!(!pdf_text.contains("[image: figures/vector-fill-text.svg]"));
         assert!(!pdf_text.contains("/Subtype /Image"));
+    }
+
+    #[test]
+    fn svg_pdf_paints_overlapping_shapes_in_source_order_in_both_directions() {
+        let page = PageDisplayList {
+            page_id: "mixed".into(),
+            width_pt: 96.0,
+            height_pt: 64.0,
+            ops: vec![DrawOp::Image(PositionedImage {
+                rect: Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 96.0,
+                    height: 64.0,
+                },
+                asset_ref: "mixed.svg".into(),
+                asset_format: Some(GraphicAssetFormat::Svg),
+                page_selection: None,
+                asset_hash: None,
+                natural_width_pt: None,
+                natural_height_pt: None,
+                crop: None,
+                scale: None,
+                rotation: None,
+                diagnostic: None,
+                source: SourceProvenance::file("main.tex", 0, 10),
+            })],
+            source_spans: Vec::new(),
+            content_hash: "mixed".into(),
+        };
+        let rect = r##"<rect width="96" height="64" rx="8" fill="#ff0000"/>"##;
+        let circle = r##"<circle cx="30" cy="32" r="16" fill="#0000ff"/>"##;
+        for (first, second, red_first) in [(rect, circle, true), (circle, rect, false)] {
+            let svg = format!(r#"<svg width="96" height="64">{first}{second}</svg>"#);
+            let pdf = render_display_list_pdf_with_assets(std::slice::from_ref(&page), |_| {
+                Some(svg.as_bytes().to_vec())
+            });
+            let pdf = String::from_utf8_lossy(&pdf);
+            let red = pdf.find("1 0 0 rg ").unwrap();
+            let blue = pdf.find("0 0 1 rg ").unwrap();
+            assert_eq!(red < blue, red_first);
+        }
     }
 
     #[test]

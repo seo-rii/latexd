@@ -6003,7 +6003,8 @@ pub fn parse_svg_with_embedded_assets(
         }
         marker_search_index = body_end + "</marker>".len();
     }
-    let marker_paths = |marker_id: u64,
+    let marker_paths = |source_order: (usize, usize),
+                        marker_id: u64,
                         endpoint_x: f32,
                         endpoint_y: f32,
                         tangent_dx: f32,
@@ -6148,6 +6149,7 @@ pub fn parse_svg_with_embedded_assets(
                 continue;
             }
             paths.push(VectorPath {
+                source_order,
                 ops,
                 fill,
                 fill_rule: fill_rule(shape.presentation),
@@ -6306,6 +6308,7 @@ pub fn parse_svg_with_embedded_assets(
                         continue;
                     };
                     shape_paths.push(VectorPath {
+                        source_order: (rect_start, 0),
                         ops: vec![
                             VectorPathOp::MoveTo(start),
                             VectorPathOp::LineTo(top_end),
@@ -6369,6 +6372,7 @@ pub fn parse_svg_with_embedded_assets(
                 };
                 if fill.is_some() || stroke.is_some() {
                     rect_polys.push(VectorPoly {
+                        source_order: (rect_start, 0),
                         points: vec![
                             normalize_point(corner_a),
                             normalize_point(corner_b),
@@ -6406,6 +6410,7 @@ pub fn parse_svg_with_embedded_assets(
             let height = (corner_b.1 - corner_a.1).abs();
             if width > 0.0 && height > 0.0 && (fill.is_some() || stroke.is_some()) {
                 rects.push(VectorRect {
+                    source_order: (rect_start, 0),
                     x_ratio: (x - view_box.0) / view_box.2,
                     y_ratio: (y - view_box.1) / view_box.3,
                     width_ratio: width / view_box.2,
@@ -6489,6 +6494,7 @@ pub fn parse_svg_with_embedded_assets(
             let tangent_dy = y2 - y1;
             if let Some(marker_start_id) = marker_start_id
                 && let Some(marker_paths) = marker_paths(
+                    (line_start, 0),
                     marker_start_id,
                     x1,
                     y1,
@@ -6503,6 +6509,7 @@ pub fn parse_svg_with_embedded_assets(
             }
             if let Some(marker_end_id) = marker_end_id
                 && let Some(marker_paths) = marker_paths(
+                    (line_start, 0),
                     marker_end_id,
                     x2,
                     y2,
@@ -6516,6 +6523,7 @@ pub fn parse_svg_with_embedded_assets(
                 shape_paths.extend(marker_paths);
             }
             lines.push(VectorLine {
+                source_order: (line_start, 0),
                 x1_ratio: (x1 - view_box.0) / view_box.2,
                 y1_ratio: (y1 - view_box.1) / view_box.3,
                 x2_ratio: (x2 - view_box.0) / view_box.2,
@@ -6574,6 +6582,7 @@ pub fn parse_svg_with_embedded_assets(
                     && let Some(ops) = ellipse_path_ops(cx, cy, radius, radius, transform)
                 {
                     shape_paths.push(VectorPath {
+                        source_order: (circle_start, 0),
                         ops,
                         fill,
                         fill_rule: fill_rule(presentation),
@@ -6607,6 +6616,7 @@ pub fn parse_svg_with_embedded_assets(
             let ry = (radius_y_point.1 - center.1).abs();
             if rx > 0.0 && ry > 0.0 && (fill.is_some() || stroke.is_some()) {
                 ellipses.push(VectorEllipse {
+                    source_order: (circle_start, 0),
                     cx_ratio: (center.0 - view_box.0) / view_box.2,
                     cy_ratio: (center.1 - view_box.1) / view_box.3,
                     rx_ratio: rx / view_box.2,
@@ -6675,6 +6685,7 @@ pub fn parse_svg_with_embedded_assets(
                     && let Some(ops) = ellipse_path_ops(cx, cy, rx, ry, transform)
                 {
                     shape_paths.push(VectorPath {
+                        source_order: (ellipse_start, 0),
                         ops,
                         fill,
                         fill_rule: fill_rule(presentation),
@@ -6708,6 +6719,7 @@ pub fn parse_svg_with_embedded_assets(
             let ry = (radius_y_point.1 - center.1).abs();
             if rx > 0.0 && ry > 0.0 && (fill.is_some() || stroke.is_some()) {
                 ellipses.push(VectorEllipse {
+                    source_order: (ellipse_start, 0),
                     cx_ratio: (center.0 - view_box.0) / view_box.2,
                     cy_ratio: (center.1 - view_box.1) / view_box.3,
                     rx_ratio: rx / view_box.2,
@@ -6726,7 +6738,8 @@ pub fn parse_svg_with_embedded_assets(
         search_index = ellipse_start + ellipse_end + 1;
     }
     let mut polys = rect_polys;
-    let push_poly_markers = |shape_paths: &mut Vec<VectorPath>,
+    let push_poly_markers = |source_order: (usize, usize),
+                             shape_paths: &mut Vec<VectorPath>,
                              _tag: &str,
                              points: &[(f32, f32)],
                              closed: bool,
@@ -6748,6 +6761,7 @@ pub fn parse_svg_with_embedded_assets(
                            at_start: bool| {
             if let Some(marker_id) = marker_id
                 && let Some(marker_paths) = marker_paths(
+                    source_order,
                     marker_id,
                     endpoint.0,
                     endpoint.1,
@@ -6838,6 +6852,7 @@ pub fn parse_svg_with_embedded_assets(
                 .and_then(|points| parse_transformed_points(points, transform))
         {
             push_poly_markers(
+                (poly_start, 0),
                 &mut shape_paths,
                 poly_tag,
                 &points,
@@ -6850,6 +6865,7 @@ pub fn parse_svg_with_embedded_assets(
             let stroke = stroke_paint(presentation);
             if fill.is_some() || stroke.is_some() {
                 polys.push(VectorPoly {
+                    source_order: (poly_start, 0),
                     points,
                     closed: false,
                     fill,
@@ -6887,6 +6903,7 @@ pub fn parse_svg_with_embedded_assets(
                 .and_then(|points| parse_transformed_points(points, transform))
         {
             push_poly_markers(
+                (poly_start, 0),
                 &mut shape_paths,
                 poly_tag,
                 &points,
@@ -6899,6 +6916,7 @@ pub fn parse_svg_with_embedded_assets(
             let stroke = stroke_paint(presentation);
             if fill.is_some() || stroke.is_some() {
                 polys.push(VectorPoly {
+                    source_order: (poly_start, 0),
                     points,
                     closed: true,
                     fill,
@@ -6915,7 +6933,8 @@ pub fn parse_svg_with_embedded_assets(
         search_index = poly_start + poly_end + 1;
     }
     let mut paths = shape_paths;
-    let push_path_markers = |paths: &mut Vec<VectorPath>,
+    let push_path_markers = |source_order: (usize, usize),
+                             paths: &mut Vec<VectorPath>,
                              _tag: &str,
                              ops: &[VectorPathOp],
                              presentation: VectorPresentation,
@@ -7017,6 +7036,7 @@ pub fn parse_svg_with_embedded_assets(
                            at_start: bool| {
             if let Some(marker_id) = marker_id
                 && let Some(marker_paths) = marker_paths(
+                    source_order,
                     marker_id,
                     endpoint.0,
                     endpoint.1,
@@ -7055,7 +7075,8 @@ pub fn parse_svg_with_embedded_assets(
         let last = segments[segments.len() - 1];
         push_marker(paths, marker_end_id, last.end, last.end_tangent, false);
     };
-    let push_simple_svg_path = |paths: &mut Vec<VectorPath>,
+    let push_simple_svg_path = |source_order: (usize, usize),
+                                paths: &mut Vec<VectorPath>,
                                 tag: &str,
                                 transform: VectorTransform,
                                 presentation: VectorPresentation,
@@ -7074,6 +7095,7 @@ pub fn parse_svg_with_embedded_assets(
         }
         let marker_ops = ops.clone();
         paths.push(VectorPath {
+            source_order,
             ops,
             fill,
             fill_rule: fill_rule(presentation),
@@ -7084,14 +7106,38 @@ pub fn parse_svg_with_embedded_assets(
             paint_order: presentation.paint_order.unwrap_or(VectorPaintOrder::Normal),
             clip_rect: clip_rect_for(presentation, transform),
         });
-        push_path_markers(paths, tag, &marker_ops, presentation, transform);
+        push_path_markers(
+            source_order,
+            paths,
+            tag,
+            &marker_ops,
+            presentation,
+            transform,
+        );
         true
+    };
+    // An alias has two locations. Style and transform resolution use the
+    // definition's original offset. Painting follows the chain of <use> sites
+    // inside the referenced group, then the original child. Intern those keys
+    // so the persisted scene needs only one integer per child.
+    let mut child_orders = std::collections::BTreeMap::<Vec<usize>, usize>::new();
+    let mut instance_order = |use_start: usize, child: &[usize]| {
+        let index = match child_orders.get(child) {
+            Some(index) => *index,
+            None => {
+                let index = child_orders.len() + 1;
+                child_orders.insert(child.to_vec(), index);
+                index
+            }
+        };
+        (use_start, index)
     };
     #[derive(Debug, Clone)]
     struct VectorPathLikeDefinition {
         id: String,
         tag: String,
         start: usize,
+        order: Vec<usize>,
         path_data: String,
         alias_base_presentation: Option<VectorPresentation>,
         alias_transform: Option<VectorTransform>,
@@ -7107,6 +7153,7 @@ pub fn parse_svg_with_embedded_assets(
                 id,
                 tag: tag.to_string(),
                 start,
+                order: vec![start],
                 path_data: path_data.clone(),
                 alias_base_presentation: None,
                 alias_transform: None,
@@ -7119,6 +7166,7 @@ pub fn parse_svg_with_embedded_assets(
                     id: group_definition.id.clone(),
                     tag: tag.to_string(),
                     start,
+                    order: vec![start],
                     path_data: path_data.clone(),
                     alias_base_presentation: None,
                     alias_transform: None,
@@ -7132,6 +7180,7 @@ pub fn parse_svg_with_embedded_assets(
                     id: symbol_definition.id.clone(),
                     tag: tag.to_string(),
                     start,
+                    order: vec![start],
                     path_data: path_data.clone(),
                     alias_base_presentation: None,
                     alias_transform: None,
@@ -7662,6 +7711,9 @@ pub fn parse_svg_with_embedded_assets(
                     id,
                     tag: definition.tag.clone(),
                     start: definition.start,
+                    order: std::iter::once(use_start)
+                        .chain(definition.order.iter().copied())
+                        .collect(),
                     path_data: definition.path_data.clone(),
                     alias_base_presentation,
                     alias_transform: Some(alias_transform),
@@ -7690,7 +7742,14 @@ pub fn parse_svg_with_embedded_assets(
         if let Some((transform, presentation)) = parse_element_state(path_tag, path_start)
             && let Some(path_data) = attr_value(path_tag, "d")
         {
-            push_simple_svg_path(&mut paths, path_tag, transform, presentation, &path_data);
+            push_simple_svg_path(
+                (path_start, 0),
+                &mut paths,
+                path_tag,
+                transform,
+                presentation,
+                &path_data,
+            );
         }
         search_index = path_start + path_end + 1;
     }
@@ -7898,6 +7957,7 @@ pub fn parse_svg_with_embedded_assets(
             );
             let presentation = inherit_presentation(definition_presentation, use_presentation);
             push_simple_svg_path(
+                instance_order(use_start, &definition.order),
                 &mut paths,
                 &definition.tag,
                 transform,
@@ -7912,6 +7972,7 @@ pub fn parse_svg_with_embedded_assets(
         id: String,
         tag: String,
         start: usize,
+        order: Vec<usize>,
         image: EmbeddedRasterImage,
         alias_transform: Option<VectorTransform>,
         alias_presentation: Option<VectorPresentation>,
@@ -7970,6 +8031,7 @@ pub fn parse_svg_with_embedded_assets(
                 id,
                 tag: image_tag.to_string(),
                 start: image_start,
+                order: vec![image_start],
                 image: decoded_image.clone(),
                 alias_transform: None,
                 alias_presentation: None,
@@ -8193,6 +8255,9 @@ pub fn parse_svg_with_embedded_assets(
                     id: id.clone(),
                     tag: definition.tag.clone(),
                     start: definition.start,
+                    order: std::iter::once(use_start)
+                        .chain(definition.order.iter().copied())
+                        .collect(),
                     image: definition.image.clone(),
                     alias_transform: Some(alias_transform),
                     alias_presentation: Some(alias_presentation),
@@ -8202,7 +8267,8 @@ pub fn parse_svg_with_embedded_assets(
         search_index = use_start + use_end + 1;
     }
     let mut embedded_images = Vec::new();
-    let push_embedded_image = |embedded_images: &mut Vec<VectorEmbeddedImage>,
+    let push_embedded_image = |source_order: (usize, usize),
+                               embedded_images: &mut Vec<VectorEmbeddedImage>,
                                image_tag: &str,
                                transform: VectorTransform,
                                presentation: VectorPresentation,
@@ -8248,6 +8314,7 @@ pub fn parse_svg_with_embedded_assets(
             return;
         }
         embedded_images.push(VectorEmbeddedImage {
+            source_order,
             x_ratio: (x - view_box.0) / view_box.2,
             y_ratio: (y - view_box.1) / view_box.3,
             width_ratio: width / view_box.2,
@@ -8290,6 +8357,7 @@ pub fn parse_svg_with_embedded_assets(
             continue;
         };
         push_embedded_image(
+            (image_start, 0),
             &mut embedded_images,
             image_tag,
             transform,
@@ -8498,6 +8566,7 @@ pub fn parse_svg_with_embedded_assets(
             );
             let presentation = inherit_presentation(definition_presentation, use_presentation);
             push_embedded_image(
+                instance_order(use_start, &definition.order),
                 &mut embedded_images,
                 &definition.tag,
                 transform,
@@ -8551,6 +8620,7 @@ pub fn parse_svg_with_embedded_assets(
         id: String,
         tag: String,
         start: usize,
+        order: Vec<usize>,
         body: String,
         alias_base_presentation: Option<VectorPresentation>,
         alias_transform: Option<VectorTransform>,
@@ -8617,6 +8687,7 @@ pub fn parse_svg_with_embedded_assets(
                     id,
                     tag: text_tag.to_string(),
                     start: text_start,
+                    order: vec![text_start],
                     body: text_body.to_string(),
                     alias_base_presentation: None,
                     alias_transform: None,
@@ -8627,7 +8698,8 @@ pub fn parse_svg_with_embedded_assets(
         search_index = text_body_end + "</text>".len();
     }
     let mut texts = Vec::new();
-    let push_text = |texts: &mut Vec<VectorText>,
+    let push_text = |source_order: (usize, usize),
+                     texts: &mut Vec<VectorText>,
                      transform: VectorTransform,
                      point: (f32, f32),
                      font_size: f32,
@@ -8641,6 +8713,7 @@ pub fn parse_svg_with_embedded_assets(
                 1.0
             };
             texts.push(VectorText {
+                source_order,
                 x_ratio: point.0,
                 y_ratio: point.1,
                 matrix_a: snap_transform_number(transform.a / matrix_scale),
@@ -9106,6 +9179,9 @@ pub fn parse_svg_with_embedded_assets(
                     id: id.clone(),
                     tag: definition.tag.clone(),
                     start: definition.start,
+                    order: std::iter::once(use_start)
+                        .chain(definition.order.iter().copied())
+                        .collect(),
                     body: definition.body.clone(),
                     alias_base_presentation,
                     alias_transform: Some(alias_transform),
@@ -9314,7 +9390,15 @@ pub fn parse_svg_with_embedded_assets(
             for (point, font_size, presentation, text) in
                 resolve_text_runs(&definition.tag, &definition.body, transform, presentation)
             {
-                push_text(&mut texts, transform, point, font_size, presentation, text);
+                push_text(
+                    instance_order(use_start, &definition.order),
+                    &mut texts,
+                    transform,
+                    point,
+                    font_size,
+                    presentation,
+                    text,
+                );
             }
         }
         search_index = use_start + use_end + 1;
@@ -9360,9 +9444,37 @@ pub fn parse_svg_with_embedded_assets(
         for (point, font_size, presentation, text) in
             resolve_text_runs(text_tag, text_body, transform, presentation)
         {
-            push_text(&mut texts, transform, point, font_size, presentation, text);
+            push_text(
+                (text_start, 0),
+                &mut texts,
+                transform,
+                point,
+                font_size,
+                presentation,
+                text,
+            );
         }
         search_index = text_body_end + "</text>".len();
+    }
+    if !child_orders.is_empty() {
+        // Zero is reserved for direct elements. BTreeMap visits nested
+        // instance keys in lexicographic document order across all kinds.
+        let mut ranks = vec![0; child_orders.len() + 1];
+        for (rank, index) in child_orders.into_values().enumerate() {
+            ranks[index] = rank + 1;
+        }
+        for order in paths
+            .iter_mut()
+            .map(|path| &mut path.source_order)
+            .chain(
+                embedded_images
+                    .iter_mut()
+                    .map(|image| &mut image.source_order),
+            )
+            .chain(texts.iter_mut().map(|text| &mut text.source_order))
+        {
+            order.1 = ranks[order.1];
+        }
     }
     Some(VectorScene {
         natural_width_pt: natural_size.0,
@@ -9391,6 +9503,76 @@ mod tests {
         parse_svg, parse_svg_with_embedded_assets, prepare_svg_materialization,
         rewrite_svg_for_embedding, svg_embedded_asset_refs,
     };
+
+    #[test]
+    fn nested_use_paints_at_the_reference_site_within_each_instance() {
+        let scene = parse_svg(
+            r##"<svg width="96" height="64">
+            <defs>
+              <circle id="dot" cx="30" cy="32" r="16" fill="#0000ff"/>
+              <g id="icon">
+                <rect width="96" height="64" fill="#ff0000"/>
+                <use href="#dot"/>
+              </g>
+            </defs>
+            <use href="#icon"/>
+            <use href="#icon"/>
+            </svg>"##,
+        )
+        .unwrap();
+        let colors: Vec<_> = scene
+            .paint_sequence()
+            .iter()
+            .map(|item| match item {
+                tex_render_model::VectorPrimitive::Path(path) => path.fill.unwrap().rgb,
+                other => panic!("unexpected primitive {other:?}"),
+            })
+            .collect();
+        let red = (1.0, 0.0, 0.0);
+        let blue = (0.0, 0.0, 1.0);
+        assert_eq!(colors, [red, blue, red, blue]);
+    }
+
+    #[test]
+    fn svg_paint_sequence_preserves_mixed_shapes_references_and_text_after_roundtrip() {
+        use tex_render_model::VectorPrimitive;
+
+        let scene = parse_svg(
+            r##"<svg width="96" height="64" viewBox="0 0 96 64">
+            <defs><path id="dot" d="M 0 0 L 12 0 L 12 12 Z" fill="red"/></defs>
+            <rect width="96" height="64" rx="8" fill="#d96b36"/>
+            <circle cx="30" cy="32" r="16" fill="#fff4d6"/>
+            <use href="#dot" x="20" y="12"/>
+            <text x="1" y="14">label</text>
+            <ellipse cx="30" cy="32" rx="5" ry="9" fill="#00ff00"/>
+            <rect width="10" height="10" fill="#ff0000"/>
+            <use href="#dot" x="62" y="12"/>
+            <line x1="0" y1="5" x2="80" y2="5" stroke="#000000"/>
+            <polygon points="1,1 1,3 3,3" fill="#000000"/>
+            </svg>"##,
+        )
+        .unwrap();
+        let decoded: VectorScene = from_pretty_json(&to_pretty_json(&scene).unwrap()).unwrap();
+        assert_eq!(decoded, scene);
+        assert!(
+            matches!(
+                decoded.paint_sequence().as_slice(),
+                [
+                    VectorPrimitive::Path(_),
+                    VectorPrimitive::Ellipse(_),
+                    VectorPrimitive::Path(_),
+                    VectorPrimitive::Text(_),
+                    VectorPrimitive::Ellipse(_),
+                    VectorPrimitive::Rect(_),
+                    VectorPrimitive::Path(_),
+                    VectorPrimitive::Line(_),
+                    VectorPrimitive::Poly(_)
+                ]
+            ),
+            "{:?}",
+            decoded.paint_sequence()
+        );
+    }
 
     fn tiny_png_bytes() -> Vec<u8> {
         tiny_png_bytes_with_first_red(255)

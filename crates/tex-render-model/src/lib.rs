@@ -61,7 +61,8 @@ pub use provenance::{
 pub use vector::{
     EmbeddedRasterImage, VectorAspectAlign, VectorAspectScale, VectorClipRect, VectorDashArray,
     VectorEllipse, VectorEmbeddedImage, VectorFillRule, VectorFontFamily, VectorLine, VectorPaint,
-    VectorPaintOrder, VectorPath, VectorPathOp, VectorPoly, VectorPreserveAspectRatio, VectorRect,
-    VectorScene, VectorStrokeLineCap, VectorStrokeLineJoin, VectorStrokeStyle, VectorText,
-    VectorTextAnchor, VectorTextBaseline, VectorTextDecoration, VectorTextDecorationStyle,
+    VectorPaintOrder, VectorPath, VectorPathOp, VectorPoly, VectorPreserveAspectRatio,
+    VectorPrimitive, VectorRect, VectorScene, VectorStrokeLineCap, VectorStrokeLineJoin,
+    VectorStrokeStyle, VectorText, VectorTextAnchor, VectorTextBaseline, VectorTextDecoration,
+    VectorTextDecorationStyle,
 };
