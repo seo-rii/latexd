@@ -67,7 +67,7 @@ use crate::project_revision::ProjectRevision;
 use crate::raster_spec::RasterSpec;
 use crate::renderer_cache::{
     CachedPageRenderer, FULL_PAGE_CACHE_BYTE_BUDGET, FULL_PAGE_CACHE_ENTRY_BUDGET,
-    FullPageRasterMetrics,
+    FullPageRasterMetrics, SessionTileCache, TILE_CACHE_BYTE_BUDGET,
 };
 
 #[derive(Debug, Clone)]
@@ -368,6 +368,7 @@ const RETAINED_BUILD_REVISIONS: u64 = 8;
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct RenderSessionTileCacheKey {
     bucket: RasterCacheKey,
+    raster_size: [u32; 2],
     rect_x: u32,
     rect_y: u32,
     rect_width: u32,
@@ -520,6 +521,8 @@ struct RenderSessionMetricsSnapshot {
     warm_bucket_count: usize,
     tile_cache_budget: usize,
     tile_cache_page_budget: usize,
+    tile_cache_byte_budget: usize,
+    tile_cache_bytes: usize,
     tile_cache_count: usize,
     evict_count: u64,
     detach_count: u64,
@@ -604,6 +607,8 @@ impl RenderSessionMetrics {
             warm_bucket_count: 0,
             tile_cache_budget: RENDER_SESSION_TILE_CACHE_BUDGET,
             tile_cache_page_budget: RENDER_SESSION_TILE_CACHE_PAGE_BUDGET,
+            tile_cache_byte_budget: TILE_CACHE_BYTE_BUDGET,
+            tile_cache_bytes: 0,
             tile_cache_count: 0,
             evict_count: self.evict_count.load(AtomicOrdering::SeqCst),
             detach_count: self.detach_count.load(AtomicOrdering::SeqCst),
@@ -825,6 +830,7 @@ enum RenderSessionRequest {
             Vec<RenderSessionAttachedRevisionSnapshot>,
             Vec<RenderSessionWarmBucketSnapshot>,
             Vec<RenderSessionTileCacheSnapshot>,
+            usize,
         )>,
     },
     LookupPage {
@@ -898,6 +904,7 @@ fn render_session_tile_cache_key(
 ) -> RenderSessionTileCacheKey {
     RenderSessionTileCacheKey {
         bucket: render_session_bucket_key(page, scale),
+        raster_size: page.raster_dimensions(scale),
         rect_x: rect.x,
         rect_y: rect.y,
         rect_width: rect.width,
@@ -3931,7 +3938,7 @@ async fn render_session_metrics_snapshot(state: &Arc<AppState>) -> RenderSession
         return snapshot;
     }
     match reply_rx.await {
-        Ok((attached_revisions, warm_buckets, tile_cache_entries)) => {
+        Ok((attached_revisions, warm_buckets, tile_cache_entries, tile_cache_bytes)) => {
             snapshot.attached_live_page_count = attached_revisions
                 .iter()
                 .map(|revision| revision.page_count)
@@ -3940,6 +3947,7 @@ async fn render_session_metrics_snapshot(state: &Arc<AppState>) -> RenderSession
             snapshot.warm_bucket_count = warm_buckets.len();
             snapshot.warm_buckets = warm_buckets;
             snapshot.tile_cache_count = tile_cache_entries.len();
+            snapshot.tile_cache_bytes = tile_cache_bytes;
             snapshot.tile_cache_entries = tile_cache_entries;
             snapshot
         }
@@ -3990,8 +3998,7 @@ fn render_session_handle(state: &Arc<AppState>) -> RenderSessionHandle {
         let mut attached_page_total = 0usize;
         let mut warm_buckets = BTreeSet::<RasterCacheKey>::new();
         let mut warm_order = VecDeque::<RasterCacheKey>::new();
-        let mut cached_tiles = BTreeMap::<RenderSessionTileCacheKey, TileImage>::new();
-        let mut tile_order = VecDeque::<RenderSessionTileCacheKey>::new();
+        let mut cached_tiles = SessionTileCache::new(&metrics, TILE_CACHE_BYTE_BUDGET);
         let forget_revision_warm_buckets =
             |rev: u64,
              warm_buckets: &mut BTreeSet<RasterCacheKey>,
@@ -4057,63 +4064,6 @@ fn render_session_handle(state: &Arc<AppState>) -> RenderSessionHandle {
                     }
                 }
             };
-        let forget_revision_cached_tiles =
-            |rev: u64,
-             cached_tiles: &mut BTreeMap<RenderSessionTileCacheKey, TileImage>,
-             tile_order: &mut VecDeque<RenderSessionTileCacheKey>| {
-                cached_tiles.retain(|candidate, _| candidate.bucket.rev != rev);
-                tile_order.retain(|candidate| candidate.bucket.rev != rev);
-            };
-        let remember_cached_tile =
-            |key: RenderSessionTileCacheKey,
-             tile: TileImage,
-             cached_tiles: &mut BTreeMap<RenderSessionTileCacheKey, TileImage>,
-             tile_order: &mut VecDeque<RenderSessionTileCacheKey>| {
-                let record_evicted_tile = |evicted: &RenderSessionTileCacheKey| {
-                    metrics
-                        .tile_cache_evict_count
-                        .fetch_add(1, AtomicOrdering::SeqCst);
-                    metrics.record_event(
-                        RenderSessionEventKind::EvictTileCache,
-                        Some(evicted.bucket.rev),
-                        Some(&evicted.bucket.page_id),
-                        Some(evicted.bucket.zoom_bucket as f32 / 100.0),
-                        None,
-                        None,
-                    );
-                };
-                let key_rev = key.bucket.rev;
-                let key_page_id = key.bucket.page_id.clone();
-                cached_tiles.insert(key.clone(), tile);
-                if let Some(index) = tile_order.iter().position(|candidate| *candidate == key) {
-                    tile_order.remove(index);
-                }
-                tile_order.push_back(key);
-                while tile_order
-                    .iter()
-                    .filter(|candidate| {
-                        candidate.bucket.rev == key_rev && candidate.bucket.page_id == key_page_id
-                    })
-                    .count()
-                    > RENDER_SESSION_TILE_CACHE_PAGE_BUDGET
-                {
-                    let Some(index) = tile_order.iter().position(|candidate| {
-                        candidate.bucket.rev == key_rev && candidate.bucket.page_id == key_page_id
-                    }) else {
-                        break;
-                    };
-                    if let Some(evicted) = tile_order.remove(index) {
-                        cached_tiles.remove(&evicted);
-                        record_evicted_tile(&evicted);
-                    }
-                }
-                while tile_order.len() > RENDER_SESSION_TILE_CACHE_BUDGET {
-                    if let Some(evicted) = tile_order.pop_front() {
-                        cached_tiles.remove(&evicted);
-                        record_evicted_tile(&evicted);
-                    }
-                }
-            };
         while let Some(PinnedRenderRequest { request, _pin }) = rx.blocking_recv() {
             // The envelope owns its revision through queueing, request cancellation,
             // native execution, and response delivery; the receiver need not survive.
@@ -4140,7 +4090,7 @@ fn render_session_handle(state: &Arc<AppState>) -> RenderSessionHandle {
                             attached_page_total.saturating_sub(existing.page_metadata.len());
                     }
                     forget_revision_warm_buckets(rev, &mut warm_buckets, &mut warm_order);
-                    forget_revision_cached_tiles(rev, &mut cached_tiles, &mut tile_order);
+                    cached_tiles.forget_revision(rev);
                     attached_revisions.insert(
                         rev,
                         AttachedRenderRevision {
@@ -4175,11 +4125,7 @@ fn render_session_handle(state: &Arc<AppState>) -> RenderSessionHandle {
                                     &mut warm_buckets,
                                     &mut warm_order,
                                 );
-                                forget_revision_cached_tiles(
-                                    evicted,
-                                    &mut cached_tiles,
-                                    &mut tile_order,
-                                );
+                                cached_tiles.forget_revision(evicted);
                                 metrics.evict_count.fetch_add(1, AtomicOrdering::SeqCst);
                                 metrics.record_event(
                                     RenderSessionEventKind::EvictRevision,
@@ -4209,7 +4155,7 @@ fn render_session_handle(state: &Arc<AppState>) -> RenderSessionHandle {
                             attached_page_total.saturating_sub(revision.page_metadata.len());
                     }
                     forget_revision_warm_buckets(rev, &mut warm_buckets, &mut warm_order);
-                    forget_revision_cached_tiles(rev, &mut cached_tiles, &mut tile_order);
+                    cached_tiles.forget_revision(rev);
                     if let Some(index) = attached_order
                         .iter()
                         .position(|candidate| *candidate == rev)
@@ -4268,8 +4214,8 @@ fn render_session_handle(state: &Arc<AppState>) -> RenderSessionHandle {
                             zoom_bucket: bucket.zoom_bucket,
                         })
                         .collect();
-                    let tile_cache_entries = tile_order
-                        .iter()
+                    let tile_cache_entries = cached_tiles
+                        .keys()
                         .map(|tile| RenderSessionTileCacheSnapshot {
                             rev: tile.bucket.rev,
                             page_id: tile.bucket.page_id.clone(),
@@ -4281,7 +4227,12 @@ fn render_session_handle(state: &Arc<AppState>) -> RenderSessionHandle {
                             rect_height: tile.rect_height,
                         })
                         .collect();
-                    let _ = reply.send((attached_revisions, warm_buckets, tile_cache_entries));
+                    let _ = reply.send((
+                        attached_revisions,
+                        warm_buckets,
+                        tile_cache_entries,
+                        cached_tiles.bytes(),
+                    ));
                 }
                 RenderSessionRequest::LookupPage {
                     rev,
@@ -4340,15 +4291,7 @@ fn render_session_handle(state: &Arc<AppState>) -> RenderSessionHandle {
                     }
                     let rect = render_session_prewarm_rect(&page, scale);
                     let cache_key = render_session_tile_cache_key(&page, scale, &rect);
-                    if cached_tiles.contains_key(&cache_key) {
-                        if let Some(position) = tile_order
-                            .iter()
-                            .position(|candidate| *candidate == cache_key)
-                        {
-                            if let Some(existing) = tile_order.remove(position) {
-                                tile_order.push_back(existing);
-                            }
-                        }
+                    if cached_tiles.get(&cache_key).is_some() {
                         remember_warm_bucket(warm_bucket, &mut warm_buckets, &mut warm_order);
                         metrics
                             .skipped_prewarm_count
@@ -4376,11 +4319,9 @@ fn render_session_handle(state: &Arc<AppState>) -> RenderSessionHandle {
                     if let Ok(tiles) = &result {
                         remember_warm_bucket(warm_bucket, &mut warm_buckets, &mut warm_order);
                         for tile in tiles.iter().cloned() {
-                            remember_cached_tile(
+                            cached_tiles.insert(
                                 render_session_tile_cache_key(&page, scale, &tile.rect),
                                 tile,
-                                &mut cached_tiles,
-                                &mut tile_order,
                             );
                         }
                     }
@@ -4456,14 +4397,6 @@ fn render_session_handle(state: &Arc<AppState>) -> RenderSessionHandle {
                     for (index, rect) in rects.iter().enumerate() {
                         let cache_key = render_session_tile_cache_key(&page, scale, rect);
                         if let Some(tile) = cached_tiles.get(&cache_key).cloned() {
-                            if let Some(position) = tile_order
-                                .iter()
-                                .position(|candidate| *candidate == cache_key)
-                            {
-                                if let Some(existing) = tile_order.remove(position) {
-                                    tile_order.push_back(existing);
-                                }
-                            }
                             ordered_tiles[index] = Some(tile);
                         } else {
                             if let Some(&missing_index) = missing_keys.get(&cache_key) {
@@ -4494,11 +4427,9 @@ fn render_session_handle(state: &Arc<AppState>) -> RenderSessionHandle {
                                     for (missing_index, tile) in
                                         missing_indexes.into_iter().zip(rendered_tiles.into_iter())
                                     {
-                                        remember_cached_tile(
+                                        cached_tiles.insert(
                                             render_session_tile_cache_key(&page, scale, &tile.rect),
                                             tile.clone(),
-                                            &mut cached_tiles,
-                                            &mut tile_order,
                                         );
                                         for index in missing_index {
                                             ordered_tiles[index] = Some(tile.clone());
@@ -5412,7 +5343,7 @@ mod tests {
         assert_eq!(changed.changed_inputs, vec!["main.tex".to_string()]);
     }
 
-    async fn render_tiles_with_session(
+    pub(super) async fn render_tiles_with_session(
         state: &Arc<AppState>,
         page: &PageRenderInput,
         scale: f32,
@@ -8452,6 +8383,119 @@ mod tests {
                 .renderer_invocations,
             1
         );
+    }
+
+    pub(super) fn renderer_tile_test_state(
+        tile_renderer: TileRendererConfig,
+    ) -> (tempfile::TempDir, Arc<AppState>) {
+        let dir = tempdir().unwrap();
+        let root = Utf8PathBuf::from_path_buf(dir.path().to_owned()).unwrap();
+        fs::write(root.join("main.tex"), "hello").unwrap();
+        let state = Arc::new(AppState {
+            root: root.clone(),
+            build_root: root.join(".latexd/build"),
+            artifacts_root: root.join(".latexd/artifacts"),
+            world: ProjectWorld::load(root).unwrap(),
+            compiler: CompilerDriver::new(None, Vec::new()),
+            tile_renderer,
+            editor_bridge: None,
+            raster_cache: RwLock::new(BTreeMap::new()),
+            inflight_rasters: RwLock::new(BTreeMap::new()),
+            build_cache: RwLock::new(BuildCache::default()),
+            live: RwLock::new(LivePreviewState::default()),
+            events: broadcast::channel(4).0,
+        });
+        (dir, state)
+    }
+
+    #[tokio::test]
+    async fn renderer_session_reuses_only_matching_pixels_and_rebinds_moved_tiles() {
+        let (_dir, state) = renderer_tile_test_state(TileRendererConfig::Mock);
+        let mut page = PageRenderInput {
+            page_id: "before".into(),
+            revision: 1,
+            content_hash: "unchanged".into(),
+            width_px: 512,
+            height_px: 256,
+            natural_size_pt: None,
+            pdf_path: "before.pdf".into(),
+        };
+        let left = super::render_session_prewarm_rect(&page, 1.0);
+        let right = Rect {
+            x: 256,
+            ..left.clone()
+        };
+        let first =
+            render_tiles_with_session(&state, &page, 1.0, vec![left.clone(), right.clone()]).await;
+
+        page.revision = 2;
+        page.page_id = "after".into();
+        page.pdf_path = "after.pdf".into();
+        let (reply, result) = oneshot::channel();
+        render_session_handle(&state)
+            .tx
+            .send(RenderSessionRequest::PrewarmPage {
+                page: page.clone(),
+                scale: 1.0,
+                reply,
+            })
+            .await
+            .unwrap();
+        result.await.unwrap().unwrap();
+        let shifted = Rect {
+            x: 1,
+            ..left.clone()
+        };
+        let second = render_tiles_with_session(
+            &state,
+            &page,
+            1.004,
+            vec![right.clone(), shifted, left.clone(), right.clone()],
+        )
+        .await;
+        assert_eq!(second[0].image, first[1].image);
+        assert_eq!(
+            second[0].key,
+            tex_render_gs::tile_key("after", "unchanged", 100, 1, 0)
+        );
+        assert_eq!(second[2].image, first[0].image);
+        assert_eq!(
+            second[2].key,
+            tex_render_gs::tile_key("after", "unchanged", 100, 0, 0)
+        );
+        assert_eq!(second[0], second[3]);
+        detach_render_revision(&state, 1).await;
+        let snapshot = render_session_metrics_snapshot(&state).await;
+        assert_eq!(snapshot.skipped_prewarm_count, 1);
+        assert_eq!(snapshot.full_page_raster.tiles_sliced, 3);
+        assert_eq!(snapshot.tile_cache_count, 3);
+        assert_eq!(snapshot.tile_cache_bytes, 3 * 256 * 256 * 4);
+        assert_eq!(
+            snapshot.tile_cache_byte_budget,
+            super::TILE_CACHE_BYTE_BUDGET
+        );
+        assert!(
+            snapshot
+                .tile_cache_entries
+                .iter()
+                .all(|tile| { tile.rev == 2 && tile.page_id == "after" })
+        );
+        assert!(snapshot.recent_events.iter().any(|event| {
+            event.rev == Some(2)
+                && event.rendered_rect_count == Some(1)
+                && event.reused_rect_count == Some(3)
+        }));
+
+        page.revision = 3;
+        page.natural_size_pt = Some([512.0, 256.75]);
+        render_tiles_with_session(&state, &page, 1.0, vec![left.clone()]).await;
+        render_tiles_with_session(&state, &page, 1.01, vec![left.clone()]).await;
+        page.content_hash = "changed".into();
+        let changed = render_tiles_with_session(&state, &page, 1.01, vec![left]).await;
+        assert_eq!(changed[0].key.content_hash, "changed");
+        let snapshot = render_session_metrics_snapshot(&state).await;
+        assert_eq!(snapshot.full_page_raster.tiles_sliced, 6);
+        assert_eq!(snapshot.full_page_raster.renderer_invocations, 4);
     }
 
     #[tokio::test]

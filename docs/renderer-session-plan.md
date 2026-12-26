@@ -2,7 +2,10 @@
 
 ## Purpose
 
-`latexd` already has `gs-cli`, `gs-api`, a runtime pool, raster caches, disk-backed cache, and viewport prewarm. The next backend experiment is a renderer session that keeps Ghostscript page/device setup alive across uncached page/spec requests. The current production tile path uses a bounded decoded full-page cache and crops requested rectangles.
+`latexd` uses a shared renderer actor to reuse decoded pages and tiles during
+editing. For pages too large to cache, Ghostscript renders a clipped region.
+The next backend experiment is to keep Ghostscript page and device setup alive
+across uncached requests.
 
 This document narrows that work so it does not sprawl into unrelated M7/M8/M9 areas.
 
@@ -12,11 +15,32 @@ This document narrows that work so it does not sprawl into unrelated M7/M8/M9 ar
 - `GsApiRenderer` reuses `libgs` loading and runtime objects, but still pays `init_with_args` and device setup on a cold render.
 - `latexd` caches rendered PNGs in memory and on disk, and deduplicates concurrent misses.
 - Viewer-driven `viewport_changed` prewarms likely pages, but only after build output exists.
-- `latexd` now also has a Phase 1 shared renderer actor/session wrapper at the daemon layer: full-page cold misses for the same document root + renderer mode go through one shared render lane instead of constructing a fresh renderer path per miss.
-- Phase 2 has also started in a broader narrow form: the actor can now attach/detach recent revision page metadata, answer attached-page lookups before the HTTP handlers fall back to disk metadata, answer full revision page-metadata-set lookups for sync/source-jump style request paths, keep a small recent-revision window of attached revisions alive, expose that attached revision window through the debug surface, and retain/evict attached revisions through an actor-owned LRU + page-budget policy instead of build-loop `rev - N` detach.
-- Tile requests share the actor/session lane and its recent rect-tile cache. The GS CLI and API backends still rasterize full pages: a new actor-owned decoded RGBA cache now retains up to 8 rasters / 64 MiB by paint hash, page dimensions and canonical zoom. Separate tile misses, prewarm and full-page requests reuse that raster, including unchanged paint across revisions. Only uncached rectangles are sliced; repeated rectangles in one batch are deduplicated while response order is preserved. Oversized pages bypass retention without evicting useful cached pages. Direct Ghostscript rectangle-request rendering remains unimplemented.
-- Phase 4 has also started in a narrow form: viewport prewarm does not write full-page PNG cache entries, but a cold prewarm does rasterize a full page into the bounded decoded cache. It now prioritizes current page, then visible pages, then adjacent pages, suppresses duplicate in-flight warm work for the same revision/page/zoom bucket, and sends actor-owned prewarm requests that populate the decoded raster and first-tile caches without writing PNG cache entries. The actor now also keeps a per-page warm-bucket budget so one page's zoom churn does not evict every other warmed page. Longer-lived warm ownership tuning is still follow-up work.
-- Phase 5 has also started in a narrow form: the daemon now keeps actor spawn/restart/attach/detach/evict/full-render/tile-render/prewarm/fallback counters, a small recent event ring keyed by revision/page id, emits matching structured debug logs, and exposes them through a debug metrics surface. Render/tile/prewarm/fallback events now also carry coarse duration data in that recent-event/debug surface, and the debug snapshot also exposes aggregate latency summaries plus live attached-page-count / revision-window / page-budget context for render/tile/prewarm/fallback paths. The debug snapshot additionally reports active-actor full-page cache entries/bytes/hits/misses/evictions/oversized bypasses, actual backend invocation count (including failures), successful full-page pixels rasterized and tiles sliced. These distinguish output reuse from avoided raster work; active-actor raster counters reset when that actor is replaced. Broader latency observability remains follow-up work.
+- Each document root and renderer mode has one actor. It keeps recent revision
+  metadata under revision and page limits. Page and source-jump lookups consult
+  the actor before falling back to disk.
+- The actor keeps up to eight decoded pages within 64 MiB. The key combines the
+  paint hash, raster dimensions and canonical zoom. Tile misses on these pages
+  reuse one raster, including across revisions.
+- For an oversized page, both Ghostscript backends draw a single bounding
+  rectangle around the missing tiles, with two pixels of padding clipped to the
+  page edges. Widely separated misses can still request most of a page.
+- A separate 64 MiB RGBA cache keeps up to 192 tiles, at most 32 per page and
+  revision. A hit requires the same page paint hash, raster dimensions, zoom
+  bucket and exact rectangle. Moving an unchanged page transfers ownership of
+  each requested tile to the new revision and refreshes its page ID and digest.
+  Detaching the previous revision releases only the tiles it still owns.
+  Changed page paint invalidates every tile on that page. Region-specific paint
+  hashes remain open.
+- Prewarm prioritizes the current page, then visible and adjacent pages. It
+  shares the first-tile cache and suppresses duplicate work per revision, page
+  and zoom. An oversized page can warm its first tile without a full raster.
+  Prewarm writes no PNG cache entries.
+- The renderer debug snapshot reports `tile_cache_bytes`, `tile_cache_byte_budget`
+  and recent render/reuse counts. The `full_page_raster` counters include actual
+  backend calls and successful pixels, with separate region counts and pixels
+  avoided relative to one full page per successful clipped batch. These counters
+  restart with the actor. The daemon also exposes latency summaries, recent
+  events and attachment, eviction, restart and fallback counts.
 
 ## Constraints
 
@@ -54,12 +78,14 @@ Done when:
 
 ## Phase 3: Rectangle-Request Tile Path
 
-Target: evaluate direct rectangles after measuring the bounded full-page cache baseline. Current slicing reuses a decoded page without cloning its full buffer; it does not reduce the pixels of the first raster.
+The current clipped device reduces the area of oversized raster requests.
+Ghostscript still opens a fresh device on each miss. The next step is to
+evaluate a persistent rectangle-request session for repeated misses.
 
 - Add a dedicated `GsApiTileRenderer` path that enters rectangle-request mode once per page/session.
 - Keep a per-page display-list handle inside the actor.
 - Convert viewport tile requests into rectangle batches and satisfy them directly from Ghostscript.
-- Keep a small actor-owned recent rect cache so repeated identical tiles and mixed cached+uncached batches do not always re-render every rectangle.
+- Preserve the actor's tile reuse and request ordering for mixed batches.
 - Keep `CliRenderer` as fallback and test oracle, but do not extend it further.
 
 Done when:
@@ -68,6 +94,14 @@ Done when:
 - repeated identical tile requests stay inside the actor-owned rect cache
 - mixed cached+uncached tile batches only render missing rectangles
 - full-page rasterization becomes fallback, not the primary tile path
+
+Run `cargo test -p latexd --lib renderer` for the actor and cache regressions.
+With `gs` on PATH, the oversized-page test requests a red tile, moves the page,
+then requests that tile and its blue neighbor. The two cold rectangles must
+account for exactly 135,200 rasterized pixels including padding, with no full
+page retained. Run `cargo test -p tex-render-gs` for fractional page sizes,
+rotation, scaling, seam coverage and device reset checks. The CLI and library
+checks skip when their respective Ghostscript dependency is unavailable.
 
 ## Phase 4: Session-Aware Prewarm
 
@@ -101,7 +135,7 @@ Done when:
 1. Phase 1 actor/session wrapper
 2. Phase 2 revision attachment
 3. Phase 5 metrics/failure hooks
-4. Bounded decoded full-page reuse baseline (implemented), then Phase 3 rectangle-request backend experiment
+4. Compare the clipped device and bounded caches with a persistent rectangle-request backend
 5. Phase 4 session-aware prewarm tuning
 
 This order keeps the first step small: stabilize ownership and lifecycle before chasing rectangle-request performance.

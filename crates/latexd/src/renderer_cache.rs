@@ -8,10 +8,131 @@ use tex_render_gs::{
     PageRenderInput, RasterImage, Rect, Renderer, TileImage, crop_tiles_from_full,
 };
 
-use crate::raster_spec::RasterSpec;
+use crate::{
+    RENDER_SESSION_TILE_CACHE_BUDGET, RENDER_SESSION_TILE_CACHE_PAGE_BUDGET,
+    RenderSessionEventKind, RenderSessionMetrics, RenderSessionTileCacheKey,
+    raster_spec::RasterSpec,
+};
 
 pub(super) const FULL_PAGE_CACHE_ENTRY_BUDGET: usize = 8;
 pub(super) const FULL_PAGE_CACHE_BYTE_BUDGET: usize = 64 * 1024 * 1024;
+pub(super) const TILE_CACHE_BYTE_BUDGET: usize = 64 * 1024 * 1024;
+
+impl RenderSessionTileCacheKey {
+    fn same_pixels(&self, other: &Self) -> bool {
+        self.rect_x == other.rect_x
+            && self.rect_y == other.rect_y
+            && self.rect_width == other.rect_width
+            && self.rect_height == other.rect_height
+            && self.raster_size == other.raster_size
+            && self.bucket.zoom_bucket == other.bucket.zoom_bucket
+            && self.bucket.content_hash == other.bucket.content_hash
+    }
+}
+
+/// One actor, one renderer mode. Keep one copy of each painted rectangle.
+/// Revision and page ID identify its most recent owner for eviction, not its
+/// pixels. The small bounded LRU also serves as the lookup index.
+pub(super) struct SessionTileCache<'a> {
+    entries: VecDeque<(RenderSessionTileCacheKey, TileImage)>,
+    metrics: &'a RenderSessionMetrics,
+    byte_budget: usize,
+}
+
+impl<'a> SessionTileCache<'a> {
+    pub fn new(metrics: &'a RenderSessionMetrics, byte_budget: usize) -> Self {
+        Self {
+            entries: VecDeque::new(),
+            metrics,
+            byte_budget,
+        }
+    }
+
+    pub fn keys(&self) -> impl Iterator<Item = &RenderSessionTileCacheKey> {
+        self.entries.iter().map(|(key, _)| key)
+    }
+
+    pub fn bytes(&self) -> usize {
+        self.entries
+            .iter()
+            .map(|(_, tile)| tile.image.rgba.len())
+            .sum()
+    }
+
+    pub fn forget_revision(&mut self, rev: u64) {
+        self.entries.retain(|(key, _)| key.bucket.rev != rev);
+    }
+
+    pub fn get(&mut self, key: &RenderSessionTileCacheKey) -> Option<&TileImage> {
+        let pos = self
+            .entries
+            .iter()
+            .rposition(|(old, _)| old.same_pixels(key))?;
+        let (old, mut tile) = self.entries.remove(pos)?;
+        if old.bucket.page_id != key.bucket.page_id {
+            // The digest includes the page ID. Reuse only the pixels.
+            tile.key = tex_render_gs::tile_key(
+                &key.bucket.page_id,
+                &key.bucket.content_hash,
+                key.bucket.zoom_bucket,
+                tile.key.tile_x,
+                tile.key.tile_y,
+            );
+        }
+        if old.bucket != key.bucket {
+            self.make_room_on_page(key);
+        }
+        self.entries.push_back((key.clone(), tile));
+        self.entries.back().map(|(_, tile)| tile)
+    }
+
+    pub fn insert(&mut self, key: RenderSessionTileCacheKey, tile: TileImage) {
+        let bytes = tile.image.rgba.len();
+        if bytes > self.byte_budget || key.bucket.content_hash.is_empty() {
+            return;
+        }
+        self.entries.retain(|(old, _)| !old.same_pixels(&key));
+        self.make_room_on_page(&key);
+        let mut used = self.bytes();
+        while self.entries.len() >= RENDER_SESSION_TILE_CACHE_BUDGET
+            || used > self.byte_budget - bytes
+        {
+            used -= self.evict(0);
+        }
+        self.entries.push_back((key, tile));
+    }
+
+    fn make_room_on_page(&mut self, key: &RenderSessionTileCacheKey) {
+        let same_page = |other: &RenderSessionTileCacheKey| {
+            other.bucket.rev == key.bucket.rev && other.bucket.page_id == key.bucket.page_id
+        };
+        let mut owned = self
+            .keys()
+            .enumerate()
+            .filter(|(_, other)| same_page(other));
+        if let Some((oldest, _)) = owned.next()
+            && owned.count() + 1 >= RENDER_SESSION_TILE_CACHE_PAGE_BUDGET
+        {
+            self.evict(oldest);
+        }
+    }
+
+    fn evict(&mut self, index: usize) -> usize {
+        let (key, tile) = self.entries.remove(index).expect("cached tile");
+        self.metrics
+            .tile_cache_evict_count
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.metrics.record_event(
+            RenderSessionEventKind::EvictTileCache,
+            Some(key.bucket.rev),
+            Some(&key.bucket.page_id),
+            Some(key.bucket.zoom_bucket as f32 / 100.0),
+            None,
+            None,
+        );
+        tile.image.rgba.len()
+    }
+}
 
 /// Renderer mode is fixed for the owning actor. Tile size and source/revision
 /// identity do not affect pixels in a full raster and are deliberately absent.
@@ -190,6 +311,52 @@ mod tests {
     }
 
     #[test]
+    fn tile_cache_rebinds_lru_ownership_and_bounds_live_bytes() {
+        let metrics = crate::RenderSessionMetrics::default();
+        let mut cache = SessionTileCache::new(&metrics, 2 * 4 * 4 * 4);
+        let mut page = page();
+        let key =
+            |page: &PageRenderInput, x| crate::render_session_tile_cache_key(page, 1.0, &rect(x));
+        let mut renderer = MockRenderer;
+        let mut insert = |cache: &mut SessionTileCache, page: &PageRenderInput, rect: Rect| {
+            let tile = renderer
+                .render_tiles(page, 1.0, &[rect])
+                .unwrap()
+                .pop()
+                .unwrap();
+            cache.insert(
+                crate::render_session_tile_cache_key(page, 1.0, &tile.rect),
+                tile,
+            );
+        };
+        insert(&mut cache, &page, rect(0));
+        insert(&mut cache, &page, rect(4));
+        page.revision += 1;
+        page.page_id = "new".into();
+        assert_eq!(cache.get(&key(&page, 0)).unwrap().key.page_id, "new");
+        insert(&mut cache, &page, rect(2));
+        assert!(cache.get(&key(&page, 4)).is_none());
+        cache.forget_revision(1);
+        assert_eq!(cache.keys().count(), 2);
+        assert_eq!(cache.bytes(), 128);
+        insert(
+            &mut cache,
+            &page,
+            Rect {
+                x: 0,
+                y: 0,
+                width: 8,
+                height: 8,
+            },
+        );
+        assert_eq!(cache.bytes(), 128);
+        assert!(cache.get(&key(&page, 0)).is_some());
+        cache.forget_revision(2);
+        assert_eq!(cache.bytes(), 0);
+        assert_eq!(cache.keys().count(), 0);
+    }
+
+    #[test]
     fn distinct_tile_misses_share_raster_across_revision_and_page_identity() {
         let mut cache = CachedPageRenderer::new(MockRenderer, 8, 4096);
         let page = page();
@@ -279,19 +446,14 @@ mod tests {
         assert_eq!(disabled.metrics.entries, 0);
     }
 
-    #[test]
-    fn ghostscript_renders_only_the_requested_area_above_the_byte_budget() {
+    fn oversized_pdf() -> (tempfile::NamedTempFile, PageRenderInput, Rect) {
         use lopdf::{Document, Object, Stream, dictionary};
-        use tex_render_gs::CliRenderer;
 
-        let Ok(program) = which::which("gs") else {
-            return;
-        };
         let mut pdf = Document::with_version("1.7");
         let pages = pdf.new_object_id();
         let contents = pdf.add_object(Stream::new(
             dictionary! {},
-            b"1 0 0 rg 64 32 64 64 re f".to_vec(),
+            b"1 0 0 rg 64 32 64 64 re f 0 0 1 rg 128 32 64 64 re f".to_vec(),
         ));
         let page_id = pdf.add_object(dictionary! {
             "Type" => "Page", "Parent" => pages, "Contents" => contents,
@@ -313,19 +475,28 @@ mod tests {
             pdf_path: file.path().display().to_string(),
             ..page()
         };
-        let mut cache = CachedPageRenderer::new(
-            CliRenderer {
-                program: program.display().to_string(),
-            },
-            FULL_PAGE_CACHE_ENTRY_BUDGET,
-            FULL_PAGE_CACHE_BYTE_BUDGET,
-        );
         let rect = Rect {
             x: 256,
             y: 4224,
             width: 256,
             height: 256,
         };
+        (file, page, rect)
+    }
+
+    #[test]
+    fn ghostscript_renders_only_the_requested_area_above_the_byte_budget() {
+        let Ok(program) = which::which("gs") else {
+            return;
+        };
+        let (_file, page, rect) = oversized_pdf();
+        let mut cache = CachedPageRenderer::new(
+            tex_render_gs::CliRenderer {
+                program: program.display().to_string(),
+            },
+            FULL_PAGE_CACHE_ENTRY_BUDGET,
+            FULL_PAGE_CACHE_BYTE_BUDGET,
+        );
         let tiles = cache.render_tiles(&page, 4.004, &[rect]).unwrap();
         assert_eq!(tiles[0].key.zoom_bucket, 400);
         assert_eq!(tiles[0].image.rgba.len(), 256 * 256 * 4);
@@ -345,6 +516,50 @@ mod tests {
         assert_eq!(metrics.oversized_bypasses, 1);
         assert_eq!(metrics.tiles_sliced, 1);
         assert_eq!((metrics.entries, metrics.bytes), (0, 0));
+    }
+
+    #[tokio::test]
+    async fn ghostscript_actor_reuses_moved_oversized_tiles_and_renders_only_new_neighbors() {
+        use crate::tests::{render_tiles_with_session, renderer_tile_test_state};
+
+        let Ok(program) = which::which("gs") else {
+            return;
+        };
+        let (_dir, state) = renderer_tile_test_state(crate::TileRendererConfig::GsCli {
+            program: program.display().to_string(),
+        });
+        let (_file, mut page, red) = oversized_pdf();
+        let blue = Rect {
+            x: 512,
+            ..red.clone()
+        };
+        let first = render_tiles_with_session(&state, &page, 4.0, vec![red.clone()]).await;
+        page.revision += 1;
+        page.page_id = "moved".into();
+        let second = render_tiles_with_session(&state, &page, 4.004, vec![blue.clone(), red]).await;
+        assert_eq!(first[0].image, second[1].image);
+        assert_eq!(
+            second[1].key,
+            tex_render_gs::tile_key("moved", "paint-a", 400, 1, 16)
+        );
+        let [blue_tile, red_tile] = &second[..] else {
+            panic!("expected two tiles")
+        };
+        for (tile, color) in [(blue_tile, [0, 0, 255, 255]), (red_tile, [255, 0, 0, 255])] {
+            assert_eq!(tile.image.rgba.len(), 256 * 256 * 4);
+            assert!(tile.image.rgba.chunks_exact(4).all(|pixel| pixel == color));
+        }
+        let third = render_tiles_with_session(&state, &page, 4.0, vec![blue]).await;
+        assert_eq!(&third[0], blue_tile);
+        let snapshot = crate::render_session_metrics_snapshot(&state).await;
+        assert_eq!(snapshot.full_page_raster.entries, 0);
+        assert_eq!(snapshot.full_page_raster.region_invocations, 2);
+        assert_eq!(
+            snapshot.full_page_raster.region_pixels_rasterized,
+            2 * 260 * 260
+        );
+        assert_eq!(snapshot.full_page_raster.tiles_sliced, 2);
+        assert_eq!(snapshot.tile_cache_bytes, 2 * 256 * 256 * 4);
     }
 
     #[test]
