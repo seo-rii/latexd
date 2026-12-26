@@ -53,3 +53,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 unicode-normalization = "0.1"
 which = "8.0"
 proptest = "1.9"
+
+# Keep symbol names for native tooling and debug builds. The shipped WASI
+# module only needs its public exports, not the optional function name table.
+[profile.release.package.latexd-wasi]
+strip = "symbols"

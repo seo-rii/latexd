@@ -39,6 +39,8 @@ The build compiles the lightweight binding in `crates/latexd-wasm` and the
 memfs compiler process in `crates/latexd-wasi`. Install Rust's
 `wasm32-unknown-unknown` and `wasm32-wasip1` targets plus `wasm-pack` before
 building locally.
+The release profile strips symbol names from `latexd-wasi` before measuring
+and publishing the module. Use a debug build for named Rust stack frames.
 The Rust daemon serves that output by default, or a custom directory via
 `LATEXD_VIEWER_DIST`.
 

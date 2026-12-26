@@ -9,6 +9,7 @@ const repoRoot = path.resolve(webRoot, "..");
 await new Promise((resolve, reject) => {
   const child = spawn("cargo", [
     "build",
+    "--locked",
     "--manifest-path",
     path.join(repoRoot, "Cargo.toml"),
     "--package",
