@@ -23,6 +23,7 @@ enum ServerMsg {
         pdf_url: String,
         page_ids: Vec<String>,
         page_artifacts: Vec<PagePreviewArtifact>,
+        page_anchors: BTreeMap<String, PageAnchors>,
         ops: Vec<PagePatchOp>,
         source_snapshot: Vec<SourceSnapshotFile>,
         render_ir_artifacts: Option<RenderIrArtifactUrls>,
@@ -115,6 +116,31 @@ published preview, and reserves a revision beyond all existing build directories
 missing/corrupt manifest or missing referenced artifact causes a clean preview rebuild;
 old revision ids are still not reused. The published manifest is a GC root independently
 of the recent-revision retention window.
+
+### Keeping the selected page across edits
+
+`PreviewCommitted` and `GET /api/state` carry the same optional `page_anchors` map.
+Each key is a current `page_id`. Its value has two arrays of opaque strings,
+`labels` and `sources`. The native internal compiler builds these hints from the
+current display lists, even when a previous revision owns the PDF and SVG.
+Page IDs, artifact URLs and tile cache keys retain their existing meanings.
+
+* Labels come from named destinations emitted on the page.
+* Source hints identify the file path and trimmed original line at the start of
+  a text or image operation's primary file span. Inserting lines above it leaves
+  this key unchanged. Renaming the file or editing that line can change it.
+* Hints shared by multiple pages are discarded before sampling. Each page
+  carries at most eight distinct keys of each kind. The compiler omits empty
+  entries and omits the map entirely for previews without hints, including
+  native external PDF previews. Older manifests remain readable.
+
+The viewer compares the selected page of the last applied preview with the
+complete incoming page list. It chooses the unique page with the most shared
+labels, using shared source lines to break ties or find unlabeled pages. When
+the best score is tied or zero, it tries a surviving page ID, a replacement
+from the patch, then a surviving neighbor or a clamped page number. The same
+matching rules apply after reconnect, when no patch is available. Only the
+complete manifest supplies the displayed artifact URLs.
 
 ### `BuildFinished`
 

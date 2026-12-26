@@ -12,14 +12,16 @@ The September 2026 review follow-up adds focused native and viewer contracts:
 | `artifact_lifetime` | 20 actual internal edits with a stable tail and GC; fresh compiler drivers; cold artifact HTTP lookups; missing PDF/SVG recovery; eventual unreferenced-owner collection |
 | `input_revision` | 100 controlled external-compiler save races, with a second input read after the edit; only final revisions publish; captured hashes/source text; native multi-file continuation and clean-build equivalence |
 | `preview_revision` | Unpublished successful preamble change, failed follow-up, then undo and body edit reuse the published baseline and match a clean build |
+| `vm_materialization_preserves_forced_page_breaks_and_label_offsets` and `vm_page_break_stays_delimited_before_a_rewritten_heading` in `tex-aux` | The VM receives all three forced page break commands. A following heading stays separate from the command, and rewrite spans preserve the original source positions. Text extraction still strips the commands. |
+| `page_anchors` | A page insertion plus a repaint moves a labeled section. A later comment edit refreshes source hints while keeping its PDF and SVG. Other cases cover repeated lines and labels, UTF-8 offsets, file identity and bounded sampling. |
 | `project_revision::tests` | Source/asset isolation, symlink materialization, cycle rejection, and recorded live absolute input rejection |
 | `raster_spec_tests` | Follow manifest URLs through the actual router and decode PNGs for tile sizes 128/256/512 and scales 1.234/1.236/0.104; grid edges, cache normalization, invalid inputs and budgets |
-| Viewer core | Applied-revision tile/source acceptance during pending/failed builds; stale response rejection; inserted/deleted/reordered/replaced page selection |
+| Viewer core and host | Applied-revision tile/source acceptance during pending/failed builds, stale response rejection, selection by label and source across atomic updates and resync, viewport position after reordering and SVG loading |
 
-Run native coverage with `cargo test -p latexd --lib`; filter by the names above
-for focused work. Run viewer coverage and type generation from `web` with
-`pnpm --filter @latexd/viewer-core test` and
-`pnpm --filter @latexd/viewer-core build`. The fake external compiler in the
+Run native coverage with
+`cargo test -p latexd -p tex-aux -p tex-checkpoint -p hmr-protocol --lib`.
+Filter by the names above for focused work. Run `pnpm test` from `web` for
+viewer core, host, client and type checks. The fake external compiler in the
 100-race test intentionally writes its input as the output artifact to isolate
 daemon revision behavior; it is not a TeX fidelity test. Native clean comparisons
 separately cover Document IR, page display lists, source maps and semantic aux.
@@ -27,7 +29,8 @@ separately cover Document IR, page display lists, source maps and semantic aux.
 Cold compiler/HTTP reconstruction checks disk ownership without an in-memory
 cache. `preview_persistence_real_build_failure_restart_serves_pdf_tiles_and_frozen_source`
 now also rebuilds daemon state after success and failure, restores the published
-manifest, and serves the same deferred PDF, tiles and captured source. Lease
+manifest, checks the recovered page anchors against the WebSocket commit,
+and serves the same deferred PDF, tiles and captured source. Lease
 regressions cover connected previews, queued/running render and export jobs,
 release and collection. Viewer commit tests reject mismatched patch bases and
 fetch current state after reconnect or a resynchronization response.
@@ -68,11 +71,15 @@ compile request. The last item measures the compiler driver; it does not claim
 the daemon's unchanged-save event skips execution. The insertion adds 32 display
 fractions; assertions require the actual renderer page count to increase and
 then decrease on deletion. Comment-only edits must keep clean paint unchanged.
+Since checkpoint epoch 7 the fixture's explicit `\newpage` commands also reach
+the VM alongside labels. Historical page counts and timings below describe the
+earlier workload, before forced breaks survived semantic aux processing.
 
 The oracle compares parsed RenderEvents and Document IR, output text and readset,
 ordered page draw operations and identities, semantic/concrete aux, source maps,
-display-list provenance, consumed source text, and diagnostics. JSON object key
-order and independently allocated absolute project mounts are normalized.
+logical page anchors, display-list provenance, consumed source text, and
+diagnostics. JSON object key order and independently allocated absolute
+project mounts are normalized.
 Source offsets, array order, glyph positions, labels, and resource identities
 remain exact. Paint is also compared with provenance separated out, while the
 complete display list remains part of the interaction comparison. PDF object

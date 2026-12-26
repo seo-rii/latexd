@@ -654,8 +654,10 @@ compatibility commands. The first implementation slice establishes these contrac
   referenced owner directories alive; unreferenced owners can be collected.
 - Viewer build notifications and displayed-preview responses use separate existing
   revision fields. Last-good tiles and source interactions work during pending or
-  failed builds. Page selection follows surviving IDs or explicit replacements,
-  and mounted updates preserve the selected page's local viewport offset.
+  failed builds. The native viewer matches page selections by emitted labels
+  and source lines across edits and reconnects. Surviving IDs and explicit
+  replacements provide fallbacks. Mounted updates preserve the selected
+  page's local viewport offset.
 - The native daemon copies project-local inputs into a private `ProjectRevision`.
   Hashes describe captured bytes; inputs are never re-hashed at completion to
   claim those later bytes were compiled. Namespace creation/deletion conservatively
@@ -675,8 +677,10 @@ These changes do not close the entire incremental lane. Snapshot acquisition
 currently copies the local project on each build; it is not an atomic filesystem
 transaction or a frozen system package/font tree. Recorded absolute live-project
 inputs are rejected, and custom compilers must honor the supplied snapshot root.
-Resolver-level negative readsets, engine environment identity, and independent
-logical/source page anchors remain open. The new regressions are described in
+Resolver-level negative readsets and engine environment identity remain open.
+The [page hints](./hmr-protocol.md#keeping-the-selected-page-across-edits)
+are limited to the native internal compiler. Repeated content and complete
+rewrites can leave no unique match. The regressions are described in
 [`testing-strategy.md`](./testing-strategy.md#revision-correctness-regressions).
 
 The follow-up now adds an atomic `PreviewCommitted` transaction with explicit
@@ -765,7 +769,7 @@ multi-stage plan remains open where the following evidence is still missing:
 
 | Review area | Implemented boundary | Remaining exit condition |
 | --- | --- | --- |
-| Phase 0: revision/artifact correctness | Captured project inputs, consumed hashes, last-good publication, persisted artifact ownership, GC leases, canonical raster geometry, page-ID anchoring | Resolver/environment snapshot identity and source-based logical anchors independent of paint |
+| Phase 0: revision/artifact correctness | Captured project inputs, consumed hashes, last-good publication, persisted artifact ownership, GC leases, canonical raster geometry, label and source anchors for internal previews | Resolver/environment snapshot identity and source anchoring for external PDFs |
 | Phase 1: common result and measurement | Native external PDF page adapter, deferred whole-PDF export, debug artifacts excluded from live preview, separate execution/output/raster counters | Browser edit-to-visible traces and a frozen engine/profile corpus |
 | Phase 2: execution core selection | Reproducible local pdfTeX format/effect probe alongside the current internal engine | 20–30 representative full documents, required continuation hooks, frozen package/font environment and final engine decision |
 | Phase 3: execution/shipout authority | Executed label anchors and actual display-page authority for aux page numbers | Eliminate authoritative source scanning; execute selected real kernel/class/packages |
@@ -775,7 +779,10 @@ multi-stage plan remains open where the following evidence is still missing:
 | Phase 7: compatibility/operations | Worker isolation/cancellation, bounded corpus extraction, restart recovery | Persistent library session, deployment isolation, representative holdout fidelity and latency gates |
 
 The aux convergence loop now derives label pages from actual production display
-pages and executed named destinations. It still pays legacy metadata layout
+pages and executed named destinations. VM materialization preserves
+`\newpage`, `\clearpage` and `\cleardoublepage` in documents that require aux
+processing. Checkpoint epoch 7 invalidates cached input positions and event
+prefixes from before this change. The loop still pays legacy metadata layout
 costs, which are measured separately. Removing discarded legacy PDF encoding
 is an export reduction, not skipped TeX execution. The scanner/VM dual path and
 approximate internal semantic coverage remain explicit limitations.
