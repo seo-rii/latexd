@@ -6011,6 +6011,10 @@ mod tests {
             input.pdf_path,
             build_root.join("rev-1/pages/stable.pdf").as_str()
         );
+        // The cold lookup enqueues an attachment that pins revision 20 and
+        // its owner. Wait for the renderer to consume it before testing GC.
+        let attached = render_session_metrics_snapshot(&state).await;
+        assert_eq!(attached.attached_live_page_count, 1);
         let router = build_router(state);
         for (extension, expected) in [
             ("pdf", b"%PDF-stable".as_slice()),

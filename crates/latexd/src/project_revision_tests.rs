@@ -389,15 +389,38 @@ fi
             load_revision_source_texts(&build_root, final_rev).await[Utf8Path::new("main.tex")],
             final_source
         );
-        while let Ok(event) = received.try_recv() {
-            if let ServerMsg::PreviewCommitted {
-                new_preview_rev: rev,
-                ..
-            } = event
-            {
-                assert_eq!(rev, final_rev);
+        // The live state becomes visible before the renderer attachment and
+        // broadcast. Drain through this build's completion so a late commit
+        // cannot escape the assertion or spill into the next iteration.
+        timeout(Duration::from_secs(10), async {
+            let mut committed = None;
+            loop {
+                match received.recv().await.unwrap() {
+                    ServerMsg::PreviewCommitted {
+                        base_preview_rev,
+                        new_preview_rev,
+                        page_anchors,
+                        ..
+                    } => {
+                        assert_eq!(base_preview_rev, iteration * 2);
+                        assert_eq!(new_preview_rev, final_rev);
+                        assert!(
+                            page_anchors.is_empty(),
+                            "external compiler has no source hints"
+                        );
+                        assert!(committed.replace(new_preview_rev).is_none());
+                    }
+                    ServerMsg::BuildFinished { rev, success } if rev == final_rev => {
+                        assert!(success);
+                        assert_eq!(committed, Some(final_rev));
+                        break;
+                    }
+                    _ => {}
+                }
             }
-        }
+        })
+        .await
+        .expect("latest save committed exactly once before build completion");
     }
     // Old preview source reads remain bound to their revision after another save.
     fs::write(root.join("main.tex"), "not yet compiled").unwrap();
