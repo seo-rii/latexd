@@ -1047,6 +1047,14 @@ enum ConditionalState {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ConditionalDelimiter {
+    If,
+    Or,
+    Else,
+    Fi,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct MuGlueExpressionV1 {
     base_scaled: i32,
     has_unsupported_components: bool,
@@ -21973,24 +21981,13 @@ impl<'i> Vm<'i> {
                 let mut condition_tokens = Vec::new();
                 let mut depth = 0;
                 while let Some(token) = self.pop_next_token(queue) {
-                    match token.kind {
-                        TokenKind::ControlSequence { name } => {
-                            let name = self.interner.resolve(name).unwrap_or("");
-                            if self.is_fi_delimited_conditional_name(name) {
-                                depth += 1;
-                                condition_tokens.push(token);
-                            } else if name == "fi" {
-                                if depth <= 1 {
-                                    break;
-                                }
-                                depth -= 1;
-                                condition_tokens.push(token);
-                            } else {
-                                condition_tokens.push(token);
-                            }
-                        }
-                        _ => condition_tokens.push(token),
+                    match self.conditional_delimiter(&token) {
+                        Some(ConditionalDelimiter::If) => depth += 1,
+                        Some(ConditionalDelimiter::Fi) if depth <= 1 => break,
+                        Some(ConditionalDelimiter::Fi) => depth -= 1,
+                        _ => {}
                     }
+                    condition_tokens.push(token);
                 }
                 let Some(body) = self.read_balanced_group(queue) else {
                     return;
@@ -22335,18 +22332,12 @@ impl<'i> Vm<'i> {
                 let mut else_branch = None;
                 let mut in_else = false;
                 while let Some(token) = self.pop_next_token(queue) {
-                    let control_name = match token.kind.clone() {
-                        TokenKind::ControlSequence { name } => {
-                            Some(self.interner.resolve(name).unwrap_or("").to_string())
-                        }
-                        TokenKind::Character { .. } => None,
-                    };
-                    match control_name.as_deref() {
-                        Some(name) if self.is_fi_delimited_conditional_name(name) => {
+                    match self.conditional_delimiter(&token) {
+                        Some(ConditionalDelimiter::If) => {
                             depth += 1;
                             current.push(token);
                         }
-                        Some("fi") if depth == 0 => {
+                        Some(ConditionalDelimiter::Fi) if depth == 0 => {
                             if in_else {
                                 else_branch = Some(current);
                             } else {
@@ -22354,15 +22345,15 @@ impl<'i> Vm<'i> {
                             }
                             break;
                         }
-                        Some("fi") => {
+                        Some(ConditionalDelimiter::Fi) => {
                             depth -= 1;
                             current.push(token);
                         }
-                        Some("or") if depth == 0 && !in_else => {
+                        Some(ConditionalDelimiter::Or) if depth == 0 && !in_else => {
                             branches.push(current);
                             current = Vec::new();
                         }
-                        Some("else") if depth == 0 && !in_else => {
+                        Some(ConditionalDelimiter::Else) if depth == 0 && !in_else => {
                             branches.push(current);
                             current = Vec::new();
                             in_else = true;
@@ -23783,6 +23774,12 @@ impl<'i> Vm<'i> {
                 };
                 self.skip_optional_spaces(queue);
                 self.start_conditional(result, source_offset_utf8, queue);
+            }
+            Primitive::Or => {
+                self.diagnostics.push(VmDiagnostic {
+                    kind: VmDiagnosticKind::ExplicitError,
+                    detail: r"extra \or outside \ifcase".to_string(),
+                });
             }
             Primitive::Else => {
                 if self.conditionals.pop() == Some(ConditionalState::ThenExecuted) {
@@ -27350,28 +27347,39 @@ impl<'i> Vm<'i> {
         self.record_suppressed_source_range(source_start_utf8, self.last_token_end_utf8);
     }
 
-    fn is_fi_delimited_conditional_name(&self, name: &str) -> bool {
-        matches!(
-            self.lookup_meaning(name)
-                .or_else(|| builtin_primitive(name).map(Meaning::Primitive)),
-            Some(Meaning::Primitive(
-                Primitive::IfTrue
-                    | Primitive::IfFalse
-                    | Primitive::IfEof
-                    | Primitive::IfInAt
-                    | Primitive::IfTempSwa
-                    | Primitive::IfFilesw
-                    | Primitive::IfCsName
-                    | Primitive::IfChar
-                    | Primitive::IfOdd
-                    | Primitive::IfCat
-                    | Primitive::IfCase
-                    | Primitive::IfDefined
-                    | Primitive::IfX
-                    | Primitive::IfNum
-                    | Primitive::IfDim
-            ))
-        )
+    // TeX scans skipped text without macro expansion. A \let alias carries
+    // the primitive's meaning, but a macro that shadows a delimiter does not.
+    fn conditional_delimiter(&self, token: &Token) -> Option<ConditionalDelimiter> {
+        let TokenKind::ControlSequence { name } = token.kind else {
+            return None;
+        };
+        let name = self.interner.resolve(name)?;
+        let primitive = match self.eqtb.control_sequence(name) {
+            Some(Meaning::Primitive(primitive)) => *primitive,
+            Some(_) => return None,
+            None => builtin_primitive(name)?,
+        };
+        match primitive {
+            Primitive::IfTrue
+            | Primitive::IfFalse
+            | Primitive::IfEof
+            | Primitive::IfInAt
+            | Primitive::IfTempSwa
+            | Primitive::IfFilesw
+            | Primitive::IfCsName
+            | Primitive::IfChar
+            | Primitive::IfOdd
+            | Primitive::IfCat
+            | Primitive::IfCase
+            | Primitive::IfDefined
+            | Primitive::IfX
+            | Primitive::IfNum
+            | Primitive::IfDim => Some(ConditionalDelimiter::If),
+            Primitive::Or => Some(ConditionalDelimiter::Or),
+            Primitive::Else => Some(ConditionalDelimiter::Else),
+            Primitive::Fi => Some(ConditionalDelimiter::Fi),
+            _ => None,
+        }
     }
 
     fn skip_to_else_or_fi(&mut self, queue: &mut VecDeque<QueueItem>) -> bool {
@@ -27381,14 +27389,11 @@ impl<'i> Vm<'i> {
                 self.reject_outer_conditional_skip(queue, token, &outer_name);
                 return false;
             }
-            let TokenKind::ControlSequence { name } = token.kind else {
-                continue;
-            };
-            match self.interner.resolve(name).unwrap_or("") {
-                name if self.is_fi_delimited_conditional_name(name) => depth += 1,
-                "fi" if depth == 0 => return false,
-                "fi" => depth -= 1,
-                "else" if depth == 0 => return true,
+            match self.conditional_delimiter(&token) {
+                Some(ConditionalDelimiter::If) => depth += 1,
+                Some(ConditionalDelimiter::Fi) if depth == 0 => return false,
+                Some(ConditionalDelimiter::Fi) => depth -= 1,
+                Some(ConditionalDelimiter::Else) if depth == 0 => return true,
                 _ => {}
             }
         }
@@ -27403,13 +27408,10 @@ impl<'i> Vm<'i> {
                 self.reject_outer_conditional_skip(queue, token, &outer_name);
                 return;
             }
-            let TokenKind::ControlSequence { name } = token.kind else {
-                continue;
-            };
-            match self.interner.resolve(name).unwrap_or("") {
-                name if self.is_fi_delimited_conditional_name(name) => depth += 1,
-                "fi" if depth == 0 => break,
-                "fi" => depth -= 1,
+            match self.conditional_delimiter(&token) {
+                Some(ConditionalDelimiter::If) => depth += 1,
+                Some(ConditionalDelimiter::Fi) if depth == 0 => break,
+                Some(ConditionalDelimiter::Fi) => depth -= 1,
                 _ => {}
             }
         }
@@ -27973,8 +27975,11 @@ fn builtin_primitive(name: &str) -> Option<Primitive> {
         "ifx" => Some(Primitive::IfX),
         "ifnum" => Some(Primitive::IfNum),
         "ifdim" => Some(Primitive::IfDim),
+        "or" => Some(Primitive::Or),
         "else" => Some(Primitive::Else),
-        "fi" => Some(Primitive::Fi),
+        // The built-in \loop implements plain TeX's \let\repeat=\fi.
+        // An executing loop still reads its literal \repeat delimiter.
+        "fi" | "repeat" => Some(Primitive::Fi),
         "count" => Some(Primitive::Count),
         "dimen" => Some(Primitive::Dimen),
         "skip" => Some(Primitive::Skip),
@@ -28500,6 +28505,7 @@ fn primitive_name(primitive: Primitive) -> &'static str {
         Primitive::IfX => "ifx",
         Primitive::IfNum => "ifnum",
         Primitive::IfDim => "ifdim",
+        Primitive::Or => "or",
         Primitive::Else => "else",
         Primitive::Fi => "fi",
         Primitive::Count => "count",
@@ -37987,6 +37993,44 @@ mod tests {
 
         assert_eq!(outcome.output, "D");
         assert!(outcome.diagnostics.is_empty());
+    }
+
+    #[test]
+    fn conditional_skip_balances_loops_in_inactive_package_definitions() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.set_entry_source_path("main.tex");
+        vm.enable_render_event_capture();
+        vm.mount_file(
+            "draft.sty",
+            r"\iftrue\else\def\unused{\loop\ifnum1<2\repeat\loop\ifnum3>2\repeat}\fi",
+        );
+        let outcome = vm.run_plain(r"\usepackage{draft}\begin{document}Visible\end{document}");
+
+        assert!(outcome.output.contains("Visible"), "{:?}", outcome.output);
+        assert!(outcome.render_events.iter().any(|event| matches!(
+            &event.event,
+            RenderEvent::Text(text) if text.text == "Visible"
+        )));
+    }
+
+    #[test]
+    fn conditional_skip_respects_let_aliases_and_local_redefinitions() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        let outcome = vm.run_plain(concat!(
+            r"\let\finish=\fi\let\otherwise=\else\let\branch=\or\let\test=\iftrue",
+            r"\iffalse\test X\finish\otherwise A\finish",
+            r"\iftrue B\otherwise\ifnum1<2\repeat\finish",
+            r"\ifcase1 \test X\finish\branch C\otherwise X\finish",
+            r"{\def\fi{}\def\else{}\def\or{}\def\repeat{}",
+            r"\iffalse\else X\fi X\repeat X\otherwise D\finish",
+            r"\ifcase1 \or X\branch E\finish}",
+            r"\iffalse\loop\ifnum1<2\repeat\else F\fi",
+        ));
+
+        assert_eq!(outcome.output, "ABCDEF");
+        assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
     }
 
     #[test]

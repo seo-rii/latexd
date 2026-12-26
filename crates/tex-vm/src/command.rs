@@ -387,6 +387,7 @@ pub(crate) enum Primitive {
     IfX,
     IfNum,
     IfDim,
+    Or,
     Else,
     Fi,
     Count,
