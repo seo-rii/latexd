@@ -152,10 +152,12 @@ sheet pairs.
 The viewer compares the selected page of the last applied preview with the
 complete incoming page list. It chooses the unique page with the most shared
 labels, using shared source lines to break ties or find unlabeled pages. When
-the best score is tied or zero, it tries a surviving page ID, a replacement
-from the patch, then a surviving neighbor or a clamped page number. The same
-matching rules apply after reconnect, when no patch is available. Only the
-complete manifest supplies the displayed artifact URLs.
+the best score is tied or zero, it tries a surviving page ID, then a patch
+replacement. A reconnect or skipped build can leave the viewer without a
+patch. If the page count is unchanged and only the selected slot has a new
+ID, the viewer keeps that slot. Otherwise it tries a surviving neighbor or
+clamps the page number to the new range. Only the complete manifest supplies
+the displayed artifact URLs.
 
 ### `BuildFinished`
 

@@ -100,6 +100,39 @@ test("a temporary duplicate ID cannot redirect the selected page's replacement",
   assert.equal(next.currentPage, 1);
 });
 
+test("a skipped build or resync keeps the single edited page in view without a patch", () => {
+  const original = reduce(initialState, commit(0, 1, ["a", "b", "c"]));
+  for (const page of [1, 2, 3]) {
+    const state = reduce(original, { type: "ui_page_changed", page });
+    const ids = ["a", "b", "c"];
+    ids[page - 1] = "edited";
+    const message = commit(1, 3, ids);
+    const next = reduce(state, message);
+    assert.equal(next.currentPage, page);
+    const resynced = reduce(state, { type: "ui_preview_snapshot", snapshot: {
+      ...message, current_rev: 3, last_applied_rev: 3
+    } });
+    assert.equal(resynced.currentPage, page);
+  }
+});
+
+test("a single changed position cannot override a source anchor or explicit deletion", () => {
+  const state = reduce(initialState, {
+    ...commit(0, 1), page_anchors: { a: { labels: ["section"], sources: [] } }
+  });
+  const moved = reduce(state, {
+    ...commit(1, 3, ["edited", "b"]),
+    page_anchors: { b: { labels: ["section"], sources: [] } }
+  });
+  assert.equal(moved.currentPage, 2);
+  const deleted = reduce(state, commit(1, 2, ["edited", "b"], [
+    { op: "delete_page", index: 0 },
+    { op: "insert_page", index: 0, page_id: "edited", pdf_url: "/edited.pdf" }
+  ]));
+  assert.equal(deleted.currentPage, 2);
+  assert.equal(reduce(state, commit(1, 3, ["new", "b", "extra"])).currentPage, 2);
+});
+
 test("without a surviving ID the explicit replacement is used, with authoritative manifest URLs", () => {
   let state = reduce(initialState, commit(0, 1));
   state = reduce(state, {

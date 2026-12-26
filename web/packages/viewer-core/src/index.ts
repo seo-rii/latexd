@@ -245,6 +245,14 @@ function manifestPages(state, manifest, replacementPageId = null) {
   }));
   const pageIds = pages.length > 0 ? pages.map((page) => page.pageId) : manifest.page_ids ?? [];
   const pageAnchors = manifest.page_anchors ?? {};
+  // Snapshots and commits spanning a skipped build have no patch. If only
+  // the selected slot changed, treat it like a replacement so editing the
+  // last unique line on that page doesn't scroll to a surviving neighbor.
+  const selected = state.currentPage - 1;
+  if (!manifest.ops?.length && pageIds.length === state.pageIds.length
+    && pageIds.every((id, index) => index === selected || id === state.pageIds[index])) {
+    replacementPageId = pageIds[selected];
+  }
   return {
     pages, pageIds, pageAnchors,
     currentPage: reanchorCurrentPage(state, pageIds, replacementPageId, pageAnchors)
