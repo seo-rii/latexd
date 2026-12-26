@@ -111,7 +111,7 @@ def build_case_source(case_id: str, owner: str) -> str:
         lines.extend(
             [
                 r"\dimen2=1.25pt",
-                f"{target}=\dimen2",
+                rf"{target}=\dimen2",
                 _observation("internal", rf"\number{target}"),
                 rf"\dimen4=\the{target}",
                 _observation("the", r"\number\dimen4"),
@@ -126,7 +126,7 @@ def build_case_source(case_id: str, owner: str) -> str:
         lines.extend(
             [
                 r"\dimen2=1.25pt",
-                f"{target}=\dimexpr\dimen2+.5pt\relax",
+                rf"{target}=\dimexpr\dimen2+.5pt\relax",
                 _observation("value", rf"\number{target}"),
                 _observation("sentinel", "1"),
             ]
@@ -239,7 +239,7 @@ def build_case_source(case_id: str, owner: str) -> str:
         lines.extend(
             [
                 f"{target}=1pt",
-                f"{target}=2qu\relax",
+                rf"{target}=2qu\relax",
                 _observation("value", rf"\number{target}"),
                 _observation("sentinel", "1"),
             ]
@@ -419,7 +419,8 @@ def _collect_case_results(
             with tempfile.TemporaryDirectory(prefix="latexd-hangindent-oracle-") as temp:
                 root = Path(temp)
                 source_path = root / "probe.tex"
-                source_path.write_text(source, encoding="utf-8")
+                # Keep the engine input identical to the recorded source hash on Windows.
+                source_path.write_bytes(source.encode("utf-8"))
                 completed = subprocess.run(
                     [engine, "-ini", "-interaction=nonstopmode", source_path.name],
                     cwd=root,

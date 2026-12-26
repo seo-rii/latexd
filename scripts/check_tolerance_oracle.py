@@ -205,7 +205,7 @@ def _run_tex_source(engine: str, source: str) -> subprocess.CompletedProcess[str
     with tempfile.TemporaryDirectory(prefix="latexd-tolerance-oracle-") as temp:
         root = Path(temp)
         source_path = root / "probe.tex"
-        source_path.write_text(source, encoding="utf-8")
+        source_path.write_bytes(source.encode("utf-8"))
         return subprocess.run(
             [engine, "-ini", "-interaction=nonstopmode", source_path.name],
             cwd=root,

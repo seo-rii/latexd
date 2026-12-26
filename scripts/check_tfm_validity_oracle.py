@@ -952,7 +952,7 @@ def _run_native_case(
     with tempfile.TemporaryDirectory(prefix="latexd-tfm-validity-oracle-") as temp:
         root = Path(temp)
         (root / "latexdprobe.tfm").write_bytes(mutated)
-        (root / "probe.tex").write_text(source, encoding="utf-8")
+        (root / "probe.tex").write_bytes(source.encode("utf-8"))
         process_environment["TEXFONTS"] = f"{root}{os.pathsep}"
         completed = subprocess.run(
             [engine, "-ini", "-interaction=nonstopmode", "probe.tex"],

@@ -422,7 +422,7 @@ def _collect_case_results(
         with tempfile.TemporaryDirectory(prefix="latexd-scan-context-oracle-") as temp:
             root = Path(temp)
             source_path = root / "probe.tex"
-            source_path.write_text(source, encoding="utf-8")
+            source_path.write_bytes(source.encode("utf-8"))
             completed = subprocess.run(
                 [engine, "-ini", "-interaction=nonstopmode", source_path.name],
                 cwd=root,

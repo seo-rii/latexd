@@ -1,14 +1,17 @@
 import hashlib
 import json
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from scripts.check_hangindent_oracle import (
     CASE_SPECS,
     EXPECTED_CASE_RESULTS,
     PLANNED_SOURCE_ACTIVATION_SET,
+    build_case_source,
     main,
     parse_observations,
     run_oracle,
@@ -17,6 +20,33 @@ from scripts.check_hangindent_oracle import (
 
 
 class HangIndentOracleTests(unittest.TestCase):
+    def test_dimension_probes_preserve_literal_tex_control_sequences(self) -> None:
+        assignments = {
+            "internal_and_query": r"=\dimen2",
+            "dimexpr_unavailable": r"=\dimexpr\dimen2+.5pt\relax",
+            "illegal_unit": r"=2qu\relax",
+        }
+        for owner in ("hangindent", "dimen0"):
+            for case_id, suffix in assignments.items():
+                with self.subTest(owner=owner, case_id=case_id):
+                    source = build_case_source(case_id, owner)
+                    self.assertIn("\\" + owner + suffix, source.split("\n"))
+
+    def test_source_digest_covers_the_exact_bytes_passed_to_the_engine(self) -> None:
+        probes = []
+
+        def read_probe(command, *, cwd, **kwargs):
+            probes.append((cwd / command[-1]).read_bytes())
+            return subprocess.CompletedProcess(command, 0, stdout="")
+
+        with patch("scripts.check_hangindent_oracle.subprocess.run", side_effect=read_probe):
+            results = run_oracle("pdftex")
+        recorded = [result for owners in results.values() for result in owners.values()]
+        self.assertEqual(len(probes), len(CASE_SPECS) * 2)
+        for probe, result in zip(probes, recorded, strict=True):
+            self.assertNotRegex(probe, rb"[\x00-\x09\x0b-\x1f]")
+            self.assertEqual(hashlib.sha256(probe).hexdigest(), result["source_sha256"])
+
     def test_ci_runs_policy_test_and_native_oracle_after_tex_install(self) -> None:
         workflow = (Path(__file__).parents[2] / ".github/workflows/ci.yml").read_text(
             encoding="utf-8"
