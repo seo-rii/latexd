@@ -48,6 +48,7 @@ async fn publish(build_root: &Utf8Path, rev: u64, outcome: &CompileOutcome) {
             .collect(),
         outcome.page_artifacts.clone(),
     );
+    live.snapshot.page_anchors = outcome.page_anchors.clone();
     crate::preview_persistence::prepare(build_root, &live)
         .await
         .unwrap()
@@ -74,6 +75,7 @@ async fn compare_pair(
     assert_eq!(preview.diagnostics, clean.diagnostics);
     assert_eq!(preview.dep_trace, clean.dep_trace);
     assert_eq!(preview.page_metadata, clean.page_metadata);
+    assert_eq!(preview.page_anchors, clean.page_anchors);
     let preview_dir = build_root.join(format!("rev-{rev}"));
     let clean_dir = clean_root.join("rev-1");
     for name in [
@@ -131,6 +133,53 @@ async fn compare_pair(
         json!({"rev":rev,"preview":preview_meta["trace"],"eager_clean":clean_meta["trace"]});
     fs::remove_dir_all(clean_root).unwrap();
     (preview, observation)
+}
+
+#[tokio::test]
+async fn page_anchors_follow_repainted_pages_and_refresh_on_artifact_reuse() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = Utf8Path::from_path(temp.path()).unwrap();
+    let build_root = root.join(".latexd/live");
+    let source = r"\documentclass{article}
+\begin{document}
+Opening.
+\newpage\section{Selected}\label{selected}
+Stable paragraph.
+
+Version one.% original
+\end{document}";
+    fs::write(root.join("main.tex"), source).unwrap();
+    let (first, _) = compare_pair(root, &build_root, 1, 0).await;
+    publish(&build_root, 1, &first).await;
+    assert_eq!(first.page_artifacts.len(), 2);
+    let old_id = &first.page_artifacts[1].page_id;
+    let old = &first.page_anchors[old_id];
+    assert_eq!(old.labels.len(), 1);
+    assert!(!old.sources.is_empty());
+
+    let moved = source
+        .replace("Opening.", "Opening.\n\\newpage\nInserted.")
+        .replace("Version one.", "Version two.");
+    fs::write(root.join("main.tex"), &moved).unwrap();
+    let (second, _) = compare_pair(root, &build_root, 2, 1).await;
+    publish(&build_root, 2, &second).await;
+    assert_eq!(second.page_artifacts.len(), 3);
+    let new_id = &second.page_artifacts[2].page_id;
+    assert_ne!(new_id, old_id);
+    let new = &second.page_anchors[new_id];
+    assert_eq!(new.labels, old.labels);
+    assert!(new.sources.iter().any(|key| old.sources.contains(key)));
+
+    // Only the source line changes. The PDF must still belong to revision 2.
+    fs::write(
+        root.join("main.tex"),
+        moved.replace("% original", "% updated"),
+    )
+    .unwrap();
+    let (third, _) = compare_pair(root, &build_root, 3, 2).await;
+    assert_eq!(third.page_artifacts, second.page_artifacts);
+    assert_eq!(third.page_anchors[new_id].labels, new.labels);
+    assert_ne!(third.page_anchors[new_id].sources, new.sources);
 }
 
 #[tokio::test]

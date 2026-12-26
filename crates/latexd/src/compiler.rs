@@ -8,7 +8,7 @@ use std::{
 
 use anyhow::Context;
 use camino::{Utf8Path, Utf8PathBuf};
-use hmr_protocol::{Diagnostic, DiagnosticLevel, PagePatchOp, PagePreviewArtifact};
+use hmr_protocol::{Diagnostic, DiagnosticLevel, PageAnchors, PagePatchOp, PagePreviewArtifact};
 use tex_aux::{
     MaterializedProject, MaterializedRewriteSpan, PageSourceSlice, SemanticAux, SourceSpan,
     derive_semantic_aux, derive_semantic_aux_index, materialize_project_for_vm,
@@ -83,6 +83,7 @@ pub struct CompileOutcome {
     /// Authoritative presentation pages derived from `PageDisplayList`.
     pub renderer_page_metadata: Vec<PageArtifactMeta>,
     pub page_artifacts: Vec<PagePreviewArtifact>,
+    pub page_anchors: BTreeMap<String, PageAnchors>,
     pub reused_checkpoint_id: Option<String>,
     pub unchanged_tail: Option<UnchangedTail>,
     pub page_patches: Vec<PagePatchOp>,
@@ -2479,6 +2480,11 @@ impl CompilerDriver {
                 &page_pdf_paths,
                 request.rev,
             );
+            // A reused PDF can have different provenance in this revision.
+            let page_anchors = crate::page_anchors::collect(
+                &render_ir_capture.page_display_lists,
+                &render_ir_capture.source_files,
+            );
             let renderer_tail = previous_renderer_revision.and_then(|rev| {
                 renderer_unchanged_tail(rev, &previous_renderer_pages, &renderer_state.pages)
             });
@@ -3166,6 +3172,7 @@ impl CompilerDriver {
                 diagnostics: internal_diagnostics,
                 dep_trace: DepTrace::from_inputs(tracked_inputs),
                 page_artifacts,
+                page_anchors,
                 page_metadata: execution_page_metadata,
                 renderer_page_metadata: page_metadata,
                 reused_checkpoint_id,
@@ -3562,6 +3569,7 @@ impl CompilerDriver {
             diagnostics,
             dep_trace,
             page_artifacts,
+            page_anchors: BTreeMap::new(),
             page_metadata: Vec::new(),
             renderer_page_metadata,
             reused_checkpoint_id: None,

@@ -5,6 +5,7 @@ pub mod compiler;
 mod external_pages;
 #[cfg(test)]
 mod mutation_differential_tests;
+mod page_anchors;
 mod pdf_export;
 mod prepared_asset_cache;
 mod preview_leases;
@@ -40,7 +41,8 @@ use axum::{
 };
 use camino::{Utf8Path, Utf8PathBuf};
 use hmr_protocol::{
-    ClientMsg, Diagnostic, DiagnosticLevel, PagePreviewArtifact, ServerMsg, SourceSnapshotFile,
+    ClientMsg, Diagnostic, DiagnosticLevel, PageAnchors, PagePreviewArtifact, ServerMsg,
+    SourceSnapshotFile,
 };
 use notify::{RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
@@ -299,6 +301,8 @@ pub struct PreviewSnapshot {
     pub page_count: usize,
     pub page_ids: Vec<String>,
     pub page_artifacts: Vec<PagePreviewArtifact>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub page_anchors: BTreeMap<String, PageAnchors>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub render_ir_artifacts: Option<RenderIrArtifactUrls>,
     #[serde(default)]
@@ -921,6 +925,7 @@ impl PreviewSnapshot {
         self.page_count = page_count;
         self.page_ids = page_ids;
         self.page_artifacts = page_artifacts;
+        self.page_anchors.clear();
         self.diagnostics = diagnostics;
         self.building = false;
         self.last_build_succeeded = Some(true);
@@ -1517,6 +1522,7 @@ impl AppState {
                             .collect(),
                         outcome.page_artifacts.clone(),
                     );
+                    candidate.snapshot.page_anchors = outcome.page_anchors.clone();
                     candidate.snapshot.render_ir_artifacts = render_ir_artifacts.clone();
                     candidate.snapshot.source_snapshot = source_snapshot.clone();
                     candidate.snapshot.preview_protocol_version = 1;
@@ -1607,6 +1613,7 @@ impl AppState {
                             .map(|page| page.page_id.clone())
                             .collect(),
                         page_artifacts: outcome.page_artifacts.clone(),
+                        page_anchors: outcome.page_anchors,
                         ops: if rev.saturating_sub(1) == previous_preview_rev {
                             outcome.page_patches.clone()
                         } else {

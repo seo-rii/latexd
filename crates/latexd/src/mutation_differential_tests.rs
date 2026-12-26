@@ -87,8 +87,7 @@ impl FixtureState {
             ""
         };
         let inserted_page = if self.inserted_page {
-            // Exercise actual renderer pagination even when the mini-kernel
-            // does not emit a forced break for a source-level \newpage.
+            // Exercise natural overflow in addition to the explicit page breaks.
             format!(
                 "{}\nInserted content before the stable tail.\n",
                 r"\[\frac{x_1+x_2}{y_1+y_2}=z^2\]".repeat(32)
@@ -326,6 +325,7 @@ fn observe(
                         .collect(),
                     outcome.page_artifacts.clone(),
                 );
+                live.snapshot.page_anchors = outcome.page_anchors.clone();
                 publishable_preview = Some(live);
             }
             let display_list = read_json(&revision_dir.join("render-ir/page-display-list.json"))?;
@@ -361,6 +361,7 @@ fn observe(
             let sources = read_json(&revision_dir.join("sources.json"))?;
             let mut interaction = json!({
                 "syncmap": read_json(&revision_dir.join("page-syncmap.json"))?,
+                "page_anchors": outcome.page_anchors,
                 "display_list_with_sources": display_list,
                 "consumed_sources": sources.get("files"),
             });

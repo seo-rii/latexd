@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 pub type RevId = u64;
@@ -24,6 +26,14 @@ pub struct PagePreviewArtifact {
     pub pdf_url: String,
     #[serde(default)]
     pub svg_url: Option<String>,
+}
+
+/// Opaque selection hints unique to one page within an applied preview.
+/// Never use these as artifact identities or proof of unchanged output.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PageAnchors {
+    pub labels: Vec<String>,
+    pub sources: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,6 +89,8 @@ pub enum ServerMsg {
         pdf_url: String,
         page_ids: Vec<String>,
         page_artifacts: Vec<PagePreviewArtifact>,
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        page_anchors: BTreeMap<String, PageAnchors>,
         ops: Vec<PagePatchOp>,
         source_snapshot: Vec<SourceSnapshotFile>,
         render_ir_artifacts: Option<RenderIrArtifactUrls>,
@@ -132,8 +144,8 @@ pub enum ClientMsg {
 #[cfg(test)]
 mod tests {
     use super::{
-        ClientMsg, Diagnostic, DiagnosticLevel, PagePatchOp, PagePreviewArtifact, ServerMsg,
-        SourceSnapshotFile,
+        ClientMsg, Diagnostic, DiagnosticLevel, PageAnchors, PagePatchOp, PagePreviewArtifact,
+        ServerMsg, SourceSnapshotFile,
     };
 
     #[test]
@@ -148,6 +160,14 @@ mod tests {
                 pdf_url: "/artifacts/rev/1/pages/a.pdf".into(),
                 svg_url: None,
             }],
+            page_anchors: [(
+                "page-a".into(),
+                PageAnchors {
+                    labels: vec!["label-key".into()],
+                    sources: vec!["source-key".into()],
+                },
+            )]
+            .into(),
             ops: Vec::new(),
             source_snapshot: vec![SourceSnapshotFile {
                 file: "main.tex".into(),
@@ -156,11 +176,18 @@ mod tests {
             }],
             render_ir_artifacts: None,
         };
-        let json = serde_json::to_value(&message).unwrap();
+        let mut json = serde_json::to_value(&message).unwrap();
         assert_eq!(json["type"], "preview_committed");
         assert_eq!(json["base_preview_rev"], 3);
         assert_eq!(json["new_preview_rev"], 5);
-        assert_eq!(serde_json::from_value::<ServerMsg>(json).unwrap(), message);
+        assert_eq!(json["page_anchors"]["page-a"]["labels"][0], "label-key");
+        assert_eq!(
+            serde_json::from_value::<ServerMsg>(json.clone()).unwrap(),
+            message
+        );
+        json.as_object_mut().unwrap().remove("page_anchors");
+        let legacy = serde_json::from_value::<ServerMsg>(json.clone()).unwrap();
+        assert_eq!(serde_json::to_value(legacy).unwrap(), json);
     }
 
     #[test]

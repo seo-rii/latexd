@@ -253,7 +253,8 @@ mod tests {
             "compiler: pdf_latex\ntoplevel:\n  - main.tex\n",
         )
         .unwrap();
-        let source = r"\begin{document}First page.\newpage Last good page.\end{document}";
+        let source = r"\begin{document}First page.\newpage
+\label{last}Last good page.\end{document}";
         fs::write(root.join("main.tex"), source).unwrap();
         let build_root = root.join(".latexd/build");
         let artifacts_root = root.join(".latexd/artifacts");
@@ -282,11 +283,13 @@ mod tests {
         let (tx, rx) = mpsc::unbounded_channel();
         let task = tokio::spawn(state.clone().run_build_loop(rx));
         tx.send(vec!["main.tex".into()]).unwrap();
-        tokio::time::timeout(Duration::from_secs(15), async {
+        let published_anchors = tokio::time::timeout(Duration::from_secs(15), async {
             loop {
                 if let hmr_protocol::ServerMsg::PreviewCommitted {
                     base_preview_rev,
                     new_preview_rev,
+                    page_ids,
+                    page_anchors,
                     source_snapshot,
                     ..
                 } = receiver.recv().await.unwrap()
@@ -305,7 +308,8 @@ mod tests {
                             .content,
                         source
                     );
-                    break;
+                    assert_eq!(page_anchors[&page_ids[1]].labels.len(), 1);
+                    break page_anchors;
                 }
             }
         })
@@ -337,6 +341,7 @@ mod tests {
         );
         let restarted = new_state(recovered);
         let axum::Json(snapshot) = crate::snapshot(State(restarted.clone())).await;
+        assert_eq!(snapshot.page_anchors, published_anchors);
         assert_eq!(snapshot.page_artifacts.len(), 2);
         assert!(snapshot.render_ir_artifacts.is_none());
         // Block ownership acquisition without sleeps. Publication must stay
