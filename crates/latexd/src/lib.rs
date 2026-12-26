@@ -266,6 +266,21 @@ impl Renderer for RenderSessionRenderer {
         }
     }
 
+    fn render_region_tiles(
+        &mut self,
+        page: &PageRenderInput,
+        scale: f32,
+        rects: &[Rect],
+    ) -> Option<anyhow::Result<tex_render_gs::RegionTiles>> {
+        match self {
+            Self::GsCli(renderer) => renderer.render_region_tiles(page, scale, rects),
+            Self::GsApi(renderer) => renderer.render_region_tiles(page, scale, rects),
+            Self::Mock(_) => None,
+            #[cfg(test)]
+            Self::CountingMock { .. } => None,
+        }
+    }
+
     fn render_tiles(
         &mut self,
         page: &PageRenderInput,

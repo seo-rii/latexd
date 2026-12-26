@@ -1,5 +1,5 @@
-//! Reusable decoded rasters for the full-page-and-crop backends. This cache is
-//! owned by the renderer actor; it does not keep revision artifacts alive.
+//! Actor-owned decoded rasters. Tile misses for pages too large to retain
+//! use a bounded Ghostscript device when the renderer supports it.
 use std::{collections::BTreeMap, collections::VecDeque, sync::Arc};
 
 use anyhow::{Result, anyhow};
@@ -24,6 +24,7 @@ struct PageRasterKey {
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
 pub(super) struct FullPageRasterMetrics {
     pub entries: usize,
     pub bytes: usize,
@@ -33,8 +34,13 @@ pub(super) struct FullPageRasterMetrics {
     pub oversized_bypasses: u64,
     /// Actual backend calls, including failed calls; excludes cached crops.
     pub renderer_invocations: u64,
-    /// Successful full-page raster pixels, rather than returned tile pixels.
+    /// Successful full-page and region raster pixels, including edge padding.
     pub pixels_rasterized: u64,
+    /// Subset of renderer_invocations using the region backend.
+    pub region_invocations: u64,
+    pub region_pixels_rasterized: u64,
+    /// Compared with one full raster per successful uncached region batch.
+    pub region_pixels_avoided: u64,
     pub tiles_sliced: u64,
 }
 
@@ -63,9 +69,7 @@ impl<R: Renderer> CachedPageRenderer<R> {
         self.metrics.clone()
     }
 
-    fn raster(&mut self, page: &PageRenderInput, scale: f32) -> Result<Arc<RasterImage>> {
-        let spec =
-            RasterSpec::from_page_scale(page, scale, None).map_err(|error| anyhow!(error))?;
+    fn raster(&mut self, page: &PageRenderInput, spec: RasterSpec) -> Result<Arc<RasterImage>> {
         let key = PageRasterKey {
             paint_hash: page.content_hash.clone(),
             width: spec.width_px,
@@ -107,7 +111,9 @@ impl<R: Renderer> CachedPageRenderer<R> {
     }
 
     pub fn render_full_page(&mut self, page: &PageRenderInput, scale: f32) -> Result<RasterImage> {
-        Ok((*self.raster(page, scale)?).clone())
+        let spec =
+            RasterSpec::from_page_scale(page, scale, None).map_err(|error| anyhow!(error))?;
+        Ok((*self.raster(page, spec)?).clone())
     }
 
     pub fn render_tiles(
@@ -121,8 +127,37 @@ impl<R: Renderer> CachedPageRenderer<R> {
         }
         let spec =
             RasterSpec::from_page_scale(page, scale, None).map_err(|error| anyhow!(error))?;
-        let full = self.raster(page, spec.scale())?;
-        let tiles = crop_tiles_from_full(page, spec.scale(), rects, &full)?;
+        if let Some(rect) = rects
+            .iter()
+            .find(|rect| rect.x >= spec.width_px || rect.y >= spec.height_px)
+        {
+            return Err(anyhow!(
+                "tile rect {},{} is outside rendered page {}x{}",
+                rect.x,
+                rect.y,
+                spec.width_px,
+                spec.height_px
+            ));
+        }
+        let full_pixels = u64::from(spec.width_px) * u64::from(spec.height_px);
+        let bypass = self.entry_budget == 0 || full_pixels * 4 > self.byte_budget as u64;
+        let tiles = if bypass
+            && let Some(result) = self.renderer.render_region_tiles(page, spec.scale(), rects)
+        {
+            self.metrics.misses += 1;
+            self.metrics.renderer_invocations += 1;
+            self.metrics.region_invocations += 1;
+            let batch = result?;
+            self.metrics.oversized_bypasses += 1;
+            self.metrics.pixels_rasterized += batch.pixels_rasterized;
+            self.metrics.region_pixels_rasterized += batch.pixels_rasterized;
+            self.metrics.region_pixels_avoided +=
+                full_pixels.saturating_sub(batch.pixels_rasterized);
+            batch.tiles
+        } else {
+            let full = self.raster(page, spec)?;
+            crop_tiles_from_full(page, spec.scale(), rects, &full)?
+        };
         self.metrics.tiles_sliced += tiles.len() as u64;
         Ok(tiles)
     }
@@ -236,10 +271,125 @@ mod tests {
         assert_eq!(cache.metrics.entries, 1);
         assert_eq!(cache.metrics.bytes, 256);
         assert_eq!(cache.metrics.oversized_bypasses, 1);
+        assert_eq!(cache.metrics.region_invocations, 0);
+        assert_eq!(cache.metrics.pixels_rasterized, 64 + 72);
         assert_eq!(cache.metrics.hits, 1);
         let mut disabled = CachedPageRenderer::new(MockRenderer, 0, 4096);
         disabled.render_full_page(&small, 1.0).unwrap();
         assert_eq!(disabled.metrics.entries, 0);
+    }
+
+    #[test]
+    fn ghostscript_renders_only_the_requested_area_above_the_byte_budget() {
+        use lopdf::{Document, Object, Stream, dictionary};
+        use tex_render_gs::CliRenderer;
+
+        let Ok(program) = which::which("gs") else {
+            return;
+        };
+        let mut pdf = Document::with_version("1.7");
+        let pages = pdf.new_object_id();
+        let contents = pdf.add_object(Stream::new(
+            dictionary! {},
+            b"1 0 0 rg 64 32 64 64 re f".to_vec(),
+        ));
+        let page_id = pdf.add_object(dictionary! {
+            "Type" => "Page", "Parent" => pages, "Contents" => contents,
+            "MediaBox" => vec![0.into(), 0.into(), 1024.into(), 1152.into()],
+        });
+        pdf.objects.insert(
+            pages,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages", "Count" => 1, "Kids" => vec![Object::Reference(page_id)],
+            }),
+        );
+        let catalog = pdf.add_object(dictionary! {"Type" => "Catalog", "Pages" => pages});
+        pdf.trailer.set("Root", catalog);
+        let file = tempfile::NamedTempFile::new().unwrap();
+        pdf.save(file.path()).unwrap();
+        let page = PageRenderInput {
+            width_px: 1024,
+            height_px: 1152,
+            pdf_path: file.path().display().to_string(),
+            ..page()
+        };
+        let mut cache = CachedPageRenderer::new(
+            CliRenderer {
+                program: program.display().to_string(),
+            },
+            FULL_PAGE_CACHE_ENTRY_BUDGET,
+            FULL_PAGE_CACHE_BYTE_BUDGET,
+        );
+        let rect = Rect {
+            x: 256,
+            y: 4224,
+            width: 256,
+            height: 256,
+        };
+        let tiles = cache.render_tiles(&page, 4.004, &[rect]).unwrap();
+        assert_eq!(tiles[0].key.zoom_bucket, 400);
+        assert_eq!(tiles[0].image.rgba.len(), 256 * 256 * 4);
+        assert!(
+            tiles[0]
+                .image
+                .rgba
+                .chunks_exact(4)
+                .all(|pixel| pixel == [255, 0, 0, 255])
+        );
+        let metrics = cache.metrics();
+        assert_eq!(metrics.renderer_invocations, 1);
+        assert_eq!(metrics.region_invocations, 1);
+        assert_eq!(metrics.pixels_rasterized, 260 * 260);
+        assert_eq!(metrics.region_pixels_rasterized, 260 * 260);
+        assert_eq!(metrics.region_pixels_avoided, 4096 * 4608 - 260 * 260);
+        assert_eq!(metrics.oversized_bypasses, 1);
+        assert_eq!(metrics.tiles_sliced, 1);
+        assert_eq!((metrics.entries, metrics.bytes), (0, 0));
+    }
+
+    #[test]
+    fn failed_regions_neither_claim_savings_nor_evict_cached_rasters() {
+        struct RegionFails;
+        impl Renderer for RegionFails {
+            fn render_full_page(
+                &mut self,
+                page: &PageRenderInput,
+                scale: f32,
+            ) -> Result<RasterImage> {
+                assert_eq!(
+                    scale, 1.0,
+                    "oversized requests must not retry a full render"
+                );
+                MockRenderer.render_full_page(page, scale)
+            }
+
+            fn render_region_tiles(
+                &mut self,
+                _: &PageRenderInput,
+                scale: f32,
+                _: &[Rect],
+            ) -> Option<Result<tex_render_gs::RegionTiles>> {
+                assert_eq!(scale, 2.0);
+                Some(Err(anyhow!("region failed")))
+            }
+        }
+        let mut cache = CachedPageRenderer::new(RegionFails, 1, 256);
+        cache.render_tiles(&page(), 1.0, &[rect(0)]).unwrap();
+        assert!(cache.render_tiles(&page(), 2.0, &[rect(16)]).is_err());
+        assert!(
+            cache
+                .render_tiles(&page(), 2.0, &[rect(0), rect(4)])
+                .is_err()
+        );
+        cache.render_tiles(&page(), 1.0, &[rect(4)]).unwrap();
+        assert_eq!(cache.metrics.renderer_invocations, 2);
+        assert_eq!(cache.metrics.region_invocations, 1);
+        assert_eq!(cache.metrics.pixels_rasterized, 64);
+        assert_eq!(cache.metrics.region_pixels_rasterized, 0);
+        assert_eq!(cache.metrics.region_pixels_avoided, 0);
+        assert_eq!(cache.metrics.tiles_sliced, 2);
+        assert_eq!((cache.metrics.hits, cache.metrics.misses), (1, 2));
+        assert_eq!((cache.metrics.entries, cache.metrics.evictions), (1, 0));
     }
 
     #[test]
