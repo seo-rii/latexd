@@ -606,6 +606,66 @@ async fn live_preview_policy_mode_switch_cannot_restore_an_older_eager_preamble(
 }
 
 #[tokio::test]
+async fn captured_external_page_anchors_follow_included_paragraphs_across_repagination() {
+    if which::which("pdflatex").is_err() || which::which("tectonic").is_ok() {
+        return;
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let root = Utf8Path::from_path(temp.path()).unwrap();
+    let build_root = root.join(".latexd/external");
+    fs::write(
+        root.join("00README.yaml"),
+        "compiler: pdf_latex\ntoplevel:\n  - main.paper.tex\n",
+    )
+    .unwrap();
+    let driver = CompilerDriver::new(None, vec![]).with_preview_artifacts();
+    let mut session = PreviewSession::default();
+    let mut selected: Option<(String, Vec<String>)> = None;
+    for rev in 1..=2 {
+        let insertion = if rev == 1 {
+            ""
+        } else {
+            "Inserted.\\par\n\\newpage\n"
+        };
+        fs::write(
+            root.join("main.paper.tex"),
+            format!(
+                "\\documentclass{{article}}\n\\begin{{document}}\nOpening.\\par\n\\newpage\n\
+             {insertion}\\input{{chapter}}\n\\end{{document}}\n"
+            ),
+        )
+        .unwrap();
+        fs::write(
+            root.join("chapter.tex"),
+            format!(
+                "{}Selected paragraph.\\par\nVersion {rev}.\\par\n",
+                "\n".repeat(rev as usize)
+            ),
+        )
+        .unwrap();
+        let capture = crate::project_revision::ProjectRevision::capture(root, &build_root)
+            .await
+            .unwrap();
+        let mut req = request(&capture.root, &build_root, rev);
+        req.toplevel = "main.paper.tex".into();
+        let actual = driver
+            .compile_captured_preview(req, rev - 1, &capture, &mut session)
+            .await
+            .unwrap();
+        assert!(actual.pdf_path.ends_with("main.paper.pdf"));
+        assert_eq!(actual.page_artifacts.len(), rev as usize + 1);
+        let id = &actual.page_artifacts.last().unwrap().page_id;
+        let anchors = &actual.page_anchors[id].sources;
+        assert_eq!(anchors.len(), 2, "skip shipout commands");
+        if let Some((prior_id, prior)) = selected {
+            assert_ne!(&prior_id, id);
+            assert_eq!(anchors.iter().filter(|a| prior.contains(a)).count(), 1);
+        }
+        selected = Some((id.clone(), anchors.clone()));
+    }
+}
+
+#[tokio::test]
 async fn captured_session_reuses_only_compatible_published_preambles() {
     let temp = tempfile::tempdir().unwrap();
     let root = Utf8Path::from_path(temp.path()).unwrap();

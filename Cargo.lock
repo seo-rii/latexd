@@ -863,6 +863,7 @@ dependencies = [
  "blake3",
  "camino",
  "clap",
+ "flate2",
  "hmr-protocol",
  "image",
  "lopdf",

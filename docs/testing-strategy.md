@@ -38,9 +38,12 @@ fetch current state after reconnect or a resynchronization response.
 The native suite additionally checks production shipout label pages with a
 long display-math fixture whose pagination differs from legacy text layout.
 External-PDF tests retain native page content/resources, inherited geometry and
-optional-content catalog state. A locally installed `pdflatex` integration is
-explicitly ignored by default and must be run separately. It is not a frozen
-TeX Live compatibility gate.
+optional-content catalog state. The captured-preview test uses installed
+pdfLaTeX when it is the selected managed engine. It edits a chapter in a
+project with a dotted job name and inserts a page ahead of it. The changed
+page must retain the common paragraph key while its paint ID changes.
+The independent PDF extraction integration still requires an explicit run.
+Neither test freezes a TeX Live distribution.
 
 Renderer tests compare separately requested tiles with a full Ghostscript
 raster, check a single backend invocation across tile misses, and verify
@@ -446,6 +449,12 @@ Each case compares `latexd` with `pdflatex` at the RenderEvent, Document IR,
 PageDisplayList, extracted-text, page-count, and raster layers. This makes a
 failure attributable to one syntax or layout contract before it is obscured by
 a complete paper.
+
+The 19-case suite includes forced page breaks with labels and navigation
+into an included file. These two cases also check display-page ID uniqueness,
+PDF page counts and the exported location of each named destination. Poppler
+extracts text page by page from both PDFs so a misplaced heading cannot pass
+on document-wide token overlap alone.
 
 Every push and pull request calls the reusable component workflow at a pinned
 `latexd-tests` commit and passes the exact `latexd` commit SHA. The resulting

@@ -1491,12 +1491,24 @@ impl CompilerDriver {
         capture: &crate::project_revision::ProjectRevision,
         session: &mut PreviewSession,
     ) -> Result<CompileOutcome, CompileFailure> {
-        if !self.preview_artifacts || self.compiler_bin.as_deref() != Some("internal") {
+        if !self.preview_artifacts {
             session.project.invalidate();
             return self.compile_for_preview(request, applied_rev).await;
         }
         debug_assert_eq!(request.root, capture.root);
         debug_assert_eq!(request.manifest, capture.manifest);
+        if self.compiler_bin.as_deref() != Some("internal") {
+            session.project.invalidate();
+            let mut outcome = self.compile_for_preview(request, applied_rev).await?;
+            outcome.page_anchors = crate::page_anchors::collect_external(
+                &outcome.pdf_path,
+                &capture.root,
+                &capture.sources,
+                &outcome.page_artifacts,
+            )
+            .unwrap_or_default();
+            return Ok(outcome);
+        }
         let consecutive = applied_rev > 0 && request.rev == applied_rev.saturating_add(1);
         if !consecutive || session.revision != applied_rev {
             session.project.invalidate();
@@ -1564,13 +1576,10 @@ impl CompilerDriver {
                 message: format!("failed to create build directory {}: {error}", rev_dir),
             })?;
 
-        let pdf_path = rev_dir.join(
-            Utf8Path::new(request.toplevel.file_stem().unwrap_or("main")).with_extension("pdf"),
-        );
+        let main_stem = request.toplevel.file_stem().unwrap_or("main");
+        let pdf_path = rev_dir.join(format!("{main_stem}.pdf"));
         let depfile_path = rev_dir.join("deps.mk");
-        let fls_path = rev_dir.join(
-            Utf8Path::new(request.toplevel.file_stem().unwrap_or("main")).with_extension("fls"),
-        );
+        let fls_path = rev_dir.join(format!("{main_stem}.fls"));
 
         if self.compiler_bin.as_deref() == Some("internal") {
             if self.preview_artifacts {
@@ -3261,7 +3270,6 @@ impl CompilerDriver {
             });
         }
 
-        let main_stem = request.toplevel.file_stem().unwrap_or("main");
         let dvi_path = rev_dir.join(format!("{main_stem}.dvi"));
         let ps_path = rev_dir.join(format!("{main_stem}.ps"));
         let mut commands = Vec::new();
@@ -3425,6 +3433,17 @@ impl CompilerDriver {
             }
         }
 
+        // Enable SyncTeX only for the managed preview commands. Custom drivers
+        // can opt in by producing a sidecar alongside their PDF.
+        if self.preview_artifacts && self.compiler_bin.is_none() {
+            for (_, args, _, _, is_tex_engine) in &mut commands {
+                if *is_tex_engine {
+                    args.insert(0, "-synctex=1".to_string());
+                } else if args.first().is_some_and(|arg| arg == "-X") {
+                    args.insert(2, "--synctex".to_string());
+                }
+            }
+        }
         copy_previous_external_aux_files(
             &request.build_root,
             previous_revision_limit,

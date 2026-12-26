@@ -70,10 +70,10 @@ jobs:
       - name: Enforce production event-origin policy
         run: cargo clippy --quiet --workspace --lib --bins --no-deps -- -A warnings -D clippy::disallowed_methods
 
-      - name: Install Computer Modern test fonts
+      - name: Install Computer Modern fonts, pdfLaTeX and Ghostscript
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y texlive-fonts-recommended
+          sudo apt-get install -y texlive-fonts-recommended texlive-latex-base ghostscript
           test -n "$(kpsewhich cmr10.tfm)"
           test -n "$(kpsewhich cmr7.tfm)"
           test -n "$(kpsewhich cmr10.pfb)"

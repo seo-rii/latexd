@@ -2,9 +2,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use camino::Utf8PathBuf;
+use camino::{Utf8Path, Utf8PathBuf};
 use hmr_protocol::PageAnchors;
 use tex_render_model::{DrawOp, PageDisplayList, ProvenanceSpan};
+
+mod synctex;
+pub(super) use synctex::collect_external;
+#[cfg(test)]
+use synctex::from_synctex;
 
 const MAX_PER_KIND: usize = 8;
 
@@ -14,28 +19,58 @@ enum Kind {
     Source,
 }
 
+#[derive(Default)]
+struct Owners(BTreeMap<(Kind, [u8; 32]), Option<usize>>);
+
+impl Owners {
+    // Resolve uniqueness across the whole document *before* sampling. Otherwise
+    // a repeated header dropped by one page's cap could identify another page.
+    fn record(&mut self, kind: Kind, hash: blake3::Hash, page: usize) {
+        let key = (kind, *hash.as_bytes());
+        let owner = self.0.entry(key).or_insert(Some(page));
+        if *owner != Some(page) {
+            *owner = None;
+        }
+    }
+
+    // The lowest hashes give a deterministic sample even after reordering.
+    fn finish(self, page_id: impl Fn(usize) -> String) -> BTreeMap<String, PageAnchors> {
+        let mut result = BTreeMap::<String, PageAnchors>::new();
+        for ((kind, key), owner) in self.0 {
+            let Some(index) = owner else { continue };
+            let anchors = result.entry(page_id(index)).or_default();
+            let list = match kind {
+                Kind::Label => &mut anchors.labels,
+                Kind::Source => &mut anchors.sources,
+            };
+            if list.len() < MAX_PER_KIND {
+                list.push(blake3::Hash::from(key).to_hex()[..32].to_owned());
+            }
+        }
+        result
+    }
+}
+
+fn source_key(path: &Utf8Path, line: &str) -> blake3::Hash {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(path.as_str().as_bytes());
+    hasher.update(&[0]);
+    hasher.update(line.as_bytes());
+    hasher.finalize()
+}
+
 pub(super) fn collect(
     pages: &[PageDisplayList],
     files: &BTreeMap<Utf8PathBuf, String>,
 ) -> BTreeMap<String, PageAnchors> {
-    // Resolve uniqueness across the whole document *before* sampling. Otherwise
-    // a repeated header dropped by one page's cap could identify another page.
-    let mut owners = BTreeMap::new();
-    let mut record = |kind: Kind, hash: blake3::Hash, page: usize| {
-        let key = (kind, *hash.as_bytes());
-        let owner = owners.entry(key).or_insert(Some(page));
-        if *owner != Some(page) {
-            *owner = None;
-        }
-    };
-
+    let mut owners = Owners::default();
     let mut positions = BTreeMap::<&Utf8PathBuf, BTreeSet<(usize, usize)>>::new();
     for (index, page) in pages.iter().enumerate() {
         for op in &page.ops {
             let source = match op {
                 DrawOp::NamedDestination(dest) => {
                     if !dest.name.is_empty() {
-                        record(Kind::Label, blake3::hash(dest.name.as_bytes()), index);
+                        owners.record(Kind::Label, blake3::hash(dest.name.as_bytes()), index);
                     }
                     continue;
                 }
@@ -75,14 +110,8 @@ pub(super) fn collect(
                 if line.is_empty() {
                     continue;
                 }
-                let hash = key.get_or_insert_with(|| {
-                    let mut hasher = blake3::Hasher::new();
-                    hasher.update(path.as_str().as_bytes());
-                    hasher.update(&[0]);
-                    hasher.update(line.as_bytes());
-                    hasher.finalize()
-                });
-                record(Kind::Source, *hash, index);
+                let hash = key.get_or_insert_with(|| source_key(path, line));
+                owners.record(Kind::Source, *hash, index);
             }
             if offsets.peek().is_none() {
                 break;
@@ -90,20 +119,7 @@ pub(super) fn collect(
         }
     }
 
-    // Taking the lowest hashes gives a deterministic sample even after reordering.
-    let mut result = BTreeMap::<String, PageAnchors>::new();
-    for ((kind, key), owner) in owners {
-        let Some(index) = owner else { continue };
-        let anchors = result.entry(pages[index].page_id.clone()).or_default();
-        let list = match kind {
-            Kind::Label => &mut anchors.labels,
-            Kind::Source => &mut anchors.sources,
-        };
-        if list.len() < MAX_PER_KIND {
-            list.push(blake3::Hash::from(key).to_hex()[..32].to_owned());
-        }
-    }
-    result
+    owners.finish(|index| pages[index].page_id.clone())
 }
 
 #[cfg(test)]
@@ -186,5 +202,55 @@ mod tests {
         assert_eq!(forward[&page.page_id].labels.len(), MAX_PER_KIND);
         page.ops.reverse();
         assert_eq!(forward, collect(&[page], &capture.source_files));
+    }
+
+    #[test]
+    fn external_pages_follow_captured_lines_not_sheet_numbers_or_working_directories() {
+        let files = BTreeMap::from([
+            ("main.tex".into(), "Header\nIntro\n".into()),
+            ("part a.tex".into(), "내용\n".into()),
+        ]);
+        let trace = "SyncTeX Version:1\nInput:1:/capture/./main.tex\nContent:\n\
+                     {1\n(1,1:1,2:3,4,5\nx1,2:5,6\n}1\n\
+                     Input:4:./part a.tex\nInput:5:/outside/main.tex\n\
+                     {2\n(1,1:7,8:3,4,5\nx4,1:4,5\nx5,2:4,5\n}2\nPostamble:\n";
+        let anchors =
+            from_synctex(trace, "/capture".as_ref(), &files, &["first", "target"]).unwrap();
+        assert_eq!(anchors["first"].sources.len(), 1);
+        assert_eq!(anchors["target"].sources.len(), 1);
+        assert_ne!(anchors["first"], anchors["target"]);
+        let shifted = from_synctex(
+            "SyncTeX Version:1\nInput:7:/other/part a.tex\nContent:\n{1\nx7,2:9,9\n}1\nPostamble:\n",
+            "/other".as_ref(),
+            &BTreeMap::from([("part a.tex".into(), "new\r\n내용\r\n".into())]),
+            &["moved"],
+        ).unwrap();
+        assert_eq!(anchors["target"], shifted["moved"]);
+    }
+
+    #[test]
+    fn external_anchors_need_complete_matching_sheets_and_local_sources() {
+        let files = BTreeMap::from([("main.tex".into(), "Body\n".into())]);
+        let trace = "SyncTeX Version:1\nInput:1:main.tex\nContent:\n{1\nx1,1:1,2\n}1\nPostamble:\n";
+        let parse = |input: &str| from_synctex(input, "/root".as_ref(), &files, &["only"]);
+        assert!(parse(trace).unwrap().contains_key("only"));
+        for invalid in [
+            trace.replace("}1", "}2"),
+            trace.replace("Postamble:", ""),
+            trace.replace("{1", "{2"),
+            trace.replace("{1", "{1\n{1"),
+            trace.replace("Input:1:", "Input:1:other.tex\nInput:1:"),
+        ] {
+            assert!(parse(&invalid).is_none(), "{invalid}");
+        }
+        assert!(from_synctex(trace, "/root".as_ref(), &files, &["a", "b"]).is_none());
+        for ignored in [
+            trace.replace("main.tex", "../main.tex"),
+            trace.replace("main.tex", "/some/root/main.tex"),
+            trace.replace("x1,1", "x1,20"),
+            trace.replace("x1,1", "x7,1"),
+        ] {
+            assert!(parse(&ignored).unwrap().is_empty());
+        }
     }
 }

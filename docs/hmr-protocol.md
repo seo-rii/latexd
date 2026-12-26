@@ -131,8 +131,23 @@ Page IDs, artifact URLs and tile cache keys retain their existing meanings.
   this key unchanged. Renaming the file or editing that line can change it.
 * Hints shared by multiple pages are discarded before sampling. Each page
   carries at most eight distinct keys of each kind. The compiler omits empty
-  entries and omits the map entirely for previews without hints, including
-  native external PDF previews. Older manifests remain readable.
+  entries and omits the map entirely for previews without hints. Older
+  manifests remain readable.
+
+Managed external preview commands request SyncTeX. A custom compiler can
+provide a matching `<job>.synctex.gz` or `<job>.synctex` next to its PDF.
+Only captured project sources can contribute keys. Paths from the trace
+are looked up in the captured file map and never opened. The daemon maps
+one-based sheet numbers to the extracted PDF pages in order, ignores bare
+page breaks and document-end lines, and uses the same file and line hashes
+as the internal compiler. It does not use SyncTeX coordinates for hit testing.
+External sources supply no label keys.
+
+An absent or unreadable sidecar, an incomplete sheet sequence, or a PDF
+page-count mismatch leaves the preview usable without source hints. The
+compressed trace takes precedence. The parser limits both input and expanded
+text to 32 MiB, with at most 16,384 inputs and 250,000 distinct line and
+sheet pairs.
 
 The viewer compares the selected page of the last applied preview with the
 complete incoming page list. It chooses the unique page with the most shared

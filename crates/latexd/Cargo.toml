@@ -10,6 +10,7 @@ axum.workspace = true
 blake3.workspace = true
 camino.workspace = true
 clap.workspace = true
+flate2.workspace = true
 hmr-protocol = { path = "../hmr-protocol" }
 image.workspace = true
 lopdf.workspace = true
