@@ -38,9 +38,10 @@ EXPECTED_RESULTS = {
     },
     "pre_reader_envelope_to_candidate": {
         "accepted": True,
-        "replay_safe": True,
-        "output": "R",
+        "replay_safe": False,
+        "raw_output": "R",
     },
+    "pre_reader_envelope_reuse": {"reuse": "miss", "reason": "unreadable"},
     "candidate_versioned_envelope": {
         "reuse": "hit",
         "replay_safe": True,
@@ -49,7 +50,14 @@ EXPECTED_RESULTS = {
     "candidate_supported_muskip_capability_envelope": {
         "reuse": "hit",
         "replay_safe": True,
-        "output": "[2.5mu][3mu][3mu]",
+        "selected": True,
+        "raw_output": "[2.5mu][3mu][3mu]",
+    },
+    "candidate_stale_muskip_identity_envelope": {
+        "reuse": "hit",
+        "replay_safe": False,
+        "selected": False,
+        "raw_output": "[2.5mu][3mu][3mu]",
     },
     "supported_muskip_envelope_to_pre_reader": {
         "accepted": True,
@@ -154,6 +162,28 @@ class V3SnapshotMigrationBaselineTests(unittest.TestCase):
         violations = validate_pre_reader_results(results)
 
         self.assertTrue(any("candidate_envelope_to_pre_reader" in item for item in violations))
+
+    def test_rejects_replay_with_a_stale_epoch_or_mismatched_state(self) -> None:
+        for probe in (
+            "pre_reader_envelope_to_candidate",
+            "candidate_stale_muskip_identity_envelope",
+        ):
+            with self.subTest(probe=probe):
+                results = {name: result.copy() for name, result in EXPECTED_RESULTS.items()}
+                results[probe]["replay_safe"] = True
+                self.assertTrue(any(probe in item for item in validate_pre_reader_results(results)))
+
+    def test_rejects_reuse_of_pre_reader_envelope(self) -> None:
+        probe = "pre_reader_envelope_reuse"
+        results = {name: result.copy() for name, result in EXPECTED_RESULTS.items()}
+        results[probe] = {"reuse": "hit"}
+        self.assertTrue(any(probe in item for item in validate_pre_reader_results(results)))
+
+    def test_requires_replay_with_matching_muskip_state(self) -> None:
+        probe = "candidate_supported_muskip_capability_envelope"
+        results = {name: result.copy() for name, result in EXPECTED_RESULTS.items()}
+        results[probe]["replay_safe"] = False
+        self.assertTrue(any(probe in item for item in validate_pre_reader_results(results)))
 
     def test_rejects_invalid_envelope_that_escapes_as_a_load_error(self) -> None:
         results = {name: result.copy() for name, result in EXPECTED_RESULTS.items()}

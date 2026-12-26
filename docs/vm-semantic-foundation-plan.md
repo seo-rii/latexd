@@ -947,6 +947,13 @@ The migration evidence and current boundary are:
   production checkpoint wire shape remain unchanged. The versioned/document
   serializer and writer remain explicitly disabled; the durable legacy writer
   remains active for state proven legacy-compatible.
+- With checkpoint epoch 7, the candidate can still decode the `00c8ee3`
+  envelope and recover `R` in an isolated VM. The production cache must report
+  an unreadable miss and the old checkpoint must fail the replay guard. The
+  muskip probes now use the same versioned document with two identities.
+  Both raw restores recover the same register values. Only metadata generated
+  from that exact state permits preamble selection. Production legacy writes
+  still suppress the muskip attachment.
 - The closure Pro review `6a7c8fce-8c90-83ee-8648-f7bbbdd8c596` returned
   **PROCEED** with about 0.87 confidence for this reader-only phase and
   **REVISE** for the proposed next sequence. Runtime-only does not imply

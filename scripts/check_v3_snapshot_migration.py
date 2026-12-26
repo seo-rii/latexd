@@ -51,9 +51,10 @@ EXPECTED_PRE_READER_RESULTS = {
     },
     "pre_reader_envelope_to_candidate": {
         "accepted": True,
-        "replay_safe": True,
-        "output": "R",
+        "replay_safe": False,
+        "raw_output": "R",
     },
+    "pre_reader_envelope_reuse": {"reuse": "miss", "reason": "unreadable"},
     "candidate_versioned_envelope": {
         "reuse": "hit",
         "replay_safe": True,
@@ -62,7 +63,14 @@ EXPECTED_PRE_READER_RESULTS = {
     "candidate_supported_muskip_capability_envelope": {
         "reuse": "hit",
         "replay_safe": True,
-        "output": "[2.5mu][3mu][3mu]",
+        "selected": True,
+        "raw_output": "[2.5mu][3mu][3mu]",
+    },
+    "candidate_stale_muskip_identity_envelope": {
+        "reuse": "hit",
+        "replay_safe": False,
+        "selected": False,
+        "raw_output": "[2.5mu][3mu][3mu]",
     },
     "supported_muskip_envelope_to_pre_reader": {
         "accepted": True,
@@ -97,6 +105,7 @@ use tex_checkpoint::{
 #[cfg(feature = "candidate")]
 use tex_checkpoint::{
     CheckpointBundleReuse, CheckpointCacheMissReason, load_checkpoint_bundle_for_reuse,
+    select_reusable_preamble,
 };
 use tex_tokens::ControlSequenceInterner;
 use tex_vm::{Vm, VmSnapshot};
@@ -134,13 +143,21 @@ fn consume_raw(path: &Path) {
 }
 
 #[cfg(feature = "candidate")]
-fn produce_muskip_document(path: &Path) {
+fn produce_muskip_fixture(path: &Path, bundle_path: &Path) {
     let mut interner = ControlSequenceInterner::new();
     let vm = Vm::new(&mut interner);
     let mut snapshot = vm.snapshot();
     snapshot.muskip_registers.insert(17, 163840);
     snapshot.muskip_registers.insert(300, 458752);
     snapshot.next_muskip_register = 301;
+    // Fingerprint the very same state that the versioned reader will restore.
+    let bundle = build_checkpoint_bundle(1, &snapshot, "baseline", &[])
+        .expect("build muskip checkpoint metadata");
+    fs::write(
+        bundle_path,
+        serde_json::to_vec(&bundle).expect("serialize muskip bundle"),
+    )
+    .expect("write muskip bundle");
     let document = VmSnapshotDocument::from_snapshot(snapshot);
     fs::write(
         path,
@@ -229,7 +246,8 @@ fn consume_envelope(path: &Path) {
             json!({
                 "accepted": true,
                 "replay_safe": checkpoint_is_replay_safe(checkpoint),
-                "output": checkpoint
+                // Probe decoding independently of production reuse eligibility.
+                "raw_output": checkpoint
                     .snapshot_for_restore()
                     .map(|restore| replay_output(restore.state())),
             })
@@ -273,7 +291,8 @@ fn consume_muskip_reuse(path: &Path) {
             json!({
                 "reuse": "hit",
                 "replay_safe": checkpoint_is_replay_safe(checkpoint),
-                "output": checkpoint
+                "selected": select_reusable_preamble(&bundle, &[], "baseline").is_some(),
+                "raw_output": checkpoint
                     .snapshot_for_restore()
                     .map(|restore| replay_muskip_output(restore.state())),
             })
@@ -318,7 +337,10 @@ fn main() {
         "produce-raw" => produce_raw(Path::new(&path)),
         "consume-raw" => consume_raw(Path::new(&path)),
         #[cfg(feature = "candidate")]
-        "produce-muskip-document" => produce_muskip_document(Path::new(&path)),
+        "produce-muskip-fixture" => produce_muskip_fixture(
+            Path::new(&path),
+            Path::new(&second_path.expect("muskip bundle path")),
+        ),
         "produce-bundle" => produce_bundle(Path::new(&path)),
         "consume-bundle" => consume_bundle(Path::new(&path)),
         "produce-envelope" => produce_envelope(Path::new(&path)),
@@ -661,27 +683,52 @@ def characterize_pre_reader(
             )
 
             candidate_muskip_document_path = temp_root / "candidate-muskip-document.json"
+            candidate_muskip_bundle_path = temp_root / "candidate-muskip-bundle.json"
             _run(
                 [
                     str(candidate_binary),
-                    "produce-muskip-document",
+                    "produce-muskip-fixture",
                     str(candidate_muskip_document_path),
+                    str(candidate_muskip_bundle_path),
                 ],
                 cwd=repo,
             )
             candidate_muskip_document = json.loads(
                 candidate_muskip_document_path.read_text(encoding="utf-8")
             )
-            candidate_muskip_bundle = copy.deepcopy(candidate_versioned_bundle)
-            candidate_muskip_bundle["checkpoints"][0]["versioned_snapshot"] = {
-                "document": candidate_muskip_document
-            }
+            candidate_muskip_bundle = json.loads(
+                candidate_muskip_bundle_path.read_text(encoding="utf-8")
+            )
+            muskip_checkpoint = candidate_muskip_bundle["checkpoints"][0]
+            # Production suppresses this attachment until versioned writes are enabled.
+            if (
+                muskip_checkpoint["meta"]["snapshot_attached"]
+                or muskip_checkpoint["snapshot"] is not None
+                or "versioned_snapshot" in muskip_checkpoint
+            ):
+                raise AssertionError("legacy writer attached a muskip snapshot")
+            muskip_checkpoint["meta"]["snapshot_attached"] = True
+            muskip_checkpoint["versioned_snapshot"] = {"document": candidate_muskip_document}
             candidate_muskip_envelope = temp_root / "candidate-muskip-envelope.json"
             _write_wrapped_payload(
                 candidate_binary,
                 candidate_muskip_bundle,
                 temp_root / "candidate-muskip-payload.json",
                 candidate_muskip_envelope,
+                repo,
+            )
+
+            # A valid envelope and readable state do not authorize resuming another VM.
+            stale_muskip_bundle = copy.deepcopy(candidate_versioned_bundle)
+            stale_muskip_bundle["checkpoints"][0]["versioned_snapshot"] = (
+                muskip_checkpoint["versioned_snapshot"]
+            )
+            stale_muskip_envelope = temp_root / "stale-muskip-envelope.json"
+            _write_wrapped_payload(
+                candidate_binary,
+                stale_muskip_bundle,
+                temp_root / "stale-muskip-payload.json",
+                stale_muskip_envelope,
                 repo,
             )
 
@@ -796,6 +843,9 @@ def characterize_pre_reader(
                     ),
                 },
                 "pre_reader_envelope_to_candidate": baseline_envelope_candidate_result,
+                "pre_reader_envelope_reuse": _read_result(
+                    candidate_binary, "consume-reuse", baseline_envelope_path, repo
+                ),
                 "candidate_versioned_envelope": _read_result(
                     candidate_binary, "consume-reuse", candidate_versioned_envelope, repo
                 ),
@@ -804,6 +854,9 @@ def characterize_pre_reader(
                     "consume-muskip-reuse",
                     candidate_muskip_envelope,
                     repo,
+                ),
+                "candidate_stale_muskip_identity_envelope": _read_result(
+                    candidate_binary, "consume-muskip-reuse", stale_muskip_envelope, repo
                 ),
                 "supported_muskip_envelope_to_pre_reader": _read_result(
                     binary, "consume-envelope", candidate_muskip_envelope, repo
