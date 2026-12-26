@@ -79,6 +79,13 @@ pub struct TileImage {
     pub image: RasterImage,
 }
 
+/// One bounding rectangle rasterized for a batch, including any edge padding.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegionTiles {
+    pub tiles: Vec<TileImage>,
+    pub pixels_rasterized: u64,
+}
+
 pub trait Renderer {
     fn render_full_page(&mut self, page: &PageRenderInput, scale: f32) -> Result<RasterImage>;
     fn render_tiles(
@@ -86,7 +93,22 @@ pub trait Renderer {
         page: &PageRenderInput,
         scale: f32,
         rects: &[Rect],
-    ) -> Result<Vec<TileImage>>;
+    ) -> Result<Vec<TileImage>> {
+        if let Some(region) = self.render_region_tiles(page, scale, rects) {
+            return Ok(region?.tiles);
+        }
+        crop_tiles_from_full(page, scale, rects, &self.render_full_page(page, scale)?)
+    }
+
+    /// Return None when the backend only supports full-page rasters.
+    fn render_region_tiles(
+        &mut self,
+        _page: &PageRenderInput,
+        _scale: f32,
+        _rects: &[Rect],
+    ) -> Option<Result<RegionTiles>> {
+        None
+    }
 }
 
 #[derive(Debug, Default, Clone)]
@@ -206,6 +228,15 @@ impl GsApiRuntime {
     }
 
     pub fn render_full_page(&self, page: &PageRenderInput, scale: f32) -> Result<RasterImage> {
+        self.render(page, scale, None)
+    }
+
+    fn render(
+        &self,
+        page: &PageRenderInput,
+        scale: f32,
+        region: Option<&Rect>,
+    ) -> Result<RasterImage> {
         ensure_pdf_path(page)?;
         let output = tempfile::Builder::new()
             .suffix(".png")
@@ -215,30 +246,11 @@ impl GsApiRuntime {
         let output_path_text = output_path
             .to_str()
             .ok_or_else(|| anyhow!("temporary output path is not valid UTF-8"))?;
-        let density = format!(
-            "-r{}",
-            72.0 * f64::from(bucket_for_scale(scale).max(10)) / 100.0
-        );
-        let output_arg = format!("-sOutputFile={output_path_text}");
-        let args = [
-            "gsapi",
-            "-q",
-            "-dSAFER",
-            "-dBATCH",
-            "-dNOPAUSE",
-            "-sDEVICE=pngalpha",
-            "-dTextAlphaBits=4",
-            "-dGraphicsAlphaBits=4",
-            "-dFirstPage=1",
-            "-dLastPage=1",
-            &density,
-            &output_arg,
-            &page.pdf_path,
-        ];
-        let cstrings = args
-            .iter()
+        let args = page_args(page, scale, output_path_text, region);
+        let cstrings = std::iter::once("gsapi".to_string())
+            .chain(args)
             .map(|arg| {
-                CString::new(*arg).map_err(|error| anyhow!("invalid ghostscript arg: {error}"))
+                CString::new(arg).map_err(|error| anyhow!("invalid ghostscript arg: {error}"))
             })
             .collect::<Result<Vec<_>>>()?;
         let mut argv = cstrings
@@ -315,14 +327,17 @@ impl GsApiRuntimePool {
     }
 
     pub fn render_full_page(&self, page: &PageRenderInput, scale: f32) -> Result<RasterImage> {
+        self.next_runtime()?.render_full_page(page, scale)
+    }
+
+    fn next_runtime(&self) -> Result<Arc<GsApiRuntime>> {
         let mut index = self
             .next_index
             .lock()
             .map_err(|_| anyhow!("ghostscript runtime pool mutex is poisoned"))?;
         let runtime = self.runtimes[*index % self.runtimes.len()].clone();
         *index = (*index + 1) % self.runtimes.len();
-        drop(index);
-        runtime.render_full_page(page, scale)
+        Ok(runtime)
     }
 }
 
@@ -379,37 +394,52 @@ impl Renderer for MockRenderer {
 
 impl Renderer for CliRenderer {
     fn render_full_page(&mut self, page: &PageRenderInput, scale: f32) -> Result<RasterImage> {
-        render_full_page_with_cli(&self.program, page, scale)
+        render_with_cli(&self.program, page, scale, None)
     }
 
-    fn render_tiles(
+    fn render_region_tiles(
         &mut self,
         page: &PageRenderInput,
         scale: f32,
         rects: &[Rect],
-    ) -> Result<Vec<TileImage>> {
-        crop_tiles_from_full(page, scale, rects, &self.render_full_page(page, scale)?)
+    ) -> Option<Result<RegionTiles>> {
+        Some(render_region(page, scale, rects, |region| {
+            render_with_cli(&self.program, page, scale, Some(region))
+        }))
+    }
+}
+
+impl GsApiRenderer {
+    fn render(
+        &self,
+        page: &PageRenderInput,
+        scale: f32,
+        region: Option<&Rect>,
+    ) -> Result<RasterImage> {
+        if let Some(runtime_pool) = &self.runtime_pool {
+            return runtime_pool.next_runtime()?.render(page, scale, region);
+        }
+        if let Some(runtime) = &self.runtime {
+            return runtime.render(page, scale, region);
+        }
+        GsApiRuntime::new(self.library_path.as_deref())?.render(page, scale, region)
     }
 }
 
 impl Renderer for GsApiRenderer {
     fn render_full_page(&mut self, page: &PageRenderInput, scale: f32) -> Result<RasterImage> {
-        if let Some(runtime_pool) = &self.runtime_pool {
-            return runtime_pool.render_full_page(page, scale);
-        }
-        if let Some(runtime) = &self.runtime {
-            return runtime.render_full_page(page, scale);
-        }
-        render_full_page_with_gsapi(self.library_path.as_deref(), page, scale)
+        self.render(page, scale, None)
     }
 
-    fn render_tiles(
+    fn render_region_tiles(
         &mut self,
         page: &PageRenderInput,
         scale: f32,
         rects: &[Rect],
-    ) -> Result<Vec<TileImage>> {
-        crop_tiles_from_full(page, scale, rects, &self.render_full_page(page, scale)?)
+    ) -> Option<Result<RegionTiles>> {
+        Some(render_region(page, scale, rects, |region| {
+            self.render(page, scale, Some(region))
+        }))
     }
 }
 
@@ -673,31 +703,55 @@ fn mock_image(width: u32, height: u32, seed: &str) -> RasterImage {
     }
 }
 
-fn render_full_page_with_cli(
+fn page_args(
+    page: &PageRenderInput,
+    scale: f32,
+    output: &str,
+    region: Option<&Rect>,
+) -> Vec<String> {
+    let bucket = f64::from(bucket_for_scale(scale).max(10));
+    let mut args = vec![
+        "-q".into(),
+        "-dSAFER".into(),
+        "-dBATCH".into(),
+        "-dNOPAUSE".into(),
+        "-sDEVICE=pngalpha".into(),
+        "-dTextAlphaBits=4".into(),
+        "-dGraphicsAlphaBits=4".into(),
+        "-dFirstPage=1".into(),
+        "-dLastPage=1".into(),
+        format!("-r{}", 72.0 * bucket / 100.0),
+        format!("-sOutputFile={output}"),
+    ];
+    if let Some(region) = region {
+        // PageOffset is measured in points from the lower left, with a
+        // positive Y offset moving the page down. Anchor to the rounded
+        // full raster so fractional PDF sizes keep the same pixel grid.
+        let [_, height] = page.raster_dimensions(scale.max(0.1));
+        let bottom = height - region.y - region.height;
+        let x = -f64::from(region.x) * 100.0 / bucket;
+        let y = f64::from(bottom) * 100.0 / bucket;
+        args.extend([
+            "-dFIXEDMEDIA".into(),
+            format!("-g{}x{}", region.width, region.height),
+            "-c".into(),
+            format!("<</PageOffset [{x} {y}]>> setpagedevice"),
+            "-f".into(),
+        ]);
+    }
+    args.push(page.pdf_path.clone());
+    args
+}
+
+fn render_with_cli(
     program: &str,
     page: &PageRenderInput,
     scale: f32,
+    region: Option<&Rect>,
 ) -> Result<RasterImage> {
     ensure_pdf_path(page)?;
-    let density = format!(
-        "-r{}",
-        72.0 * f64::from(bucket_for_scale(scale).max(10)) / 100.0
-    );
     let output = std::process::Command::new(program)
-        .args([
-            "-q",
-            "-dSAFER",
-            "-dBATCH",
-            "-dNOPAUSE",
-            "-sDEVICE=pngalpha",
-            "-dTextAlphaBits=4",
-            "-dGraphicsAlphaBits=4",
-            "-dFirstPage=1",
-            "-dLastPage=1",
-            &density,
-            "-sOutputFile=%stdout",
-            &page.pdf_path,
-        ])
+        .args(page_args(page, scale, "%stdout", region))
         .output()
         .map_err(|error| anyhow!("failed to run ghostscript {}: {error}", program))?;
     if !output.status.success() {
@@ -708,14 +762,6 @@ fn render_full_page_with_cli(
         ));
     }
     decode_png_raster(&output.stdout)
-}
-
-fn render_full_page_with_gsapi(
-    library_path: Option<&str>,
-    page: &PageRenderInput,
-    scale: f32,
-) -> Result<RasterImage> {
-    GsApiRuntime::new(library_path)?.render_full_page(page, scale)
 }
 
 fn ensure_pdf_path(page: &PageRenderInput) -> Result<()> {
@@ -743,6 +789,60 @@ fn decode_png_raster(bytes: &[u8]) -> Result<RasterImage> {
     })
 }
 
+/// Render the union of a batch once, then slice in the caller's request order.
+fn render_region(
+    page: &PageRenderInput,
+    scale: f32,
+    rects: &[Rect],
+    render: impl FnOnce(&Rect) -> Result<RasterImage>,
+) -> Result<RegionTiles> {
+    if rects.is_empty() {
+        return Ok(RegionTiles {
+            tiles: Vec::new(),
+            pixels_rasterized: 0,
+        });
+    }
+    let [width, height] = page.raster_dimensions(scale.max(0.1));
+    let (mut left, mut top, mut right, mut bottom) = (width, height, 0, 0);
+    for rect in rects {
+        if rect.x >= width || rect.y >= height {
+            return Err(anyhow!(
+                "tile rect {},{} is outside rendered page {width}x{height}",
+                rect.x,
+                rect.y,
+            ));
+        }
+        left = left.min(rect.x);
+        top = top.min(rect.y);
+        right = right.max(rect.x.saturating_add(rect.width));
+        bottom = bottom.max(rect.y.saturating_add(rect.height));
+    }
+    // Keep the device clip away from anti-aliased tile edges.
+    const PADDING: u32 = 2;
+    let x = left.saturating_sub(PADDING);
+    let y = top.saturating_sub(PADDING);
+    let region = Rect {
+        x,
+        y,
+        width: right.saturating_add(PADDING).min(width) - x,
+        height: bottom.saturating_add(PADDING).min(height) - y,
+    };
+    let raster = render(&region)?;
+    if [raster.width, raster.height] != [region.width, region.height] {
+        return Err(anyhow!(
+            "expected {}x{} region, got {}x{}",
+            region.width,
+            region.height,
+            raster.width,
+            raster.height
+        ));
+    }
+    Ok(RegionTiles {
+        tiles: crop_tiles(page, scale, rects, &raster, [x, y])?,
+        pixels_rasterized: u64::from(raster.width) * u64::from(raster.height),
+    })
+}
+
 /// Slice a previously rendered page without copying the full page buffer.
 pub fn crop_tiles_from_full(
     page: &PageRenderInput,
@@ -750,26 +850,45 @@ pub fn crop_tiles_from_full(
     rects: &[Rect],
     full: &RasterImage,
 ) -> Result<Vec<TileImage>> {
+    crop_tiles(page, scale, rects, full, [0, 0])
+}
+
+fn crop_tiles(
+    page: &PageRenderInput,
+    scale: f32,
+    rects: &[Rect],
+    raster: &RasterImage,
+    [origin_x, origin_y]: [u32; 2],
+) -> Result<Vec<TileImage>> {
+    let pixels = u64::from(raster.width) * u64::from(raster.height);
+    if pixels.checked_mul(4) != Some(raster.rgba.len() as u64) {
+        return Err(anyhow!("invalid RGBA raster buffer"));
+    }
     let zoom_bucket = bucket_for_scale(scale);
-    let stride = full.width as usize * 4;
+    let stride = raster.width as usize * 4;
     let mut tiles = Vec::with_capacity(rects.len());
     for rect in rects {
-        if rect.x >= full.width || rect.y >= full.height {
+        let x = rect
+            .x
+            .checked_sub(origin_x)
+            .context("tile left of raster")?;
+        let y = rect.y.checked_sub(origin_y).context("tile above raster")?;
+        if x >= raster.width || y >= raster.height {
             return Err(anyhow!(
                 "tile rect {},{} is outside rendered page {}x{}",
                 rect.x,
                 rect.y,
-                full.width,
-                full.height
+                raster.width,
+                raster.height
             ));
         }
-        let clipped_width = rect.width.min(full.width - rect.x);
-        let clipped_height = rect.height.min(full.height - rect.y);
+        let clipped_width = rect.width.min(raster.width - x);
+        let clipped_height = rect.height.min(raster.height - y);
         let mut rgba = Vec::with_capacity(clipped_width as usize * clipped_height as usize * 4);
-        for row in rect.y..rect.y + clipped_height {
-            let start = row as usize * stride + rect.x as usize * 4;
+        for row in y..y + clipped_height {
+            let start = row as usize * stride + x as usize * 4;
             let end = start + clipped_width as usize * 4;
-            rgba.extend_from_slice(&full.rgba[start..end]);
+            rgba.extend_from_slice(&raster.rgba[start..end]);
         }
         tiles.push(TileImage {
             key: tile_key(
@@ -822,14 +941,21 @@ mod tests {
     }
 
     fn write_sample_pdf(path: &std::path::Path, width: u32, height: u32) {
-        let stream = "BT /F1 12 Tf 18 36 Td (latexd gs smoke) Tj ET";
+        write_graphics_pdf(
+            path,
+            &format!("/MediaBox [0 0 {width} {height}]"),
+            "BT /F1 12 Tf 18 36 Td (latexd gs smoke) Tj ET",
+        );
+    }
+
+    fn write_graphics_pdf(path: &std::path::Path, geometry: &str, stream: &str) {
         let mut pdf = Vec::new();
-        pdf.extend_from_slice(b"%PDF-1.4\n");
+        pdf.extend_from_slice(b"%PDF-1.6\n");
         let objects = [
             "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n".to_string(),
             "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n".to_string(),
             format!(
-                "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj\n"
+                "3 0 obj << /Type /Page /Parent 2 0 R {geometry} /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj\n"
             ),
             "4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n".to_string(),
             format!(
@@ -970,6 +1096,165 @@ mod tests {
             "sample pdf must exist for {program}"
         );
         (pdf_file, page)
+    }
+
+    #[test]
+    fn region_batch_clips_orders_and_counts_one_raster() {
+        let page = sample_page();
+        let edge = Rect {
+            x: 500,
+            y: 610,
+            width: u32::MAX,
+            height: u32::MAX,
+        };
+        let other = Rect {
+            x: 484,
+            y: 602,
+            width: 16,
+            height: 8,
+        };
+        let rects = [edge.clone(), other, edge];
+        let full = MockRenderer.render_full_page(&page, 1.0).unwrap();
+        let expected = super::crop_tiles_from_full(&page, 1.0, &rects, &full).unwrap();
+        let result = super::render_region(&page, 1.0, &rects, |region| {
+            assert_eq!(
+                (region.x, region.y, region.width, region.height),
+                (482, 600, 30, 40)
+            );
+            Ok(super::RasterImage {
+                width: region.width,
+                height: region.height,
+                rgba: vec![full.rgba[0]; 30 * 40 * 4],
+            })
+        })
+        .unwrap();
+        assert_eq!(result.pixels_rasterized, 30 * 40);
+        assert_eq!(result.tiles, expected);
+    }
+
+    #[test]
+    fn empty_and_invalid_batches_skip_the_device_and_wrong_geometry_is_rejected() {
+        let page = sample_page();
+        let empty = super::render_region(&page, 1.0, &[], |_| unreachable!()).unwrap();
+        assert_eq!(empty.pixels_rasterized, 0);
+        assert!(empty.tiles.is_empty());
+        let mut rect = Rect {
+            x: page.width_px,
+            y: 0,
+            width: 16,
+            height: 16,
+        };
+        assert!(super::render_region(&page, 1.0, &[rect.clone()], |_| unreachable!()).is_err());
+        rect.x = 10;
+        assert!(
+            super::render_region(&page, 1.0, &[rect], |_| {
+                MockRenderer.render_full_page(&page, 1.0)
+            })
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn cli_independent_tiles_match_transformed_full_raster_at_both_seams() {
+        let Ok(program) = which::which("gs") else {
+            return;
+        };
+        let mut renderer = CliRenderer {
+            program: program.display().to_string(),
+        };
+        let file = NamedTempFile::new().unwrap();
+        write_graphics_pdf(
+            file.path(),
+            "/MediaBox [2.5 1.11 182.82 121.59] /Rotate 90 /UserUnit 1.5",
+            "q 1.2 0 0 0.8 4.5 8.75 cm \
+             0.12 0.13 0.14 rg 43.25 0.3 13.4 150.15 re f \
+             0.42 0.64 0.22 rg 2.5 61.7 111.9 16.1 re f \
+             1 0 0 rg BT /F1 16 Tf 21 53 Td (latexd gs smoke) Tj ET Q",
+        );
+        let page = PageRenderInput {
+            width_px: 181,
+            height_px: 270,
+            natural_size_pt: Some([120.48 * 1.5, 180.32 * 1.5]),
+            pdf_path: file.path().display().to_string(),
+            ..sample_page()
+        };
+        let scale = 1.374;
+        let full = renderer.render_full_page(&page, scale).unwrap();
+        assert_eq!([full.width, full.height], page.raster_dimensions(scale));
+        let rects = [(64, 64), (128, 64), (64, 128), (128, 128)].map(|(x, y)| Rect {
+            x,
+            y,
+            width: 64,
+            height: 64,
+        });
+        let expected = super::crop_tiles_from_full(&page, scale, &rects, &full).unwrap();
+        for tile in &expected {
+            assert!(tile.image.rgba.chunks_exact(4).any(|pixel| pixel[3] > 0));
+            let result = renderer
+                .render_region_tiles(&page, scale, std::slice::from_ref(&tile.rect))
+                .unwrap()
+                .unwrap();
+            assert_eq!(result.pixels_rasterized, 68 * 68);
+            assert!(
+                result.tiles == std::slice::from_ref(tile),
+                "seam mismatch at {:?}",
+                tile.rect
+            );
+        }
+        let batch = renderer
+            .render_region_tiles(&page, scale, &rects)
+            .unwrap()
+            .unwrap();
+        assert_eq!(batch.pixels_rasterized, 132 * 132);
+        assert!(batch.tiles == expected);
+    }
+
+    #[test]
+    fn gs_api_pool_preserves_diagonal_coverage_and_resets_page_offsets() {
+        let Some(path) = probe_gsapi_library(None) else {
+            return;
+        };
+        let pool = GsApiRuntimePool::new(path.to_str(), 1).unwrap();
+        let mut renderer = GsApiRenderer {
+            runtime_pool: Some(Arc::new(pool)),
+            ..Default::default()
+        };
+        let file = NamedTempFile::new().unwrap();
+        write_graphics_pdf(
+            file.path(),
+            "/MediaBox [2.5 1.11 182.82 121.59] /Rotate 270",
+            "0 0 1 RG 3.6 w 0 0 m 225.3 131.7 l S",
+        );
+        let page = PageRenderInput {
+            width_px: 120,
+            height_px: 180,
+            natural_size_pt: Some([120.48, 180.32]),
+            pdf_path: file.path().display().to_string(),
+            ..sample_page()
+        };
+        let rects = [Rect {
+            x: 23,
+            y: 27,
+            width: 66,
+            height: 52,
+        }];
+        let batch = renderer
+            .render_region_tiles(&page, 1.37, &rects)
+            .unwrap()
+            .unwrap();
+        assert_eq!(batch.pixels_rasterized, 70 * 56);
+        let full = renderer.render_full_page(&page, 1.37).unwrap();
+        assert_eq!([full.width, full.height], page.raster_dimensions(1.37));
+        let expected = super::crop_tiles_from_full(&page, 1.37, &rects, &full).unwrap();
+        let alpha = |pixel: &[u8]| pixel[3];
+        let actual = batch.tiles[0].image.rgba.chunks_exact(4).map(alpha);
+        let reference = expected[0].image.rgba.chunks_exact(4).map(alpha);
+        assert_eq!(actual.len(), reference.len());
+        assert!(reference.clone().any(|a| a == 255));
+        // Device clipping can move a diagonal by one antialias coverage step.
+        let errors = actual.zip(reference).map(|(a, b)| a.abs_diff(b));
+        assert!(errors.clone().max().unwrap() <= 17);
+        assert!(errors.filter(|&e| e > 0).count() <= 4);
     }
 
     #[test]
