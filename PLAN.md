@@ -3,16 +3,33 @@
 이 문서는 너무 큰 milestone이던 `M11`, `M12`를 실제 완료 기준에 맞춰 `M11.x`, `M12.x`로 나눈 현재 기준표다.
 
 기준 문서:
-- [`README.md`](/home/seorii/dev/hancomac/latexd/README.md)
-- [`PROGRESS.md`](/home/seorii/dev/hancomac/latexd/PROGRESS.md)
-- [`docs/m12-checklist.md`](/home/seorii/dev/hancomac/latexd/docs/m12-checklist.md)
-- [`docs/work-backlog.md`](/home/seorii/dev/hancomac/latexd/docs/work-backlog.md)
-- [`docs/renderer-session-plan.md`](/home/seorii/dev/hancomac/latexd/docs/renderer-session-plan.md)
-- [`docs/real-rendering-plan.md`](/home/seorii/dev/hancomac/latexd/docs/real-rendering-plan.md)
-- [`docs/vm-semantic-foundation-plan.md`](/home/seorii/dev/hancomac/latexd/docs/vm-semantic-foundation-plan.md)
-- [`docs/math-rendering-plan.md`](/home/seorii/dev/hancomac/latexd/docs/math-rendering-plan.md)
+- [`README.md`](./README.md)
+- [`PROGRESS.md`](./PROGRESS.md)
+- [`docs/m12-checklist.md`](./docs/m12-checklist.md)
+- [`docs/work-backlog.md`](./docs/work-backlog.md)
+- [`docs/renderer-session-plan.md`](./docs/renderer-session-plan.md)
+- [`docs/real-rendering-plan.md`](./docs/real-rendering-plan.md)
+- [`docs/vm-semantic-foundation-plan.md`](./docs/vm-semantic-foundation-plan.md)
+- [`docs/math-rendering-plan.md`](./docs/math-rendering-plan.md)
 
 ## Status Snapshot
+
+### 2026-12-27 미리보기와 검증
+
+현재 단계별 구현과 남은 검증 조건은 [미리보기 계획](./docs/math-rendering-plan.md#review-acceptance-status)에 정리했다.
+
+- 내부 미리보기는 게시된 직전 리비전의 호환되는 프리앰블을 재사용한다.
+  `\openin`으로 진입 파일을 별도로 읽은 경우에는 다시 실행한다.
+  프리앰블에서 읽은 다른 파일은 복원 후에도 변경을 추적한다.
+- 외부 PDF는 캡처된 소스와 SyncTeX 기록으로 페이지를 찾는다.
+  웹 뷰어는 페이지 위치만 달라진 경우를 새 내용의 표시 시간에서 제외한다.
+- 같은 내용을 그리는 페이지가 이동해도 렌더러가 기존 타일을 재사용한다.
+  페이지 일부가 바뀐 경우의 타일별 재사용은 남아 있다.
+- [엔진 비교](./docs/adr-native-pdftex-preamble-checkpoint.md)에서 확인한
+  복원 불일치 때문에 네이티브 포맷 복원을 실서비스에 적용하지 않는다.
+  대표 논문 비교, 일반적인 VM 상태 수렴과 브라우저 세션 지속성은 추가 검증이 필요하다.
+
+### 이전 마일스톤 기록
 
 - 기준 시점: `2026-08-12`
 - 기준 commit: `c0c6c9e` (`docs: record overpic overlay suppression evidence`)
@@ -136,7 +153,7 @@ VM이 실제로 실행하여 문서에 기여한 내용
 ```
 
 상세 상태 모델, 직접 작업 순서, 테스트와 완료 조건은
-[`docs/vm-semantic-foundation-plan.md`](/home/seorii/dev/hancomac/latexd/docs/vm-semantic-foundation-plan.md)
+[`docs/vm-semantic-foundation-plan.md`](./docs/vm-semantic-foundation-plan.md)
 를 기준으로 한다.
 
 ### M13.0 Characterization
@@ -2320,7 +2337,7 @@ LayoutIr, PageDisplayList, write state다.
 
 M14는 M13.3~M13.6의 실행 기반과 font substrate 위에서 시작한다. 상세
 모델과 fidelity gate는
-[`docs/math-rendering-plan.md`](/home/seorii/dev/hancomac/latexd/docs/math-rendering-plan.md)
+[`docs/math-rendering-plan.md`](./docs/math-rendering-plan.md)
 를 따른다.
 
 ### M14.0 Hermetic Classic Fonts

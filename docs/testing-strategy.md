@@ -175,6 +175,32 @@ The complete report and tested-binary identity are retained locally under
 `evidence/latexd-mutations-DTt2Ru/report.json` and `execution-environment.json`.
 `run.log` records the successful test and `exit-status` is `0`.
 
+### Captured preview session check, 2026-12-27
+
+The Linux debug build at `7a3f23e3` ran the synthetic live mutation oracle
+with Rust 1.94.0, the default seed `0x4c4154455844` and 100 edits.
+Run it from the repository root with a fresh output directory.
+
+```sh
+LATEXD_LIVE_MUTATIONS=100 LATEXD_LIVE_MUTATION_OUTPUT=target/live-check \
+  cargo test --locked -p latexd --lib \
+  mutation_differential_live_thousand_edits_match_eager_clean -- --ignored --nocapture
+```
+
+The initial build and 94 successful edits matched independent eager builds
+on the shared execution, paint, aux and interaction checks. Six intentional
+failures preserved the last published manifest. All 101 recovery checks after
+garbage collection passed. The 94 successful edits recorded 150 preamble
+restores across semantic passes, 15,300 skipped dispatches and 183 reused
+output pages. The incremental compiler p50/p95 were 46.953/92.731 ms on
+this small fixture. The PDF check validates the export recipe and artifact
+references. The separate component suite inspects rendered PDF content.
+
+For browser timings use the [Chromium edit runs](../web/README.md#edit-to-visible-measurements).
+The web workflow records five edits per mode and uploads each JSON trace before
+the next Playwright run clears the result directory. The fixtures differ by
+mode. Compiler wall times exclude the editor, scheduling, transport and paint.
+
 ### Live Preview Policy
 
 `CompilerDriver::with_preview_artifacts()` avoids loading, recapturing, building,

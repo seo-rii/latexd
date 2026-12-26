@@ -679,7 +679,8 @@ transaction or a frozen system package/font tree. Recorded absolute live-project
 inputs are rejected, and custom compilers must honor the supplied snapshot root.
 Resolver-level negative readsets and engine environment identity remain open.
 The [page hints](./hmr-protocol.md#keeping-the-selected-page-across-edits)
-are limited to the native internal compiler. Repeated content and complete
+come from display-list operations in internal previews and captured source
+lines in matching external SyncTeX traces. Repeated content and complete
 rewrites can leave no unique match. The regressions are described in
 [`testing-strategy.md`](./testing-strategy.md#revision-correctness-regressions).
 
@@ -703,16 +704,16 @@ eager diagnostic exports. Download requests merge the immutable pages, including
 named link destinations, under an export job pin. This does not make an external
 TeX process incrementally executable.
 
-The native `with_preview_artifacts()` policy now executes semantic compilation
-cold and performs no durable VM checkpoint loading, shipout recapture, or
+The native `with_preview_artifacts()` policy performs no durable VM checkpoint
+loading, shipout recapture, or
 checkpoint-bundle serialization. It still reuses immutable PDF/SVG pages from
 the exact applied preview manifest, including after failed or unpublished
 revisions, while regenerating current aux and interaction data. A per-revision
 policy marker prevents a later eager call from falling through to an older
 checkpoint whose inputs predate the applied preview. The default driver keeps
-the eager checkpoint path for CLI/oracle research. Thus the prefix and tail
-checkpoint evidence below describes that research path, not live daemon
-execution or a persistent in-memory compiler session.
+the eager checkpoint path for CLI/oracle research. The captured native daemon
+now retains one compatible preamble across consecutive published revisions.
+The September latency measurements below predate this in-memory session.
 
 This policy follows measured work, rather than a page-cache hit count: across
 937 successful edits in the 1,000-edit eager run, checkpoint selection,
@@ -743,9 +744,9 @@ dispatch the same semantic work. Checkpoint maintenance is removed; execution
 and layout remain substantial. The representative-paper latency gate is open.
 
 In-memory checkpoint event prefixes now share an immutable segment and cursor.
-The frozen durable wire format still expands arrays; its explicit serialization
-budget remains. VM state copies, general event-log persistence and proven tail
-state convergence are still separate work.
+The durable checkpoint bundle stores compatible shared event prefixes once
+and reconstructs them on load. The shipout capture budget remains in place.
+VM state copies and proven tail state convergence are still separate work.
 
 Complete the engine-profile decision and mutation equivalence gates before
 widening the semantic execution surface. No 90% arXiv coverage, 250 ms latency,
@@ -757,10 +758,12 @@ The native-core comparison now has a bounded
 16 positive controlled fixtures preserve exact text, all-page pixels, and aux;
 four boundary probes expose group, stream, and effect limits. A changed-input
 witness shows stale output unless the preamble readset is invalidated. These are
-20 fixtures, plus six real-paper preamble-only attempts in local TeX Live 2022;
-only one paper preamble dumps with the currently installed packages. This does
-not close the representative-document engine selection gate or switch the
-production engine.
+20 fixtures, plus six real-paper preamble-only attempts in TeX Live 2022.
+The subsequent 22-document evaluation obtained seven native clean PDFs.
+Only one was a research paper. A KOMA-Script example matched page count
+after restore but differed in text, pixels and file effects. The current
+decision keeps native format restore experimental and uses clean pdfTeX for
+reference output.
 
 ### Review Acceptance Status
 
@@ -769,13 +772,13 @@ multi-stage plan remains open where the following evidence is still missing:
 
 | Review area | Implemented boundary | Remaining exit condition |
 | --- | --- | --- |
-| Phase 0: revision/artifact correctness | Captured project inputs, consumed hashes, last-good publication, persisted artifact ownership, GC leases, canonical raster geometry, label and source anchors for internal previews | Resolver/environment snapshot identity and source anchoring for external PDFs |
-| Phase 1: common result and measurement | Native external PDF page adapter, deferred whole-PDF export, debug artifacts excluded from live preview, separate execution/output/raster counters | Browser edit-to-visible traces and a frozen engine/profile corpus |
-| Phase 2: execution core selection | Reproducible local pdfTeX format/effect probe alongside the current internal engine | 20–30 representative full documents, required continuation hooks, frozen package/font environment and final engine decision |
+| Phase 0: revision/artifact correctness | Captured inputs, publication and GC guards, internal label/source anchors, external SyncTeX source anchors and stream read tracking | Complete resolver readsets and a frozen external execution environment |
+| Phase 1: common result and measurement | Native PDF page adapter, deferred export, execution and raster counters, matched edit-to-visible samples in Chromium | Representative latency measurements on a frozen profile and corpus |
+| Phase 2: execution core selection | 22 full-document probes, seven observed clean native PDFs, six fully matching restores and one divergent restore | 20–30 representative successful document pairs, continuation hooks, frozen package/font environment and final engine decision |
 | Phase 3: execution/shipout authority | Executed label anchors and actual display-page authority for aux page numbers | Eliminate authoritative source scanning; execute selected real kernel/class/packages |
-| Phase 4: safe prefix reuse | Shared in-memory event prefixes, explicit durable-prefix budget fallback, changed-input checkpoint guards | Complete state sharing and durable event storage without repeated prefixes |
-| Phase 5: convergence | Strict clean/incremental mutation oracle and conservative checkpoint recapture when inputs differ | General tail-state/aux/dependency equivalence and measured execution skipping |
-| Phase 6: rendering locality | Bounded shared full-page raster cache, tile deduplication and exact fractional dimensions | Measured rectangle/direct display-list rendering, local tile paint hashes and seam/transform coverage |
+| Phase 4: safe prefix reuse | Shared event segments in memory and on disk, guarded in-memory preambles and measured skipped dispatches | Broader VM state sharing and verified continuation boundaries |
+| Phase 5: convergence | Clean/incremental mutation oracle and reuse of the converged aux layout | General tail-state, aux and dependency equivalence with measured tail skipping |
+| Phase 6: rendering locality | Bounded raster and tile caches, clipped oversized misses, measured backend pixels and tile reuse across moved pages | Tile-local hashes for partially repainted pages, broader transform coverage and direct display-list rendering |
 | Phase 7: compatibility/operations | Worker isolation/cancellation, bounded corpus extraction, restart recovery | Persistent library session, deployment isolation, representative holdout fidelity and latency gates |
 
 The aux convergence loop now derives label pages from actual production display
