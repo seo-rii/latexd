@@ -18,16 +18,17 @@ use tex_vm::{
     decode_vm_snapshot_document,
 };
 
+mod segments;
+
 pub const CHECKPOINT_UNSAFE_STATE: &str = "CHECKPOINT_UNSAFE_STATE";
 // Epoch 7 preserves forced page breaks in VM inputs with semantic aux.
 // Earlier checkpoints can contain different input cursors and event prefixes.
 pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 7;
 
 const CHECKPOINT_DISK_SCHEMA_VERSION: u32 = 2;
+const SEGMENTED_DISK_SCHEMA_VERSION: u32 = 3;
 const CHECKPOINT_DISK_ENCODING: &str = "gzip+base64";
 const MAX_CHECKPOINT_UNCOMPRESSED_BYTES: u64 = 8 * 1024 * 1024 * 1024;
-const CHECKPOINT_ENVELOPE_PREFIX: &[u8] =
-    b"{\"schema_version\":2,\"encoding\":\"gzip+base64\",\"payload\":\"";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CheckpointUncompressedSizeLimitExceeded {
@@ -1335,20 +1336,32 @@ fn save_checkpoint_bundle_with_policy_and_limit_and_stats(
         .map_err(|error| {
             CheckpointWriteError::new(CheckpointWriteFailureReason::Tempfile, error)
         })?;
-    temporary
-        .write_all(CHECKPOINT_ENVELOPE_PREFIX)
-        .with_context(|| format!("failed to write checkpoint envelope header for {path}"))
-        .map_err(|error| {
-            CheckpointWriteError::new(CheckpointWriteFailureReason::IntegrityEnvelope, error)
-        })?;
+    let segmented = segments::WritePayload::plan(bundle);
+    let schema = if segmented.is_some() {
+        SEGMENTED_DISK_SCHEMA_VERSION
+    } else {
+        CHECKPOINT_DISK_SCHEMA_VERSION
+    };
+    write!(
+        temporary,
+        "{{\"schema_version\":{schema},\"encoding\":\"{CHECKPOINT_DISK_ENCODING}\",\"payload\":\""
+    )
+    .with_context(|| format!("failed to write checkpoint envelope header for {path}"))
+    .map_err(|error| {
+        CheckpointWriteError::new(CheckpointWriteFailureReason::IntegrityEnvelope, error)
+    })?;
     let (uncompressed_len, uncompressed_hash) = {
         let encoded = EncoderWriter::new(temporary.as_file_mut(), &BASE64_STANDARD);
         let compressed = GzEncoder::new(encoded, Compression::fast());
         let mut integrity = IntegrityWriter::new(compressed, max_uncompressed_bytes);
-        if let Err(error) = serde_json::to_writer(
-            &mut integrity,
-            &CheckpointBundleWriteWithPolicy { bundle, policy },
-        ) {
+        let result = match segmented {
+            Some(payload) => serde_json::to_writer(&mut integrity, &payload),
+            None => serde_json::to_writer(
+                &mut integrity,
+                &CheckpointBundleWriteWithPolicy { bundle, policy },
+            ),
+        };
+        if let Err(error) = result {
             if let Some(limit_error) = integrity.limit_exceeded() {
                 return Err(CheckpointWriteError::new(
                     CheckpointWriteFailureReason::SizeLimit,
@@ -1446,7 +1459,10 @@ fn load_checkpoint_bundle_with_limit(
 
     let envelope = serde_json::from_slice::<CheckpointBundleEnvelope<'_>>(trimmed)
         .with_context(|| format!("failed to parse checkpoint envelope {path}"))?;
-    if envelope.schema_version != CHECKPOINT_DISK_SCHEMA_VERSION {
+    if !matches!(
+        envelope.schema_version,
+        CHECKPOINT_DISK_SCHEMA_VERSION | SEGMENTED_DISK_SCHEMA_VERSION
+    ) {
         anyhow::bail!(
             "unsupported checkpoint envelope schema version {} in {path}",
             envelope.schema_version
@@ -1471,8 +1487,15 @@ fn load_checkpoint_bundle_with_limit(
     let mut integrity = IntegrityReader::new(decompressed, envelope.uncompressed_len);
     let bundle = {
         let mut deserializer = serde_json::Deserializer::from_reader(&mut integrity);
-        let bundle = CheckpointBundle::deserialize(&mut deserializer)
-            .with_context(|| format!("failed to decode checkpoint bundle {path}"))?;
+        let bundle = if envelope.schema_version == SEGMENTED_DISK_SCHEMA_VERSION {
+            segments::ReadPayload::deserialize(&mut deserializer)
+                .with_context(|| format!("failed to decode segmented checkpoint bundle {path}"))?
+                .restore()
+                .with_context(|| format!("invalid checkpoint event segments in {path}"))?
+        } else {
+            CheckpointBundle::deserialize(&mut deserializer)
+                .with_context(|| format!("failed to decode checkpoint bundle {path}"))?
+        };
         deserializer
             .end()
             .with_context(|| format!("checkpoint bundle has trailing JSON data in {path}"))?;
