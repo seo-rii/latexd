@@ -17,6 +17,7 @@ test.beforeEach(async ({ context }) => {
 });
 
 test("static viewer renders display-list pages and retains PDF comparison output", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
 
@@ -101,14 +102,27 @@ test("static viewer renders display-list pages and retains PDF comparison output
   await expect(displayPage).toBeVisible();
   await expect(pdfPreview).toHaveCount(0);
 
-  const source = await editor.inputValue();
-  await editor.fill(source.replace("Try it", "Edited in browser"));
+  await editor.focus();
+  await editor.evaluate((node) => {
+    const textarea = node as HTMLTextAreaElement;
+    const start = textarea.value.indexOf("Try it");
+    textarea.setSelectionRange(start, start + "Try it".length);
+  });
+  await page.keyboard.insertText("Edited in browser");
 
   await expect(page.locator(".editor-status p")).toContainText("Compiled locally");
   await expect(page.locator(".studio-hero__chips")).toContainText("last build ok");
   await expect(displayPage.getByText("Edited in browser", { exact: true })).toBeVisible();
   await expect(browserPreview).toHaveAttribute("data-build-revision", "2");
   await expect.poll(() => browserPreview.getAttribute("data-page-ids")).not.toBe(initialPageIds);
+  await expect.poll(() => page.evaluate(() => window.latexdPreviewLatency?.().samples.length))
+    .toBe(1);
+  const trace = await page.evaluate(() => window.latexdPreviewLatency!());
+  expect(trace.samples[0]).toMatchObject({ mode: "wasi", revision: 2, inputs: 1 });
+  expect(trace.samples[0].commitToVisibleMs).toBeGreaterThan(0);
+  await test.info().attach("edit-to-visible", {
+    body: JSON.stringify(trace), contentType: "application/json"
+  });
   const updatedPageIds = await browserPreview.getAttribute("data-page-ids");
   const updatedPdfUrl = await pdfLink.getAttribute("href");
   expect(updatedPageIds).toBeTruthy();
@@ -121,6 +135,9 @@ test("static viewer renders display-list pages and retains PDF comparison output
   await editor.fill("\\errmessage{expected browser compile failure}");
 
   await expect(page.locator(".editor-status__badge")).toHaveText("error", { timeout: 15_000 });
+  const afterFailure = await page.evaluate(() => window.latexdPreviewLatency!());
+  expect(afterFailure.samples).toEqual(trace.samples);
+  expect(afterFailure.excluded.failed).toBe(1);
   await expect(browserPreview).toHaveAttribute("data-build-revision", "2");
   await expect(browserPreview).toHaveAttribute("data-page-ids", updatedPageIds!);
   await expect(pdfPreview).toHaveAttribute("src", updatedPdfUrl!);

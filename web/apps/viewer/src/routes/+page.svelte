@@ -18,6 +18,7 @@
     revokeBrowserAssetUrls
   } from "$lib/browser-assets";
   import type { BrowserSourceProvenance } from "$lib/browser-artifacts";
+  import { PreviewLatency, waitForPreviewPaint } from "$lib/preview-latency";
   import { countBrowserTextFallbacks } from "$lib/display-list-renderer";
   import {
     resolveBrowserSourceSelection,
@@ -35,6 +36,11 @@
   let viewerController: ReturnType<typeof mountLatexdViewerHost> | null = null;
   let apiClient: ReturnType<typeof createLatexdApiClient> | null = null;
   let editorNode = $state<HTMLTextAreaElement | null>(null);
+  let previewPanel: HTMLElement;
+  const latency = new PreviewLatency(async (mode, changed, signal) => {
+    await tick();
+    return !signal.aborted && waitForPreviewPaint(previewPanel, mode, changed, signal);
+  });
   let previewState = $state({
     currentRev: 0,
     lastAppliedRev: 0,
@@ -106,10 +112,18 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
 \\end{document}`;
 
   onMount(() => {
+    window.latexdPreviewLatency = () => latency.snapshot();
+    const visibilityChanged = () => {
+      if (document.hidden) latency.cancel("notVisible");
+    };
+    document.addEventListener("visibilitychange", visibilityChanged);
     if (browserOnly) {
       void activateBrowserMode();
     }
     return () => {
+      document.removeEventListener("visibilitychange", visibilityChanged);
+      delete window.latexdPreviewLatency;
+      latency.cancel();
       browserCompileSerial += 1;
       browserCompiler.dispose();
       if (browserCompileTimer) {
@@ -203,6 +217,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
   async function compileBrowserSource(source: string) {
     const requestId = ++browserCompileSerial;
     const sourceFile = activeFile || "main.tex";
+    latency.submit("wasi", requestId, sourceFile, source);
     previewState.building = true;
     editorStatus = "saving";
     editorMessage = "Compiling main.tex locally with WebAssembly…";
@@ -232,6 +247,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       );
       const previousPdfUrl = browserPdfUrl;
       const previousAssetUrls = browserAssetUrls;
+      const previousPages = browserPages;
       browserPages = result.page_artifact.pages;
       browserFonts = result.page_artifact.fonts;
       browserBuildMetadata = result.build_metadata;
@@ -251,6 +267,11 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       previewState.currentRev += 1;
       previewState.lastAppliedRev = previewState.currentRev;
       previewState.lastBuildSucceeded = true;
+      latency.wasiCommitted(
+        result.build_metadata.revision,
+        previousPages.map((page) => page.page_id),
+        browserPages.map((page) => page.page_id)
+      );
       lastSavedContent = nextTextFiles[activeFile] ?? source;
       editorStatus = "saved";
       editorMessage = `Compiled locally: ${browserPages.length} page(s), ${result.event_count} render events.`;
@@ -259,6 +280,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
         return;
       }
       previewState.lastBuildSucceeded = false;
+      latency.failed("wasi", requestId);
       editorStatus = "error";
       editorMessage = error instanceof Error ? error.message : "WebAssembly compilation failed.";
     } finally {
@@ -329,6 +351,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
 
   async function syncFromViewer(event: ViewerEvent) {
     if (event.type === "state-changed") {
+      latency.daemonState(event.state);
       const previousRev = previewState.lastAppliedRev;
       previewState.currentRev = event.state.currentRev;
       previewState.lastAppliedRev = event.state.lastAppliedRev;
@@ -482,6 +505,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       if (!file || file === activeFile) {
         return;
       }
+      latency.cancel();
       if (activeFile) {
         browserTextFiles = { ...browserTextFiles, [activeFile]: editorText };
         browserFiles = {
@@ -501,6 +525,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
     }
     if (activeFile && activeFile !== file) {
       await flushSave();
+      latency.cancel();
     }
     const requestId = ++loadSerial;
     editorStatus = "loading";
@@ -573,6 +598,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
     }
     const requestId = ++saveSerial;
     const sentContent = editorText;
+    latency.submit("daemon", requestId, activeFile, sentContent, previewState.currentRev);
     editorStatus = "saving";
     editorMessage = `Saving ${activeFile}…`;
     try {
@@ -595,6 +621,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       if (requestId !== saveSerial) {
         return;
       }
+      latency.failed("daemon", requestId);
       editorStatus = "error";
       editorMessage = error instanceof Error
         ? error.message
@@ -602,10 +629,12 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
     }
   }
 
-  function handleEditorInput() {
+  function handleEditorInput(event: Event & { currentTarget: HTMLTextAreaElement }) {
     if (!activeFile) {
       return;
     }
+    latency.input(activeFile, event.timeStamp);
+    if (document.hidden) latency.cancel("notVisible");
     if (browserMode) {
       if (browserCompileTimer) {
         clearTimeout(browserCompileTimer);
@@ -617,7 +646,8 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
         previewState.building = false;
       }
     }
-    if (editorText === lastSavedContent) {
+    if (event.currentTarget.value === lastSavedContent) {
+      latency.cancel("unchanged");
       editorStatus = "ready";
       editorMessage = `Editing ${activeFile}`;
       return;
@@ -661,6 +691,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       editorMessage = "The selected project does not contain a TeX entry file.";
       return;
     }
+    latency.cancel();
     browserFiles = nextFiles;
     browserTextFiles = nextTextFiles;
     availableFiles = sourceFiles;
@@ -889,7 +920,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       {/if}
     </section>
 
-    <section class="preview-panel">
+    <section class="preview-panel" bind:this={previewPanel}>
       <div class="panel-header">
         <div>
           <p class="panel-header__label">Preview workspace</p>

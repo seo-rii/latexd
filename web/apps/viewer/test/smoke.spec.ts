@@ -71,6 +71,7 @@ test("viewer app renders the bundled sample without request failures", async ({ 
 });
 
 test("editor saves rebuild and apply a new preview revision", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
   const failedApiResponses: Array<{ status: number; url: string }> = [];
   page.on("response", (response) => {
     if (response.status() >= 400 && response.url().includes("/api/")) {
@@ -91,7 +92,14 @@ test("editor saves rebuild and apply a new preview revision", async ({ page }) =
     return match ? Number(match[1]) : 0;
   });
 
-  await editor.fill(`${original}\n% viewer save integration check`);
+  // Keep the caret and the changed line together on the first visible page.
+  const firstLine = original.indexOf("Lorem ipsum");
+  expect(firstLine).toBeGreaterThan(0);
+  await editor.focus();
+  await editor.evaluate((node, start) => {
+    (node as HTMLTextAreaElement).setSelectionRange(start, start + "Lorem ipsum".length);
+  }, firstLine);
+  await page.keyboard.insertText("Viewer save integration check");
 
   await expect(page.locator(".editor-status")).toContainText("Saved main.tex", {
     timeout: 15_000
@@ -105,6 +113,15 @@ test("editor saves rebuild and apply a new preview revision", async ({ page }) =
   ).toBeGreaterThan(appliedBefore);
   await expect(page.locator(".studio-hero__chips")).toContainText("idle");
   await expect(page.locator(".studio-hero__chips")).toContainText("last build ok");
+  await expect.poll(() => page.evaluate(() => window.latexdPreviewLatency?.().samples.length))
+    .toBe(1);
+  const trace = await page.evaluate(() => window.latexdPreviewLatency!());
+  expect(trace.samples[0].mode).toBe("daemon");
+  expect(trace.samples[0].revision).toBeGreaterThan(appliedBefore);
+  expect(trace.samples[0].commitToVisibleMs).toBeGreaterThan(0);
+  await test.info().attach("edit-to-visible", {
+    body: JSON.stringify(trace), contentType: "application/json"
+  });
   expect(failedApiResponses).toEqual([]);
 });
 
