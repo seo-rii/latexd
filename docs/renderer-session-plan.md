@@ -3,7 +3,7 @@
 ## Purpose
 
 `latexd` uses a shared renderer actor to reuse decoded pages and tiles during
-editing. For pages too large to cache, Ghostscript renders a clipped region.
+editing. For pages too large to cache, Ghostscript renders clipped regions.
 The next backend experiment is to keep Ghostscript page and device setup alive
 across uncached requests.
 
@@ -21,9 +21,10 @@ This document narrows that work so it does not sprawl into unrelated M7/M8/M9 ar
 - The actor keeps up to eight decoded pages within 64 MiB. The key combines the
   paint hash, raster dimensions and canonical zoom. Tile misses on these pages
   reuse one raster, including across revisions.
-- For an oversized page, both Ghostscript backends draw a single bounding
-  rectangle around the missing tiles, with two pixels of padding clipped to the
-  page edges. Widely separated misses can still request most of a page.
+- For an oversized page, the actor asks either Ghostscript backend for one
+  clipped rectangle, or two for a sparse batch of misses. Each device uses two
+  pixels of padding clipped to the page edges. Backends without region support
+  still rasterize the page once and crop the requested tiles.
 - A separate 64 MiB RGBA cache keeps up to 192 tiles, at most 32 per page and
   revision. A hit requires the same page paint hash, raster dimensions, zoom
   bucket and exact rectangle. Moving an unchanged page transfers ownership of
@@ -38,9 +39,12 @@ This document narrows that work so it does not sprawl into unrelated M7/M8/M9 ar
 - The renderer debug snapshot reports `tile_cache_bytes`, `tile_cache_byte_budget`
   and recent render/reuse counts. The `full_page_raster` counters include actual
   backend calls and successful pixels, with separate region counts and pixels
-  avoided relative to one full page per successful clipped batch. These counters
-  restart with the actor. The daemon also exposes latency summaries, recent
-  events and attachment, eviction, restart and fallback counts.
+  avoided relative to one full page per successful clipped batch. A split counts
+  as one cache miss and two backend calls. If the second call fails, the first
+  call's pixels and slices remain counted, the caller receives an error and the
+  batch earns no savings. These counters restart with the actor. The daemon also
+  exposes latency summaries, recent events and attachment, eviction, restart
+  and fallback counts.
 
 ## Constraints
 
@@ -78,9 +82,19 @@ Done when:
 
 ## Phase 3: Rectangle-Request Tile Path
 
-The current clipped device reduces the area of oversized raster requests.
-Ghostscript still opens a fresh device on each miss. The next step is to
-evaluate a persistent rectangle-request session for repeated misses.
+The actor compares horizontal and vertical cuts through the midpoint of the
+padded bounding rectangle. Each tile stays whole, assigned by the center of
+its visible portion. The actor picks the cheaper cut only when it saves at
+least 1,048,576 pixels and at least half the original area after padding.
+These thresholds limit extra device setup. The planner takes a fixed number
+of linear passes and preserves request order, including duplicates.
+
+This optimization applies within a batch. It does not combine independent
+HTTP requests. Dense batches and single-tile requests keep one device. A
+widely scattered batch may still cover most of a page. Ghostscript opens a
+fresh device per region, so fewer pixels alone do not establish a latency
+improvement. The next step is to evaluate a persistent rectangle-request session
+for repeated misses.
 
 - Add a dedicated `GsApiTileRenderer` path that enters rectangle-request mode once per page/session.
 - Keep a per-page display-list handle inside the actor.
@@ -99,7 +113,11 @@ Run `cargo test -p latexd --lib renderer` for the actor and cache regressions.
 With `gs` on PATH, the oversized-page test requests a red tile, moves the page,
 then requests that tile and its blue neighbor. The two cold rectangles must
 account for exactly 135,200 rasterized pixels including padding, with no full
-page retained. Run `cargo test -p tex-render-gs` for fractional page sizes,
+page retained. A second test adds a green tile at the opposite page edge and
+requests four tiles in one batch, including the red tile twice. It checks the
+colors in request order and expects 200,724 rasterized pixels across two
+regions (516 × 260 and 258 × 258) on a 4096 × 4608 page.
+Run `cargo test -p tex-render-gs` for fractional page sizes,
 rotation, scaling, seam coverage and device reset checks. The CLI and library
 checks skip when their respective Ghostscript dependency is unavailable.
 

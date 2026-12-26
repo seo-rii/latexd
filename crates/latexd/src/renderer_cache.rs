@@ -5,7 +5,8 @@ use std::{collections::BTreeMap, collections::VecDeque, sync::Arc};
 use anyhow::{Result, anyhow};
 use serde::{Deserialize, Serialize};
 use tex_render_gs::{
-    PageRenderInput, RasterImage, Rect, Renderer, TileImage, crop_tiles_from_full,
+    PageRenderInput, RasterImage, Rect, RegionTiles, Renderer, TileImage, crop_tiles_from_full,
+    padded_region_bounds,
 };
 
 use crate::{
@@ -174,6 +175,73 @@ pub(super) struct CachedPageRenderer<R> {
     metrics: FullPageRasterMetrics,
 }
 
+struct SparseBatch {
+    groups: [Vec<Rect>; 2],
+    order: Vec<usize>,
+}
+
+/// Compare just two midpoint cuts. Both cost estimates use the actual padded
+/// device bounds. No sorting, recursive splitting or allocation on dense misses.
+fn sparse_batch(
+    page: &PageRenderInput,
+    spec: RasterSpec,
+    rects: &[Rect],
+) -> Result<Option<SparseBatch>> {
+    const MIN_SAVED_PIXELS: u64 = 1024 * 1024;
+    if rects.len() < 2 {
+        return Ok(None);
+    }
+    let area = |r: &Rect| u64::from(r.width) * u64::from(r.height);
+    let scale = spec.scale();
+    let Some(bounds) = padded_region_bounds(page, scale, rects)? else {
+        return Ok(None);
+    };
+    let total = area(&bounds);
+    if total <= MIN_SAVED_PIXELS {
+        return Ok(None);
+    }
+    // Compare doubled centers, clipping even a u32::MAX edge request to
+    // RasterSpec's bounded dimensions before adding the two endpoints.
+    let second_half = |r: &Rect, vertical: bool| {
+        if vertical {
+            r.x + r.x.saturating_add(r.width).min(spec.width_px) >= 2 * bounds.x + bounds.width
+        } else {
+            r.y + r.y.saturating_add(r.height).min(spec.height_px) >= 2 * bounds.y + bounds.height
+        }
+    };
+    let mut best = None;
+    for vertical in [true, false] {
+        let half = |side| {
+            padded_region_bounds(
+                page,
+                scale,
+                rects.iter().filter(|r| second_half(r, vertical) == side),
+            )
+        };
+        let (Some(first), Some(second)) = (half(false)?, half(true)?) else {
+            continue;
+        };
+        let cost = area(&first) + area(&second);
+        if cost <= total / 2
+            && total - cost >= MIN_SAVED_PIXELS
+            && best.is_none_or(|(prior, _)| cost < prior)
+        {
+            best = Some((cost, vertical));
+        }
+    }
+    let Some((_, vertical)) = best else {
+        return Ok(None);
+    };
+    let mut groups = [Vec::new(), Vec::new()];
+    let mut order = Vec::with_capacity(rects.len());
+    for rect in rects {
+        let group = usize::from(second_half(rect, vertical));
+        groups[group].push(rect.clone());
+        order.push(group);
+    }
+    Ok(Some(SparseBatch { groups, order }))
+}
+
 impl<R: Renderer> CachedPageRenderer<R> {
     pub fn new(renderer: R, entry_budget: usize, byte_budget: usize) -> Self {
         Self {
@@ -237,6 +305,26 @@ impl<R: Renderer> CachedPageRenderer<R> {
         Ok((*self.raster(page, spec)?).clone())
     }
 
+    fn record_region(
+        &mut self,
+        result: Result<RegionTiles>,
+        expected: usize,
+    ) -> Result<RegionTiles> {
+        self.metrics.renderer_invocations += 1;
+        self.metrics.region_invocations += 1;
+        let batch = result?;
+        self.metrics.pixels_rasterized += batch.pixels_rasterized;
+        self.metrics.region_pixels_rasterized += batch.pixels_rasterized;
+        self.metrics.tiles_sliced += batch.tiles.len() as u64;
+        if batch.tiles.len() != expected {
+            return Err(anyhow!(
+                "region returned {} tiles for {expected} rectangles",
+                batch.tiles.len()
+            ));
+        }
+        Ok(batch)
+    }
+
     pub fn render_tiles(
         &mut self,
         page: &PageRenderInput,
@@ -262,23 +350,38 @@ impl<R: Renderer> CachedPageRenderer<R> {
         }
         let full_pixels = u64::from(spec.width_px) * u64::from(spec.height_px);
         let bypass = self.entry_budget == 0 || full_pixels * 4 > self.byte_budget as u64;
-        let tiles = if bypass
-            && let Some(result) = self.renderer.render_region_tiles(page, spec.scale(), rects)
-        {
-            self.metrics.misses += 1;
-            self.metrics.renderer_invocations += 1;
-            self.metrics.region_invocations += 1;
-            let batch = result?;
-            self.metrics.oversized_bypasses += 1;
-            self.metrics.pixels_rasterized += batch.pixels_rasterized;
-            self.metrics.region_pixels_rasterized += batch.pixels_rasterized;
-            self.metrics.region_pixels_avoided +=
-                full_pixels.saturating_sub(batch.pixels_rasterized);
-            batch.tiles
-        } else {
-            let full = self.raster(page, spec)?;
-            crop_tiles_from_full(page, spec.scale(), rects, &full)?
-        };
+        if bypass {
+            let split = sparse_batch(page, spec, rects)?;
+            let first = split.as_ref().map_or(rects, |s| s.groups[0].as_slice());
+            if let Some(result) = self.renderer.render_region_tiles(page, spec.scale(), first) {
+                self.metrics.misses += 1;
+                let batch = self.record_region(result, first.len())?;
+                let mut pixels = batch.pixels_rasterized;
+                let tiles = if let Some(split) = split {
+                    let second = &split.groups[1];
+                    let result = self
+                        .renderer
+                        .render_region_tiles(page, spec.scale(), second)
+                        .ok_or_else(|| anyhow!("region support lost during split batch"))?;
+                    let other = self.record_region(result, second.len())?;
+                    pixels += other.pixels_rasterized;
+                    let mut groups = [batch.tiles.into_iter(), other.tiles.into_iter()];
+                    split
+                        .order
+                        .into_iter()
+                        .map(|index| groups[index].next().expect("validated region tile count"))
+                        .collect()
+                } else {
+                    batch.tiles
+                };
+                // Credit savings only after the entire logical miss succeeds.
+                self.metrics.oversized_bypasses += 1;
+                self.metrics.region_pixels_avoided += full_pixels.saturating_sub(pixels);
+                return Ok(tiles);
+            }
+        }
+        let full = self.raster(page, spec)?;
+        let tiles = crop_tiles_from_full(page, spec.scale(), rects, &full)?;
         self.metrics.tiles_sliced += tiles.len() as u64;
         Ok(tiles)
     }
@@ -446,6 +549,199 @@ mod tests {
         assert_eq!(disabled.metrics.entries, 0);
     }
 
+    #[derive(Default)]
+    struct RegionProbe {
+        calls: Vec<Vec<Rect>>,
+        fail_second: bool,
+        short_second: bool,
+    }
+
+    impl Renderer for RegionProbe {
+        fn render_full_page(&mut self, _: &PageRenderInput, _: f32) -> Result<RasterImage> {
+            panic!("a failed region must not retry a full render")
+        }
+
+        fn render_region_tiles(
+            &mut self,
+            page: &PageRenderInput,
+            scale: f32,
+            rects: &[Rect],
+        ) -> Option<Result<tex_render_gs::RegionTiles>> {
+            self.calls.push(rects.to_vec());
+            if self.calls.len() == 2 && self.fail_second {
+                return Some(Err(anyhow!("second device failed")));
+            }
+            let bounds = tex_render_gs::padded_region_bounds(page, scale, rects)
+                .unwrap()
+                .unwrap();
+            let mut tiles = MockRenderer.render_tiles(page, scale, rects).unwrap();
+            if self.calls.len() == 2 && self.short_second {
+                tiles.pop();
+            }
+            Some(Ok(tex_render_gs::RegionTiles {
+                tiles,
+                pixels_rasterized: u64::from(bounds.width) * u64::from(bounds.height),
+            }))
+        }
+    }
+
+    #[test]
+    fn sparse_misses_keep_order_and_keys_and_charge_one_logical_miss() {
+        let page = PageRenderInput {
+            width_px: 4096,
+            height_px: 4096,
+            ..page()
+        };
+        let near = rect(0);
+        let far = Rect {
+            y: 4092,
+            ..rect(2044)
+        };
+        let middle = Rect { y: 4092, ..rect(0) };
+        // A horizontal cut separates a single top tile from the bottom row.
+        // Sending duplicate requests through the cache must preserve their order.
+        let rects = [far.clone(), near.clone(), middle.clone(), far.clone()];
+        let mut cache = CachedPageRenderer::new(RegionProbe::default(), 8, 256);
+        let tiles = cache.render_tiles(&page, 1.004, &rects).unwrap();
+        assert_eq!(
+            cache.renderer.calls,
+            [vec![near], vec![far.clone(), middle, far]]
+        );
+        assert_eq!(tiles.len(), rects.len());
+        for (tile, rect) in tiles.iter().zip(&rects) {
+            assert_eq!(&tile.rect, rect);
+            assert_eq!(
+                tile.key,
+                tex_render_gs::tile_key("first", "paint-a", 100, rect.x / 4, rect.y / 4)
+            );
+        }
+        let metrics = cache.metrics();
+        assert_eq!((metrics.misses, metrics.oversized_bypasses), (1, 1));
+        assert_eq!(
+            (metrics.renderer_invocations, metrics.region_invocations),
+            (2, 2)
+        );
+        assert_eq!(metrics.region_pixels_rasterized, 6 * 6 + 2050 * 6);
+        assert_eq!(metrics.pixels_rasterized, metrics.region_pixels_rasterized);
+        assert_eq!(
+            metrics.region_pixels_avoided,
+            4096 * 4096 - metrics.region_pixels_rasterized
+        );
+        assert_eq!(metrics.tiles_sliced, 4);
+    }
+
+    #[test]
+    fn small_or_dense_region_misses_keep_one_device() {
+        let page = PageRenderInput {
+            width_px: 4096,
+            height_px: 4096,
+            ..page()
+        };
+        let mut cache = CachedPageRenderer::new(RegionProbe::default(), 8, 256);
+        for rects in [
+            [
+                rect(0),
+                Rect {
+                    y: 1000,
+                    ..rect(1000)
+                },
+            ],
+            [
+                Rect {
+                    width: 1024,
+                    height: 1024,
+                    ..rect(0)
+                },
+                Rect {
+                    width: 1024,
+                    height: 1024,
+                    ..rect(1024)
+                },
+            ],
+            [
+                Rect {
+                    width: 1200,
+                    height: 800,
+                    ..rect(0)
+                },
+                Rect {
+                    width: 1200,
+                    height: 800,
+                    ..rect(2800)
+                },
+            ],
+        ] {
+            cache.render_tiles(&page, 1.0, &rects).unwrap();
+            assert_eq!(cache.renderer.calls.last().unwrap(), &rects);
+        }
+        assert_eq!(cache.metrics.region_invocations, 3);
+    }
+
+    #[test]
+    fn sparse_rectangles_without_region_support_fall_back_to_one_complete_page() {
+        let page = PageRenderInput {
+            width_px: 1536,
+            height_px: 1024,
+            ..page()
+        };
+        let rects = [
+            Rect {
+                y: 1020,
+                ..rect(1532)
+            },
+            rect(0),
+        ];
+        let mut cache = CachedPageRenderer::new(MockRenderer, 8, 256);
+        let tiles = cache.render_tiles(&page, 1.0, &rects).unwrap();
+        assert_eq!(tiles.len(), 2);
+        assert_eq!(tiles[0].rect, rects[0]);
+        assert_eq!(tiles[1].rect, rects[1]);
+        assert_eq!(
+            (cache.metrics.renderer_invocations, cache.metrics.misses),
+            (1, 1)
+        );
+        assert_eq!(cache.metrics.region_invocations, 0);
+        assert_eq!(cache.metrics.pixels_rasterized, 1536 * 1024);
+        assert_eq!(cache.metrics.region_pixels_avoided, 0);
+    }
+
+    #[test]
+    fn sparse_second_region_failure_or_short_result_never_claims_savings() {
+        let page = PageRenderInput {
+            width_px: 4096,
+            height_px: 4096,
+            ..page()
+        };
+        let rects = [
+            rect(0),
+            Rect {
+                y: 4092,
+                ..rect(4092)
+            },
+        ];
+        for fail_second in [true, false] {
+            let probe = RegionProbe {
+                fail_second,
+                short_second: !fail_second,
+                ..Default::default()
+            };
+            let mut cache = CachedPageRenderer::new(probe, 8, 256);
+            assert!(cache.render_tiles(&page, 1.0, &rects).is_err());
+            let metrics = cache.metrics();
+            assert_eq!(
+                (metrics.renderer_invocations, metrics.region_invocations),
+                (2, 2)
+            );
+            assert_eq!((metrics.misses, metrics.oversized_bypasses), (1, 0));
+            assert_eq!(
+                metrics.region_pixels_rasterized,
+                if fail_second { 36 } else { 72 }
+            );
+            assert_eq!(metrics.region_pixels_avoided, 0);
+            assert_eq!(metrics.entries, 0);
+        }
+    }
+
     fn oversized_pdf() -> (tempfile::NamedTempFile, PageRenderInput, Rect) {
         use lopdf::{Document, Object, Stream, dictionary};
 
@@ -453,7 +749,8 @@ mod tests {
         let pages = pdf.new_object_id();
         let contents = pdf.add_object(Stream::new(
             dictionary! {},
-            b"1 0 0 rg 64 32 64 64 re f 0 0 1 rg 128 32 64 64 re f".to_vec(),
+            b"1 0 0 rg 64 32 64 64 re f 0 0 1 rg 128 32 64 64 re f 0 1 0 rg 960 1088 64 64 re f"
+                .to_vec(),
         ));
         let page_id = pdf.add_object(dictionary! {
             "Type" => "Page", "Parent" => pages, "Contents" => contents,
@@ -482,6 +779,55 @@ mod tests {
             height: 256,
         };
         (file, page, rect)
+    }
+
+    #[test]
+    fn ghostscript_splits_far_apart_tiles_and_preserves_clipped_edge_pixels() {
+        let Ok(program) = which::which("gs") else {
+            return;
+        };
+        let (_file, page, red) = oversized_pdf();
+        let blue = Rect {
+            x: 512,
+            ..red.clone()
+        };
+        let green = Rect {
+            x: 3840,
+            y: 0,
+            width: u32::MAX,
+            height: 256,
+        };
+        let mut cache = CachedPageRenderer::new(
+            tex_render_gs::CliRenderer {
+                program: program.display().to_string(),
+            },
+            FULL_PAGE_CACHE_ENTRY_BUDGET,
+            FULL_PAGE_CACHE_BYTE_BUDGET,
+        );
+        let tiles = cache
+            .render_tiles(&page, 4.004, &[red.clone(), green, blue, red])
+            .unwrap();
+        let colors = [
+            [255, 0, 0, 255],
+            [0, 255, 0, 255],
+            [0, 0, 255, 255],
+            [255, 0, 0, 255],
+        ];
+        assert_eq!(tiles.len(), colors.len());
+        for (tile, color) in tiles.iter().zip(colors) {
+            assert_eq!((tile.rect.width, tile.rect.height), (256, 256));
+            assert_eq!(tile.image.rgba.len(), 256 * 256 * 4);
+            assert!(tile.image.rgba.chunks_exact(4).all(|pixel| pixel == color));
+        }
+        assert!(tiles[0] == tiles[3]);
+        let metrics = cache.metrics();
+        assert_eq!(metrics.region_invocations, 2);
+        assert_eq!(metrics.region_pixels_rasterized, 516 * 260 + 258 * 258);
+        assert_eq!(
+            metrics.region_pixels_avoided,
+            4096 * 4608 - (516 * 260 + 258 * 258)
+        );
+        assert_eq!(metrics.tiles_sliced, 4);
     }
 
     #[test]

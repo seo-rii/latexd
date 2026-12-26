@@ -296,7 +296,7 @@ impl GsApiRuntime {
         }
         drop(instance);
 
-        let bytes = std::fs::read(&output_path).with_context(|| {
+        let bytes = std::fs::read(output_path).with_context(|| {
             format!("failed to read gsapi output png {}", output_path.display())
         })?;
         decode_png_raster(&bytes)
@@ -343,11 +343,11 @@ impl GsApiRuntimePool {
 
 impl Drop for GsApiRuntime {
     fn drop(&mut self) {
-        if let Ok(instance) = self.instance.lock() {
-            if *instance != 0 {
-                unsafe {
-                    (self.delete_instance)(*instance as *mut c_void);
-                }
+        if let Ok(instance) = self.instance.lock()
+            && *instance != 0
+        {
+            unsafe {
+                (self.delete_instance)(*instance as *mut c_void);
             }
         }
     }
@@ -789,19 +789,13 @@ fn decode_png_raster(bytes: &[u8]) -> Result<RasterImage> {
     })
 }
 
-/// Render the union of a batch once, then slice in the caller's request order.
-fn render_region(
+/// Device bounds for a batch, including the exact antialias guard and page
+/// clipping used by both Ghostscript backends. An empty batch needs no device.
+pub fn padded_region_bounds<'a>(
     page: &PageRenderInput,
     scale: f32,
-    rects: &[Rect],
-    render: impl FnOnce(&Rect) -> Result<RasterImage>,
-) -> Result<RegionTiles> {
-    if rects.is_empty() {
-        return Ok(RegionTiles {
-            tiles: Vec::new(),
-            pixels_rasterized: 0,
-        });
-    }
+    rects: impl IntoIterator<Item = &'a Rect>,
+) -> Result<Option<Rect>> {
     let [width, height] = page.raster_dimensions(scale.max(0.1));
     let (mut left, mut top, mut right, mut bottom) = (width, height, 0, 0);
     for rect in rects {
@@ -817,15 +811,33 @@ fn render_region(
         right = right.max(rect.x.saturating_add(rect.width));
         bottom = bottom.max(rect.y.saturating_add(rect.height));
     }
+    if left == width {
+        return Ok(None);
+    }
     // Keep the device clip away from anti-aliased tile edges.
     const PADDING: u32 = 2;
     let x = left.saturating_sub(PADDING);
     let y = top.saturating_sub(PADDING);
-    let region = Rect {
+    Ok(Some(Rect {
         x,
         y,
         width: right.saturating_add(PADDING).min(width) - x,
         height: bottom.saturating_add(PADDING).min(height) - y,
+    }))
+}
+
+/// Render the union of a batch once, then slice in the caller's request order.
+fn render_region(
+    page: &PageRenderInput,
+    scale: f32,
+    rects: &[Rect],
+    render: impl FnOnce(&Rect) -> Result<RasterImage>,
+) -> Result<RegionTiles> {
+    let Some(region) = padded_region_bounds(page, scale, rects)? else {
+        return Ok(RegionTiles {
+            tiles: Vec::new(),
+            pixels_rasterized: 0,
+        });
     };
     let raster = render(&region)?;
     if [raster.width, raster.height] != [region.width, region.height] {
@@ -838,7 +850,7 @@ fn render_region(
         ));
     }
     Ok(RegionTiles {
-        tiles: crop_tiles(page, scale, rects, &raster, [x, y])?,
+        tiles: crop_tiles(page, scale, rects, &raster, [region.x, region.y])?,
         pixels_rasterized: u64::from(raster.width) * u64::from(raster.height),
     })
 }
