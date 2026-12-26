@@ -606,6 +606,56 @@ async fn live_preview_policy_mode_switch_cannot_restore_an_older_eager_preamble(
 }
 
 #[tokio::test]
+async fn captured_preview_keeps_stream_dependencies_after_restore_and_replaces_body_reads() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = Utf8Path::from_path(temp.path()).unwrap();
+    let build_root = root.join(".latexd/streams");
+    let driver = CompilerDriver::new(Some("internal".into()), vec![]).with_preview_artifacts();
+    let mut session = PreviewSession::default();
+    fs::write(root.join("setup.dat"), "First\n").unwrap();
+    fs::write(root.join("a.dat"), "Alpha\n").unwrap();
+    fs::write(root.join("b.dat"), "Beta\n").unwrap();
+    for rev in 1..=3 {
+        let body = if rev == 1 { "a.dat" } else { "b.dat" };
+        let setup = if rev == 3 { "Second" } else { "First" };
+        fs::write(root.join("setup.dat"), format!("{setup}\n")).unwrap();
+        fs::write(root.join("main.tex"), format!(
+            "\\newread\\reader\\openin\\reader={{setup.dat}}\\read\\reader to\\titleword\\closein\\reader\
+             \\begin{{document}}\\openin\\reader={{{body}}}\\read\\reader to\\bodyword\\closein\\reader\
+             \\titleword \\bodyword\\end{{document}}"
+        )).unwrap();
+        let capture = crate::project_revision::ProjectRevision::capture(root, &build_root)
+            .await
+            .unwrap();
+        let actual = driver
+            .compile_captured_preview(
+                request(&capture.root, &build_root, rev),
+                rev - 1,
+                &capture,
+                &mut session,
+            )
+            .await
+            .unwrap();
+        let inputs = &actual.dep_trace.inputs;
+        assert!(inputs.contains(&"setup.dat".into()));
+        assert_eq!(inputs.contains(&"a.dat".into()), rev == 1);
+        assert_eq!(inputs.contains(&"b.dat".into()), rev != 1);
+        let dir = build_root.join(format!("rev-{rev}"));
+        let text = fs::read_to_string(dir.join("output.txt")).unwrap();
+        assert!(text.contains(setup), "{text:?}");
+        assert!(
+            text.contains(if rev == 1 { "Alpha" } else { "Beta" }),
+            "{text:?}"
+        );
+        assert_eq!(
+            read_json(&dir.join("build-meta.json"))["trace"]["session_prefix_restores"],
+            u64::from(rev == 2)
+        );
+        publish(&build_root, rev, &actual).await;
+    }
+}
+
+#[tokio::test]
 async fn captured_external_page_anchors_follow_included_paragraphs_across_repagination() {
     if which::which("pdflatex").is_err() || which::which("tectonic").is_ok() {
         return;

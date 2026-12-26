@@ -1362,6 +1362,8 @@ pub struct Vm<'i> {
     diagnostics: Vec<VmDiagnostic>,
     read_stream_lines: BTreeMap<u32, Vec<String>>,
     read_stream_eof: BTreeMap<u32, bool>,
+    // Host dependency evidence, independent of the current stream cursors.
+    stream_inputs: BTreeSet<Utf8PathBuf>,
     entry_source_path: Option<Utf8PathBuf>,
     jobname_source_path: Option<Utf8PathBuf>,
     scanner_execution_anchors: Vec<VmExecutionAnchor>,
@@ -1450,6 +1452,7 @@ impl<'i> Vm<'i> {
             diagnostics: Vec::new(),
             read_stream_lines: BTreeMap::new(),
             read_stream_eof: BTreeMap::new(),
+            stream_inputs: BTreeSet::new(),
             entry_source_path: None,
             jobname_source_path: None,
             scanner_execution_anchors: Vec::new(),
@@ -18442,6 +18445,10 @@ impl<'i> Vm<'i> {
                     self.read_stream_eof.insert(stream, true);
                     return;
                 };
+                // \openin bypasses module resolution. A preamble can read the
+                // entry's body into a macro even if it closes the stream before
+                // the checkpoint, so prefix equality alone is insufficient.
+                self.observe_project_read(&path);
                 let source = self.mounted_files.get(&path).cloned().or_else(|| {
                     self.file_root
                         .as_ref()
@@ -18452,6 +18459,7 @@ impl<'i> Vm<'i> {
                     self.read_stream_eof.insert(stream, true);
                     return;
                 };
+                self.stream_inputs.insert(path);
                 let lines = source.lines().map(ToOwned::to_owned).collect::<Vec<_>>();
                 self.read_stream_eof.insert(stream, lines.is_empty());
                 self.read_stream_lines.insert(stream, lines);
@@ -26672,6 +26680,12 @@ impl<'i> Vm<'i> {
     /// be reused if a module separately looked up the entry or an outside path.
     pub fn has_untracked_project_read(&self) -> bool {
         self.untracked_project_read.get()
+    }
+
+    /// Project files opened by executed \openin commands since VM construction
+    /// or restore. A session retaining a prefix must retain its reads as well.
+    pub fn stream_inputs(&self) -> &BTreeSet<Utf8PathBuf> {
+        &self.stream_inputs
     }
 
     fn observe_project_read(&self, path: &Utf8Path) {
@@ -38532,6 +38546,26 @@ mod tests {
 
         assert_eq!(outcome.output, "diff");
         assert!(outcome.diagnostics.is_empty());
+    }
+
+    #[test]
+    fn openin_tracks_entry_reads_even_when_the_stream_is_closed() {
+        for (name, untracked) in [
+            ("main.tex", true),
+            ("./main.tex", true),
+            ("MAIN.TEX", true),
+            ("chapter.tex", false),
+        ] {
+            let mut interner = ControlSequenceInterner::new();
+            let mut vm = Vm::new(&mut interner);
+            vm.set_entry_source_path("main.tex");
+            vm.mount_file("main.tex", "body");
+            vm.mount_file("chapter.tex", "chapter");
+            vm.run_plain(&format!(
+                r"\newread\reader\openin\reader={{{name}}}\closein\reader"
+            ));
+            assert_eq!(vm.has_untracked_project_read(), untracked, "{name}");
+        }
     }
 
     #[test]

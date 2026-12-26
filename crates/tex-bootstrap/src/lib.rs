@@ -1013,7 +1013,10 @@ fn run_project_with_session(
         // replay prefix again would advance the epoch on every warm edit.
         render_events = prefix.checkpoint.render_event_prefix.to_vec();
         let checkpoint = prefix.checkpoint.clone();
-        if let Some((state, _)) = session {
+        if let Some((state, _)) = session.as_mut() {
+            state
+                .stream_inputs
+                .extend(prefix.stream_inputs.iter().cloned());
             state.work.prefix_bytes += body_start as u64;
             state.work.dispatched_tokens += prefix.dispatched_tokens;
             state.work.restores += 1;
@@ -1063,7 +1066,7 @@ fn run_project_with_session(
             continuation_stack: Vec::new(),
             render_event_prefix: render_events.clone().into(),
         };
-        if let Some((state, resolver)) = session
+        if let Some((state, resolver)) = session.as_mut()
             && body_start > 0
             && preamble_checkpoint.snapshot.continuation_safety.is_safe()
             && preamble_checkpoint.snapshot.input_continuation.is_none()
@@ -1075,8 +1078,9 @@ fn run_project_with_session(
             .is_ok()
         {
             state.prefix = Some(Box::new(session::Prefix {
+                stream_inputs: vm.stream_inputs().clone(),
                 manifest: world.manifest.clone(),
-                resolver,
+                resolver: *resolver,
                 source: source[..body_start].to_owned(),
                 mounts: mounted_files
                     .iter()
@@ -1095,6 +1099,11 @@ fn run_project_with_session(
     };
     let module_trace_prefix_len = module_traces.len();
     let outcome = vm.run_plain(&source[body_start..]);
+    if let Some((state, _)) = session {
+        state
+            .stream_inputs
+            .extend(vm.stream_inputs().iter().cloned());
+    }
     let output_prefix_len = output.len() as u32;
     output.push_str(&outcome.output);
     let already_absolute_through_event_id = max_render_event_id(&render_events);

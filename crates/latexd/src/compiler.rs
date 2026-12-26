@@ -3003,6 +3003,11 @@ impl CompilerDriver {
                     tracked_inputs.push(request.toplevel.clone());
                     tracked_inputs
                 });
+            // Streams need not be loaded modules. Keep the captured file in
+            // the daemon's dirty-input set even after a preamble cache hit.
+            if let Some(session) = session.as_deref_mut() {
+                tracked_inputs.extend(session.project.take_stream_inputs());
+            }
             tracked_inputs.extend(
                 render_ir_capture
                     .events

@@ -177,19 +177,33 @@ The complete report and tested-binary identity are retained locally under
 
 ### Live Preview Policy
 
-`CompilerDriver::with_preview_artifacts()` executes the current semantic input
-cold and avoids loading, recapturing, building, or serializing durable VM
-checkpoints. Page PDF/SVG reuse reads the exact applied preview's published
+`CompilerDriver::with_preview_artifacts()` avoids loading, recapturing, building,
+or serializing durable VM checkpoints. The daemon supplies a captured revision
+and an in-memory session. A consecutive published revision can restore a
+compatible preamble after checking the entry prefix, manifest, namespace,
+other input hashes and materialized mounts. A publication gap, failure or
+incompatible input forces a fresh execution. Page PDF/SVG reuse reads the exact applied preview's published
 metadata independently of execution state, including revision gaps. Current
 display lists, source maps, source snapshots and aux are regenerated. A durable
 policy marker stops a later eager compile from silently selecting an older
 checkpoint before the live revision. Default CLI/oracle callers retain the
 eager checkpoint path used by the 1,000-edit report above.
 
-The explicit trace reason is `live_preview_cold_execution_output_reuse`, with
+The cold path records `live_preview_cold_execution_output_reuse`, with
 `checkpoint_write_outcome.status=not_attempted`, zero checkpoint attachments,
-no restored prefix, and unmeasured skipped-token counts. Output-page reuse is
-still counted separately. The eager run's dominant measured cost was checkpoint
+no restored prefix, and unmeasured skipped-token counts. A session hit clears
+the fallback reason and reports `session_prefix_restores`, `restored_prefix_source_bytes`
+and `skipped_execution_tokens` across semantic passes. The `reused_aux_layout`
+flag describes layout reuse after convergence. Output-page reuse has its own counter.
+
+Stream tests cover a preamble that reads its own entry file and stores a
+body line in a macro. The second edit must match an independent cold build
+with zero preamble restores. A second test changes a body stream from
+`a.dat` to `b.dat` while retaining a preamble read of `setup.dat`. The daemon
+must keep watching the setup file across the restore, drop the old body
+dependency and execute the preamble again when the setup file changes.
+
+The eager run's dominant measured cost was checkpoint
 selection/recapture/persistence (521.568 seconds across 937 successful edits),
 versus 24.253 seconds in primary execution/aux and under six seconds in
 debug/full-PDF export. Deferring PDF alone did not address that cost.
@@ -199,7 +213,7 @@ checks 20 source-location edits against independent eager clean builds, exact
 display/provenance/aux/source equality, real revision GC and retained page
 owners, missing SVG regeneration, failed and unpublished revision gaps, corrupt
 old caches, and an eager → live → eager transition with a changed preamble and
-aux. The three focused tests pass. Its ignored
+aux. Its ignored
 `live_preview_policy_release_measurement` test performs 20 matched build pairs
 and writes raw compiler traces when `LATEXD_LIVE_POLICY_REPORT` is set. It uses
 the same output-equivalence checks and makes no wall-time assertion.

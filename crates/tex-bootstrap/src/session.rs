@@ -1,6 +1,7 @@
 //! One in-process mini-kernel and at most one document preamble. No disk
 //! checkpoints, scanner cursor or body state survive between revisions.
 use super::*;
+use std::collections::BTreeSet;
 use tex_world::ProjectManifest;
 
 /// The owning library or daemon must supply a fresh identity whenever the
@@ -17,6 +18,7 @@ pub struct ProjectSession {
 pub(super) struct SessionState {
     pub prefix: Option<Box<Prefix>>,
     pub work: ReusedWork,
+    pub stream_inputs: BTreeSet<Utf8PathBuf>,
 }
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,6 +29,7 @@ pub struct ReusedWork {
 }
 
 pub(super) struct Prefix {
+    pub stream_inputs: BTreeSet<Utf8PathBuf>,
     pub manifest: ProjectManifest,
     pub resolver: [u8; 32],
     pub source: String,
@@ -67,6 +70,12 @@ impl ProjectSession {
         std::mem::take(&mut self.state.work)
     }
 
+    /// Drain reads across the revision's aux passes, including reads that
+    /// happened in a restored preamble. Body-only reads expire on each drain.
+    pub fn take_stream_inputs(&mut self) -> BTreeSet<Utf8PathBuf> {
+        std::mem::take(&mut self.state.stream_inputs)
+    }
+
     pub fn run_pdf(
         &mut self,
         world: &ProjectWorld,
@@ -87,6 +96,29 @@ mod tests {
     use super::*;
     use std::fs;
     use tex_vm::work_metrics::VmWorkMeter;
+
+    #[test]
+    fn a_preamble_reading_the_entry_as_a_stream_cannot_reuse_its_old_body() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = Utf8PathBuf::from_path_buf(directory.path().to_owned()).unwrap();
+        let mut session = ProjectSession::default();
+        let kernel = compile_mini_kernel_snapshot();
+        for body in ["First", "Second"] {
+            let source = format!(
+                "\\newread\\stream\\openin\\stream={{main.tex}}\
+                 \\readline\\stream to\\discard\\readline\\stream to\\word\
+                 \\closein\\stream\\begin{{document}}\n{body}\n\\word\\end{{document}}"
+            );
+            fs::write(root.join("main.tex"), &source).unwrap();
+            let world = ProjectWorld::load(root.clone()).unwrap();
+            let actual = session.run_pdf(&world, [0; 32], &BTreeMap::new()).unwrap();
+            let expected =
+                run_project_pdf_from_base_snapshot_with_mounts(&world, &kernel, &BTreeMap::new())
+                    .unwrap();
+            assert_eq!(session.take_reused_work(), ReusedWork::default());
+            assert_eq!(actual, expected);
+        }
+    }
 
     #[test]
     fn restored_execution_matches_all_cold_effects_and_counts_dispatches() {
