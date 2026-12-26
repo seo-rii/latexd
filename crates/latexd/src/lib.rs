@@ -1127,6 +1127,7 @@ impl AppState {
     ) {
         let mut pending = BTreeSet::new();
         let mut superseded = false;
+        let mut session = compiler::PreviewSession::default();
         loop {
             if pending.is_empty() {
                 let Some(first_batch) = rebuild_rx.recv().await else {
@@ -1281,7 +1282,7 @@ impl AppState {
             let previous_preview_rev = self.live.read().await.snapshot.last_applied_rev;
             let outcome = self
                 .compiler
-                .compile_for_preview(
+                .compile_captured_preview(
                     CompileRequest {
                         root: project_revision.root.clone(),
                         manifest: project_revision.manifest.clone(),
@@ -1295,6 +1296,8 @@ impl AppState {
                             .collect(),
                     },
                     previous_preview_rev,
+                    &project_revision,
+                    &mut session,
                 )
                 .await;
 

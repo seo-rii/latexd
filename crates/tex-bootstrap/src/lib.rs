@@ -1,4 +1,6 @@
 pub mod build_policy;
+mod session;
+pub use session::{ProjectSession, ReusedWork};
 
 use std::collections::BTreeMap;
 
@@ -963,10 +965,28 @@ pub fn run_project_from_base_snapshot_with_mounts(
     snapshot: &VmSnapshot,
     mounted_files: &BTreeMap<Utf8PathBuf, String>,
 ) -> Result<(ProjectRunResult, ProjectReplayCheckpoint)> {
+    run_project_with_session(world, snapshot, mounted_files, None)
+}
+
+fn run_project_with_session(
+    world: &ProjectWorld,
+    snapshot: &VmSnapshot,
+    mounted_files: &BTreeMap<Utf8PathBuf, String>,
+    mut session: Option<(&mut session::SessionState, [u8; 32])>,
+) -> Result<(ProjectRunResult, ProjectReplayCheckpoint)> {
     let (toplevel, source) = read_toplevel_source(world, mounted_files)?;
     let body_start = document_body_start(&source);
+    let cached = session.as_mut().and_then(|(session, resolver)| {
+        session
+            .prefix
+            .take()
+            .filter(|prefix| prefix.matches(world, *resolver, &source[..body_start], mounted_files))
+    });
+    let seed = cached
+        .as_ref()
+        .map_or(snapshot, |prefix| &prefix.checkpoint.snapshot);
     let mut interner = ControlSequenceInterner::new();
-    let mut vm = Vm::try_restore(&mut interner, snapshot)?;
+    let mut vm = Vm::try_restore(&mut interner, seed)?;
     vm.set_file_root(world.root.clone());
     vm.set_entry_source_path(toplevel.clone());
     vm.enable_render_event_capture();
@@ -980,44 +1000,98 @@ pub fn run_project_from_base_snapshot_with_mounts(
     let mut output = String::new();
     let mut transcript = Vec::new();
     let mut diagnostics = Vec::new();
-    let mut module_traces = snapshot.module_traces.clone();
-    let mut module_boundaries = snapshot.module_boundaries.clone();
+    let mut module_traces = seed.module_traces.clone();
+    let mut module_boundaries = seed.module_boundaries.clone();
     let mut module_checkpoints = Vec::new();
     let mut render_events = Vec::new();
-    if body_start > 0 {
-        let module_trace_prefix_len = module_traces.len();
-        let preamble = vm.run_plain(&source[..body_start]);
-        output.push_str(&preamble.output);
-        append_render_event_batch(&mut render_events, preamble.render_events, &toplevel, 0, 0);
-        transcript.extend(preamble.transcript);
-        diagnostics.extend(preamble.diagnostics);
-        module_traces.extend(
-            preamble
-                .module_traces
-                .into_iter()
-                .skip(module_trace_prefix_len),
-        );
-        append_module_checkpoint_batch(
-            &mut module_boundaries,
-            &mut module_checkpoints,
-            preamble.module_checkpoints,
-            &toplevel,
-            0,
-            0,
-        );
-        vm.set_module_trace_prefix(module_traces.clone());
-        vm.set_render_event_prefix(render_events.clone());
-    }
-    let mut preamble_snapshot = vm.snapshot();
-    preamble_snapshot.module_boundaries = module_boundaries.clone();
-    preamble_snapshot.module_traces = module_traces.clone();
-    let preamble_checkpoint = ProjectReplayCheckpoint {
-        output_offset_utf8: output.len() as u32,
-        snapshot: preamble_snapshot,
-        resume_path: toplevel.clone(),
-        source_offset_utf8: body_start as u32,
-        continuation_stack: Vec::new(),
-        render_event_prefix: render_events.clone().into(),
+    let preamble_checkpoint = if let Some(prefix) = cached {
+        output = prefix.output.clone();
+        transcript = prefix.transcript.clone();
+        diagnostics = prefix.diagnostics.clone();
+        module_checkpoints = prefix.module_checkpoints.clone();
+        // try_restore already restored the shared semantic sink. Setting its
+        // replay prefix again would advance the epoch on every warm edit.
+        render_events = prefix.checkpoint.render_event_prefix.to_vec();
+        let checkpoint = prefix.checkpoint.clone();
+        if let Some((state, _)) = session {
+            state.work.prefix_bytes += body_start as u64;
+            state.work.dispatched_tokens += prefix.dispatched_tokens;
+            state.work.restores += 1;
+            state.prefix = Some(prefix);
+        }
+        checkpoint
+    } else {
+        let mut dispatched_tokens = 0;
+        if body_start > 0 {
+            let module_trace_prefix_len = module_traces.len();
+            let meter = session
+                .as_ref()
+                .map(|_| tex_vm::work_metrics::VmWorkMeter::start());
+            let preamble = vm.run_plain(&source[..body_start]);
+            if let Some(meter) = meter {
+                dispatched_tokens = meter.snapshot().dispatched_tokens;
+            }
+            output.push_str(&preamble.output);
+            append_render_event_batch(&mut render_events, preamble.render_events, &toplevel, 0, 0);
+            transcript.extend(preamble.transcript);
+            diagnostics.extend(preamble.diagnostics);
+            module_traces.extend(
+                preamble
+                    .module_traces
+                    .into_iter()
+                    .skip(module_trace_prefix_len),
+            );
+            append_module_checkpoint_batch(
+                &mut module_boundaries,
+                &mut module_checkpoints,
+                preamble.module_checkpoints,
+                &toplevel,
+                0,
+                0,
+            );
+            vm.set_module_trace_prefix(module_traces.clone());
+            vm.set_render_event_prefix(render_events.clone());
+        }
+        let mut preamble_snapshot = vm.snapshot();
+        preamble_snapshot.module_boundaries = module_boundaries.clone();
+        preamble_snapshot.module_traces = module_traces.clone();
+        let preamble_checkpoint = ProjectReplayCheckpoint {
+            output_offset_utf8: output.len() as u32,
+            snapshot: preamble_snapshot,
+            resume_path: toplevel.clone(),
+            source_offset_utf8: body_start as u32,
+            continuation_stack: Vec::new(),
+            render_event_prefix: render_events.clone().into(),
+        };
+        if let Some((state, resolver)) = session
+            && body_start > 0
+            && preamble_checkpoint.snapshot.continuation_safety.is_safe()
+            && preamble_checkpoint.snapshot.input_continuation.is_none()
+            && !vm.has_untracked_project_read()
+            && Vm::try_restore(
+                &mut ControlSequenceInterner::new(),
+                &preamble_checkpoint.snapshot,
+            )
+            .is_ok()
+        {
+            state.prefix = Some(Box::new(session::Prefix {
+                manifest: world.manifest.clone(),
+                resolver,
+                source: source[..body_start].to_owned(),
+                mounts: mounted_files
+                    .iter()
+                    .filter(|(path, _)| **path != toplevel)
+                    .map(|(path, text)| (path.clone(), text.clone()))
+                    .collect(),
+                checkpoint: preamble_checkpoint.clone(),
+                transcript: transcript.clone(),
+                diagnostics: diagnostics.clone(),
+                output: output.clone(),
+                module_checkpoints: module_checkpoints.clone(),
+                dispatched_tokens,
+            }));
+        }
+        preamble_checkpoint
     };
     let module_trace_prefix_len = module_traces.len();
     let outcome = vm.run_plain(&source[body_start..]);

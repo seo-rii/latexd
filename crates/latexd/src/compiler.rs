@@ -55,6 +55,15 @@ pub struct CompilerDriver {
     preview_artifacts: bool,
 }
 
+/// Owned by a single serialized daemon build loop. A computed revision
+/// becomes eligible only if the daemon subsequently published that revision.
+#[derive(Default)]
+pub(crate) struct PreviewSession {
+    revision: u64,
+    resolver: [u8; 32],
+    project: tex_bootstrap::ProjectSession,
+}
+
 const EXTERNAL_COMMAND_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug)]
@@ -1461,7 +1470,7 @@ impl CompilerDriver {
         }
     }
 
-    /// Execute semantic compilation cold, reuse immutable published page
+    /// Reuse immutable published page
     /// artifacts, and defer full PDF export. Live preview neither restores nor
     /// captures/persists durable VM checkpoints. CLI/oracle research callers
     /// keep the eager checkpoint, full-PDF, and debug path unless they opt in.
@@ -1471,8 +1480,41 @@ impl CompilerDriver {
     }
 
     pub async fn compile(&self, request: CompileRequest) -> Result<CompileOutcome, CompileFailure> {
-        self.compile_with_previous_revision(request, None, None)
+        self.compile_with_previous_revision(request, None, None, None)
             .await
+    }
+
+    pub(crate) async fn compile_captured_preview(
+        &self,
+        request: CompileRequest,
+        applied_rev: u64,
+        capture: &crate::project_revision::ProjectRevision,
+        session: &mut PreviewSession,
+    ) -> Result<CompileOutcome, CompileFailure> {
+        if !self.preview_artifacts || self.compiler_bin.as_deref() != Some("internal") {
+            session.project.invalidate();
+            return self.compile_for_preview(request, applied_rev).await;
+        }
+        debug_assert_eq!(request.root, capture.root);
+        debug_assert_eq!(request.manifest, capture.manifest);
+        let consecutive = applied_rev > 0 && request.rev == applied_rev.saturating_add(1);
+        if !consecutive || session.revision != applied_rev {
+            session.project.invalidate();
+        }
+        session.revision = request.rev;
+        session.resolver = capture.resolver_identity(&request.toplevel);
+        let result = self
+            .compile_with_previous_revision(
+                request,
+                Some(if consecutive { applied_rev } else { 0 }),
+                Some(applied_rev),
+                Some(session),
+            )
+            .await;
+        if result.is_err() {
+            session.project.invalidate();
+        }
+        result
     }
 
     /// The daemon's dirty hashes describe its last published revision. Do not
@@ -1490,7 +1532,7 @@ impl CompilerDriver {
         } else {
             0
         };
-        self.compile_with_previous_revision(request, Some(reusable_rev), Some(applied_rev))
+        self.compile_with_previous_revision(request, Some(reusable_rev), Some(applied_rev), None)
             .await
     }
 
@@ -1499,6 +1541,7 @@ impl CompilerDriver {
         request: CompileRequest,
         previous_rev: Option<u64>,
         applied_preview_rev: Option<u64>,
+        mut session: Option<&mut PreviewSession>,
     ) -> Result<CompileOutcome, CompileFailure> {
         let previous_revision_limit = previous_rev.map_or(request.rev, |rev| rev.saturating_add(1));
         let mut trace = crate::compile_trace::TraceClock::new(
@@ -1535,7 +1578,11 @@ impl CompilerDriver {
                 // to fall through to a revision predating its dirty-input base.
                 fs::write(
                     rev_dir.join(LIVE_PREVIEW_POLICY_MARKER),
-                    LIVE_PREVIEW_CHECKPOINT_POLICY,
+                    if session.is_some() {
+                        "live_preview_in_memory_preamble"
+                    } else {
+                        LIVE_PREVIEW_CHECKPOINT_POLICY
+                    },
                 )
                 .map_err(|error| CompileFailure {
                     diagnostics: Vec::new(),
@@ -1576,8 +1623,8 @@ impl CompilerDriver {
                 })?;
             let preamble_key = preamble_key_for_source(&toplevel_source);
             // The durable replay path costs more than execution on the measured
-            // edit fixture. Live preview executes cold and reuses only immutable
-            // output pages until a cheaper continuation store is available.
+            // edit fixture. The daemon has a separate in-memory preamble.
+            // No live build searches durable checkpoints.
             let previous_build = if self.preview_artifacts {
                 trace.trace.checkpoint_fallback = Some(LIVE_PREVIEW_CHECKPOINT_POLICY.into());
                 None
@@ -1630,7 +1677,7 @@ impl CompilerDriver {
             trace.phase("input_and_checkpoint_selection");
             let mut replay_plan = None;
             let (build, preamble_checkpoint, reused_checkpoint_id) = if aux_sensitive {
-                let base_snapshot = compile_mini_kernel_snapshot();
+                let base_snapshot = std::cell::OnceCell::new();
                 let mut next_aux = previous_build
                     .as_ref()
                     .and_then(|previous| previous.semantic_aux.clone())
@@ -1717,11 +1764,18 @@ impl CompilerDriver {
                                 checkpoint.clone(),
                             )
                     } else {
-                        run_project_pdf_from_base_snapshot_with_mounts(
-                            &world,
-                            &base_snapshot,
-                            &materialized.files,
-                        )
+                        match session.as_deref_mut() {
+                            Some(session) => session.project.run_pdf(
+                                &world,
+                                session.resolver,
+                                &materialized.files,
+                            ),
+                            None => run_project_pdf_from_base_snapshot_with_mounts(
+                                &world,
+                                base_snapshot.get_or_init(compile_mini_kernel_snapshot),
+                                &materialized.files,
+                            ),
+                        }
                         .map_err(|error| CompileFailure {
                             diagnostics: vec![Diagnostic {
                                 level: DiagnosticLevel::Error,
@@ -1842,7 +1896,7 @@ impl CompilerDriver {
                         let (replayed_build, replayed_preamble_checkpoint) =
                             run_project_pdf_from_base_snapshot_with_mounts(
                                 &world,
-                                &base_snapshot,
+                                base_snapshot.get_or_init(compile_mini_kernel_snapshot),
                                 &materialized.files,
                             )
                             .map_err(|error| CompileFailure {
@@ -2046,19 +2100,25 @@ impl CompilerDriver {
                     )
                 }
             } else {
-                let base_snapshot = compile_mini_kernel_snapshot();
-                let (build, preamble_checkpoint) =
-                    run_project_pdf_from_base_snapshot(&world, &base_snapshot).map_err(
-                        |error| CompileFailure {
-                            diagnostics: vec![Diagnostic {
-                                level: DiagnosticLevel::Error,
-                                file: Some(request.toplevel.to_string()),
-                                line: None,
-                                message: format!("internal compiler full build failed: {error}"),
-                            }],
-                            message: format!("internal compiler full build failed: {error}"),
-                        },
-                    )?;
+                let (build, preamble_checkpoint) = match session.as_deref_mut() {
+                    Some(session) => {
+                        session
+                            .project
+                            .run_pdf(&world, session.resolver, &BTreeMap::new())
+                    }
+                    None => {
+                        run_project_pdf_from_base_snapshot(&world, &compile_mini_kernel_snapshot())
+                    }
+                }
+                .map_err(|error| CompileFailure {
+                    diagnostics: vec![Diagnostic {
+                        level: DiagnosticLevel::Error,
+                        file: Some(request.toplevel.to_string()),
+                        line: None,
+                        message: format!("internal compiler full build failed: {error}"),
+                    }],
+                    message: format!("internal compiler full build failed: {error}"),
+                })?;
                 (build, preamble_checkpoint, None)
             };
             trace.phase("execution_aux_and_legacy_layout");
@@ -3111,6 +3171,15 @@ impl CompilerDriver {
             trace.trace.restored_prefix_source_bytes = replay_plan
                 .as_ref()
                 .map_or(0, |plan| u64::from(plan.checkpoint.source_offset_utf8));
+            if let Some(session) = session {
+                let work = session.project.take_reused_work();
+                if work.restores > 0 {
+                    trace.trace.checkpoint_fallback = None;
+                    trace.trace.restored_prefix_source_bytes = work.prefix_bytes;
+                    trace.trace.skipped_execution_tokens = Some(work.dispatched_tokens);
+                    trace.trace.session_prefix_restores = work.restores;
+                }
+            }
             let build_meta_path = rev_dir.join("build-meta.json");
             let build_meta = BuildMeta {
                 trace: trace.finish(),

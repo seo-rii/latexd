@@ -1307,6 +1307,8 @@ pub struct Vm<'i> {
     save_stack: SaveStack,
     conditionals: Vec<ConditionalState>,
     file_root: Option<Utf8PathBuf>,
+    // An execution observation, deliberately outside the serialized VM state.
+    untracked_project_read: std::cell::Cell<bool>,
     mounted_files: HashMap<Utf8PathBuf, String>,
     loaded_modules: HashSet<Utf8PathBuf>,
     include_only: Option<HashSet<Utf8PathBuf>>,
@@ -1394,6 +1396,7 @@ impl<'i> Vm<'i> {
             save_stack: SaveStack::default(),
             conditionals: Vec::new(),
             file_root: None,
+            untracked_project_read: std::cell::Cell::new(false),
             mounted_files: HashMap::new(),
             loaded_modules: HashSet::new(),
             include_only: None,
@@ -16813,7 +16816,11 @@ impl<'i> Vm<'i> {
             next_toks_register: self.next_toks_register,
             next_read_stream: self.next_read_stream,
             next_write_stream: self.next_write_stream,
-            loaded_modules: self.loaded_modules.iter().cloned().collect(),
+            loaded_modules: {
+                let mut modules = self.loaded_modules.iter().cloned().collect::<Vec<_>>();
+                modules.sort();
+                modules
+            },
             include_only: self.include_only.as_ref().map(|paths| {
                 let mut include_only = paths.iter().cloned().collect::<Vec<_>>();
                 include_only.sort();
@@ -26661,7 +26668,25 @@ impl<'i> Vm<'i> {
         self.resolve_existing_project_path(path).is_some()
     }
 
+    /// A prefix keyed by the entry prefix and the rest of the project cannot
+    /// be reused if a module separately looked up the entry or an outside path.
+    pub fn has_untracked_project_read(&self) -> bool {
+        self.untracked_project_read.get()
+    }
+
+    fn observe_project_read(&self, path: &Utf8Path) {
+        let tracked = normalize_relative_path(path).is_ok_and(|resolved| {
+            self.entry_source_path
+                .as_ref()
+                .is_none_or(|entry| !resolved.as_str().eq_ignore_ascii_case(entry.as_str()))
+        });
+        if !tracked {
+            self.untracked_project_read.set(true);
+        }
+    }
+
     fn resolve_existing_project_path(&self, path: &Utf8Path) -> Option<Utf8PathBuf> {
+        self.observe_project_read(path);
         if self.mounted_files.contains_key(path)
             || self
                 .file_root
@@ -26683,7 +26708,10 @@ impl<'i> Vm<'i> {
                     matched = Some(name);
                     break;
                 }
-                if matched.is_none() && name.eq_ignore_ascii_case(component) {
+                // Captures may enumerate case aliases in different orders.
+                if name.eq_ignore_ascii_case(component)
+                    && matched.as_ref().is_none_or(|previous| name < *previous)
+                {
                     matched = Some(name);
                 }
             }
@@ -26700,6 +26728,7 @@ impl<'i> Vm<'i> {
     }
 
     fn project_file_bytes(&self, path: &Utf8Path) -> Option<Vec<u8>> {
+        self.observe_project_read(path);
         if let Some(source) = self.mounted_files.get(path) {
             return Some(source.as_bytes().to_vec());
         }

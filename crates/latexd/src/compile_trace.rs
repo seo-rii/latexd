@@ -26,6 +26,9 @@ pub(crate) struct CompileTrace {
     /// None means unmeasured, never inferred from equal page hashes.
     pub skipped_execution_tokens: Option<u64>,
     pub restored_prefix_source_bytes: u64,
+    /// Successful in-memory restores across all semantic passes of this build.
+    #[serde(default)]
+    pub session_prefix_restores: usize,
     pub semantic_passes: usize,
     pub output_pages: usize,
     #[serde(default)]

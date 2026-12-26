@@ -22,6 +22,27 @@ pub(crate) struct ProjectRevision {
 }
 
 impl ProjectRevision {
+    /// Covers negative lookups as well as file content. The embedded kernel
+    /// has no system package search path. The process-bound session checks
+    /// the manifest and the materialized entry prefix separately.
+    pub fn resolver_identity(&self, entry: &Utf8Path) -> [u8; 32] {
+        let mut hash = blake3::Hasher::new();
+        hash.update(b"latexd:internal-resolver:v1\0");
+        for path in &self.paths {
+            hash.update(path.as_str().as_bytes());
+            hash.update(&[0]);
+            if path == entry {
+                hash.update(b"entry");
+            } else if let Some(digest) = self.hashes.get(path) {
+                hash.update(digest.as_bytes());
+            } else {
+                hash.update(b"directory");
+            }
+            hash.update(&[0]);
+        }
+        *hash.finalize().as_bytes()
+    }
+
     /// Cwd isolation cannot redirect absolute TeX inputs. Refuse a recorded read
     /// of the live project rather than publish it with a snapshot-based hash.
     pub async fn validate_recorded_inputs(

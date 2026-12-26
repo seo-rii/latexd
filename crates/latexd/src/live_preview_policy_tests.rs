@@ -602,3 +602,83 @@ async fn live_preview_policy_mode_switch_cannot_restore_an_older_eager_preamble(
     );
     assert_eq!(trace["reused_output_pages"], 1);
 }
+
+#[tokio::test]
+async fn captured_session_reuses_only_compatible_published_preambles() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = Utf8Path::from_path(temp.path()).unwrap();
+    let build_root = root.join(".latexd/session");
+    let driver = CompilerDriver::new(Some("internal".into()), vec![]).with_preview_artifacts();
+    let mut session = PreviewSession::default();
+    let mut applied = 0;
+    fs::write(root.join("defs.sty"), r"\def\word{alpha}").unwrap();
+    for rev in 1..=10 {
+        let title = if rev < 4 { "First" } else { "Second" };
+        let body = if rev == 9 {
+            r"\errmessage{stop}"
+        } else {
+            r"\word"
+        };
+        let source = format!(
+            r"\documentclass{{article}}\input{{defs.sty}}\title{{{title}}}\begin{{document}}\maketitle {body} {rev}.\end{{document}}"
+        );
+        fs::write(root.join("main.tex"), source).unwrap();
+        match rev {
+            3 => fs::write(root.join("defs.sty"), r"\def\word{beta}").unwrap(),
+            5 => fs::create_dir(root.join("added")).unwrap(),
+            6 => fs::remove_dir(root.join("added")).unwrap(),
+            _ => {}
+        }
+        let capture = crate::project_revision::ProjectRevision::capture(root, &build_root)
+            .await
+            .unwrap();
+        let actual = driver
+            .compile_captured_preview(
+                request(&capture.root, &build_root, rev),
+                applied,
+                &capture,
+                &mut session,
+            )
+            .await;
+        if rev == 9 {
+            assert!(actual.is_err());
+            continue;
+        }
+        let actual = actual.unwrap();
+        let clean_root = root.join(format!(".latexd/cold-{rev}"));
+        let clean = driver
+            .compile(request(&capture.root, &clean_root, 1))
+            .await
+            .unwrap();
+        assert_eq!(actual.dep_trace, clean.dep_trace);
+        assert_eq!(actual.diagnostics, clean.diagnostics);
+        assert_eq!(actual.page_anchors, clean.page_anchors);
+        assert_eq!(actual.page_metadata, clean.page_metadata);
+        let dir = build_root.join(format!("rev-{rev}"));
+        for file in [
+            "sources.json",
+            "page-syncmap.json",
+            "render-ir/page-display-list.json",
+            "output.txt",
+        ] {
+            assert_eq!(
+                fs::read(dir.join(file)).unwrap(),
+                fs::read(clean_root.join("rev-1").join(file)).unwrap(),
+                "revision {rev}, {file}"
+            );
+        }
+        let trace = &read_json(&dir.join("build-meta.json"))["trace"];
+        if matches!(rev, 2 | 7) {
+            assert_eq!(trace["session_prefix_restores"], 1);
+            assert!(trace["skipped_execution_tokens"].as_u64().unwrap() > 0);
+            assert!(trace["restored_prefix_source_bytes"].as_u64().unwrap() > 0);
+        } else {
+            assert_eq!(trace["session_prefix_restores"], 0, "revision {rev}");
+            assert_eq!(trace["restored_prefix_source_bytes"], 0);
+        }
+        if rev != 7 {
+            publish(&build_root, rev, &actual).await;
+            applied = rev;
+        }
+    }
+}
