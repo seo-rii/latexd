@@ -1,0 +1,157 @@
+{
+  "documents": {
+    "2102.03748v1": {
+      "entry": "MTT_reveyrand.tex",
+      "project_sha256": "070470ceca54ee8e33fb19454217750cff3f23ddd7a33746fddd2483d545e2bf",
+      "reference_sha256": "ea54bbf151d06e4e854ebec08b538e4c4dd8e1f39af0890002a176bec1ed4c30"
+    },
+    "2302.01837v1": {
+      "entry": "Qutrit_AI_1D.tex",
+      "project_sha256": "6d3087cb10b802aef4b0dd1c99d44a54bd0d1a63b8836f75363b6f635f59ef10",
+      "reference_sha256": "4ae4f3e4083e5286dec126be81c06f561718124566f047f5997d3427f9cc325f"
+    },
+    "2403.07956v1": {
+      "entry": "samplepaper.tex",
+      "project_sha256": "c437616f0dbffda2f170679af4d7222445c47aa3b01601d68a4ddc15732c22e7",
+      "reference_sha256": "46100ca833ac04993ee4905c0361e4a9d2da9ccc121e674428dfea985ab5800c"
+    },
+    "2404.05196v2": {
+      "entry": "main.tex",
+      "project_sha256": "ad2277b2784b8532179d21fbcd9c4bcacc1770f2df9345640b1e19d45f8e93ed",
+      "reference_sha256": "eb6dfdafdfc686636c1ceda9c153d746f3ecf83581e6de3415093a884fcd12a2"
+    },
+    "2508.10038v1": {
+      "entry": "main.tex",
+      "project_sha256": "df54046a7317df4bd4611940409678f6407dd26e584506f85b19ef2846ce50b1",
+      "reference_sha256": "20d40f70afd3863a6fc7923a5d94527b74ee8878b1ee5aac6f9ca2c875c201c1"
+    },
+    "2602.14379v1": {
+      "entry": "main.tex",
+      "project_sha256": "3dcbc40e014aa2f6cc0496fc6eb7435a083b7612d2ba1a81e258726564dbaacb",
+      "reference_sha256": "0a16eb5107bcd2ba3d224af6dd9b46ef5ba50a6578e6492bfff8def63922e06d"
+    },
+    "etex/base/etex_man.tex.gz": {
+      "entry": "etex_man.tex",
+      "project_sha256": "f292aca878df4d2fc0985447f1377a98086437b4f4f5c1936ab7953c665fd00a",
+      "reference_sha256": null
+    },
+    "fonts/ec/dcdoc.tex.gz": {
+      "entry": "dcdoc.tex",
+      "project_sha256": "b27300ee93f750056e75e6d1c5644031692362b2dfc61ece19641b51cabe71f6",
+      "reference_sha256": null
+    },
+    "fonts/fontinst/encspecs/encspecs.tex.gz": {
+      "entry": "encspecs.tex",
+      "project_sha256": "c3c2486567cf5fb4ecd9a2adb44755e32bb7e7f827e31c2f453d8b2a8425477f",
+      "reference_sha256": null
+    },
+    "fonts/fontinst/examples/mathptmx/mathtestx.tex.gz": {
+      "entry": "mathtestx.tex",
+      "project_sha256": "3d90db24e9f5488a3daa356f28555b20c910673840e998d931f5b1ea07f6acbb",
+      "reference_sha256": null
+    },
+    "generic/epsf/epsf-doc.tex.gz": {
+      "entry": "epsf-doc.tex",
+      "project_sha256": "ab090e6566ac1914aa25ec879d4ef2ffe27bbeb6c41de16039b8510c0ad5f7ef",
+      "reference_sha256": null
+    },
+    "generic/fntproof/fntproof-doc.tex.gz": {
+      "entry": "fntproof-doc.tex",
+      "project_sha256": "055d02e380a4ee24e5ffd407cb7054e58cc99ec54666d0d18cac710759253155",
+      "reference_sha256": null
+    },
+    "generic/iftex/iftex.tex.gz": {
+      "entry": "iftex.tex",
+      "project_sha256": "f0795f0fe1dbeb7e3ca15d69b4a41928b457594ee0d282661a15940ee4eb9c5a",
+      "reference_sha256": null
+    },
+    "generic/multido/multido-doc.tex.gz": {
+      "entry": "multido-doc.tex",
+      "project_sha256": "2df2b1e2368805a6b88edb9b870f5860fed08e477d172c0c3b09eef7613f133a",
+      "reference_sha256": null
+    },
+    "generic/path/path-doc.tex.gz": {
+      "entry": "path-doc.tex",
+      "project_sha256": "278ee02928beded0669bbb7f1ffc81fca4190f884c4a881a91c999e25d8ca67f",
+      "reference_sha256": null
+    },
+    "generic/ulem/ulem.ltx.gz": {
+      "entry": "ulem.ltx",
+      "project_sha256": "5768818883c7b73240837a1a76bd7491a7f257505bd3af9de1984ec731882230",
+      "reference_sha256": null
+    },
+    "latex/koma-script/examples/scrjura-example-en.tex": {
+      "entry": "scrjura-example-en.tex",
+      "project_sha256": "a7a2581d93ef4fa0343d2af4470b1d6f10343218291dc60a3feb5b3a2cc40606",
+      "reference_sha256": null
+    },
+    "latex/koma-script/examples/scrlayer-notecolumn-example-en.tex": {
+      "entry": "scrlayer-notecolumn-example-en.tex",
+      "project_sha256": "2316020242fa9307dce598c5b0f322b36b28fd371db28bb99956a0c295c5be07",
+      "reference_sha256": null
+    },
+    "support/cluttex/doc/cluttex.tex.gz": {
+      "entry": "cluttex.tex",
+      "project_sha256": "a6b88ec16f95023ea9d929154ec74f3ba0dc24540c4698a6386eedd133e57c9a",
+      "reference_sha256": null
+    },
+    "support/de-macro/user-guide.tex.gz": {
+      "entry": "user-guide.tex",
+      "project_sha256": "8e282d354adbf49110044d7daf730478863bd6b8bd527f62494712f468e4ae11",
+      "reference_sha256": null
+    },
+    "support/pdflatexpicscale/pdflatexpicscale.tex.gz": {
+      "entry": "pdflatexpicscale.tex",
+      "project_sha256": "15eded20d70e79e780b1b9bc72e425ad075b91e2537bbbe04782a85ee7ecc2ee",
+      "reference_sha256": null
+    },
+    "support/pkfix-helper/encoding-samples.tex.gz": {
+      "entry": "encoding-samples.tex",
+      "project_sha256": "a525b32872e4f45f51b2ef71b0a4f9775b0b31e30f3025a781c48420de43e058",
+      "reference_sha256": null
+    }
+  },
+  "observed_inputs_sha256": "2c5a88ce13f59e32c975ac49994b6cca01c3874f463d324b37d6df503190586f",
+  "profile": {
+    "environment": {
+      "FORCE_SOURCE_DATE": "1",
+      "LC_ALL": "C",
+      "MKTEXFMT": "0",
+      "MKTEXPK": "0",
+      "MKTEXTFM": "0",
+      "PATH": "/usr/bin:/bin",
+      "RAYON_NUM_THREADS": "1",
+      "SOURCE_DATE_EPOCH": "1788825600",
+      "TEXMF": "{/etc/texmf,!!/var/lib/texmf,!!/usr/share/texmf,!!/usr/share/texlive/texmf-dist}",
+      "TEXMFDBS": "{!!/var/lib/texmf,!!/usr/share/texmf,!!/usr/share/texlive/texmf-dist}",
+      "TOKIO_WORKER_THREADS": "1",
+      "TZ": "UTC",
+      "openin_any": "p",
+      "openout_any": "p"
+    },
+    "tools": {
+      "pdfinfo": "0d51aad13d5497eb59563f5dd90cdc53c21e987cf396df678317b3f4feb006e5",
+      "pdflatex": "1f4e60cb62ad6a0cd1869a178a695cf06d0c6170620d20ee700c9d7efc252084",
+      "pdftoppm": "eaac98d4d950f4a25adfe55254c6cc7299429a07370181b5acfd87ac6db42f13",
+      "pdftotext": "c2436a4d970c0801f269e5505be674bdc02f8a8c48195b09b62500a25a6eb0e6"
+    },
+    "trees": {
+      "/etc/texmf": {
+        "count": 2,
+        "sha256": "9411dca2506d8c3de39ad9ce7aaa2ec91794c18ec81d9caf6119ee5ede785366"
+      },
+      "/usr/share/texlive/texmf-dist": {
+        "count": 17866,
+        "sha256": "bae8ad449f388250287560116793a3d7001d11b4433ccaba6288631aa84331a7"
+      },
+      "/usr/share/texmf": {
+        "count": 2088,
+        "sha256": "bb1ab275e928df2914813f93872c4b990a5a2dd585108db7090781b6e82df2a8"
+      },
+      "/var/lib/texmf": {
+        "count": 37,
+        "sha256": "909f3c916e167b49e411faccc5222c27559b5f0a81c88540d44f5521c2ab665c"
+      }
+    }
+  }
+}

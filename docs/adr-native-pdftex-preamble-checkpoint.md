@@ -1,22 +1,22 @@
 # ADR: Native pdfTeX format dumps as a bounded preamble experiment
 
-Date: 2026-09-08. Status: evaluated candidate; production engine unchanged.
+Original probe 2026-09-08. Full-document evaluation 2026-12-27.
 
 ## Decision
 
-Keep native pdfTeX as a compatibility oracle and candidate for a future
-preamble adapter. A native `.fmt` file is a usable checkpoint for the measured
-closed, side-effect-free preambles. Do not route production compilation through
-this experiment, treat `.fmt` as an arbitrary continuation, or declare the engine
-selection milestone complete from these fixtures.
+Use the internal mini-kernel for approximate Fast Preview and clean native
+pdfTeX as the reference engine for the measured classic TeX profile. Keep the
+current external adapter for final PDF layout, geometry and resources.
+Do not enable native format reuse in production. A successful dump by itself
+says nothing about the effects, open files or pages that a resumed process
+must reproduce.
 
-The current internal mini-kernel remains explicitly approximate. Choosing a
-replacement production core still requires the review's representative document
-comparison, pinned package/font profile, state/effect boundaries, and deployment
-assessment. The existing external adapter continues to preserve native PDF
-layout, geometry, and resources in the common page-preview manifest.
+The choice applies to the current two-mode architecture. Selecting a single
+incremental production core still requires a representative paper corpus and
+the continuation hooks below. This evaluation covers neither Unicode math nor
+other candidate engines.
 
-## Reproducible evidence
+## Original controlled fixtures
 
 Run [the probe](../scripts/probe_pdftex_format.py) from the repository root with
 a fresh output directory:
@@ -80,11 +80,11 @@ future adapter must therefore validate the preamble readset and environment
 before selecting a format. The native format loader does not invalidate changed
 inputs on behalf of the caller.
 
-Six existing CC0 papers were tested only through their literal preamble boundary:
+The original six CC0 paper probes stopped at the literal preamble boundary.
 
 | arXiv source | Dump result in installed TeX Live 2022 |
 | --- | --- |
-| 2404.05196v2 | Success; full-paper restoration was not tested |
+| 2404.05196v2 | Success in the preamble probe |
 | 2602.14379v1 | Missing `algorithm.sty` |
 | 2508.10038v1 | Missing `algorithm2e.sty` |
 | 2403.07956v1 | Missing `algorithm.sty` |
@@ -95,7 +95,7 @@ These five failures describe the local reference environment, not latexd
 compatibility or intrinsic format-dump limitations. One successful preamble is
 not a successfully rendered paper and is not counted as corpus coverage.
 
-## Limits and next gate
+## Limits of the controlled fixtures
 
 The final run exited 0 in 41.26 seconds, issued 231 bounded subprocesses, and
 produced approximately 349 MB before the report. Positive fixture formats were
@@ -109,8 +109,129 @@ a 518.9 ms median dump. An earlier run on the shared machine measured 167.7 ms
 clean and 167.5 ms restored. These small sequential samples do not establish a
 speedup, p95 latency, edit-to-visible response, or process-startup-free reuse.
 
-The next native gate is to freeze the target profile, run full clean/restored
-documents, and define admissible preamble effects with explicit invalidation and
-transactional replay. Only then should an adapter expose prefix reuse. Tail
-convergence and arbitrary shipout checkpoints require separate engine-level
-work and differential validation; native format files do not close those tasks.
+## Full-document comparison
+
+[The document probe](../scripts/probe_pdftex_documents.py) reads the six
+archives and reference PDFs in the existing [CC0 manifest](../fixtures/arxiv-oracle/cc0-smoke.json).
+A separate TeX Live group covers 16 installed manuals and examples, including
+font encoding, typography, tables, indexing, links, KOMA-Script and a report.
+These are full input files from the installed distribution. Their selection
+does not represent the population of arXiv submissions.
+
+Run from the repository root on the measured Debian TeX Live 2022 installation.
+Supply an existing local corpus and a built binary. Omit `--latexd` for the
+native comparison alone.
+
+```sh
+python3 scripts/probe_pdftex_documents.py \
+  --corpus .codex/corpus/cc0 \
+  --latexd target/debug/latexd --jobs 2 \
+  --output .codex/engine-poc/full-documents
+```
+
+The [profile lock](../scripts/pdftex-documents.lock.json) pins each unpacked
+project's names and bytes, entry point, reference PDF where available, native
+executables, search roots, environment, package and font tree digests, format
+and file indexes. The tool checks those identities before execution and checks
+the native profile again afterwards. A second digest covers files observed by
+the TeX recorder across all native passes. A mismatch exits with failure. On
+another installation, `--capture` writes a candidate `profile.json` alongside
+`report.json` in a new private output directory and leaves the checked-in lock
+unchanged. The default is one worker. `--jobs 2` allows two documents to run
+concurrently in separate projects. The tool retains `partial.json` on an
+interrupted run. An incomplete observation is recorded in
+`observation_errors` and excluded from equality, while independent measurements
+continue. A successful probe exit describes completion of the measurements.
+Read the per-case statuses and error fields before counting matches.
+Compare the profiles before interpreting results across machines.
+The internal binary hash is reported separately so its revisions can vary.
+
+Each native clean build runs the original project in a fresh directory for
+three passes. For a successful build, the probe tries the first literal
+`\begin{document}` at the start of a line after optional indentation. It
+preserves the source bytes and job name, dumps the prefix once and copies only
+the format into another pristine project for three body passes. This split is
+specific to reviewed sources. Production code cannot infer a safe TeX semantic
+boundary with this regular expression.
+
+A match requires equal page counts, exact `pdftotext -layout` results, every
+page's 72 DPI raster and final file changes outside diagnostic logs, recorder,
+format and primary PDF. A file effect from the dump also disqualifies reuse.
+This comparison cannot detect all interleaved stream activity or measure a
+complete effect journal. PDF byte hashes are diagnostic. The internal lane
+uses the single `latexd render-ir` debug export with initially empty auxiliary
+state. Its output is compared separately against native clean PDFs and the
+original arXiv PDFs where available. The measurement excludes daemon caching,
+multi-pass preview convergence, final export latency and viewer behavior.
+
+The probe needs reviewed local sources and a trusted binary. It runs without
+shell escape, automatic font generation or inherited user TeX paths, with the
+fixture probe's CPU, address-space and file limits, a 180-second wall limit per
+subprocess and a 96-page observation cap. Raw rasters are processed in groups
+of four pages and removed. The lock records a local package and font identity.
+It does not package a portable runtime, freeze linked system libraries or
+provide a sandbox for untrusted projects.
+
+### Measured results
+
+The 2026-12-27 comparison used the debug binary built from `6dc85f43` and
+the installed pdfTeX 1.40.24. The lock covers 19,993 package, font, configuration
+and index entries. The native recorder observed 490 distinct system inputs.
+The local run issued 257 bounded commands. Its private report is in
+`.codex/engine-poc/documents-3/report.json`. No project sources, reference
+PDFs, native formats or build directories are part of the checked-in evidence.
+
+| Cohort | Attempted | Internal IR PDF observed | Native clean PDF observed | Restore fully matches clean |
+| --- | ---: | ---: | ---: | ---: |
+| CC0 papers | 6 | 3 | 1 | 1 of 1 |
+| TeX Live manuals and examples | 16 | 16 | 6 | 5 of 6 |
+
+- All six reference PDFs were observed across 101 pages. The restored
+  `2404.05196v2` matched its clean build on all ten pages and file effects.
+  The clean build and arXiv reference agreed on the page count but differed
+  in text and pixels. The other five native builds hit the same missing
+  packages or class as the original preamble probes.
+- The successful supplementary restores were `mathtestx`, `epsf-doc`,
+  `path-doc`, `scrjura-example-en` and `user-guide`, covering 22 pages.
+  The one-page `scrlayer-notecolumn-example-en` produced **different text,
+  pixels, `.aux` and `.toc`** despite matching page count, a matching `.slnc`
+  and no extra final dump files. A clean dump directory and a matching page
+  count are insufficient grounds for reuse.
+- Of the ten supplementary cases without a clean PDF observation, seven
+  failed on missing fonts, one on font expansion and one on an incomplete
+  conditional. `etex_man` exited successfully on all three TeX passes but
+  `pdfinfo` could not observe the expected PDF. Those ten cases provide no
+  evidence for or against restoration.
+- The internal export differed in text and pixels on all seven native pairs.
+  Only two pairs matched page count. The three internal paper PDFs each had
+  one more page than the arXiv reference. `2102.03748v1` and `2602.14379v1`
+  hit the 32 MiB per-file limit during debug export. `2302.01837v1` hit the
+  wall limit. These resource failures concern the bounded diagnostic command.
+  The production compiler uses a different output path.
+
+A second check recomputed every project and reference digest, the entire
+profile and all 490 observed hashes. Fresh native replays reproduced both the
+ten-page paper match and the one-page KOMA-Script mismatch. Each lane matched
+its own earlier text, pixels and final file effects.
+
+The 22 attempted documents contain six papers and only one native paper pair.
+This leaves the representative 20–30 document coverage gate open. A broader
+profile must supply the missing classes, packages and fonts and collect
+additional independent paper pairs before a production core replacement.
+
+## Required continuation hooks
+
+A replacement engine must expose these boundaries before it can own incremental
+execution. The controlled failures above make them independently testable.
+
+| Boundary | Required evidence before reuse |
+| --- | --- |
+| Semantic state | Capture or reject open groups, registers, catcodes, active builders, input stacks and pending expansion. Resume from an identified token boundary. |
+| Dependencies | Bind the revision, engine build, format, package and font profile, every resolved input and failed lookup. A changed dependency or resolution must invalidate the checkpoint. |
+| File effects | Isolate each pass, track reads and writes, and atomically commit one ordered effect journal. Reject an open stream until its contents and position can be restored. |
+| Shipout | Retain completed pages, resource identities and executed anchors. Expose page and auxiliary state at a safe boundary before considering tail reuse. |
+| Fallback | On missing evidence, resource overflow or a failed resume, recompile cleanly on the same immutable revision and preserve the last good published artifact. |
+
+A standalone native format cannot supply all of these hooks. For now, keep
+format restoration confined to the experiment and require clean differential
+checks for every proposed extension.

@@ -1,0 +1,312 @@
+#!/usr/bin/env python3
+"""Compare complete local documents on native pdfTeX, format restore and latexd.
+
+Run only on trusted, reviewed inputs. No downloads, package installs, use of
+project build directories or changes to the installed TeX distribution.
+"""
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
+import gzip
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import tempfile
+
+if __package__:
+    from .fetch_arxiv_cc0_corpus import DEFAULT_MANIFEST, extract_source, read_manifest
+    from .probe_pdftex_format import Probe, digest, inventory
+else:
+    from fetch_arxiv_cc0_corpus import DEFAULT_MANIFEST, extract_source, read_manifest
+    from probe_pdftex_format import Probe, digest, inventory
+
+
+LOCK = Path(__file__).with_name('pdftex-documents.lock.json')
+DOCS = Path('/usr/share/doc/texlive-doc')
+# Single, independently authored documents. Additional sibling inputs follow the
+# entry point. These are a distinct package/typography cohort, never paper counts.
+EXAMPLES = (
+    ('etex/base/etex_man.tex.gz', 'etex_man.sty'),
+    ('fonts/ec/dcdoc.tex.gz',),
+    ('fonts/fontinst/encspecs/encspecs.tex.gz',),
+    ('fonts/fontinst/examples/mathptmx/mathtestx.tex.gz', 'mathptmx.sty'),
+    ('generic/epsf/epsf-doc.tex.gz',),
+    ('generic/fntproof/fntproof-doc.tex.gz',),
+    ('generic/iftex/iftex.tex.gz',),
+    ('generic/multido/multido-doc.tex.gz',),
+    ('generic/path/path-doc.tex.gz',),
+    ('generic/ulem/ulem.ltx.gz',),
+    ('latex/koma-script/examples/scrjura-example-en.tex',),
+    ('latex/koma-script/examples/scrlayer-notecolumn-example-en.tex',),
+    ('support/cluttex/doc/cluttex.tex.gz',),
+    ('support/de-macro/user-guide.tex.gz',),
+    ('support/pdflatexpicscale/pdflatexpicscale.tex.gz',),
+    ('support/pkfix-helper/encoding-samples.tex.gz',),
+)
+TEXMF = ('/etc/texmf', '/var/lib/texmf', '/usr/share/texmf', '/usr/share/texlive/texmf-dist')
+ENV = {
+    'PATH': '/usr/bin:/bin', 'LC_ALL': 'C', 'TZ': 'UTC',
+    'SOURCE_DATE_EPOCH': '1788825600', 'FORCE_SOURCE_DATE': '1',
+    'openin_any': 'p', 'openout_any': 'p', 'MKTEXPK': '0', 'MKTEXTFM': '0', 'MKTEXFMT': '0',
+    'TEXMF': '{' + TEXMF[0] + ',!!' + ',!!'.join(TEXMF[1:]) + '}',
+    'TEXMFDBS': '{!!' + ',!!'.join(TEXMF[1:]) + '}',
+    'TOKIO_WORKER_THREADS': '1', 'RAYON_NUM_THREADS': '1',
+}
+MAX_PAGES = 96
+
+
+def identity(values: dict) -> str:
+    return digest(json.dumps(values, sort_keys=True, separators=(',', ':')).encode())
+
+
+def profile() -> dict:
+    tools = {tool: digest(Path('/usr/bin', tool).read_bytes())
+             for tool in ('pdflatex', 'pdftoppm', 'pdftotext', 'pdfinfo')}
+    trees = {}
+    for name in TEXMF:
+        root = Path(name)
+        files = {}
+        for subdir in ('tex', 'fonts', 'web2c'):
+            for path in (root / subdir).rglob('*'):
+                if path.is_file() and path.suffix != '.log':
+                    files[str(path.relative_to(root))] = digest(path.read_bytes())
+        for path in root.glob('ls-R*'):
+            files[path.name] = digest(path.read_bytes())
+        trees[name] = {'count': len(files), 'sha256': identity(files)}
+    return {'tools': tools, 'trees': trees, 'environment': ENV}
+
+
+def prepare(corpus: Path, root: Path):
+    for case in read_manifest(DEFAULT_MANIFEST):
+        key = case['arxiv_id']
+        project = root / key
+        reference = shutil.copyfile(corpus / 'pdfs' / f'{key}.pdf', root / f'{key}.pdf')
+        extract_source(corpus / 'raw' / f'{key}.src', project, case['toplevel'], force=False)
+        yield key + case['version'], project, case['toplevel'], reference
+    for name, *extras in EXAMPLES:
+        source = DOCS / name
+        entry = source.name.removesuffix('.gz')
+        project = root / entry
+        project.mkdir()
+        for path in [source, *(source.parent / extra for extra in extras)]:
+            data = gzip.open(path, 'rb') if path.suffix == '.gz' else path.open('rb')
+            with data:
+                (project / path.name.removesuffix('.gz')).write_bytes(data.read())
+        yield name, project, entry, None
+
+
+def split_document(source: bytes) -> tuple[bytes, bytes] | None:
+    # A limited literal boundary for this reviewed corpus. Preserve encoding,
+    # comments and line endings, including indentation before the body.
+    match = re.search(rb'^[ \t]*\\begin[ \t]*\{document\}', source, re.M)
+    if not match:
+        return None
+    return source[:match.start()] + b'\\dump\n', source[match.start():]
+
+
+def compare(left: dict | None, right: dict | None) -> dict | None:
+    if not left or not right:
+        return None
+    return {key: left[key] == right[key] for key in ('pages', 'text', 'rasters', 'effects')
+            if key in left and key in right}
+
+
+class Documents(Probe):
+    def __init__(self, root: Path):
+        super().__init__(root, 180)
+        self.pdftex = '/usr/bin/pdflatex'
+        self.environment = dict(ENV, HOME=str(root / 'empty-home'))
+        self.inputs = {}
+        self.errors = []
+
+    def readset(self, cwd: Path) -> None:
+        # Only inspect the named recorder after TeX runs. Some source archives
+        # ship stale .fls files referring to unrelated build hosts.
+        pass
+
+    def native(self, directory: Path, entry: str, lane: str) -> dict | None:
+        job = Path(entry).stem
+        recorder = directory / f'{job}.fls'
+        fmt = directory / f'{job}.fmt'
+        if lane != 'restore' and fmt.exists():
+            raise ValueError(f'unexpected source format {fmt}')
+        before = inventory(directory)
+        command = [self.pdftex, '-no-shell-escape', '-no-mktex=pk', '-no-mktex=tfm',
+                   '-interaction=nonstopmode', '-halt-on-error', '-recorder', f'-jobname={job}']
+        if lane == 'dump':
+            command.extend(['-ini', '&pdflatex'])
+        elif lane == 'restore':
+            command.append(f'-fmt=./{job}.fmt')
+        for number in range(1 if lane == 'dump' else 3):
+            recorder.unlink(missing_ok=True)
+            run = self.run(command + [entry], directory, f'tex-{number}')
+            if recorder.is_file():
+                for line in set(recorder.read_text(errors='replace').splitlines()):
+                    if not line.startswith('INPUT '):
+                        continue
+                    path = directory / line[6:]
+                    if str(path) in self.inputs or path.resolve().is_relative_to(directory):
+                        continue
+                    if not any(path.is_relative_to(base) for base in TEXMF) or '..' in path.parts:
+                        raise ValueError(f'unexpected system input {path}')
+                    self.inputs[str(path)] = digest(path.read_bytes())
+            if run['exit_status']:
+                return None
+            if not recorder.is_file():
+                raise ValueError('missing TeX recorder')
+        # Ignore the main PDF, recorder, format and diagnostic logs. Preserve
+        # changed, added and removed files, including nonstandard write targets.
+        after = inventory(directory)
+        ignored = {f'{job}.{ext}' for ext in ('log', 'fls', 'fmt')}
+        ignored.update(f'probe-tex-{i}.log' for i in range(3))
+        if lane != 'dump':
+            ignored.add(f'{job}.pdf')
+        effects = {name: after.get(name) for name in sorted(before.keys() | after.keys())
+                   if name not in ignored
+                   and before.get(name) != after.get(name)}
+        if lane == 'dump':
+            return {'effects': effects, 'format_bytes': fmt.stat().st_size} if fmt.is_file() else None
+        observation = self.observe(directory / f'{job}.pdf', lane)
+        return dict(observation, effects=effects) if observation else None
+
+    def observe(self, pdf: Path, lane: str) -> dict | None:
+        try:
+            return self.observe_pdf(pdf)
+        except ValueError as error:
+            # A missing observation is never a match. Keep independent lanes
+            # measurable if a reference PDF or diagnostic export hits a limit.
+            self.errors.append({'lane': lane, 'error': str(error)})
+            return None
+
+    def observe_pdf(self, pdf: Path) -> dict:
+        with tempfile.TemporaryDirectory(dir=self.output) as tmp:
+            work = Path(tmp)
+            info = self.run(['pdfinfo', str(pdf)], work, 'info')
+            log = (self.output / info['log']).read_text(errors='replace')
+            pages = re.search(r'^Pages:\s+(\d+)\s*$', log, re.M)
+            if info['exit_status'] or not pages or not 0 < int(pages[1]) <= MAX_PAGES:
+                raise ValueError(f'invalid or oversized PDF {pdf}')
+            text = self.run(['pdftotext', '-layout', str(pdf), 'text.txt'], work, 'text')
+            if text['exit_status']:
+                raise ValueError(f'cannot extract text from {pdf}')
+            # Hash raw pixels, never PNG metadata. Limit temporary disk use and
+            # bound CPU per process even for image-heavy multi-page papers.
+            rasters = []
+            for first in range(1, int(pages[1]) + 1, 4):
+                last = min(first + 3, int(pages[1]))
+                raster = self.run(['pdftoppm', '-r', '72', '-f', str(first), '-l', str(last),
+                                   str(pdf), 'page'], work, f'raster-{first}')
+                images = sorted(work.glob('page-*.ppm'), key=lambda p: int(p.stem[5:]))
+                if raster['exit_status'] or len(images) != last - first + 1:
+                    raise ValueError(f'incomplete PDF observation {pdf} on pages {first} to {last}')
+                for path in images:
+                    rasters.append(digest(path.read_bytes()))
+                    path.unlink()
+            return {'pdf_sha256': digest(pdf.read_bytes()), 'pages': len(rasters),
+                    'text': digest((work / 'text.txt').read_bytes()), 'rasters': rasters}
+
+    def measure(self, project: Path, entry: str, reference: Path | None, latexd: Path | None) -> dict:
+        result = {}
+        if reference:
+            result['reference'] = self.observe(reference, 'reference')
+        if latexd:
+            internal = shutil.copytree(project, self.output / 'internal')
+            output = self.output / 'render-ir'
+            run = self.run([str(latexd), 'render-ir', '--root', str(internal), '--input', entry,
+                            '--output-dir', str(output)], internal, 'internal')
+            result['internal'] = (self.observe(output / 'display-list.pdf', 'internal')
+                                  if not run['exit_status'] else None)
+        clean = shutil.copytree(project, self.output / 'clean')
+        result['clean'] = self.native(clean, entry, 'clean')
+        result['internal_vs_reference'] = compare(result.get('internal'), result.get('reference'))
+        result['internal_vs_clean'] = compare(result.get('internal'), result['clean'])
+        result['clean_vs_reference'] = compare(result['clean'], result.get('reference'))
+        parts = split_document((project / entry).read_bytes())
+        if not result['clean']:
+            return dict(result, status='clean_failed')
+        if not parts:
+            return dict(result, status='unsupported_boundary')
+        dump = shutil.copytree(project, self.output / 'dump')
+        (dump / entry).write_bytes(parts[0])
+        result['dump'] = self.native(dump, entry, 'dump')
+        if not result['dump']:
+            return dict(result, status='dump_failed')
+        restored = shutil.copytree(project, self.output / 'restore')
+        (restored / entry).write_bytes(parts[1])
+        shutil.copyfile((dump / entry).with_suffix('.fmt'), (restored / entry).with_suffix('.fmt'))
+        result['restore'] = self.native(restored, entry, 'restore')
+        if not result['restore']:
+            return dict(result, status='restore_failed')
+        match = compare(result['clean'], result['restore'])
+        result['restore_vs_clean'] = match
+        status = 'match' if all(match.values()) and not result['dump']['effects'] else 'mismatch'
+        return dict(result, status=status)
+
+
+def measure_case(args):
+    root, latexd, (name, project, entry, reference) = args
+    with tempfile.TemporaryDirectory(dir=root) as work:
+        probe = Documents(Path(work))
+        case = probe.measure(project, entry, reference, latexd)
+        case['cohort'] = 'cc0' if reference else 'texlive'
+        case['commands'] = [{k: v for k, v in command.items() if k not in ('log', 'pid')}
+                            for command in probe.commands]
+        case['inputs'] = sorted(probe.inputs)
+        case['observation_errors'] = probe.errors
+        return name, case, probe.inputs
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--corpus', type=Path, default=Path('.codex/corpus/cc0'))
+    parser.add_argument('--latexd', type=Path, help='also measure the internal render-ir PDF')
+    parser.add_argument('--output', type=Path, required=True, help='fresh private report directory')
+    parser.add_argument('--capture', action='store_true', help='record a candidate profile instead of verifying')
+    parser.add_argument('--jobs', type=int, choices=[1, 2], default=1)
+    args = parser.parse_args()
+    os.umask(0o077)
+    output = args.output.resolve()
+    output.mkdir(parents=True)
+    latexd = args.latexd.resolve() if args.latexd else None
+    report = {'cases': {}}
+    lock = {'profile': profile(), 'documents': {}}
+    expected = None if args.capture else json.loads(LOCK.read_text())
+    with tempfile.TemporaryDirectory(dir=output) as tmp:
+        root = Path(tmp)
+        if latexd:
+            latexd = shutil.copy(latexd, root / 'latexd')
+            report['latexd_sha256'] = digest(latexd.read_bytes())
+        cases = list(prepare(args.corpus.resolve(), root))
+        for name, project, entry, reference in cases:
+            lock['documents'][name] = {'entry': entry, 'project_sha256': identity(inventory(project)),
+                                       'reference_sha256': digest(reference.read_bytes()) if reference else None}
+        if expected is not None and any(expected.get(k) != v for k, v in lock.items()):
+            raise SystemExit('document or TeX profile drift before execution')
+        inputs = {}
+        jobs = [(root, latexd, case) for case in cases]
+        with ProcessPoolExecutor(max_workers=args.jobs) as pool:
+            results = pool.map(measure_case, jobs) if args.jobs > 1 else map(measure_case, jobs)
+            for name, case, observed in results:
+                inputs.update(observed)
+                report['cases'][name] = case
+                (output / 'partial.json').write_text(json.dumps(report))
+                print(name, case['status'], flush=True)
+    if profile() != lock['profile']:
+        raise SystemExit('TeX profile drift during execution')
+    lock['observed_inputs_sha256'] = identity(inputs)
+    report['observed_inputs'] = inputs
+    report['summary'] = {group: Counter(case['status'] for case in report['cases'].values()
+                                        if case['cohort'] == group) for group in ('cc0', 'texlive')}
+    for filename, data in [('profile.json', lock), ('report.json', report)]:
+        (output / filename).write_text(json.dumps(data, sort_keys=True, indent=2) + '\n')
+    (output / 'partial.json').unlink()
+    if expected is not None and expected != lock:
+        raise SystemExit('TeX readset drift')
+
+
+if __name__ == '__main__':
+    main()
