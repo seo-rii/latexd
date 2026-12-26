@@ -701,6 +701,67 @@ test("stale initial state cannot overwrite a newer websocket revision", async ()
   });
 });
 
+test("a logical page move preserves its local viewport offset even when paint IDs stay in order", async () => {
+  const page_ids = ["a", "b", "c"];
+  const page_artifacts = page_ids.map((page_id) => ({ page_id, pdf_url: "/same.pdf" }));
+  const anchor = { labels: ["selected"], sources: [] };
+  await withViewerBrowserHarness({
+    stateResponse: {
+      preview_protocol_version: 1, page_ids, page_artifacts, page_anchors: { b: anchor }
+    }
+  }, async ({ elements, sockets, viewer, flush }) => {
+    const { frame, pageHeight, pageGap } = installScrollablePreviewGeometry(elements, { frameTop: 50 });
+    frame.scrollTop = pageHeight + pageGap + 120;
+    frame.dispatchEvent(new Event("scroll"));
+    await flush();
+    assert.equal(viewer.getState().currentPage, 2);
+    assert.equal(frame.scrollTop, pageHeight + pageGap + 120);
+
+    sockets[0].dispatchEvent(new MessageEvent("message", { data: JSON.stringify({
+      type: "preview_committed", base_preview_rev: 15, new_preview_rev: 16,
+      pdf_url: "/artifacts/rev/16/main.pdf", page_ids, page_artifacts,
+      page_anchors: { c: anchor }, source_snapshot: [], ops: []
+    }) }));
+    await flush();
+    assert.equal(viewer.getState().currentPage, 3);
+    assert.equal(frame.scrollTop, 2 * (pageHeight + pageGap) + 120);
+    assert.equal(viewer.getState().scrollTop, frame.scrollTop);
+  });
+});
+
+test("loading the actual SVG height above the selected page preserves the reading offset", async () => {
+  const page_ids = ["a", "b"];
+  await withViewerBrowserHarness({
+    stateResponse: {
+      page_ids,
+      page_artifacts: page_ids.map((page_id) => ({
+        page_id, pdf_url: `/${page_id}.pdf`, svg_url: `/${page_id}.svg`
+      }))
+    }
+  }, async ({ elements, viewer, flush }) => {
+    const { frame, pageGap } = installScrollablePreviewGeometry(elements, { pageHeight: 792 });
+    const [first, second] = elements.get("preview-stack").children;
+    const height = () => parseInt(first.querySelector(".page-stage").style.height, 10);
+    const rect = second.getBoundingClientRect;
+    second.getBoundingClientRect = () => {
+      const top = height() + pageGap - frame.scrollTop;
+      return { ...rect(), top, bottom: top + 792 };
+    };
+    frame.scrollTop = height() + pageGap + 120;
+    frame.dispatchEvent(new Event("scroll"));
+    await flush();
+    assert.equal(viewer.getState().currentPage, 2);
+    const image = first.querySelector(".page-image");
+    image.naturalWidth = 793;
+    image.naturalHeight = 1123;
+    image.dispatchEvent(new Event("load"));
+    await flush();
+    assert.equal(height(), 1123);
+    assert.equal(second.getBoundingClientRect().top, -120);
+    assert.equal(viewer.getState().scrollTop, frame.scrollTop);
+  });
+});
+
 test("viewer next and prev buttons scroll the frame to the active page", async () => {
   await withViewerBrowserHarness({
     stateResponse: {

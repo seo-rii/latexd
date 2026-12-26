@@ -14,6 +14,8 @@ export type OpenSourceRequest = Partial<SourceJumpRequest> & {
   launch?: boolean;
 };
 
+export type PageAnchors = Record<string, { labels: string[]; sources: string[] }>;
+
 export type SourceSelection = {
   file: string;
   pageId?: string;
@@ -102,6 +104,7 @@ export const initialState = {
   pdfUrl: null,
   renderIrArtifacts: null,
   pageIds: [],
+  pageAnchors: {} as PageAnchors,
   pages: [],
   syncMaps: {},
   sourceFiles: {},
@@ -149,22 +152,55 @@ function pageExistsForState(state, pageId) {
   return state.pages.some((page) => page.pageId === pageId);
 }
 
-function reanchorCurrentPage(state, pageIds: string[], replacementPageId = null) {
+function matchingPageIndex(previous: PageAnchors[string], ids: string[], anchors: PageAnchors) {
+  if (!previous) {
+    return null;
+  }
+  // Compare labels first. Source tokens break ties when a page splits.
+  const overlap = (before: string[], after: string[]) =>
+    Array.isArray(before) && Array.isArray(after)
+      ? before.filter((token) => after.includes(token)).length
+      : 0;
+  let bestLabels = 0;
+  let bestSources = 0;
+  let bestIndex: number | null = null;
+  for (const [index, id] of ids.entries()) {
+    const candidate = anchors[id];
+    if (!candidate) {
+      continue;
+    }
+    const labels = overlap(previous.labels, candidate.labels);
+    const sources = overlap(previous.sources, candidate.sources);
+    if (labels > bestLabels || (labels === bestLabels && sources > bestSources)) {
+      bestLabels = labels;
+      bestSources = sources;
+      bestIndex = index;
+    } else if (labels === bestLabels && sources === bestSources) {
+      bestIndex = null;
+    }
+  }
+  return bestIndex;
+}
+
+function reanchorCurrentPage(state, pageIds: string[], replacementPageId = null, anchors: PageAnchors = {}) {
   if (pageIds.length === 0) {
     return 1;
   }
   const previousIndex = state.currentPage - 1;
-  const nextIndexById = new Map(pageIds.map((pageId, index) => [pageId, index]));
-  const replacementIndex = nextIndexById.get(replacementPageId);
-  if (replacementIndex !== undefined) {
-    return replacementIndex + 1;
+  const previousId = state.pageIds[previousIndex];
+  const match = matchingPageIndex(state.pageAnchors?.[previousId], pageIds, anchors);
+  if (match !== null) {
+    return match + 1;
   }
-  // Preserve the selected identity, then the nearest surviving old neighbour.
+  const nextIndexById = new Map(pageIds.map((pageId, index) => [pageId, index]));
+  // Positional replacements can describe a reorder of surviving page IDs.
+  const selectedIndex = nextIndexById.get(previousId) ?? nextIndexById.get(replacementPageId);
+  if (selectedIndex !== undefined) {
+    return selectedIndex + 1;
+  }
   // Prefer the following page when both neighbours are equally close.
-  for (let distance = 0; distance < state.pageIds.length; distance += 1) {
-    for (const index of distance === 0
-      ? [previousIndex]
-      : [previousIndex + distance, previousIndex - distance]) {
+  for (let distance = 1; distance < state.pageIds.length; distance += 1) {
+    for (const index of [previousIndex + distance, previousIndex - distance]) {
       const nextIndex = nextIndexById.get(state.pageIds[index]);
       if (nextIndex !== undefined) {
         return nextIndex + 1;
@@ -172,6 +208,47 @@ function reanchorCurrentPage(state, pageIds: string[], replacementPageId = null)
     }
   }
   return Math.max(1, Math.min(state.currentPage, pageIds.length));
+}
+
+function applyPagePatch(state, ops) {
+  const pages = state.pages.slice();
+  // A reorder may briefly put the same ID at two positions. Follow the
+  // selected entry through replacements until the full order is known.
+  let selected = pages[state.currentPage - 1];
+  for (const op of ops) {
+    const { index } = op;
+    if (!Number.isInteger(index) || index < 0 || index > pages.length) {
+      continue;
+    }
+    if (op.op === "insert_page") {
+      pages.splice(index, 0, { pageId: op.page_id, pdfUrl: op.pdf_url, svgUrl: op.svg_url ?? null });
+    } else if (index < pages.length && op.op === "replace_page") {
+      const previous = pages[index];
+      pages[index] = { pageId: op.page_id, pdfUrl: op.pdf_url, svgUrl: op.svg_url ?? null };
+      if (previous === selected) {
+        selected = pages[index];
+      }
+    } else if (index < pages.length && op.op === "delete_page") {
+      if (pages[index] === selected) {
+        selected = null;
+      }
+      pages.splice(index, 1);
+    }
+  }
+  return { pages, replacementPageId: selected?.pageId };
+}
+
+function manifestPages(state, manifest, replacementPageId = null) {
+  const pageArtifacts = Array.isArray(manifest.page_artifacts) ? manifest.page_artifacts : [];
+  const pages = pageArtifacts.map((page) => ({
+    pageId: page.page_id, pdfUrl: page.pdf_url, svgUrl: page.svg_url ?? null
+  }));
+  const pageIds = pages.length > 0 ? pages.map((page) => page.pageId) : manifest.page_ids ?? [];
+  const pageAnchors = manifest.page_anchors ?? {};
+  return {
+    pages, pageIds, pageAnchors,
+    currentPage: reanchorCurrentPage(state, pageIds, replacementPageId, pageAnchors)
+  };
 }
 
 function retainPageEntries(previousPages, nextPages, entries, mapEntry = (entry) => entry) {
@@ -671,21 +748,25 @@ export function reduce(state, message) {
           previewResyncRev: Math.max(state.previewResyncRev, rev)
         };
       }
-      // Compute an anchor from the patch, but publish only its complete manifest.
-      // No temporary page order or source map is ever exposed to the renderer.
-      const anchored = reduce({ ...state, atomicPreview: false }, {
-        type: "patch_pages", rev: state.currentRev, ops: message.ops ?? []
-      });
-      const applied = reduce({ ...anchored, atomicPreview: false }, {
-        type: "full_pdf_ready", rev: Math.max(rev, state.currentRev),
-        pdf_url: message.pdf_url, page_ids: message.page_ids,
-        page_artifacts: message.page_artifacts
-      });
+      // The patch suggests a fallback position only. Match against the last
+      // displayed manifest and use the final URLs for all cache decisions.
+      const replacement = Array.isArray(message.ops) && message.ops.length
+        ? applyPagePatch(state, message.ops).replacementPageId
+        : null;
+      const manifest = manifestPages(state, message, replacement);
       return {
-        ...applied,
+        ...state,
+        ...manifest,
         atomicPreview: true,
         previewResyncRev: state.previewResyncRev > rev ? state.previewResyncRev : 0,
+        currentRev: Math.max(rev, state.currentRev),
         lastAppliedRev: rev,
+        pdfUrl: message.pdf_url,
+        tileLayers: retainPageEntries(state.pages, manifest.pages, state.tileLayers),
+        syncMaps: {},
+        selectedSource: null,
+        hoveredSource: null,
+        pendingPagePatchOps: [],
         renderIrArtifacts: message.render_ir_artifacts ?? null,
         sourceFiles: sourceFilesFromSnapshot((message.source_snapshot ?? []).map((entry) => ({
           ...entry, rev
@@ -700,23 +781,16 @@ export function reduce(state, message) {
         || snapshot.last_applied_rev < state.previewResyncRev) {
         return state;
       }
-      const pageIds = snapshot.page_artifacts?.length > 0
-        ? snapshot.page_artifacts.map((page) => page.page_id)
-        : snapshot.page_ids ?? [];
       const currentBuild = snapshot.current_rev >= state.currentRev;
       return {
         ...state,
+        ...manifestPages(state, snapshot),
         atomicPreview: snapshot.preview_protocol_version >= 1 || state.atomicPreview,
         previewResyncRev: 0,
         currentRev: Math.max(state.currentRev, snapshot.current_rev),
         lastAppliedRev: snapshot.last_applied_rev,
         pdfUrl: snapshot.pdf_url,
         renderIrArtifacts: snapshot.render_ir_artifacts ?? null,
-        pageIds,
-        currentPage: reanchorCurrentPage(state, pageIds),
-        pages: snapshot.page_artifacts?.map((page) => ({
-          pageId: page.page_id, pdfUrl: page.pdf_url, svgUrl: page.svg_url ?? null
-        })) ?? [],
         sourceFiles: sourceFilesFromSnapshot((snapshot.source_snapshot ?? []).map((entry) => ({
           ...entry, rev: snapshot.last_applied_rev
         }))),
@@ -788,6 +862,7 @@ export function reduce(state, message) {
           pdfUrl: message.pdf_url,
           renderIrArtifacts: null,
           pageIds,
+          pageAnchors: {},
           pages,
           syncMaps,
           sourceFiles: {},
@@ -809,33 +884,7 @@ export function reduce(state, message) {
       }
       {
         const ops = Array.isArray(message.ops) ? message.ops : [];
-        const pages = state.pages.length > 0
-          ? state.pages.map((page) => ({ ...page }))
-          : [];
-        let selectedPageId = state.pageIds[state.currentPage - 1] ?? null;
-        for (const op of ops) {
-          if (op.op === "replace_page") {
-            if (op.index >= 0 && op.index < pages.length) {
-              if (pages[op.index].pageId === selectedPageId) {
-                selectedPageId = op.page_id;
-              }
-              pages[op.index] = { pageId: op.page_id, pdfUrl: op.pdf_url };
-              pages[op.index].svgUrl = op.svg_url ?? null;
-            }
-          } else if (op.op === "insert_page") {
-            if (op.index >= 0 && op.index <= pages.length) {
-              pages.splice(op.index, 0, {
-                pageId: op.page_id,
-                pdfUrl: op.pdf_url,
-                svgUrl: op.svg_url ?? null
-              });
-            }
-          } else if (op.op === "delete_page") {
-            if (op.index >= 0 && op.index < pages.length) {
-              pages.splice(op.index, 1);
-            }
-          }
-        }
+        const { pages, replacementPageId } = applyPagePatch(state, ops);
         const pageIds = pages.map((page) => page.pageId);
         const syncMaps = {};
         const tileLayers = retainPageEntries(state.pages, pages, state.tileLayers);
@@ -855,7 +904,7 @@ export function reduce(state, message) {
           syncMaps,
           tileLayers,
           pendingPagePatchOps: [...state.pendingPagePatchOps, ...ops],
-          currentPage: reanchorCurrentPage(state, pageIds, selectedPageId),
+          currentPage: reanchorCurrentPage(state, pageIds, replacementPageId),
           hoveredSource,
           selectedSource
         };
@@ -1284,10 +1333,10 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
     });
   };
 
-  const render = () => {
+  const render = (preserveOffset = false) => {
     const pageInventoryChanged = renderedPageIds.length !== state.pageIds.length
       || renderedPageIds.some((pageId, index) => pageId !== state.pageIds[index]);
-    const previousActiveNode = pageInventoryChanged
+    const previousActiveNode = pageInventoryChanged || preserveOffset
       ? [...pageNodes.values()].find((node) => node.dataset.active === "true")
       : null;
     const previousActiveRect = previousActiveNode?.getBoundingClientRect();
@@ -1462,14 +1511,17 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
         const image = node.querySelector(".page-image");
         image.addEventListener("load", () => {
           const pageId = node.dataset.pageId;
-          if (!pageId) {
+          if (!pageId || pageNodes.get(pageId) !== node) {
             return;
           }
           const width = image.naturalWidth || image.width;
           const height = image.naturalHeight || image.height;
-          if (width > 0 && height > 0) {
+          const known = pageMetrics.get(pageId);
+          if (width > 0 && height > 0 && (width !== known?.width || height !== known?.height)) {
             pageMetrics.set(pageId, { width, height });
-            render();
+            // Fresh pages initially use fallback dimensions. Correcting a
+            // preceding page's height must not shift the reader's viewport.
+            render(true);
           }
         });
         stage.addEventListener("mousemove", (event) => {
@@ -1612,12 +1664,14 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
   const dispatch = (message) => {
     const previousHovered = state.hoveredSource;
     const previousSelected = state.selectedSource;
+    const previousRev = state.lastAppliedRev;
+    const previousPage = state.currentPage;
     state = reduce(state, message);
     sendPreviewLease();
     if (state.previewResyncRev > 0) {
       refreshPreviewSnapshot();
     }
-    render();
+    render(previousRev !== state.lastAppliedRev && previousPage !== state.currentPage);
     const eventDetailForSource = (source) => ({
       rev: state.lastAppliedRev,
       source

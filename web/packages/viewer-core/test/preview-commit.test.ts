@@ -29,6 +29,96 @@ test("preview commits publish pages and sources together while retaining the sel
   assert.deepEqual(state.pendingPagePatchOps, []);
 });
 
+test("a unique label match outweighs source overlap, surviving paint and patch positions", () => {
+  const state = reduce(initialState, {
+    ...commit(0, 1),
+    page_anchors: { a: { labels: ["section"], sources: ["first", "second"] } }
+  });
+  const next = reduce(state, {
+    ...commit(1, 2, ["new", "a", "moved"], [
+      { op: "replace_page", index: 0, page_id: "new", pdf_url: "/new.pdf" },
+      { op: "replace_page", index: 1, page_id: "a", pdf_url: "/a.pdf" },
+      { op: "insert_page", index: 2, page_id: "moved", pdf_url: "/moved.pdf" }
+    ]),
+    page_anchors: {
+      new: { labels: [], sources: ["first", "second"] },
+      moved: { labels: ["section"], sources: [] }
+    }
+  });
+  assert.equal(next.currentPage, 3);
+});
+
+test("resync follows the strongest source overlap and stores anchors for the next commit", () => {
+  const state = reduce(initialState, {
+    ...commit(0, 1),
+    page_anchors: { a: { labels: ["x", "y"], sources: ["one", "two", "three"] } }
+  });
+  const missed = reduce(state, commit(2, 3));
+  const recovered = reduce(missed, { type: "ui_preview_snapshot", snapshot: {
+    ...commit(2, 3, ["a", "moved"]), current_rev: 3, last_applied_rev: 3,
+    page_anchors: {
+      a: { labels: ["x"], sources: ["one"] },
+      moved: { labels: ["y"], sources: ["two", "three", "new"] }
+    }
+  } });
+  assert.equal(recovered.currentPage, 2);
+  const next = reduce(recovered, {
+    ...commit(3, 4, ["edited", "moved"]),
+    page_anchors: { edited: { labels: [], sources: ["new"] } }
+  });
+  assert.equal(next.currentPage, 1);
+});
+
+test("ambiguous anchors and absent anchors fall back to a surviving ID before replacements", () => {
+  for (const anchors of [undefined, {
+    a: { labels: [], sources: ["first"] },
+    b: { labels: [], sources: ["second"] }
+  }]) {
+    const first = reduce(initialState, {
+      ...commit(0, 1),
+      page_anchors: { b: { labels: [], sources: ["first", "second"] } }
+    });
+    const state = reduce(first, { type: "ui_page_changed", page: 2 });
+    const next = reduce(state, {
+      ...commit(1, 2, ["b", "a"], [
+        { op: "replace_page", index: 0, page_id: "b", pdf_url: "/b.pdf" },
+        { op: "replace_page", index: 1, page_id: "a", pdf_url: "/a.pdf" }
+      ]),
+      page_anchors: anchors
+    });
+    assert.equal(next.currentPage, 1);
+    assert.deepEqual(next.pageAnchors, anchors ?? {});
+  }
+});
+
+test("a temporary duplicate ID cannot redirect the selected page's replacement", () => {
+  const state = reduce(initialState, commit(0, 1, ["a", "b", "c"]));
+  const next = reduce(state, commit(1, 2, ["b", "x", "c"], [
+    { op: "replace_page", index: 0, page_id: "b", pdf_url: "/b.pdf" },
+    { op: "replace_page", index: 1, page_id: "x", pdf_url: "/x.pdf" }
+  ]));
+  assert.equal(next.currentPage, 1);
+});
+
+test("without a surviving ID the explicit replacement is used, with authoritative manifest URLs", () => {
+  let state = reduce(initialState, commit(0, 1));
+  state = reduce(state, {
+    type: "ui_tiles_ready", rev: 1, page_id: "b", zoom_bucket: 100,
+    tile_size: 256, items: [{ tile_x: 0, tile_y: 0, png_url: "/old.png" }]
+  });
+  assert.ok(state.tileLayers.b);
+  const message = commit(1, 2, ["x", "edited", "b"], [
+    { op: "insert_page", index: 0, page_id: "x", pdf_url: "/x.pdf" },
+    { op: "replace_page", index: 1, page_id: "edited", pdf_url: "/obsolete.pdf" }
+  ]);
+  message.page_artifacts[2].pdf_url = "/regenerated.pdf";
+  const next = reduce(state, message);
+  assert.equal(next.currentPage, 2);
+  assert.equal(next.pages[1].pdfUrl, "/edited.pdf");
+  assert.equal(next.pages[2].pdfUrl, "/regenerated.pdf");
+  assert.deepEqual(next.tileLayers, {});
+});
+
 test("missing base leaves last-good preview intact and requests a fresh manifest", () => {
   const good = reduce(initialState, commit(0, 1));
   const missing = reduce(good, commit(2, 3, ["wrong"]));

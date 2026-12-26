@@ -1,5 +1,6 @@
 import type {
   OpenSourceRequest,
+  PageAnchors,
   SourceJumpRequest,
   ViewerSocket,
   ViewerTransport
@@ -27,6 +28,7 @@ export interface PreviewStateResponse {
   pdf_url: string | null;
   page_count: number;
   page_ids: string[];
+  page_anchors?: PageAnchors;
   page_artifacts: Array<{
     page_id: string;
     pdf_url: string;
@@ -49,6 +51,7 @@ export type LatexdServerMessage =
     new_preview_rev: number;
     pdf_url: string;
     page_ids: string[];
+    page_anchors?: PageAnchors;
     page_artifacts: PreviewStateResponse["page_artifacts"];
     ops: unknown[];
     source_snapshot: LatexdSourceSnapshotFile[];
