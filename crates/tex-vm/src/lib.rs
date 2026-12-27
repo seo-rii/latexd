@@ -25710,6 +25710,17 @@ impl<'i> Vm<'i> {
                     .lookup_meaning(&name)
                     .or_else(|| builtin_primitive(&name).map(Meaning::Primitive))
                 {
+                    Some(Meaning::Macro(definition))
+                        if policy == IntegerScanPolicy::TeX82Parameter
+                            && is_literal_decimal_macro(&definition) =>
+                    {
+                        // Let the normal numeric scanner consume signs, following
+                        // source digits and overflow, without expanding arbitrary macros.
+                        for token in definition.body.into_iter().rev() {
+                            self.push_token_front(queue, token);
+                        }
+                        self.read_integer_with_policy(queue, policy)
+                    }
                     Some(Meaning::Token(Token {
                         kind: TokenKind::Character { ch, .. },
                         ..
@@ -27503,6 +27514,39 @@ impl<'i> Vm<'i> {
     fn lookup_meaning(&self, name: &str) -> Option<Meaning> {
         self.eqtb.control_sequence(name).cloned()
     }
+}
+
+fn is_literal_decimal_macro(definition: &MacroDefinition) -> bool {
+    if definition.parameter_count != 0
+        || !definition.parameter_text.is_empty()
+        || definition.optional_first_argument_default.is_some()
+    {
+        return false;
+    }
+    let digits = match definition.body.as_slice() {
+        [
+            Token {
+                kind:
+                    TokenKind::Character {
+                        ch: '+' | '-',
+                        catcode: CatCode::Other,
+                    },
+                ..
+            },
+            rest @ ..,
+        ] => rest,
+        body => body,
+    };
+    !digits.is_empty()
+        && digits.iter().all(|token| {
+            matches!(
+                token.kind,
+                TokenKind::Character {
+                    ch: '0'..='9',
+                    catcode: CatCode::Other
+                }
+            )
+        })
 }
 
 fn macro_tokens_equal_text(tokens: &[Token], expected: &str) -> bool {

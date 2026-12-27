@@ -26,6 +26,40 @@ fn tolerance_defaults_assignments_queries_and_numeric_forms_match_tex82() {
 }
 
 #[test]
+fn integer_parameters_scan_literal_macro_digits_with_following_input() {
+    let outcome = run(concat!(
+        r"\def\pen{10000}\interlinepenalty \pen[\the\interlinepenalty]",
+        r"{\def\pen{-12}\tolerance=-\pen3[\the\tolerance]}",
+        r"\let\alias=\pen\tolerance=\alias[\the\tolerance]",
+    ));
+    assert_eq!(outcome.output, "[10000][123][10000]");
+    assert!(outcome.diagnostics.is_empty(), "{:#?}", outcome.diagnostics);
+}
+
+#[test]
+fn integer_parameter_macro_overflow_and_nonliteral_recovery_remain_bounded() {
+    let outcome = run(concat!(
+        r"\def\tooLarge{2147483648}\tolerance=\tooLarge[\the\tolerance]",
+        r"\def\recursive{\recursive}\tolerance=\recursive[\the\tolerance]",
+        r"\def\withArg#1{10}\tolerance=\withArg[\the\tolerance]",
+    ));
+    assert_eq!(outcome.output, "[2147483647][0][0]");
+    let errors: Vec<_> = outcome
+        .diagnostics
+        .iter()
+        .map(|d| d.detail.as_str())
+        .collect();
+    assert_eq!(
+        errors,
+        [
+            "Number too big",
+            "Missing number, treated as zero",
+            "Missing number, treated as zero"
+        ]
+    );
+}
+
+#[test]
 fn tolerance_obeys_group_global_globaldefs_and_afterassignment_scope() {
     let outcome = run(
         r"\tolerance=100{\tolerance=101[\the\tolerance]}[\the\tolerance]{\global\tolerance=102}[\the\tolerance]{\globaldefs=-1\global\tolerance=103}[\the\tolerance]{\globaldefs=1\tolerance=104}[\the\tolerance]\def\mark{M}\afterassignment\mark\tolerance=105[\the\tolerance]",
