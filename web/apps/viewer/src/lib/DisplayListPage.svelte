@@ -8,8 +8,7 @@
   import {
     browserDestinationId,
     browserLinkHref,
-    browserPositionedGlyphOutlines,
-    prepareDisplayListOps
+    prepareBrowserPage
   } from "./display-list-renderer";
   import { browserSourceKey } from "./display-list-source";
 
@@ -33,7 +32,7 @@
     onSourceSelect?: (source: BrowserSourceProvenance) => void;
   }>();
 
-  const prepared = $derived(prepareDisplayListOps(page.ops));
+  const prepared = $derived(prepareBrowserPage(page, fonts));
 
   function clipId(index: number) {
     return `display-list-${page.page_id}-clip-${index}`;
@@ -115,7 +114,7 @@
       {@const clipPath = entry.clip_rect ? `url(#${clipId(index)})` : undefined}
       {#if op.kind === "text_run"}
         {@const sourceKey = browserSourceKey(op.source)}
-        {@const positionedOutlines = browserPositionedGlyphOutlines(op, fonts)}
+        {@const positionedOutlines = entry.outlines}
         <a
           href={sourceKey ? `#source-${encodeURIComponent(sourceKey)}` : undefined}
           aria-label={sourceKey ? `Select source for ${op.text}` : undefined}
@@ -317,6 +316,11 @@
   .display-list-source-linked {
     cursor: pointer;
     transition: filter 120ms ease, opacity 120ms ease;
+  }
+
+  /* Outlined text should be selectable between glyphs and inside counters. */
+  g[data-text-rendering="positioned-outline"].display-list-source-linked {
+    pointer-events: bounding-box;
   }
 
   .display-list-source-linked:hover,

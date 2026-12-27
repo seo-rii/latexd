@@ -14,6 +14,7 @@ import {
   browserLinkHref,
   browserPositionedGlyphOutlines,
   countBrowserTextFallbacks,
+  prepareBrowserPage,
   prepareDisplayListOps,
   reconcileBrowserPages
 } from "../src/lib/display-list-renderer.ts";
@@ -288,6 +289,25 @@ test("glyph paths are built once per outline and fallback counts only check cove
   const subset = { ...font, glyphs: [outline] };
   assert.equal(countBrowserTextFallbacks(pages, [subset]), 3);
   assert.equal(browserPositionedGlyphOutlines(textRun, [subset]), null);
+});
+
+test("a reused page respects glyph coverage and changed paths independently of paint IDs", () => {
+  const page = { ...pagesArtifact().pages[0]!, ops: [textRun] };
+  const original = prepareBrowserPage(page, [fontAsset]);
+  const expanded = structuredClone(fontAsset);
+  expanded.glyphs.push({ glyph_id: 99, commands: [] });
+  assert.equal(prepareBrowserPage(page, [expanded]), original);
+  const altered = structuredClone(fontAsset);
+  altered.glyphs[1]!.commands = [{ kind: "move_to", x: 1, y: 2 }];
+  const updated = prepareBrowserPage(page, [altered]);
+  assert.notEqual(updated, original);
+  assert.equal(updated.ops[0]!.outlines![0]!.path, "M 1 2");
+  const subset = { ...fontAsset, glyphs: [fontAsset.glyphs[0]!] };
+  const fallback = prepareBrowserPage(page, [subset]);
+  assert.equal(fallback.ops[0]!.outlines, null);
+  assert.equal(prepareBrowserPage(page, []), fallback);
+  assert.deepEqual(prepareBrowserPage(page, [fontAsset]), original);
+  assert.notEqual(prepareBrowserPage(structuredClone(page), [fontAsset]), original);
 });
 
 test("positioned Type1 glyphs use normalized paths and preserve empty glyphs", () => {

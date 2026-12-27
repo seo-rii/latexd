@@ -55,6 +55,19 @@ supports multiple TeX/class/style/auxiliary sources, keeps binary graphics in
 memfs, and exposes the generated PDF for download. External programs such as
 Ghostscript, Poppler, and shell-escape commands remain native-only.
 
+An idle browser preview schedules compilation on the next task after the text
+binding updates. Interrupted builds, IME composition and native writes retain
+the 40 ms trailing delay and 200 ms deadline. The compiler still runs the
+complete project in a fresh WASI instance on every submission.
+
+The viewer opts into immutable page reuse. For up to 4,194,304 UTF-16 code
+units across the serialized pages, the worker sends each validated display
+list as JSON. The viewer keeps one revision and reuses a page only when its
+entire JSON matches at the same index, including source locations. It checks
+glyph coverage and paths again before reusing prepared SVG operations.
+Larger outputs use structured cloning. The standalone compile APIs return
+independent objects on every call.
+
 Run the browser-only integration test after a static build. Install Poppler's
 `pdfinfo` and `pdftoppm` on the test host for the visual checks. The deployed
 viewer does not need Poppler.

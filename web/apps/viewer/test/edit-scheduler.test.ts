@@ -4,6 +4,33 @@ import { setImmediate } from "node:timers/promises";
 
 import { EditScheduler } from "../src/lib/edit-scheduler.ts";
 
+test("an idle local preview submits on the next task and interrupted bursts still debounce", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const saves: string[] = [];
+  let value = "before binding";
+  const scheduler = new EditScheduler(async () => { saves.push(value); });
+  scheduler.schedule(true);
+  assert.deepEqual(saves, []);
+  value = "bound";
+  t.mock.timers.tick(0);
+  await setImmediate();
+  assert.deepEqual(saves, ["bound"]);
+
+  scheduler.schedule(); // cancelled an in-flight worker
+  t.mock.timers.tick(20);
+  value = "newest";
+  scheduler.schedule(true);
+  t.mock.timers.tick(39);
+  assert.deepEqual(saves, ["bound"]);
+  t.mock.timers.tick(1);
+  await setImmediate();
+  assert.deepEqual(saves, ["bound", "newest"]);
+  scheduler.schedule(true);
+  scheduler.cancel();
+  t.mock.timers.tick(500);
+  assert.equal(saves.length, 2);
+});
+
 test("edits share a 40 ms trailing timer with a 200 ms continuous typing limit", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const saves: string[] = [];

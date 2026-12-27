@@ -13,10 +13,13 @@ export class EditScheduler {
     return !!this.active;
   }
 
-  schedule() {
+  schedule(leading = false) {
     if (this.due) return;
+    // A local compile can start on the task after Svelte's input binding
+    // updates. Keep the trailing delay for bursts and ordered native writes.
+    const delay = leading && !this.active && this.idle === undefined ? 0 : 40;
     clearTimeout(this.idle);
-    this.idle = setTimeout(() => void this.flush(), 40);
+    this.idle = setTimeout(() => void this.flush(), delay);
     this.deadline ??= setTimeout(() => void this.flush(), 200);
   }
 

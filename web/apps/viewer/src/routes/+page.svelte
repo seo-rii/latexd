@@ -78,7 +78,7 @@
   let browserDiagnostics = $state<string[]>([]);
   let browserEventCount = $state(0);
   let browserCompileSerial = 0;
-  const browserCompiler = createBrowserCompiler();
+  const browserCompiler = createBrowserCompiler({ reuseImmutablePages: true });
   let browserFiles = $state<Record<string, Uint8Array>>({});
   let browserTextFiles = $state<Record<string, string>>({});
   let browserRenderedTextFiles = $state<Record<string, string>>({});
@@ -608,7 +608,8 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
     }
     latency.input(activeFile, event.timeStamp);
     if (document.hidden) latency.cancel("notVisible");
-    if (browserMode && previewState.building) {
+    const interrupting = browserMode && previewState.building;
+    if (interrupting) {
       browserCompileSerial += 1;
       browserCompiler.cancel();
       previewState.building = false;
@@ -624,7 +625,8 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
     }
     editorStatus = "dirty";
     editorMessage = `Unsaved edits in ${activeFile}`;
-    editorSaves.schedule();
+    const composing = event instanceof InputEvent && event.isComposing;
+    editorSaves.schedule(browserMode && !interrupting && !composing);
     if (!browserMode) queuePreviewSyncFromEditor();
   }
 

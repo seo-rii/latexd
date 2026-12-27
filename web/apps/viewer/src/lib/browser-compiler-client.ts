@@ -1,3 +1,4 @@
+import { BrowserPageDecoder } from "./browser-compiler-protocol.ts";
 import type {
   BrowserCompileRequest,
   BrowserCompileResponse,
@@ -26,12 +27,16 @@ export class BrowserCompilerClient {
   private pending: PendingCompile | null = null;
   private serial = 0;
   private disposed = false;
+  private decoder?: BrowserPageDecoder;
 
   constructor(
     private readonly createWorker: () => BrowserCompilerWorker,
     private readonly compilerUrl: string,
-    private readonly timeoutMs = 120_000
-  ) {}
+    private readonly timeoutMs = 120_000,
+    reuseImmutablePages = false
+  ) {
+    if (reuseImmutablePages) this.decoder = new BrowserPageDecoder();
+  }
 
   compileSource(source: string, revision = 0, options: { signal?: AbortSignal } = {}) {
     return this.compileProject(
@@ -94,13 +99,28 @@ export class BrowserCompilerClient {
               this.fail(new Error(data.error));
               return;
             }
-            if (data.type !== "compiled" || data.result?.build_metadata?.revision !== pending.revision) {
+            if (data.result?.build_metadata?.revision !== pending.revision) {
               this.fail(new Error("Browser compiler returned invalid build metadata"));
+              return;
+            }
+            let result: BrowserCompileResult;
+            if (data.type === "compiled") {
+              this.decoder?.clear();
+              result = data.result;
+            } else if (data.type === "encoded" && this.decoder) {
+              try {
+                result = this.decoder.decode(data.result);
+              } catch {
+                this.fail(new Error("Browser compiler returned invalid page data"));
+                return;
+              }
+            } else {
+              this.fail(new Error("Browser compiler returned invalid page data"));
               return;
             }
             this.pending = null;
             pending.cleanup();
-            pending.resolve(data.result);
+            pending.resolve(result);
           };
           worker.onerror = (event) => {
             event.preventDefault();
@@ -121,7 +141,8 @@ export class BrowserCompilerClient {
         );
         this.worker.postMessage({
           type: "compile", requestId, revision, entry, files: snapshot,
-          compilerUrl: this.compilerUrl
+          compilerUrl: this.compilerUrl,
+          reuseImmutablePages: !!this.decoder
         }, Object.values(snapshot).map((bytes) => bytes.buffer));
       } catch (error) {
         this.fail(error instanceof Error ? error : new Error(String(error)));
@@ -137,6 +158,7 @@ export class BrowserCompilerClient {
 
   dispose() {
     this.disposed = true;
+    this.decoder = undefined;
     this.cancel();
     this.stopWorker();
   }

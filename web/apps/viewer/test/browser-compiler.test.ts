@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { BrowserCompilerClient, type BrowserCompilerWorker } from "../src/lib/browser-compiler-client.ts";
+import { encodePages } from "../src/lib/browser-compiler-protocol.ts";
 import type { BrowserCompileRequest, BrowserCompileResponse, BrowserCompileResult } from "../src/lib/browser-compiler-protocol.ts";
 
 class ControlledWorker implements BrowserCompilerWorker {
@@ -43,6 +44,66 @@ function setup(timeoutMs = 5_000) {
   return { workers, client };
 }
 
+function build(revision: number, start: number): BrowserCompileResult {
+  const pages = [start, 0].map((offset, i) => ({
+    page_id: `paint-${i}`, content_hash: `hash-${i}`,
+    width_pt: 100, height_pt: 150, ops: [],
+    source_spans: [{ path: "source.tex", start_utf8: offset, end_utf8: offset + 4 }]
+  }));
+  return {
+    schema_version: 1, extracted_text: "test", event_count: 2,
+    diagnostics: [], pdf: new Uint8Array([37, 80, 68, 70]),
+    build_metadata: {
+      schema_version: 1, compile_mode: "one_shot", revision,
+      pages: { total: 2, changed: 2, reused: 0, removed: 0 }, event_count: 2, diagnostic_count: 0
+    },
+    page_artifact: {
+      schema_version: 2, revision, pages, fonts: [], assets: [],
+      changed_page_ids: pages.map((p) => p.page_id), removed_page_ids: []
+    }
+  };
+}
+
+test("immutable page reuse compares provenance and respects oversized fallback", async () => {
+  const worker = new ControlledWorker();
+  const client = new BrowserCompilerClient(() => worker, "compiler.wasm", 5000, true);
+  async function compile(revision: number, start: number, large = false) {
+    const pending = client.compileSource("input", revision);
+    const { requestId, reuseImmutablePages } = worker.requests.at(-1)!;
+    assert.equal(reuseImmutablePages, true);
+    const result = build(revision, start);
+    if (large) result.page_artifact.pages[0]!.source_spans.push("x".repeat(4 * 1024 * 1024));
+    const encoded = encodePages(result);
+    assert.equal(encoded === null, large);
+    worker.respond(encoded
+      ? { type: "encoded", requestId, revision, result: encoded }
+      : { type: "compiled", requestId, revision, result });
+    const actual = await pending;
+    assert.deepEqual(actual, result);
+    return actual.page_artifact.pages;
+  }
+  const first = await compile(1, 10);
+  const shifted = await compile(2, 12);
+  assert.notEqual(first[0], shifted[0]);
+  assert.equal(first[1], shifted[1]);
+  await compile(3, 12, true);
+  const fresh = await compile(4, 12);
+  assert.notEqual(fresh[1], shifted[1]);
+  client.dispose();
+});
+
+test("corrupt encoded pages reject the request and terminate the worker", async () => {
+  const worker = new ControlledWorker();
+  const client = new BrowserCompilerClient(() => worker, "compiler.wasm", 5000, true);
+  const pending = client.compileSource("input", 1);
+  const encoded = encodePages(build(1, 10))!;
+  encoded.page_artifact.pages[0] = "invalid";
+  worker.respond({ type: "encoded", revision: 1, requestId: 1, result: encoded });
+  await assert.rejects(pending, /invalid page data/);
+  assert.equal(worker.terminated, true);
+  client.dispose();
+});
+
 test("compiler sends an immutable transferable snapshot and preserves editor buffers", async () => {
   const { workers, client } = setup();
   const bytes = new Uint8Array([65, 66]);
@@ -52,6 +113,7 @@ test("compiler sends an immutable transferable snapshot and preserves editor buf
   assert.deepEqual([...workers[0].requests[0].files["main.tex"]], [65, 66]);
   assert.deepEqual([...bytes], [90, 66]);
   assert.equal(workers[0].requests[0].compilerUrl, "/latexd/wasi/latexd-wasi.wasm");
+  assert.equal(workers[0].requests[0].reuseImmutablePages, false);
   workers[0].complete(1);
   assert.equal((await pending).extracted_text, "revision 1");
   client.dispose();

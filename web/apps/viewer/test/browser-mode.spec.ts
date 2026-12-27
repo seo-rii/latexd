@@ -178,6 +178,9 @@ Page three stable.
 
   const pages = page.locator(".display-list-page");
   await expect(pages).toHaveCount(3);
+  const thirdLink = pages.nth(2).getByRole("link", { name: "Select source for Page", exact: true });
+  const thirdRun = thirdLink.locator("[data-source-key]");
+  const originalSpan = (await thirdRun.getAttribute("data-source-key"))!.split(":").slice(1).map(Number);
   const originalIds = await pages.evaluateAll((nodes) => nodes.map((node, index) => {
     (node as HTMLElement).dataset.domInstance = `original-${index}`;
     return (node as HTMLElement).dataset.pageId ?? "";
@@ -191,7 +194,8 @@ Page three stable.
   await expect.poll(() => browserPreview.evaluate((container) => container.scrollTop))
     .toBeGreaterThan(0);
 
-  await editor.fill(source.replace("Page two before.", "Page two edited."));
+  const edited = source.replace("Page two before.", "Page two edited here.");
+  await editor.fill(edited);
   await expect(page.locator(".editor-status p")).toContainText("Compiled locally", {
     timeout: 15_000
   });
@@ -212,6 +216,16 @@ Page three stable.
     return anchor.getBoundingClientRect().top - container.getBoundingClientRect().top;
   });
   expect(Math.abs(updatedAnchorOffset - originalAnchorOffset)).toBeLessThan(2);
+  // Its paint ID stayed the same, but the longer preceding page shifted
+  // every byte offset. The source link must follow the incoming revision.
+  const shifted = originalSpan.map((offset) => offset + edited.length - source.length);
+  await expect(thirdRun).toHaveAttribute("data-source-key", `main.tex:${shifted.join(":")}`);
+  // The center falls between painted glyphs in this text run.
+  await thirdRun.click({ timeout: 5_000 });
+  await expect.poll(() => editor.evaluate((node) => {
+    const input = node as HTMLTextAreaElement;
+    return [input.selectionStart, input.selectionEnd];
+  })).toEqual(shifted);
   expect(pageErrors).toEqual([]);
 });
 

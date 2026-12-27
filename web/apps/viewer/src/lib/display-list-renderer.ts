@@ -29,8 +29,8 @@ export type BrowserPageSlot = { key: symbol; page: BrowserPageDisplayList };
 
 // Keep a moved page's DOM with its content. For an in-place replacement,
 // let Svelte update existing glyph nodes instead of rebuilding the whole SVG.
-// Only the DOM key survives. Paint, source spans and hit targets always come
-// from the incoming compiler artifact.
+// A page ID alone can carry over just the DOM key. Source spans and hit
+// targets always follow the incoming, fully decoded page.
 export function reconcileBrowserPages(
   previous: BrowserPageSlot[], pages: BrowserPageDisplayList[]
 ): BrowserPageSlot[] {
@@ -38,6 +38,7 @@ export function reconcileBrowserPages(
   const incoming = new Set(pages.map((page) => page.page_id));
   return pages.map((page, index) => {
     const old = previous[index];
+    if (old?.page === page) return old;
     const replace = previous.length === pages.length && old && !incoming.has(old.page.page_id);
     const key = keys.get(page.page_id) ?? (replace ? old.key : Symbol());
     return { key, page };
@@ -71,6 +72,15 @@ export function browserGlyphPathData(outline: BrowserGlyphOutline) {
 // identities but supply different subsets of the font's glyphs.
 const glyphIndexes = new WeakMap<BrowserFontAsset, Map<number, BrowserGlyphOutline>>();
 const glyphPaths = new WeakMap<BrowserGlyphOutline, string>();
+
+function glyphPath(outline: BrowserGlyphOutline) {
+  let path = glyphPaths.get(outline);
+  if (path === undefined) {
+    path = browserGlyphPathData(outline);
+    glyphPaths.set(outline, path);
+  }
+  return path;
+}
 
 function resolveGlyphIndex(run: BrowserTextRun, fonts: BrowserFontAsset[]) {
   const resolved = run.resolved_font;
@@ -106,18 +116,47 @@ export function browserPositionedGlyphOutlines(
     if (!outline) {
       return null;
     }
-    let path = glyphPaths.get(outline);
-    if (path === undefined) {
-      path = browserGlyphPathData(outline);
-      glyphPaths.set(outline, path);
-    }
     result.push({
       glyph_id: glyph.glyph_id,
-      path,
+      path: glyphPath(outline),
       transform: `matrix(${run.size_pt} 0 0 ${-run.size_pt} ${run.origin.x + glyph.offset.x} ${run.origin.y + glyph.offset.y})`
     });
   }
   return result;
+}
+
+type PreparedPage = {
+  ops: Array<PreparedDisplayListOp & { outlines: BrowserPositionedOutline[] | null }>;
+  diagnostics: string[];
+};
+
+// A fresh revision can add or drop glyphs even for an identical page.
+// Compare only paths used on that page, including transitions to/from CSS
+// fallback. A weak key avoids keeping a document's old pages or fonts alive.
+const preparedPages = new WeakMap<BrowserPageDisplayList, PreparedPage>();
+
+export function prepareBrowserPage(page: BrowserPageDisplayList, fonts: BrowserFontAsset[]): PreparedPage {
+  const previous = preparedPages.get(page);
+  if (previous?.ops.every(({ op, outlines }) => {
+    if (op.kind !== "text_run") return true;
+    const index = resolveGlyphIndex(op, fonts);
+    if (!outlines) return !index || !op.glyphs?.every((glyph) => index.has(glyph.glyph_id));
+    return !!index && outlines.every(({ glyph_id, path }) => {
+      const glyph = index.get(glyph_id);
+      return !!glyph && glyphPath(glyph) === path;
+    });
+  })) return previous;
+
+  const { ops, diagnostics } = prepareDisplayListOps(page.ops);
+  const next = {
+    ops: ops.map((entry) => ({
+      ...entry,
+      outlines: entry.op.kind === "text_run" ? browserPositionedGlyphOutlines(entry.op, fonts) : null
+    })),
+    diagnostics
+  };
+  preparedPages.set(page, next);
+  return next;
 }
 
 export function countBrowserTextFallbacks(
