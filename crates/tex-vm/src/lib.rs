@@ -22333,9 +22333,42 @@ impl<'i> Vm<'i> {
                 self.start_conditional(same_category, source_offset_utf8, queue);
             }
             Primitive::IfCase => {
-                let Some(case_index) = self.read_number_expression(queue) else {
-                    return;
-                };
+                self.skip_optional_spaces(queue);
+                let first = self.peek_next_token(queue);
+                // Keep a leading delimiter in the queue when the number is
+                // absent. Even an unresolved selector must consume its own
+                // branches, or its \or tokens escape into normal execution.
+                let case_index = if first
+                    .as_ref()
+                    .and_then(|token| self.conditional_delimiter(token))
+                    .is_some()
+                {
+                    None
+                } else {
+                    self.read_number_expression(queue)
+                }
+                .unwrap_or_else(|| {
+                    let undefined = first.and_then(|token| {
+                        let TokenKind::ControlSequence { name } = token.kind else {
+                            return None;
+                        };
+                        let name = self.interner.resolve(name)?;
+                        (self.eqtb.control_sequence(name).is_none()
+                            && builtin_primitive(name).is_none())
+                        .then(|| name.to_owned())
+                    });
+                    self.diagnostics.push(match undefined {
+                        Some(detail) => VmDiagnostic {
+                            kind: VmDiagnosticKind::UndefinedControlSequence,
+                            detail,
+                        },
+                        None => VmDiagnostic {
+                            kind: VmDiagnosticKind::ExplicitError,
+                            detail: "Missing number, treated as zero".to_owned(),
+                        },
+                    });
+                    0
+                });
                 self.skip_optional_spaces(queue);
                 let mut depth = 0;
                 let mut branches = Vec::new();
@@ -38139,6 +38172,40 @@ mod tests {
 
         assert_eq!(outcome.output, "D");
         assert!(outcome.diagnostics.is_empty());
+    }
+
+    #[test]
+    fn unresolved_ifcase_selector_still_consumes_nested_branches() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        let outcome = vm.run_plain(concat!(
+            r"\ifcase\unknown Zero\or\iftrue Hidden\fi\or Bad\else Wrong\fi After",
+            r"\ifcase\month\or Jan\or Feb\fi End",
+        ));
+        assert_eq!(outcome.output, "ZeroAfterEnd");
+        assert_eq!(outcome.diagnostics.len(), 2);
+        assert!(
+            outcome
+                .diagnostics
+                .iter()
+                .all(|d| d.kind == VmDiagnosticKind::UndefinedControlSequence)
+        );
+        assert_eq!(outcome.diagnostics[0].detail, "unknown");
+        assert_eq!(outcome.diagnostics[1].detail, "month");
+    }
+
+    #[test]
+    fn missing_ifcase_number_keeps_its_delimiter_and_reports_an_actual_stray_or() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        let outcome = vm.run_plain(r"\ifcase\or Hidden\fi Visible\or");
+        assert_eq!(outcome.output, "Visible");
+        assert_eq!(outcome.diagnostics.len(), 2);
+        assert_eq!(
+            outcome.diagnostics[0].detail,
+            "Missing number, treated as zero"
+        );
+        assert_eq!(outcome.diagnostics[1].detail, r"extra \or outside \ifcase");
     }
 
     #[test]
