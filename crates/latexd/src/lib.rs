@@ -382,6 +382,8 @@ struct BuildCache {
     tracked_inputs: BTreeSet<Utf8PathBuf>,
     input_hashes: BTreeMap<Utf8PathBuf, Option<String>>,
     observed_paths: BTreeSet<Utf8PathBuf>,
+    alias_targets: BTreeMap<Utf8PathBuf, project_revision::InputAlias>,
+    alias_inputs: BTreeMap<Utf8PathBuf, BTreeSet<Utf8PathBuf>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -1705,31 +1707,66 @@ impl BuildCache {
             });
         }
 
-        let mut dirty_inputs = Vec::new();
+        let mut dirty_inputs = BTreeSet::new();
+        let mut verify = BTreeSet::new();
         for path in changed_paths {
             if path.starts_with(".latexd") || path.starts_with(".git") {
                 continue;
             }
-            if !cache.tracked_inputs.contains(path) {
+            if let Some(inputs) = cache.alias_inputs.get(path) {
+                verify.extend(inputs.iter());
+            }
+            if let Some(target) = cache
+                .alias_targets
+                .get(path)
+                .and_then(|alias| alias.project_path.as_ref())
+            {
+                // A write via a different alias can affect every tracked
+                // spelling of this target, including the canonical one.
+                if cache.tracked_inputs.contains(target) {
+                    verify.insert(target);
+                }
+                if let Some(inputs) = cache.alias_inputs.get(target) {
+                    verify.extend(inputs.iter());
+                }
+            }
+            if cache.tracked_inputs.contains(path) || cache.alias_targets.contains_key(path) {
+                verify.insert(path);
+            } else {
                 // Until resolver-level negative readsets exist, conservatively
                 // invalidate any observed namespace change (new/deleted assets,
                 // packages and directories), while ignoring unrelated content edits.
                 let exists = tokio::fs::try_exists(root.join(path)).await?;
                 if exists != cache.observed_paths.contains(path) {
-                    dirty_inputs.push(path.to_string());
+                    dirty_inputs.insert(path.to_string());
                 }
-                continue;
             }
-
-            let current_hash = hash_input(root, path).await?;
-            if cache.input_hashes.get(path) != Some(&current_hash) {
-                dirty_inputs.push(path.to_string());
+        }
+        for path in verify {
+            if let Some(target) = cache.alias_targets.get(path) {
+                // Rebinding a link changes the next watcher dependency even
+                // when the new target happens to contain identical bytes.
+                match tokio::fs::canonicalize(root.join(path)).await {
+                    Ok(current) if current == target.target => {}
+                    Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                        return Err(error.into());
+                    }
+                    _ => {
+                        dirty_inputs.insert(path.to_string());
+                        continue;
+                    }
+                }
+            }
+            if let Some(previous) = cache.input_hashes.get(path)
+                && *previous != hash_input(root, path).await?
+            {
+                dirty_inputs.insert(path.to_string());
             }
         }
 
         Ok(RebuildPlan {
             needs_rebuild: !dirty_inputs.is_empty(),
-            changed_inputs: dirty_inputs,
+            changed_inputs: dirty_inputs.into_iter().collect(),
         })
     }
 
@@ -1745,6 +1782,25 @@ impl BuildCache {
             .map(|path| (path.clone(), revision.hashes.get(path).cloned()))
             .collect();
         self.observed_paths = revision.paths.clone();
+        self.alias_targets = revision.aliases.clone();
+        self.alias_inputs.clear();
+        for (alias, target) in &revision.aliases {
+            if !self.tracked_inputs.contains(alias) {
+                continue;
+            }
+            // A directory replacement can report just its parent entry.
+            for path in alias
+                .ancestors()
+                .skip(1)
+                .chain(target.project_path.iter().flat_map(|path| path.ancestors()))
+                .filter(|p| !p.as_str().is_empty())
+            {
+                self.alias_inputs
+                    .entry(path.to_owned())
+                    .or_default()
+                    .insert(alias.clone());
+            }
+        }
     }
 }
 
@@ -5362,6 +5418,133 @@ mod tests {
             .expect("changed plan");
         assert!(changed.needs_rebuild);
         assert_eq!(changed.changed_inputs, vec!["main.tex".to_string()]);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn build_cache_rechecks_each_tracked_alias_of_a_changed_target() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempdir().unwrap();
+        let root = Utf8PathBuf::from_path_buf(temp.path().to_owned()).unwrap();
+        fs::write(root.join("main.tex"), "before").unwrap();
+        fs::write(root.join("notes.txt"), "unrelated").unwrap();
+        for alias in ["a.tex", "b.tex", "other.tex"] {
+            symlink("main.tex", root.join(alias)).unwrap();
+        }
+        let revision = super::ProjectRevision::capture(&root, &root.join(".latexd/build"))
+            .await
+            .unwrap();
+        let mut cache = BuildCache::default();
+        cache.record_success(&revision, BTreeSet::from(["a.tex".into(), "b.tex".into()]));
+        fs::write(root.join("notes.txt"), "edited").unwrap();
+        let unchanged =
+            BuildCache::plan_rebuild(&root, &cache, &["main.tex".into(), "notes.txt".into()])
+                .await
+                .unwrap();
+        assert!(!unchanged.needs_rebuild);
+
+        fs::write(root.join("main.tex"), "changed").unwrap();
+        for event in ["main.tex", "a.tex", "other.tex"] {
+            let plan = BuildCache::plan_rebuild(&root, &cache, &[event.into()])
+                .await
+                .unwrap();
+            assert_eq!(plan.changed_inputs, ["a.tex", "b.tex"]);
+        }
+        cache.record_success(
+            &revision,
+            BTreeSet::from(["a.tex".into(), "main.tex".into()]),
+        );
+        let plan = BuildCache::plan_rebuild(
+            &root,
+            &cache,
+            &["main.tex".into(), "a.tex".into(), "a.tex".into()],
+        )
+        .await
+        .unwrap();
+        assert_eq!(plan.changed_inputs, ["a.tex", "main.tex"]);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn build_cache_tracks_linked_directory_targets_and_same_byte_rebindings() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempdir().unwrap();
+        let root = Utf8PathBuf::from_path_buf(temp.path().to_owned()).unwrap();
+        fs::write(root.join("main.tex"), "main").unwrap();
+        for name in ["old", "new"] {
+            fs::create_dir(root.join(name)).unwrap();
+            fs::write(root.join(name).join("part.tex"), "same").unwrap();
+        }
+        symlink("old", root.join("chapters")).unwrap();
+        let revision = super::ProjectRevision::capture(&root, &root.join(".latexd/build"))
+            .await
+            .unwrap();
+        let tracked = BTreeSet::from(["chapters/part.tex".into()]);
+        let mut cache = BuildCache::default();
+        cache.record_success(&revision, tracked.clone());
+        fs::write(root.join("old/part.tex"), "edit").unwrap();
+        for event in ["old/part.tex", "old", "chapters"] {
+            let plan = BuildCache::plan_rebuild(&root, &cache, &[event.into()])
+                .await
+                .unwrap();
+            assert_eq!(plan.changed_inputs, ["chapters/part.tex"]);
+        }
+        symlink("new", root.join("replacement")).unwrap();
+        fs::rename(root.join("replacement"), root.join("chapters")).unwrap();
+        let rebound = BuildCache::plan_rebuild(&root, &cache, &["chapters".into()])
+            .await
+            .unwrap();
+        assert!(
+            rebound
+                .changed_inputs
+                .iter()
+                .any(|path| path == "chapters/part.tex")
+        );
+        let next = super::ProjectRevision::capture(&root, &root.join(".latexd/build"))
+            .await
+            .unwrap();
+        cache.record_success(&next, tracked);
+        fs::write(root.join("old/part.tex"), "unrelated").unwrap();
+        let stale = BuildCache::plan_rebuild(&root, &cache, &["old/part.tex".into()])
+            .await
+            .unwrap();
+        assert!(!stale.needs_rebuild);
+        fs::write(root.join("new/part.tex"), "new edit").unwrap();
+        let changed = BuildCache::plan_rebuild(&root, &cache, &["new/part.tex".into()])
+            .await
+            .unwrap();
+        assert_eq!(changed.changed_inputs, ["chapters/part.tex"]);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn build_cache_keeps_external_links_out_of_project_target_index() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempdir().unwrap();
+        let root = Utf8PathBuf::from_path_buf(temp.path().to_owned()).unwrap();
+        let outside = tempdir().unwrap();
+        let external = outside.path().join("external.tex");
+        fs::write(root.join("main.tex"), "main").unwrap();
+        fs::write(&external, "before").unwrap();
+        symlink(&external, root.join("linked.tex")).unwrap();
+        let revision = super::ProjectRevision::capture(&root, &root.join(".latexd/build"))
+            .await
+            .unwrap();
+        let mut cache = BuildCache::default();
+        cache.record_success(&revision, BTreeSet::from(["linked.tex".into()]));
+        assert!(cache.alias_inputs.is_empty());
+        fs::write(&external, "changed").unwrap();
+        assert_eq!(
+            fs::read_to_string(revision.root.join("linked.tex")).unwrap(),
+            "before"
+        );
+        let changed = BuildCache::plan_rebuild(&root, &cache, &["linked.tex".into()])
+            .await
+            .unwrap();
+        assert_eq!(changed.changed_inputs, ["linked.tex"]);
     }
 
     pub(super) async fn render_tiles_with_session(

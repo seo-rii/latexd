@@ -8,6 +8,14 @@ use camino::{Utf8Path, Utf8PathBuf};
 use tempfile::TempDir;
 use tex_world::ProjectManifest;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct InputAlias {
+    pub target: std::path::PathBuf,
+    // A link outside the project can be captured, but its absolute target is
+    // not a project-relative watcher path.
+    pub project_path: Option<Utf8PathBuf>,
+}
+
 /// A private copy of project-local inputs. Compiler reads, cache hashes and
 /// preview source text all refer to the bytes captured here, never a later save.
 /// The package tree outside the project remains an engine environment dependency.
@@ -18,6 +26,9 @@ pub(crate) struct ProjectRevision {
     pub manifest: ProjectManifest,
     pub hashes: BTreeMap<Utf8PathBuf, String>,
     pub paths: BTreeSet<Utf8PathBuf>,
+    // Keep the binding that supplied the snapshot, including descendants of
+    // linked directories. Resolving the live path at publication is too late.
+    pub aliases: BTreeMap<Utf8PathBuf, InputAlias>,
     pub sources: BTreeMap<Utf8PathBuf, String>,
 }
 
@@ -100,6 +111,8 @@ impl ProjectRevision {
             let mut hashes = BTreeMap::new();
             let mut paths = BTreeSet::new();
             let mut sources = BTreeMap::new();
+            let canonical_root = fs::canonicalize(&root)?;
+            let mut aliases = BTreeMap::new();
             let excluded_build_root = fs::canonicalize(&build_root)?;
             let mut queue = vec![(Utf8PathBuf::new(), BTreeSet::new())];
             while let Some((relative, mut ancestors)) = queue.pop() {
@@ -134,6 +147,20 @@ impl ProjectRevision {
                     if canonical_input.starts_with(&excluded_build_root) {
                         continue;
                     }
+                    if canonical_input != canonical_root.join(&path) {
+                        let project_path = canonical_input
+                            .strip_prefix(&canonical_root)
+                            .ok()
+                            .and_then(Utf8Path::from_path)
+                            .map(Utf8Path::to_owned);
+                        aliases.insert(
+                            path.clone(),
+                            InputAlias {
+                                target: canonical_input,
+                                project_path,
+                            },
+                        );
+                    }
                     paths.insert(path.clone());
                     if metadata.is_dir() {
                         queue.push((path, ancestors.clone()));
@@ -165,6 +192,7 @@ impl ProjectRevision {
                 manifest,
                 hashes,
                 paths,
+                aliases,
                 sources,
             })
         })
