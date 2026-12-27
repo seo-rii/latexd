@@ -1519,18 +1519,23 @@ fn insert_unmatched_execution_events(
     if unmatched.is_empty() {
         return;
     }
-    // A conservative index of every fallback that could be present, including
-    // later insertions. Removing a fallback can only leave a false positive.
-    let mut fallback_starts = HashMap::<Utf8PathBuf, HashSet<u32>>::new();
-    for event in events.iter().chain(&unmatched) {
+    // Keep both buffers immutable while planning insertions. The first n IDs
+    // name original events, the remaining IDs refer to unmatched events.
+    let n = events.len();
+    let mut fallbacks = HashMap::<&Utf8Path, Vec<(u32, u32, usize)>>::new();
+    for (id, event) in events.iter().chain(&unmatched).enumerate() {
         if matches!(event.event, RenderEvent::RawFallback(_)) {
             for span in provenance_spans(&event.meta.source) {
-                fallback_starts
-                    .entry(span.path.clone())
-                    .or_default()
-                    .insert(span.start_utf8);
+                fallbacks.entry(span.path.as_path()).or_default().push((
+                    span.start_utf8,
+                    span.end_utf8,
+                    id,
+                ));
             }
         }
+    }
+    for spans in fallbacks.values_mut() {
+        spans.sort_unstable();
     }
     let mut scanner_semantic_ranges = HashMap::<Utf8PathBuf, Vec<(u32, u32)>>::new();
     for event in events.iter().filter(|event| {
@@ -1564,7 +1569,12 @@ fn insert_unmatched_execution_events(
         *ranges = merged;
     }
 
-    let mut cursor: Option<(&Utf8Path, u32, usize)> = None;
+    // right.last() is the next candidate. Advancing or rewinding this cursor
+    // only moves IDs, even when thousands of groups precede a large tail.
+    let mut left = Vec::new();
+    let mut right = (0..n).rev().collect::<Vec<_>>();
+    let mut removed = vec![false; n + unmatched.len()];
+    let mut cursor: Option<(&Utf8Path, u32)> = None;
     let mut index = 0;
     while index < unmatched.len() {
         let Some(anchor) = event_anchor(&unmatched[index]) else {
@@ -1603,19 +1613,22 @@ fn insert_unmatched_execution_events(
                 executed_event_anchors.get(&event.meta.sequence),
             )
         });
-        let remove_at_start = !has_scanner_semantics;
-        if fallback_starts.get(anchor.0).is_some_and(|starts| {
-            forced_execution || (remove_at_start && starts.contains(&anchor.1))
-        }) {
-            let before = events.len();
-            events.retain(|event| {
-                !matches!(event.event, RenderEvent::RawFallback(_))
-                    || !((forced_execution
-                        && event_overlaps_anchor(event, anchor.0, anchor.1, anchor.2))
-                        || (remove_at_start && event_starts_at(event, anchor.0, anchor.1)))
-            });
-            if before != events.len() {
-                cursor = None;
+        if let Some(spans) = fallbacks.get(anchor.0) {
+            let first = if forced_execution {
+                0
+            } else {
+                spans.partition_point(|s| s.0 < anchor.1)
+            };
+            for &(start, stop, id) in &spans[first..] {
+                if start > anchor.1 && (!forced_execution || start >= anchor.2) {
+                    break;
+                }
+                if id < n + index
+                    && ((!has_scanner_semantics && start == anchor.1)
+                        || (forced_execution && start < anchor.2 && anchor.1 < stop))
+                {
+                    removed[id] = true;
+                }
             }
         }
         if has_scanner_semantics {
@@ -1625,19 +1638,69 @@ fn insert_unmatched_execution_events(
         // Before the previous insertion no event on this path had a start
         // at or beyond the old anchor. For a later anchor the same prefix
         // still cannot match. Equal offsets must include the previous insert.
-        let from = cursor
-            .filter(|(path, start, _)| *path == anchor.0 && *start <= anchor.1)
-            .map_or(0, |(_, _, position)| position);
-        let insertion = events[from..]
-            .iter()
-            .position(|event| {
-                event_anchor(event)
+        if cursor.is_some_and(|(path, start)| path != anchor.0 || start > anchor.1) {
+            right.extend(left.drain(..).rev());
+        }
+        while let Some(&id) = right.last() {
+            let candidate = if id < n {
+                &events[id]
+            } else {
+                &unmatched[id - n]
+            };
+            if !removed[id]
+                && event_anchor(candidate)
                     .is_some_and(|(path, start, _)| path == anchor.0 && start >= anchor.1)
-            })
-            .map_or(events.len(), |offset| from + offset);
-        events.splice(insertion..insertion, unmatched[index..end].iter().cloned());
-        cursor = Some((anchor.0, anchor.1, insertion));
+            {
+                break;
+            }
+            right.pop();
+            left.push(id);
+        }
+        right.extend((n + index..n + end).rev());
+        cursor = Some((anchor.0, anchor.1));
         index = end;
+    }
+    let mut destinations = vec![usize::MAX; removed.len()];
+    for (position, id) in left
+        .into_iter()
+        .chain(right.into_iter().rev())
+        .filter(|&id| !removed[id])
+        .enumerate()
+    {
+        destinations[id] = position;
+    }
+    apply_event_order(events, unmatched, destinations);
+}
+
+fn apply_event_order(
+    events: &mut Vec<RenderEventEnvelope>,
+    unmatched: Vec<RenderEventEnvelope>,
+    mut destinations: Vec<usize>,
+) {
+    // Compact both buffers in input order, then resolve permutation cycles
+    // in place without cloning the provenance and payload of every insert.
+    let n = events.len();
+    let mut original = destinations[..n].iter();
+    events.retain(|_| original.next() != Some(&usize::MAX));
+    let additions = destinations[n..]
+        .iter()
+        .filter(|&&d| d != usize::MAX)
+        .count();
+    events.reserve_exact(additions);
+    events.extend(
+        unmatched
+            .into_iter()
+            .zip(&destinations[n..])
+            .filter_map(|(event, &dest)| (dest != usize::MAX).then_some(event)),
+    );
+    destinations.retain(|&d| d != usize::MAX);
+    debug_assert_eq!(events.len(), destinations.len());
+    for i in 0..destinations.len() {
+        while destinations[i] != i {
+            let target = destinations[i];
+            destinations.swap(i, target);
+            events.swap(i, target);
+        }
     }
 }
 
@@ -1682,21 +1745,6 @@ fn event_anchor(event: &RenderEventEnvelope) -> Option<(&Utf8Path, u32, u32)> {
         ProvenanceSpan::File(span) => Some((span.path.as_path(), span.start_utf8, span.end_utf8)),
         ProvenanceSpan::Generated(_) => None,
     }
-}
-
-fn event_overlaps_anchor(
-    event: &RenderEventEnvelope,
-    path: &Utf8Path,
-    start_utf8: u32,
-    end_utf8: u32,
-) -> bool {
-    provenance_spans(&event.meta.source)
-        .any(|span| span.path == path && span.start_utf8 < end_utf8 && start_utf8 < span.end_utf8)
-}
-
-fn event_starts_at(event: &RenderEventEnvelope, path: &Utf8Path, start_utf8: u32) -> bool {
-    provenance_spans(&event.meta.source)
-        .any(|span| span.path == path && span.start_utf8 == start_utf8)
 }
 
 fn provenance_spans(source: &SourceProvenance) -> impl Iterator<Item = &SourceSpan> {
@@ -1819,7 +1867,45 @@ mod tests {
     }
 
     #[test]
-    fn unmatched_insertion_restarts_after_removals_file_changes_and_backtracking() {
+    fn batch_order_matches_sequential_splicing_across_files_and_tied_groups() {
+        let text = |sequence, position: u32| {
+            let path = if position < 3 { "a.tex" } else { "b.tex" };
+            let start = position % 3;
+            RenderEventEnvelope::try_from_origin(
+                RenderEvent::Text(TextEvent { text: "x".into() }),
+                EventBuildContext::new(sequence, SourceProvenance::file(path, start, start + 1)),
+                EventOrigin::macro_expansion(),
+            )
+            .unwrap()
+        };
+        // Every four-event stream over three offsets in each of two files.
+        for mut pattern in 0..6_u32.pow(4) {
+            let mut actual = vec![text(1, 4), text(2, 1), text(3, 0)];
+            let mut expected = actual.clone();
+            let unmatched = (4..8)
+                .map(|sequence| {
+                    let event = text(sequence, pattern % 6);
+                    pattern /= 6;
+                    event
+                })
+                .collect::<Vec<_>>();
+            for group in unmatched.chunk_by(|a, b| event_anchor(a) == event_anchor(b)) {
+                let (path, start, _) = event_anchor(&group[0]).unwrap();
+                let index = expected
+                    .iter()
+                    .position(|event| {
+                        event_anchor(event).is_some_and(|(p, s, _)| p == path && s >= start)
+                    })
+                    .unwrap_or(expected.len());
+                expected.splice(index..index, group.iter().cloned());
+            }
+            insert_unmatched_execution_events(&mut actual, unmatched, &[], &HashMap::new());
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[test]
+    fn unmatched_insertion_handles_removals_file_changes_and_backtracking() {
         use tex_render_model::{FallbackReason, RawFallbackEvent};
 
         let context = |sequence, path: &str, start, end| {
