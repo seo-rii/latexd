@@ -716,6 +716,60 @@ async fn captured_external_page_anchors_follow_included_paragraphs_across_repagi
 }
 
 #[tokio::test]
+async fn class_front_matter_matches_clean_after_body_and_abstract_edits() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = Utf8Path::from_path(temp.path()).unwrap();
+    let build_root = root.join(".latexd/session");
+    let driver = CompilerDriver::new(Some("internal".into()), vec![]).with_preview_artifacts();
+    let mut session = PreviewSession::default();
+    for rev in 1..=4 {
+        let summary = if rev < 3 { "Seed" } else { "Orchard" };
+        let source = format!(
+            r"\documentclass{{JHEP3}}\title{{Garden}}\author{{Ada}}\abstract{{{summary}}}\begin{{document}}Body {rev}.\end{{document}}"
+        );
+        fs::write(root.join("main.tex"), source).unwrap();
+        let capture = crate::project_revision::ProjectRevision::capture(root, &build_root)
+            .await
+            .unwrap();
+        let actual = driver
+            .compile_captured_preview(
+                request(&capture.root, &build_root, rev),
+                rev - 1,
+                &capture,
+                &mut session,
+            )
+            .await
+            .unwrap();
+        let clean_root = root.join(format!(".latexd/cold-{rev}"));
+        let clean = driver
+            .compile(request(&capture.root, &clean_root, 1))
+            .await
+            .unwrap();
+        assert_eq!(actual.dep_trace, clean.dep_trace);
+        assert_eq!(actual.diagnostics, clean.diagnostics);
+        let dir = build_root.join(format!("rev-{rev}"));
+        let trace = &read_json(&dir.join("build-meta.json"))["trace"];
+        assert_eq!(trace["session_prefix_restores"], u64::from(rev % 2 == 0));
+        for file in [
+            "render-ir/page-display-list.json",
+            "page-syncmap.json",
+            "output.txt",
+        ] {
+            let warm = fs::read(dir.join(file)).unwrap();
+            assert!(
+                warm == fs::read(clean_root.join("rev-1").join(file)).unwrap(),
+                "revision {rev}: {file}"
+            );
+        }
+        let pages = fs::read_to_string(dir.join("render-ir/page-display-list.json")).unwrap();
+        for text in ["Garden", "Ada", summary] {
+            assert!(pages.contains(text), "missing {text} in revision {rev}");
+        }
+        publish(&build_root, rev, &actual).await;
+    }
+}
+
+#[tokio::test]
 async fn captured_session_reuses_only_compatible_published_preambles() {
     let temp = tempfile::tempdir().unwrap();
     let root = Utf8Path::from_path(temp.path()).unwrap();

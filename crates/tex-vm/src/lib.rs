@@ -314,6 +314,7 @@ fn builtin_latex_module_source(label: &str, path: &Utf8Path) -> Option<&'static 
     let file_name = path.file_name().unwrap_or(path.as_str());
     match (label, file_name) {
         ("class", class) if class.eq_ignore_ascii_case("article.cls") => Some(ARTICLE_CLASS_SHIM),
+        ("class", class) if class.eq_ignore_ascii_case("JHEP3.cls") => Some(JHEP_CLASS_SHIM),
         ("class", class) if class.eq_ignore_ascii_case("llncs.cls") => Some(LLNCS_CLASS_SHIM),
         ("class", class) if class.eq_ignore_ascii_case("IEEEtran.cls") => {
             Some(IEEE_TRAN_CLASS_SHIM)
@@ -538,6 +539,20 @@ const ARTICLE_CLASS_SHIM: &str = r##"
 \def\@makeschapterhead#1{#1}
 \makeatother
 "##;
+
+// The JHEP class prints its front matter at document start. Keep declarations
+// in the VM so a restored preamble uses the same tokens as a clean build.
+const JHEP_CLASS_SHIM: &str = r"
+\ProvidesClass{JHEP3}
+\LoadClass{article}
+\makeatletter
+\def\latexd@abstract{}
+\long\def\abstract#1{\gdef\latexd@abstract{\begin{abstract}#1\end{abstract}}}
+\def\email#1{\latexdsetcorrespondence{#1}}
+\def\maketitle{}
+\AtBeginDocument{\latexdflushtitle\latexd@abstract}
+\makeatother
+";
 
 const REVTEX_CLASS_SHIM: &str = r"
 \ProvidesClass{revtex4-2}[2026/01/01 latexd revtex shim]
@@ -1035,7 +1050,6 @@ const BUILTIN_GENERIC_CLASS_SHIMS: &[&str] = &[
     "elsart.cls",
     "elsartmod.cls",
     "elsarticle.cls",
-    "JHEP3.cls",
     "report.cls",
     "siamltex.cls",
     "svjour.cls",
@@ -19116,6 +19130,27 @@ impl<'i> Vm<'i> {
                 }
                 if environment == "document" {
                     self.execution_in_document = true;
+                    if let Some(Meaning::Macro(hook)) = self.lookup_meaning("@begindocumenthook")
+                        && hook.parameter_count == 0
+                        && hook.parameter_text.is_empty()
+                    {
+                        // Plain snapshots omit render capture state. Mark even
+                        // an empty hook consumed in the persisted macro table.
+                        self.define(
+                            "@begindocumenthook".into(),
+                            Meaning::Primitive(Primitive::Relax),
+                            true,
+                        );
+                        if !hook.body.is_empty() {
+                            self.queue_macro_expansion(
+                                "@begindocumenthook",
+                                source_offset_utf8,
+                                environment_end_utf8.max(source_end_utf8),
+                                hook.body,
+                                queue,
+                            );
+                        }
+                    }
                 }
                 let mut environment_boundary_end_utf8 = environment_end_utf8.max(source_end_utf8);
                 if self
@@ -19180,7 +19215,7 @@ impl<'i> Vm<'i> {
                     self.legacy_math_output_active = true;
                 }
                 if matches!(environment, "abstract" | "abstract*" | "onecolabstract") {
-                    if !self.output.is_empty() && !self.output.ends_with('\n') {
+                    if self.last_legacy_output_char().is_some_and(|ch| ch != '\n') {
                         self.output.push('\n');
                     }
                     self.output.push_str("Abstract ");
@@ -20303,6 +20338,23 @@ impl<'i> Vm<'i> {
                 }
             }
             Primitive::DocumentClass | Primitive::LoadClass | Primitive::LoadClassWithOptions => {
+                // Use the normal macro table for the LaTeX hook. Its body is
+                // then part of both the preamble snapshot and its identity.
+                if primitive == Primitive::DocumentClass
+                    && self.lookup_meaning("@begindocumenthook").is_none()
+                {
+                    self.define(
+                        "@begindocumenthook".into(),
+                        Meaning::Macro(MacroDefinition {
+                            flags: MacroFlags::default(),
+                            parameter_text: Vec::new(),
+                            parameter_count: 0,
+                            optional_first_argument_default: None,
+                            body: Vec::new(),
+                        }),
+                        true,
+                    );
+                }
                 let explicit_options = self
                     .read_optional_bracket_text(queue)
                     .map(|text| {
@@ -20609,6 +20661,18 @@ impl<'i> Vm<'i> {
                 let Some(body) = self.read_balanced_group(queue) else {
                     return;
                 };
+                if !self.execution_in_document
+                    && let Some(Meaning::Macro(mut hook)) =
+                        self.lookup_meaning("@begindocumenthook")
+                    && hook.parameter_count == 0
+                    && hook.parameter_text.is_empty()
+                {
+                    hook.body.extend(body);
+                    self.define("@begindocumenthook".into(), Meaning::Macro(hook), true);
+                    return;
+                }
+                // Standalone package probes and late registrations have no
+                // pending document boundary.
                 for token in body.into_iter().rev() {
                     self.push_token_front(queue, token);
                 }
@@ -27230,7 +27294,7 @@ impl<'i> Vm<'i> {
         let provided_source = mounted_source.or(project_source);
         let prefer_builtin_module = ((label == "input"
             || (label == "class"
-                && (["llncs.cls", "IEEEtran.cls"]
+                && (["llncs.cls", "IEEEtran.cls", "JHEP3.cls"]
                     .iter()
                     .chain(BUILTIN_GENERIC_CLASS_SHIMS)
                     .any(|known| file_name.eq_ignore_ascii_case(known)))))
@@ -52546,6 +52610,75 @@ Fallback text.
                     if document_class.options == vec!["10pt".to_string()]
             )
         }));
+    }
+
+    #[test]
+    fn document_hooks_expand_at_the_boundary_in_registration_order_after_restore() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        let preamble = vm.run_plain(
+            r"\documentclass{article}\def\word{Old}\AtBeginDocument{\word}\AtBeginDocument{B}\def\word{A}",
+        );
+        assert!(preamble.output.trim().is_empty(), "{}", preamble.output);
+        let snapshot = vm.snapshot();
+        let mut vm = Vm::restore(&mut interner, &snapshot);
+        let result =
+            vm.run_plain_fragment(r"\begin{document}C\AtBeginDocument{D}E\end{document}", true);
+        assert_eq!(result.output.trim(), "ABCDE");
+    }
+
+    #[test]
+    fn late_document_hooks_run_immediately_in_plain_body_snapshots() {
+        for hook in ["", r"\AtBeginDocument{A}"] {
+            let mut interner = ControlSequenceInterner::new();
+            let mut vm = Vm::new(&mut interner);
+            let prefix = format!(r"\documentclass{{article}}{hook}\begin{{document}}X");
+            vm.run_plain(&prefix);
+            let snapshot = vm.snapshot();
+            let suffix = r"\AtBeginDocument{Y}Z\end{document}";
+            let clean = vm.run_plain_fragment(suffix, true);
+            let mut restored = Vm::restore(&mut interner, &snapshot);
+            let replay = restored.run_plain_fragment(suffix, true);
+            assert_eq!(clean.output.trim(), "YZ");
+            assert_eq!(clean.output, replay.output);
+        }
+    }
+
+    #[test]
+    fn jhep_class_flushes_declared_front_matter_before_the_body_only_once() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.set_entry_source_path("main.tex");
+        vm.enable_render_event_capture();
+        let result = vm.run_plain(
+            r"\documentclass[]{JHEP3}\title{Garden}\author{Ada}\author{Bo}\abstract{Orchard}\begin{document}\maketitle Body\clearpage Tail\end{document}",
+        );
+        let authors = result
+            .render_events
+            .iter()
+            .filter_map(|event| match &event.event {
+                RenderEvent::SetDocumentMetadata(metadata)
+                    if metadata.field == MetadataField::Author =>
+                {
+                    Some(metadata.value.as_str())
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(authors, vec!["Ada", "Bo"]);
+        let visible = result
+            .render_events
+            .iter()
+            .filter_map(|event| match &event.event {
+                RenderEvent::FlushTitleBlock(_) => Some("[title]"),
+                RenderEvent::Text(text) => Some(text.text.as_str()),
+                _ => None,
+            })
+            .collect::<String>();
+        assert_eq!(
+            visible.split_whitespace().collect::<String>(),
+            "[title]OrchardBodyTail"
+        );
     }
 
     #[test]

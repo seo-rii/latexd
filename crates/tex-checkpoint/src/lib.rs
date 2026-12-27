@@ -21,9 +21,9 @@ use tex_vm::{
 mod segments;
 
 pub const CHECKPOINT_UNSAFE_STATE: &str = "CHECKPOINT_UNSAFE_STATE";
-// Epoch 9 keeps expansion-end metadata out of TeX arguments. Earlier snapshots
-// can retain a stale expansion owner and duplicate text across source files.
-pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 9;
+// Older preambles ran begin-document hooks during registration and may
+// already have discarded class front matter before the first body token.
+pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 10;
 
 const CHECKPOINT_DISK_SCHEMA_VERSION: u32 = 2;
 const SEGMENTED_DISK_SCHEMA_VERSION: u32 = 3;

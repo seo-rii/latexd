@@ -126,7 +126,49 @@ impl Default for PageDisplayListOptions {
     }
 }
 
+const A4_PAPER_PT: (f32, f32) = (595.276, 841.89);
+
+fn is_jhep_class(name: &str) -> bool {
+    let name = name.trim().rsplit(['/', '\\']).next().unwrap_or_default();
+    name.eq_ignore_ascii_case("JHEP3") || name.eq_ignore_ascii_case("JHEP3.cls")
+}
+
+fn jhep_explicit_paper(options: &[String]) -> Option<(f32, f32)> {
+    options
+        .iter()
+        .rev()
+        .find_map(|option| match option.trim().to_ascii_lowercase().as_str() {
+            "a4paper" => Some(A4_PAPER_PT),
+            "letterpaper" => Some((612.0, 792.0)),
+            "legalpaper" => Some((612.0, 1008.0)),
+            "executivepaper" => Some((522.0, 756.0)),
+            _ => None,
+        })
+}
+
 impl PageDisplayListOptions {
+    fn output_media(&self, document: &DocumentIr) -> (f32, f32) {
+        let logical = (self.page_width_pt, self.page_height_pt);
+        // Legacy JHEP sets the TeX registers to A4 without selecting a
+        // driver sheet. Preserve its text block and the default output
+        // medium separately. Explicit class or package sizes take priority.
+        if logical == A4_PAPER_PT
+            && document.document_class.as_ref().is_some_and(|class| {
+                is_jhep_class(&class.name) && jhep_explicit_paper(&class.options).is_none()
+            })
+            && document.layout.as_ref().is_none_or(|layout| {
+                layout.profile.is_none()
+                    && layout.page_width_pt_milli.is_none()
+                    && layout.page_height_pt_milli.is_none()
+            })
+        {
+            let default = Self::default();
+            (default.page_width_pt, default.page_height_pt)
+        } else {
+            logical
+        }
+    }
+
     pub fn for_document_ir(document_ir: &DocumentIr) -> Self {
         let mut options = Self::default();
         let layout_profile = document_ir
@@ -280,6 +322,33 @@ impl PageDisplayListOptions {
                 options.show_page_numbers = true;
                 options.page_number_font_size_pt = options.body_font_size_pt;
                 options.page_number_offset_pt = foot_skip_tex_pt * TEX_POINT_TO_PDF_POINT;
+            } else if is_jhep_class(&class_name) && !has_package_layout_profile {
+                // JHEP3 defaults to A4 and 11pt, with a centred 72% text
+                // column. Round the text height down to whole stretched
+                // baselines, then allow one top skip for the first line.
+                const TEX_POINT_TO_PDF_POINT: f32 = 72.0 / 72.27;
+                (options.page_width_pt, options.page_height_pt) =
+                    jhep_explicit_paper(&document_class.options).unwrap_or(A4_PAPER_PT);
+                let (font, leading, top_skip) = match requested_font_size_pt {
+                    Some(10.0) => (10.0, 12.0, 10.0),
+                    Some(12.0) => (12.0, 14.5, 12.0),
+                    _ => (10.95, 13.6, 11.0),
+                };
+                let top = 0.10 * options.page_height_pt;
+                let first_line = top_skip * TEX_POINT_TO_PDF_POINT;
+                options.body_font_size_pt = font * TEX_POINT_TO_PDF_POINT;
+                options.line_height_pt = 1.1 * leading * TEX_POINT_TO_PDF_POINT;
+                let lines = (0.76 * options.page_height_pt / options.line_height_pt).floor();
+                options.margin_left_pt = 0.14 * options.page_width_pt;
+                options.margin_top_pt = top + first_line;
+                // Match the line fitter's successive f32 additions, so the
+                // last whole line is not lost to rounding at the boundary.
+                let bottom = (0..lines as usize)
+                    .fold(options.margin_top_pt, |y, _| y + options.line_height_pt);
+                options.margin_bottom_pt = options.page_height_pt - bottom;
+                options.front_matter_top_pt = Some(options.margin_top_pt);
+                options.show_page_numbers = true;
+                options.page_number_offset_pt = 0.07 * options.page_height_pt;
             } else if class_name == "llncs" {
                 const TEX_POINT_TO_PDF_POINT: f32 = 72.0 / 72.27;
                 const TEX_INCH_PT: f32 = 72.27;
@@ -755,6 +824,11 @@ pub fn build_page_display_lists(
     document_ir: &DocumentIr,
     options: PageDisplayListOptions,
 ) -> Vec<PageDisplayList> {
+    let (width_pt, height_pt) = options.output_media(document_ir);
+    let mut page_hash_seed = format!("options:{options:?}:font-metrics:basic-v1");
+    if (width_pt, height_pt) != (options.page_width_pt, options.page_height_pt) {
+        page_hash_seed.push_str(&format!(":media:{width_pt}:{height_pt}"));
+    }
     let is_core_relation_text =
         |text: &str| !text.is_empty() && text.chars().all(|ch| matches!(ch, '≤' | '≥' | '≠'));
     let text_advance_for_segment = |text: &str, font: &FontRequest, size_pt: f32| {
@@ -3201,19 +3275,15 @@ pub fn build_page_display_lists(
             .entry(content_hash.clone())
             .or_default();
         let page_id = blake3::hash(
-            format!(
-                "display-list:{content_hash}:{}:{}:{occurrence}",
-                options.page_width_pt, options.page_height_pt
-            )
-            .as_bytes(),
+            format!("display-list:{content_hash}:{width_pt}:{height_pt}:{occurrence}").as_bytes(),
         )
         .to_hex()
         .to_string();
         *occurrence += 1;
         pages.push(PageDisplayList {
             page_id,
-            width_pt: options.page_width_pt,
-            height_pt: options.page_height_pt,
+            width_pt,
+            height_pt,
             ops: pending.ops,
             source_spans: pending.source_spans,
             content_hash,
@@ -3223,7 +3293,7 @@ pub fn build_page_display_lists(
         ops: Vec::new(),
         source_spans: Vec::new(),
         text: String::new(),
-        hash_input: format!("options:{options:?}:font-metrics:basic-v1"),
+        hash_input: page_hash_seed.clone(),
         footnote_ids_by_column: vec![Vec::new(); column_count],
         footnote_reserved_height_by_column: vec![0.0; column_count],
     };
@@ -5406,7 +5476,9 @@ mod tests {
         TextCluster, TitleBlock,
     };
 
-    use super::{PageDisplayListOptions, build_page_display_lists, parse_table_width_spec_pt};
+    use super::{
+        A4_PAPER_PT, PageDisplayListOptions, build_page_display_lists, parse_table_width_spec_pt,
+    };
     use crate::font_metrics::text_advance_pt;
 
     #[test]
@@ -9467,6 +9539,79 @@ mod tests {
             .collect::<String>();
 
         assert_eq!(text, "1 Intro");
+    }
+
+    #[test]
+    fn jhep3_uses_class_paper_width_and_whole_stretched_baselines() {
+        let options = |args: &[&str]| {
+            let document = DocumentIr::with_document_class_and_labels(
+                Vec::new(),
+                Some(DocumentClassIr {
+                    name: "JHEP3".into(),
+                    options: args.iter().map(|s| s.to_string()).collect(),
+                    source: SourceProvenance::file("main.tex", 0, 20),
+                }),
+                Vec::new(),
+            );
+            PageDisplayListOptions::for_document_ir(&document)
+        };
+        let a4 = options(&[]);
+        assert!((a4.page_width_pt - 595.276).abs() < 0.01);
+        assert!((a4.page_width_pt - 2.0 * a4.margin_left_pt - 428.599).abs() < 0.01);
+        assert!((a4.line_height_pt - 14.904).abs() < 0.01);
+        let letter = options(&["letterpaper", "12pt"]);
+        assert_eq!(
+            (letter.page_width_pt, letter.page_height_pt),
+            (612.0, 792.0)
+        );
+        assert!(letter.body_font_size_pt > a4.body_font_size_pt);
+        for (page, lines) in [(a4, 42.0), (letter, 37.0)] {
+            let height = page.page_height_pt - page.margin_top_pt - page.margin_bottom_pt;
+            assert!((height / page.line_height_pt - lines).abs() < 0.001);
+            let y = (0..lines as usize).fold(page.margin_top_pt, |y, _| y + page.line_height_pt);
+            let bottom = page.page_height_pt - page.margin_bottom_pt;
+            assert!(y <= bottom && y + page.line_height_pt > bottom);
+        }
+    }
+
+    #[test]
+    fn jhep_implicit_paper_keeps_the_text_block_separate_from_the_driver_sheet() {
+        let render = |class: &str, args: &[&str]| {
+            let source = SourceProvenance::file("main.tex", 0, 50);
+            let document = DocumentIr::with_document_class_and_labels(
+                vec![IrBlock::Heading(HeadingBlock {
+                    level: 1,
+                    number: None,
+                    content: vec![InlineNode::Text {
+                        text: "Example".into(),
+                        source: source.clone(),
+                    }],
+                    source: source.clone(),
+                })],
+                Some(DocumentClassIr {
+                    name: class.into(),
+                    options: args.iter().map(|s| s.to_string()).collect(),
+                    source,
+                }),
+                Vec::new(),
+            );
+            build_page_display_lists(
+                &document,
+                PageDisplayListOptions::for_document_ir(&document),
+            )
+        };
+        let implicit = render("JHEP3", &[]);
+        let explicit = render("styles/JHEP3.cls", &["letterpaper", "A4paper"]);
+        assert_eq!(
+            (implicit[0].width_pt, implicit[0].height_pt),
+            (612.0, 792.0)
+        );
+        assert_eq!((explicit[0].width_pt, explicit[0].height_pt), A4_PAPER_PT);
+        assert_eq!(implicit[0].ops, explicit[0].ops);
+        assert_ne!(implicit[0].content_hash, explicit[0].content_hash);
+        assert_ne!(implicit[0].page_id, explicit[0].page_id);
+        let letter = render("JHEP3", &["letterpaper"]);
+        assert_ne!(letter[0].ops, implicit[0].ops);
     }
 
     #[test]

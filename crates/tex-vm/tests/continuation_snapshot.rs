@@ -915,6 +915,36 @@ fn replay_render_events_after_changed_child_in(
 }
 
 #[test]
+fn document_start_hooks_survive_input_replay_without_repeating_front_matter() {
+    for (source, old, new) in [
+        (
+            r"\documentclass{JHEP3}\title{Garden}\input{child}\begin{document}Body.\end{document}",
+            r"\author{Old}\abstract{Seed}",
+            r"\author{New}\abstract{Orchard}",
+        ),
+        (
+            r"\documentclass{JHEP3}\title{Garden}\author{New}\abstract{Orchard}\begin{document}\input{child}\end{document}",
+            "Old.",
+            "Revised body.",
+        ),
+    ] {
+        let (expected, replayed) = replay_render_events_after_changed_child_in(source, old, new);
+        assert_eq!(replayed, expected);
+        assert_eq!(
+            replayed
+                .iter()
+                .filter(|e| matches!(e.event, RenderEvent::FlushTitleBlock(_)))
+                .count(),
+            1
+        );
+        assert!(replayed.iter().any(|e| matches!(
+            &e.event, RenderEvent::SetDocumentMetadata(field)
+                if field.field == MetadataField::Author && field.value == "New"
+        )));
+    }
+}
+
+#[test]
 fn changed_child_footnote_text_stays_paired_with_parent_mark() {
     let (expected, replayed) = replay_render_events_after_changed_child_in(
         r"\begin{document}Before\footnotemark[4]\input{child}After.\end{document}",
