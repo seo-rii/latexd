@@ -186,6 +186,29 @@ impl Vm<'_> {
         }
     }
 
+    pub(super) fn emit_executed_package_layout(
+        &mut self,
+        package: &str,
+        start_utf8: u32,
+        end_utf8: u32,
+    ) {
+        if !self.render_event_capture {
+            return;
+        }
+        let Some(layout) = crate::package_layout_intent(package) else {
+            return;
+        };
+        let (source, producer) = self.executed_semantic_source(start_utf8, end_utf8);
+        let sequence = self.render_events.allocate_event_sequence();
+        let event = RenderEventEnvelope::try_from_origin(
+            RenderEvent::SetDocumentLayout(layout),
+            EventBuildContext::new(sequence, source),
+            event_origin_for_executed_producer(producer),
+        )
+        .expect("executed package layout has an ordinary event origin");
+        self.semantic_environment.executed_events.push(event);
+    }
+
     pub(super) fn emit_executed_environment_boundary(
         &mut self,
         environment: &str,
@@ -284,9 +307,7 @@ impl Vm<'_> {
                 RenderEvent::DocumentClass(_) if document_class_index.is_none() => {
                     document_class_index = Some(event_index);
                 }
-                RenderEvent::SetDocumentLayout(layout)
-                    if scanner_ids.contains(&reconciled[event_index].meta.sequence) =>
-                {
+                RenderEvent::SetDocumentLayout(layout) => {
                     #[derive(Clone, Copy)]
                     enum Projection {
                         FontSize(&'static str),

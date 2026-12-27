@@ -155,6 +155,34 @@ test("WASI paints the same multi-page edits as the daemon workload", async ({ pa
   await expect(pages.nth(1)).toBeAttached();
 });
 
+test("WASI accepts article equation numbering and still rejects unknown renewals", async ({ page }) => {
+  await page.goto("./", { waitUntil: "domcontentloaded" });
+  const preview = page.locator('[aria-label="WebAssembly document preview"]');
+  await expect(preview).toHaveAttribute("data-build-revision", "1", { timeout: 15_000 });
+  const editor = page.getByPlaceholder("Type LaTeX here…");
+  const source = String.raw`\documentclass[12pt]{article}
+\usepackage[centertags]{amsmath}
+\numberwithin{equation}{section}
+\renewcommand{\theequation}{\thesection.\arabic{equation}}
+\begin{document}
+\section{Orchard}
+\begin{equation}x = 1\end{equation}
+\end{document}`;
+  await editor.fill(source);
+  await expect(preview).toHaveAttribute("data-build-revision", "2", { timeout: 15_000 });
+  await expect(preview).toContainText("Orchard");
+  const pdf = page.getByRole("link", { name: "Download PDF" });
+  const published = await pdf.getAttribute("href");
+  expect(published).toMatch(/^blob:/);
+
+  await editor.fill(source.replace("\\theequation", "\\missingcounterformat"));
+  await expect(page.locator(".editor-status p")).toContainText(
+    "renewcommand \\missingcounterformat undefined", { timeout: 15_000 }
+  );
+  await expect(preview).toHaveAttribute("data-build-revision", "2");
+  await expect(pdf).toHaveAttribute("href", published!);
+});
+
 test("in-place edits refresh page content while preserving DOM identity and scroll", async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));

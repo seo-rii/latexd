@@ -446,6 +446,22 @@ fn package_layout_intent(package_name: &str) -> Option<DocumentLayoutIntent> {
             abstract_indent_pt_milli: Some(0),
             ..DocumentLayoutIntent::default()
         }),
+        "acl2023" => Some(DocumentLayoutIntent {
+            // A4 with 25 mm margins, a 6 mm gutter and an 11 pt body.
+            profile: Some("acl_2023".to_string()),
+            page_width_pt_milli: Some(595_276),
+            page_height_pt_milli: Some(841_890),
+            text_width_pt_milli: Some(453_543),
+            text_height_pt_milli: Some(700_157),
+            margin_left_pt_milli: Some(70_866),
+            margin_top_pt_milli: Some(70_866),
+            column_count: Some(2),
+            column_gap_pt_milli: Some(17_008),
+            body_font_size_pt_milli: Some(10_909),
+            line_height_pt_milli: Some(13_549),
+            abstract_indent_pt_milli: Some(17_008),
+            ..DocumentLayoutIntent::default()
+        }),
         "icml2020" => Some(DocumentLayoutIntent {
             profile: Some("icml_2020".to_string()),
             page_width_pt_milli: Some(612_000),
@@ -505,6 +521,14 @@ const ARTICLE_CLASS_SHIM: &str = r##"
 \def\.#1{#1}
 \def\thepart{}
 \def\thechapter{}
+\@ifundefined{c@section}{\newcount\c@section}{}
+\@ifundefined{c@equation}{\newcount\c@equation}{}
+\@ifundefined{c@figure}{\newcount\c@figure}{}
+\@ifundefined{c@table}{\newcount\c@table}{}
+\providecommand{\thesection}{\arabic{section}}
+\providecommand{\theequation}{\arabic{equation}}
+\providecommand{\thefigure}{\arabic{figure}}
+\providecommand{\thetable}{\arabic{table}}
 \def\chaptermark#1{}
 \def\partmark#1{}
 \def\sectionmark#1{}
@@ -680,6 +704,7 @@ const COMMON_PACKAGE_SHIM: &str = r"
 \providecommand{\afterpage}[1]{#1}
 \providecommand{\counterwithin}[3][]{}
 \providecommand{\counterwithout}[3][]{}
+\providecommand{\numberwithin}[3][\arabic]{\csname @addtoreset\endcsname{#2}{#3}\expandafter\gdef\csname the#2\endcsname{\csname the#3\endcsname.#1{#2}}}
 \providecommand{\newboolean}[1]{}
 \providecommand{\setboolean}[2]{}
 \providecommand{\boolean}[1]{0}
@@ -902,6 +927,7 @@ const URL_PACKAGE_SHIM: &str = r"
 ";
 
 const BUILTIN_PACKAGE_SHIMS: &[&str] = &[
+    "acl2023.sty",
     "adjustbox.sty",
     "afterpage.sty",
     "CJK.sty",
@@ -6963,16 +6989,6 @@ impl<'i> Vm<'i> {
                             .map(str::trim)
                             .filter(|package| !package.is_empty())
                         {
-                            if let Some(layout) = package_layout_intent(package_name) {
-                                self.emit_render_event(
-                                    RenderEvent::SetDocumentLayout(layout),
-                                    SourceProvenance::file(
-                                        source_path.to_owned(),
-                                        command_start as u32,
-                                        after_packages as u32,
-                                    ),
-                                );
-                            }
                             if matches!(package_name, "graphicx" | "graphics" | "epsfig") {
                                 let explicit_options = merge_graphic_options(
                                     scan_state.graphic_global_options.clone(),
@@ -18294,6 +18310,9 @@ impl<'i> Vm<'i> {
                 let Some(title_tokens) = self.read_macro_argument(queue) else {
                     return;
                 };
+                if numbered && heading_command.canonical_name == "section" {
+                    self.step_latex_counter("section");
+                }
                 let title_start_utf8 = title_tokens
                     .first()
                     .map_or(source_end_utf8, |token| token.span.start);
@@ -19127,6 +19146,9 @@ impl<'i> Vm<'i> {
                 if self.execution_environment_is_hidden(environment) {
                     self.skip_hidden_environment_body(environment, queue);
                     return;
+                }
+                if environment == "equation" {
+                    self.step_latex_counter("equation");
                 }
                 if environment == "document" {
                     self.execution_in_document = true;
@@ -20444,6 +20466,11 @@ impl<'i> Vm<'i> {
                         };
                         if !transcript_seen.contains(&package_path) {
                             self.transcript.push(format!("package {}", package_path));
+                            self.emit_executed_package_layout(
+                                package_path.as_str(),
+                                source_offset_utf8,
+                                self.last_token_end_utf8.max(source_end_utf8),
+                            );
                             transcript_seen.insert(package_path.clone());
                         }
                         let mut options = Vec::new();
@@ -21072,16 +21099,21 @@ impl<'i> Vm<'i> {
                     self.push_token_front(queue, token);
                 }
             }
-            Primitive::SetCounter
-            | Primitive::AddToCounter
-            | Primitive::StepCounter
-            | Primitive::RefStepCounter => {
+            Primitive::StepCounter | Primitive::RefStepCounter => {
                 self.global_prefix = false;
-                let assignment_scope = if self.current_globaldefs_value() < 0 {
-                    AssignmentScope::Local
-                } else {
-                    AssignmentScope::Global
+                let Some(name_tokens) = self.read_macro_argument(queue) else {
+                    return;
                 };
+                let name = self.tokens_to_text(name_tokens);
+                if self.step_latex_counter(&name)
+                    && let Some(token) = self.after_assignment_token.take()
+                {
+                    self.push_token_front(queue, token);
+                }
+            }
+            Primitive::SetCounter | Primitive::AddToCounter => {
+                self.global_prefix = false;
+                let assignment_scope = self.latex_counter_scope();
                 let group_level = self.save_stack.group_level();
                 let Some(counter_name_tokens) = self.read_macro_argument(queue) else {
                     return;
@@ -21091,15 +21123,8 @@ impl<'i> Vm<'i> {
                 let Some(register_index) = self.resolve_count_register_name(&counter_name) else {
                     return;
                 };
-                let delta = match primitive {
-                    Primitive::SetCounter | Primitive::AddToCounter => {
-                        let Some(value) = self.read_number_expression(queue) else {
-                            return;
-                        };
-                        value
-                    }
-                    Primitive::StepCounter | Primitive::RefStepCounter => 1,
-                    _ => unreachable!(),
+                let Some(delta) = self.read_number_expression(queue) else {
+                    return;
                 };
                 let current = self.eqtb.count(register_index).unwrap_or(0);
                 let value = if matches!(primitive, Primitive::SetCounter) {
@@ -21114,26 +21139,6 @@ impl<'i> Vm<'i> {
                     group_level,
                     &mut self.save_stack,
                 );
-                if matches!(
-                    primitive,
-                    Primitive::StepCounter | Primitive::RefStepCounter
-                ) && let Some(children) = self.counter_resets.get(&bare_counter_name).cloned()
-                {
-                    for child in children {
-                        let child_counter_name = format!("c@{child}");
-                        if let Some(child_register_index) =
-                            self.resolve_count_register_name(&child_counter_name)
-                        {
-                            self.eqtb.assign_count(
-                                child_register_index,
-                                0,
-                                assignment_scope,
-                                group_level,
-                                &mut self.save_stack,
-                            );
-                        }
-                    }
-                }
                 if let Some(token) = self.after_assignment_token.take() {
                     self.push_token_front(queue, token);
                 }
@@ -26472,6 +26477,42 @@ impl<'i> Vm<'i> {
                 self.read_integer(queue).map(|value| value as u32)
             }
         }
+    }
+
+    fn latex_counter_scope(&self) -> AssignmentScope {
+        if self.current_globaldefs_value() < 0 {
+            AssignmentScope::Local
+        } else {
+            AssignmentScope::Global
+        }
+    }
+
+    // Run once at the executed command, independently of render capture.
+    // This also covers explicit steps, including those in expanded macros.
+    fn step_latex_counter(&mut self, name: &str) -> bool {
+        let Some(index) = self.resolve_count_register_name(&format!("c@{name}")) else {
+            return false;
+        };
+        let Some(value) = self.eqtb.count(index).unwrap_or_default().checked_add(1) else {
+            self.diagnostics.push(VmDiagnostic {
+                kind: VmDiagnosticKind::ExplicitError,
+                detail: format!("counter {name} overflow"),
+            });
+            return false;
+        };
+        let scope = self.latex_counter_scope();
+        let level = self.save_stack.group_level();
+        self.eqtb
+            .assign_count(index, value, scope, level, &mut self.save_stack);
+        if let Some(children) = self.counter_resets.get(name) {
+            for child in children {
+                if let Some(index) = self.resolve_count_register_name(&format!("c@{child}")) {
+                    self.eqtb
+                        .assign_count(index, 0, scope, level, &mut self.save_stack);
+                }
+            }
+        }
+        true
     }
 
     fn resolve_count_register_name(&self, name: &str) -> Option<u32> {
@@ -35952,6 +35993,61 @@ mod tests {
             "unexpected diagnostics: {:?}",
             outcome.diagnostics
         );
+    }
+
+    #[test]
+    fn article_counter_formats_and_resets_survive_a_preamble_snapshot() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        let preamble = vm.run_plain(
+            r"\documentclass[12pt]{article}\usepackage[centertags]{amsmath}\numberwithin{equation}{section}\numberwithin[\Alph]{figure}{section}\setcounter{section}{2}\setcounter{table}{7}",
+        );
+        assert!(preamble.output.trim().is_empty(), "{}", preamble.output);
+        assert!(
+            preamble.diagnostics.is_empty(),
+            "{:?}",
+            preamble.diagnostics
+        );
+        let snapshot = vm.snapshot();
+        let body = r"\begin{document}\stepcounter{equation}\stepcounter{figure}\edef\saved{\theequation/\thefigure/\thetable}[\saved]\stepcounter{section}[\theequation]\refstepcounter{equation}\stepcounter{figure}[\theequation/\thefigure/\thetable]\end{document}";
+        let clean = vm.run_plain_fragment(body, true);
+        let mut restored = Vm::restore(&mut interner, &snapshot);
+        let replay = restored.run_plain_fragment(body, true);
+        assert_eq!(clean.output.trim(), "[2.1/2.A/7][3.0][3.1/3.A/7]");
+        assert_eq!(clean.output, replay.output);
+        assert!(replay.diagnostics.is_empty(), "{:?}", replay.diagnostics);
+    }
+
+    #[test]
+    fn article_steps_only_executed_numbered_sections_and_equations_after_restore() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.enable_render_event_capture();
+        let prefix = vm.run_plain(
+            r"\documentclass{article}\usepackage{amsmath}\numberwithin{equation}{section}\renewcommand{\theequation}{\thesection-\arabic{equation}}\def\start{\section{A}}\begin{document}\start\begin{equation}x\end{equation}[\theequation]",
+        );
+        assert!(prefix.output.contains("[1-1]"), "{}", prefix.output);
+        let snapshot = vm.snapshot();
+        let suffix = r"\iffalse\section{Hidden}\begin{equation}z\end{equation}\fi\section*{B}\begin{equation*}u\end{equation*}[\theequation]\section[C]{C}[\theequation]\begin{equation}v\end{equation}[\theequation]\end{document}";
+        let clean = vm.run_plain_fragment(suffix, true);
+        let mut restored = Vm::restore(&mut interner, &snapshot);
+        let replay = restored.run_plain_fragment(suffix, true);
+        let output = clean.output.as_str();
+        for expected in ["[1-1]", "[2-0]", "[2-1]"] {
+            assert!(output.contains(expected), "{output}");
+        }
+        assert_eq!(output, replay.output);
+    }
+
+    #[test]
+    fn article_counter_defaults_preserve_an_existing_register_and_formatter() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        let outcome = vm.run_plain(
+            r"\makeatletter\newcount\c@equation\setcounter{equation}{8}\def\theequation{Q\arabic{equation}}\makeatother\documentclass{article}\begin{document}\stepcounter{equation}[\theequation]\end{document}",
+        );
+        assert_eq!(outcome.output.trim(), "[Q9]");
+        assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
     }
 
     #[test]
@@ -54347,6 +54443,33 @@ Fallback text.
             .expect("document class event");
 
         assert_eq!(document_class.options, vec!["twocolumn".to_string()]);
+    }
+
+    #[test]
+    fn package_layout_follows_executed_aliases_and_ignores_duplicate_requests() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.set_entry_source_path("main.tex");
+        vm.enable_render_event_capture();
+        let outcome = vm.run_plain(
+            r"\documentclass[11pt]{article}\let\install\RequirePackage\def\style{\install{ACL2023}}\ifnum1>2\usepackage{cvpr}\fi\style\usepackage{ACL2023}\begin{document}Body.\end{document}",
+        );
+        let layouts = outcome
+            .render_events
+            .iter()
+            .filter_map(|event| match &event.event {
+                RenderEvent::SetDocumentLayout(layout) => Some(layout),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(layouts.len(), 1);
+        let layout = layouts[0];
+        assert_eq!(layout.profile.as_deref(), Some("acl_2023"));
+        assert_eq!(layout.column_count, Some(2));
+        assert_eq!(layout.page_width_pt_milli, Some(595_276));
+        assert_eq!(layout.page_height_pt_milli, Some(841_890));
+        assert_eq!(layout.text_width_pt_milli, Some(453_543));
+        assert_eq!(layout.column_gap_pt_milli, Some(17_008));
     }
 
     #[test]

@@ -2331,9 +2331,16 @@ fn replay_render_events_at_input_boundary(
         "semantic capture must be restorable: {semantic_capture:#?}"
     );
     let expected = full.render_events.clone();
-    let snapshot_json = serde_json::to_vec(&checkpoint.snapshot).expect("serialize snapshot");
-    let snapshot =
-        serde_json::from_slice::<VmSnapshot>(&snapshot_json).expect("deserialize snapshot");
+    // Class counter assignments may require layered Eqtb capabilities.
+    // Exercise the production envelope rather than dropping that state.
+    let document = tex_vm::VmSnapshotDocument::from_snapshot(checkpoint.snapshot.clone());
+    let snapshot_json = serde_json::to_vec(&document).expect("serialize snapshot document");
+    let decoded = tex_vm::decode_vm_snapshot_document(&snapshot_json).expect("decode snapshot");
+    assert_eq!(
+        decoded.required_capabilities,
+        document.required_capabilities
+    );
+    let snapshot = decoded.state;
     drop(vm);
 
     let mut restored_interner = ControlSequenceInterner::new();

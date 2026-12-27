@@ -195,6 +195,21 @@ mod tests {
     }
 
     #[test]
+    fn article_supports_renewing_equation_numbers_but_rejects_unknown_commands() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.enable_render_event_capture();
+        vm.enable_structured_table_events();
+        let outcome = vm.run_plain(
+            r"\documentclass{article}\usepackage{amsmath}\numberwithin{equation}{section}\renewcommand{\theequation}{\thesection.\arabic{equation}}\begin{document}\stepcounter{section}\stepcounter{equation}[\theequation]\end{document}",
+        );
+        assert_eq!(explicit_error_message(&outcome.diagnostics), None);
+        assert_eq!(outcome.output.trim(), "[1.1]");
+        let invalid = vm.run_plain(r"\renewcommand{\missingcounterformat}{x}");
+        assert!(explicit_error_message(&invalid.diagnostics).is_some());
+    }
+
+    #[test]
     fn recoverable_vm_diagnostics_keep_the_browser_build_available() {
         let mut interner = ControlSequenceInterner::new();
         let mut vm = Vm::new(&mut interner);

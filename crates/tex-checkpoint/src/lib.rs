@@ -21,9 +21,9 @@ use tex_vm::{
 mod segments;
 
 pub const CHECKPOINT_UNSAFE_STATE: &str = "CHECKPOINT_UNSAFE_STATE";
-// Older preambles ran begin-document hooks during registration and may
-// already have discarded class front matter before the first body token.
-pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 10;
+// Older class preambles may lack the counter registers and reset edges
+// needed when a document redefines an equation or float number.
+pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 11;
 
 const CHECKPOINT_DISK_SCHEMA_VERSION: u32 = 2;
 const SEGMENTED_DISK_SCHEMA_VERSION: u32 = 3;

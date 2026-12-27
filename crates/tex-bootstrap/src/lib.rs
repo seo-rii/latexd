@@ -47,7 +47,6 @@ pub const MINI_KERNEL_SOURCE: &str = r##"
 \newcommand{\IEEEmembership}[1]{#1}
 \newcommand{\keywords}[1]{#1}
 \def\chapter#1{#1}
-\def\section#1{#1}
 \def\subsection#1{#1}
 \def\subsubsection#1{#1}
 \def\paragraph#1{#1}
@@ -157,7 +156,6 @@ pub const MINI_KERNEL_SOURCE: &str = r##"
 \def\newcounter#1{}
 \def\newtheorem#1#2{}
 \def\theoremstyle#1{}
-\def\numberwithin#1#2{}
 \def\nonumber{}
 \def\notag{}
 \def\tag#1{}
@@ -2177,6 +2175,18 @@ mod tests {
                     .detail
                     .contains("paragraph ended before \\fbox was complete")
         }));
+    }
+
+    #[test]
+    fn native_article_uses_executed_section_and_equation_steps() {
+        let mut interner = tex_tokens::ControlSequenceInterner::new();
+        let snapshot = compile_mini_kernel_snapshot();
+        let mut vm = tex_vm::Vm::restore(&mut interner, &snapshot);
+        let result = vm.run_plain(
+            r"\documentclass{article}\usepackage{amsmath}\numberwithin{equation}{section}\begin{document}\section{First}\begin{equation}x\end{equation}[\theequation]\section{Next}[\theequation]\end{document}",
+        );
+        assert!(result.output.contains("[1.1]"), "{}", result.output);
+        assert!(result.output.contains("[2.0]"), "{}", result.output);
     }
 
     #[test]
