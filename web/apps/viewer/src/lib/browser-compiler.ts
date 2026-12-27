@@ -1,5 +1,6 @@
 import { base } from "$app/paths";
 import { BrowserCompilerClient } from "./browser-compiler-client";
+import { createModuleLoader } from "./browser-compiler-module";
 
 export type {
   BrowserBuildMetadata,
@@ -9,6 +10,11 @@ export type {
 } from "./browser-artifacts";
 export type { BrowserCompileResult } from "./browser-compiler-protocol";
 
+const compressedPath = import.meta.env.LATEXD_WASI_GZIP;
+const gzip = !!compressedPath && typeof DecompressionStream !== "undefined";
+export const compilerUrl = `${base}/${gzip ? compressedPath : "wasi/latexd-wasi.wasm"}`;
+const loadModule = createModuleLoader(compilerUrl, gzip);
+
 // Construction is SSR-safe: the Worker is created only on the first request.
 export function createBrowserCompiler({ reuseImmutablePages = false } = {}) {
   return new BrowserCompilerClient(
@@ -16,7 +22,7 @@ export function createBrowserCompiler({ reuseImmutablePages = false } = {}) {
       type: "module",
       name: "latexd-compiler"
     }),
-    `${base}/wasi/latexd-wasi.wasm`,
+    loadModule,
     undefined,
     reuseImmutablePages
   );

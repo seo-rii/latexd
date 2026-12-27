@@ -16,9 +16,12 @@ export type BrowserCompileRequest = {
   revision: number;
   entry: string;
   files: Record<string, Uint8Array>;
-  compilerUrl: string;
   reuseImmutablePages?: boolean;
 };
+
+export type BrowserWorkerMessage =
+  | { type: "initialize"; module: WebAssembly.Module }
+  | BrowserCompileRequest;
 
 // Complete JSON pages carry all provenance, unlike a paint ID. Keeping the
 // payload self-contained also permits cancellation and worker replacement.

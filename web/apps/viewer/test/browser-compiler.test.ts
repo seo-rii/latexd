@@ -1,20 +1,31 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { gzipSync } from "node:zlib";
 
 import { BrowserCompilerClient, type BrowserCompilerWorker } from "../src/lib/browser-compiler-client.ts";
+import { createModuleLoader } from "../src/lib/browser-compiler-module.ts";
 import { encodePages } from "../src/lib/browser-compiler-protocol.ts";
-import type { BrowserCompileRequest, BrowserCompileResponse, BrowserCompileResult } from "../src/lib/browser-compiler-protocol.ts";
+import type { BrowserCompileRequest, BrowserCompileResponse, BrowserCompileResult, BrowserWorkerMessage } from "../src/lib/browser-compiler-protocol.ts";
+
+const emptyWasm = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0);
+const module = new WebAssembly.Module(emptyWasm);
+const loadModule = async () => module;
 
 class ControlledWorker implements BrowserCompilerWorker {
   onmessage: BrowserCompilerWorker["onmessage"] = null;
   onerror: BrowserCompilerWorker["onerror"] = null;
   onmessageerror: BrowserCompilerWorker["onmessageerror"] = null;
   requests: BrowserCompileRequest[] = [];
+  modules: WebAssembly.Module[] = [];
   terminated = false;
   postError: Error | null = null;
 
-  postMessage(message: BrowserCompileRequest, transfer: Transferable[]) {
+  postMessage(message: BrowserWorkerMessage, transfer: Transferable[]) {
     if (this.postError) throw this.postError;
+    if (message.type === "initialize") {
+      this.modules.push(message.module);
+      return;
+    }
     this.requests.push(structuredClone(message, { transfer }));
   }
 
@@ -34,13 +45,13 @@ class ControlledWorker implements BrowserCompilerWorker {
   }
 }
 
-function setup(timeoutMs = 5_000) {
+function setup(timeoutMs = 5_000, load = loadModule) {
   const workers: ControlledWorker[] = [];
   const client = new BrowserCompilerClient(() => {
     const worker = new ControlledWorker();
     workers.push(worker);
     return worker;
-  }, "/latexd/wasi/latexd-wasi.wasm", timeoutMs);
+  }, load, timeoutMs);
   return { workers, client };
 }
 
@@ -64,9 +75,67 @@ function build(revision: number, start: number): BrowserCompileResult {
   };
 }
 
+test("a single streamed gzip download serves concurrent requests and replacement workers", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response(gzipSync(emptyWasm)));
+  const load = createModuleLoader("/test.gzip.bin", true);
+  const first = load();
+  assert.equal(load(), first);
+  const code = await first;
+  assert.ok(code instanceof WebAssembly.Module);
+  assert.equal(await load(), code);
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+test("HTTP, gzip and invalid module errors are retryable without retaining a rejected promise", async (t) => {
+  const responses = [
+    new Response("failed", { status: 503 }), new Response("not gzip"),
+    new Response(gzipSync("not wasm")), new Response(gzipSync(emptyWasm)), new Response(emptyWasm)
+  ];
+  t.mock.method(globalThis, "fetch", async () => responses.shift()!);
+  const load = createModuleLoader("compiler.gzip.bin", true);
+  await assert.rejects(load(), /HTTP 503/);
+  await assert.rejects(load());
+  await assert.rejects(load(), WebAssembly.CompileError);
+  assert.ok(await load() instanceof WebAssembly.Module);
+  assert.ok(await createModuleLoader("compiler.wasm", false)() instanceof WebAssembly.Module);
+  assert.equal(responses.length, 0);
+});
+
+test("only the current worker receives compiled code after a cancellation during startup", async () => {
+  const { workers, client } = setup();
+  const cancelled = assert.rejects(client.compileSource("first", 1), { name: "AbortError" });
+  const second = client.compileSource("second", 2);
+  await cancelled;
+  assert.deepEqual(workers.map((w) => w.modules), [[], [module]]);
+  workers[1].complete(2);
+  await second;
+  const third = client.compileSource("third", 3);
+  await Promise.resolve();
+  assert.equal(workers[1].modules.length, 1);
+  workers[1].complete(3);
+  await third;
+  client.dispose();
+});
+
+test("module failures terminate only the affected worker and allow a clean retry", async () => {
+  let attempts = 0;
+  const { workers, client } = setup(5000, async () => {
+    if (attempts++ === 0) throw new Error("WASI download failed");
+    return module;
+  });
+  await assert.rejects(client.compileSource("first", 1), /WASI download failed/);
+  assert.ok(workers[0].terminated);
+  const second = client.compileSource("second", 2);
+  await Promise.resolve();
+  assert.deepEqual(workers[1].modules, [module]);
+  workers[1].complete(2);
+  await second;
+  client.dispose();
+});
+
 test("immutable page reuse compares provenance and respects oversized fallback", async () => {
   const worker = new ControlledWorker();
-  const client = new BrowserCompilerClient(() => worker, "compiler.wasm", 5000, true);
+  const client = new BrowserCompilerClient(() => worker, loadModule, 5000, true);
   async function compile(revision: number, start: number, large = false) {
     const pending = client.compileSource("input", revision);
     const { requestId, reuseImmutablePages } = worker.requests.at(-1)!;
@@ -94,7 +163,7 @@ test("immutable page reuse compares provenance and respects oversized fallback",
 
 test("corrupt encoded pages reject the request and terminate the worker", async () => {
   const worker = new ControlledWorker();
-  const client = new BrowserCompilerClient(() => worker, "compiler.wasm", 5000, true);
+  const client = new BrowserCompilerClient(() => worker, loadModule, 5000, true);
   const pending = client.compileSource("input", 1);
   const encoded = encodePages(build(1, 10))!;
   encoded.page_artifact.pages[0] = "invalid";
@@ -112,7 +181,6 @@ test("compiler sends an immutable transferable snapshot and preserves editor buf
   bytes[0] = 90;
   assert.deepEqual([...workers[0].requests[0].files["main.tex"]], [65, 66]);
   assert.deepEqual([...bytes], [90, 66]);
-  assert.equal(workers[0].requests[0].compilerUrl, "/latexd/wasi/latexd-wasi.wasm");
   assert.equal(workers[0].requests[0].reuseImmutablePages, false);
   workers[0].complete(1);
   assert.equal((await pending).extracted_text, "revision 1");
@@ -264,7 +332,7 @@ test("worker startup failures reject asynchronously and can be retried", async (
   const client = new BrowserCompilerClient(() => {
     if (attempts++ === 0) throw new Error("Worker startup failed");
     return worker;
-  }, "/compiler.wasm");
+  }, loadModule);
   await assert.rejects(client.compileSource("first", 1), /startup failed/);
   const second = client.compileSource("second", 2);
   worker.complete(2);

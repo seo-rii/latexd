@@ -1,3 +1,4 @@
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -18,16 +19,43 @@ test.beforeEach(async ({ context }) => {
   }
 });
 
-test("static viewer renders display-list pages and retains PDF comparison output", async ({ page }) => {
+test("static viewer renders display-list pages and retains PDF comparison output", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  const downloads: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.includes("/wasi/latexd-wasi")) downloads.push(path);
+  });
 
   await page.goto("./", { waitUntil: "domcontentloaded" });
   await expect(page.getByText("local WASM compiler")).toBeVisible({ timeout: 15_000 });
   const browserPreview = page.locator('[aria-label="WebAssembly document preview"]');
   const pdfPreview = page.getByTitle("Compiled PDF preview");
-  await expect(browserPreview).toHaveAttribute("data-build-revision", "1");
+  try {
+    await expect(browserPreview).toHaveAttribute("data-build-revision", "1");
+  } finally {
+    // Keep the same readiness deadline. Capture network vs compiler timing
+    // even on a timeout, without recording project text or full URLs.
+    const timing = await page.evaluate(() => ({
+      nowMs: performance.now(),
+      entries: performance.getEntries().filter((entry) =>
+        entry.name.startsWith("latexd:wasi-") || entry.name.includes("/wasi/latexd-wasi")
+      ).map((entry) => ({
+        name: entry.name.split("/").at(-1),
+        startMs: entry.startTime, durationMs: entry.duration,
+        bytes: (entry as PerformanceResourceTiming).decodedBodySize,
+        initiator: (entry as PerformanceResourceTiming).initiatorType
+      }))
+    }));
+    const path = testInfo.outputPath("wasi-startup.json");
+    await writeFile(path, JSON.stringify({ downloads, ...timing }, null, 2));
+    await testInfo.attach("wasi-startup", { path, contentType: "application/json" });
+  }
+  expect(downloads).toHaveLength(1);
+  expect(downloads[0]).toMatch(/\/wasi\/latexd-wasi-[0-9a-f]{64}\.gzip\.bin$/);
+  await expect(page.locator('head link[rel="preload"][as="fetch"]')).toHaveAttribute("href", downloads[0]);
   await expect(browserPreview).toHaveAttribute("data-compile-mode", "one_shot");
   await expect(browserPreview).toHaveAttribute("data-page-ids", /^[0-9a-f]{64}$/);
   await expect(browserPreview).toHaveAttribute("data-page-hashes", /^[0-9a-f]{64}$/);
@@ -128,6 +156,7 @@ test("static viewer renders display-list pages and retains PDF comparison output
   await page.getByRole("button", { name: "PDF output" }).click();
   await expect(pdfPreview).toHaveAttribute("src", updatedPdfUrl!);
 
+  const validSource = await editor.inputValue();
   await editor.fill("\\errmessage{expected browser compile failure}");
 
   await expect(page.locator(".editor-status__badge")).toHaveText("error", { timeout: 15_000 });
@@ -138,6 +167,11 @@ test("static viewer renders display-list pages and retains PDF comparison output
   await expect(browserPreview).toHaveAttribute("data-page-ids", updatedPageIds!);
   await expect(pdfPreview).toHaveAttribute("src", updatedPdfUrl!);
   await expect(pdfLink).toHaveAttribute("href", updatedPdfUrl!);
+  await editor.fill(validSource.replace("Edited in browser", "Recovered in browser"));
+  await expect(browserPreview).toHaveAttribute("data-build-revision", String(Number(expectedRevision) + 2));
+  await expect(pdfLink).not.toHaveAttribute("href", updatedPdfUrl!);
+  expect(downloads).toHaveLength(1);
+  expect(await page.evaluate(() => performance.getEntriesByName("latexd:wasi-module").length)).toBe(1);
   expect(pageErrors).toEqual([]);
 });
 

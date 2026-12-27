@@ -5,7 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
+import { gunzipSync } from "node:zlib";
 
+import { prepareWasiAsset } from "../apps/viewer/wasi-asset.mjs";
 import {
   assertWasmCostWithinBudget,
   measureWasmCost
@@ -29,6 +31,11 @@ test("WASI cost measurement records compressed sizes and cold compile samples", 
     assert.match(report.sha256, /^[0-9a-f]{64}$/);
     assert.equal(report.raw_bytes, MINIMAL_WASM_MODULE.byteLength);
     assert.ok(report.gzip_bytes > 0);
+    const asset = prepareWasiAsset(artifactPath);
+    assert.equal(asset.fileName, `wasi/latexd-wasi-${report.sha256}.gzip.bin`);
+    const compressed = asset.gzip();
+    assert.equal(compressed.length, report.gzip_bytes);
+    assert.deepEqual(new Uint8Array(gunzipSync(compressed)), MINIMAL_WASM_MODULE);
     assert.ok(report.brotli_bytes > 0);
     assert.equal(report.cold_compile_ms.samples.length, 2);
     assert.equal(report.cold_compile_ms.sample_count, 2);

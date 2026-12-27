@@ -8,6 +8,7 @@
     type LatexdServerMessage
   } from "$lib";
   import {
+    compilerUrl,
     createBrowserCompiler,
     type BrowserBuildMetadata,
     type BrowserFontAsset
@@ -268,6 +269,10 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       lastSavedContent = nextTextFiles[activeFile] ?? source;
       editorStatus = "saved";
       editorMessage = `Compiled locally: ${browserPages.length} page(s), ${result.event_count} render events.`;
+      if (previewState.currentRev === 1) {
+        await tick();
+        performance.mark("latexd:wasi-preview-committed");
+      }
     } catch (error) {
       if (requestId !== browserCompileSerial) {
         return;
@@ -766,6 +771,9 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
 
 <svelte:head>
   <title>latexd studio</title>
+  {#if browserOnly}
+    <link rel="preload" as="fetch" href={compilerUrl} crossorigin="anonymous" />
+  {/if}
 </svelte:head>
 
 <div class="studio-shell">

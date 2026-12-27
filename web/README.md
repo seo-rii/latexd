@@ -55,6 +55,24 @@ supports multiple TeX/class/style/auxiliary sources, keeps binary graphics in
 memfs, and exposes the generated PDF for download. External programs such as
 Ghostscript, Poppler, and shell-escape commands remain native-only.
 
+The static build publishes a gzip copy of the WASI module under a filename
+containing the original module's SHA-256. Browser-only HTML preloads that
+asset. The app streams it through `DecompressionStream` into the browser's
+WebAssembly compiler. The development server and browsers without streaming
+decompression use the original `.wasm` file. Daemon mode starts no compiler
+download unless it switches to browser mode.
+
+One document shares a single module promise across workers, including edits
+that interrupt startup. A replacement worker receives only the compiled
+module. Files, WASI instances and VM memory are created again for every
+request. A failed module load is retried on the next submission.
+
+The Chromium starter test saves `wasi-startup.json` with request timing,
+the `latexd:wasi-module` measure (from the app's fetch through compilation,
+overlapping any preload), and the `latexd:wasi-preview-committed` mark
+after the first successful DOM update. The latter measures time from
+navigation and does not assert that the screen has painted.
+
 An idle browser preview schedules compilation on the next task after the text
 binding updates. Interrupted builds, IME composition and native writes retain
 the 40 ms trailing delay and 200 ms deadline. The compiler still runs the

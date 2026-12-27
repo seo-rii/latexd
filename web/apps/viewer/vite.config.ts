@@ -1,8 +1,9 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig, loadEnv, type ProxyOptions } from 'vite';
 import { normalizeBasePath } from './base-path.mjs';
+import { prepareWasiAsset } from './wasi-asset.mjs';
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command, isSsrBuild }) => {
 	const env = loadEnv(mode, '.', '');
 	const latexdDevOrigin = env.LATEXD_DEV_ORIGIN || 'http://127.0.0.1:4380';
 	const viewerBasePath = normalizeBasePath(env.LATEXD_VIEWER_BASE_PATH);
@@ -24,8 +25,15 @@ export default defineConfig(({ mode }) => {
 		};
 	}
 
+	const asset = command === 'build' && prepareWasiAsset();
 	return {
-		plugins: [sveltekit()],
+		define: { 'import.meta.env.LATEXD_WASI_GZIP': JSON.stringify(asset ? asset.fileName : '') },
+		plugins: [sveltekit(), asset && !isSsrBuild && {
+			name: 'latexd-wasi-gzip',
+			generateBundle() {
+				this.emitFile({ type: 'asset', fileName: asset.fileName, source: asset.gzip() });
+			}
+		}],
 		server: {
 			proxy,
 			allowedHosts: true

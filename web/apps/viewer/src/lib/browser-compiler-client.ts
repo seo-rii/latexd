@@ -1,6 +1,6 @@
 import { BrowserPageDecoder } from "./browser-compiler-protocol.ts";
 import type {
-  BrowserCompileRequest,
+  BrowserWorkerMessage,
   BrowserCompileResponse,
   BrowserCompileResult
 } from "./browser-compiler-protocol";
@@ -9,7 +9,7 @@ export interface BrowserCompilerWorker {
   onmessage: ((event: MessageEvent<BrowserCompileResponse>) => void) | null;
   onerror: ((event: ErrorEvent) => void) | null;
   onmessageerror: ((event: MessageEvent) => void) | null;
-  postMessage(message: BrowserCompileRequest, transfer: Transferable[]): void;
+  postMessage(message: BrowserWorkerMessage, transfer: Transferable[]): void;
   terminate(): void;
 }
 
@@ -31,7 +31,7 @@ export class BrowserCompilerClient {
 
   constructor(
     private readonly createWorker: () => BrowserCompilerWorker,
-    private readonly compilerUrl: string,
+    private readonly loadModule: () => Promise<WebAssembly.Module>,
     private readonly timeoutMs = 120_000,
     reuseImmutablePages = false
   ) {
@@ -133,6 +133,9 @@ export class BrowserCompilerClient {
               this.fail(new Error("Browser compiler response could not be decoded"));
             }
           };
+          // Start the worker and the compiler concurrently. Only send the
+          // module once per worker, never as part of ordinary edit snapshots.
+          void this.initialize(worker);
         }
         // Transfer dedicated copies: the editor and last-good asset snapshot
         // retain their original buffers even while compilation is cancelled.
@@ -141,7 +144,6 @@ export class BrowserCompilerClient {
         );
         this.worker.postMessage({
           type: "compile", requestId, revision, entry, files: snapshot,
-          compilerUrl: this.compilerUrl,
           reuseImmutablePages: !!this.decoder
         }, Object.values(snapshot).map((bytes) => bytes.buffer));
       } catch (error) {
@@ -169,6 +171,17 @@ export class BrowserCompilerClient {
     this.stopWorker();
     pending?.cleanup();
     pending?.reject(error);
+  }
+
+  private async initialize(worker: BrowserCompilerWorker) {
+    try {
+      const module = await this.loadModule();
+      if (this.worker === worker) worker.postMessage({ type: "initialize", module }, []);
+    } catch (error) {
+      if (this.worker === worker) {
+        this.fail(error instanceof Error ? error : new Error(String(error)));
+      }
+    }
   }
 
   private stopWorker() {

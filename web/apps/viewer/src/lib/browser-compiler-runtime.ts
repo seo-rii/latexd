@@ -27,16 +27,6 @@ type WasiResponse = {
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-let modulePromise: Promise<WebAssembly.Module> | null = null;
-
-function loadCompiler(compilerUrl: string) {
-  modulePromise ??= WebAssembly.compileStreaming(fetch(compilerUrl)).catch((error) => {
-    // A transient fetch/compile failure must not poison subsequent builds.
-    modulePromise = null;
-    throw error;
-  });
-  return modulePromise;
-}
 
 function addFile(root: Directory, path: string, file: File) {
   const parts = path.split("/").filter(Boolean);
@@ -58,7 +48,7 @@ export async function runBrowserCompiler(
   files: Record<string, Uint8Array>,
   entry = "main.tex",
   revision: number,
-  compilerUrl: string
+  module: WebAssembly.Module
 ): Promise<BrowserCompileResult> {
   const root = new Directory(new Map<string, Inode>());
   for (const [path, bytes] of Object.entries(files)) {
@@ -89,7 +79,7 @@ export async function runBrowserCompiler(
       new PreopenDirectory("/workspace", root.contents)
     ]
   );
-  const instance = await WebAssembly.instantiate(await loadCompiler(compilerUrl), {
+  const instance = await WebAssembly.instantiate(module, {
     wasi_snapshot_preview1: wasi.wasiImport
   });
   wasi.start(instance as WebAssembly.Instance & {
