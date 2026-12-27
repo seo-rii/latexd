@@ -1,9 +1,18 @@
 import unittest
+from unittest.mock import patch as mock_patch
 
-from scripts.check_v3_independence import check_migration_patch, check_patch
+from scripts.check_v3_independence import _git_diff, check_migration_patch, check_patch
 
 
 class V3IndependenceGuardTests(unittest.TestCase):
+    def test_git_patch_preserves_utf8_and_non_utf8_repository_bytes(self) -> None:
+        raw = "+문서 시작\n".encode("utf-8") + b"+legacy \xff\n"
+        with mock_patch("scripts.check_v3_independence.subprocess.run") as run:
+            run.return_value.stdout = raw
+            diff = _git_diff("base", "HEAD")
+        self.assertIn("+문서 시작", diff)
+        self.assertEqual(diff.encode("utf-8", errors="surrogateescape"), raw)
+
     def test_conditional_guard_skips_unrelated_commits(self) -> None:
         patch = """\
 diff --git a/crates/latexd/src/compiler.rs b/crates/latexd/src/compiler.rs

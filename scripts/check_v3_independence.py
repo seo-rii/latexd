@@ -159,9 +159,9 @@ def _git_diff(base: str, head: str) -> str:
         ["git", "diff", "--unified=0", "--no-ext-diff", f"{base}..{head}", "--"],
         check=True,
         stdout=subprocess.PIPE,
-        text=True,
     )
-    return completed.stdout
+    # Git emits repository bytes, independent of the console's locale.
+    return completed.stdout.decode("utf-8", errors="surrogateescape")
 
 
 def main(argv: list[str] | None = None) -> int:
