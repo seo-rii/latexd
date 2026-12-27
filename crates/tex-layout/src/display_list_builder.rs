@@ -136,21 +136,32 @@ fn class_file_stem(lowercase_name: &str) -> &str {
     name.strip_suffix(".cls").unwrap_or(name)
 }
 
-fn aa_text_width_pt(document: &DocumentIr) -> Option<f32> {
-    let class = document.document_class.as_ref()?;
-    if class_file_stem(&class.name.trim().to_ascii_lowercase()) != "aa"
-        || document
-            .layout
-            .as_ref()
-            .is_some_and(|layout| layout.profile.is_some() || layout.text_width_pt_milli.is_some())
-    {
-        return None;
+// A fixed text block can have different left and right margins. Never
+// reconstruct its width from twice the left margin in the line fitter.
+fn fixed_text_width_pt(document: &DocumentIr, columns: usize) -> Option<f32> {
+    if let Some(layout) = &document.layout {
+        if let Some(width) = layout.text_width_pt_milli {
+            return Some((width as f32 / 1000.0).max(1.0));
+        }
+        if layout.profile.is_some() {
+            return None;
+        }
     }
-    let referee = class
-        .options
-        .iter()
-        .any(|option| option.trim().eq_ignore_ascii_case("referee"));
-    Some(184.0 * 72.0 / 25.4 * if referee { 0.75 } else { 1.0 })
+    let class = document.document_class.as_ref()?;
+    const PT: f32 = 72.0 / 72.27;
+    match class_file_stem(&class.name.trim().to_ascii_lowercase()) {
+        "article" if columns == 1 => Some(345.0 * PT),
+        "elsart" => Some(33.0 * 12.0 * PT),
+        "bioinfo" => Some(42.0 * 12.0 * PT),
+        "aa" => {
+            let referee = class
+                .options
+                .iter()
+                .any(|option| option.trim().eq_ignore_ascii_case("referee"));
+            Some(184.0 * 72.0 / 25.4 * if referee { 0.75 } else { 1.0 })
+        }
+        _ => None,
+    }
 }
 
 fn is_jhep_class(name: &str) -> bool {
@@ -172,6 +183,12 @@ fn jhep_explicit_paper(options: &[String]) -> Option<(f32, f32)> {
 }
 
 impl PageDisplayListOptions {
+    fn set_whole_line_height(&mut self, lines: usize) {
+        // Match the line fitter's successive f32 additions at the boundary.
+        let bottom = (0..lines).fold(self.margin_top_pt, |y, _| y + self.line_height_pt);
+        self.margin_bottom_pt = self.page_height_pt - bottom;
+    }
+
     fn output_media(&self, document: &DocumentIr) -> (f32, f32) {
         let logical = (self.page_width_pt, self.page_height_pt);
         // Legacy JHEP sets the TeX registers to A4 without selecting a
@@ -208,11 +225,14 @@ impl PageDisplayListOptions {
             .is_some();
         if let Some(document_class) = &document_ir.document_class {
             let class_name = document_class.name.trim().to_ascii_lowercase();
+            let class_stem = class_file_stem(&class_name);
             options.max_chars_per_line = usize::MAX;
-            if document_class
-                .options
-                .iter()
-                .any(|option| option.trim().eq_ignore_ascii_case("a4paper"))
+            // The legacy elsart class accepts no paper-size options.
+            if class_stem != "elsart"
+                && document_class
+                    .options
+                    .iter()
+                    .any(|option| option.trim().eq_ignore_ascii_case("a4paper"))
             {
                 options.page_width_pt = 595.276;
                 options.page_height_pt = 841.89;
@@ -263,7 +283,6 @@ impl PageDisplayListOptions {
             };
             let explicitly_one_column = has_option("onecolumn");
             let explicitly_two_column = has_option("twocolumn");
-            let class_stem = class_file_stem(&class_name);
             let revtex_reprint = matches!(class_stem, "revtex4" | "revtex4-1" | "revtex4-2")
                 && !has_package_layout_profile
                 && has_option("reprint")
@@ -271,6 +290,19 @@ impl PageDisplayListOptions {
             let class_defaults_to_two_columns = class_name == "ieeetran" || revtex_reprint;
             let uses_two_columns =
                 !explicitly_one_column && (explicitly_two_column || class_defaults_to_two_columns);
+            // elsarticle processes its journal models in declaration order
+            // (5p, 3p, 1p). Geometry fixes the A4 sheet and centers the block.
+            let elsarticle_geometry = if class_stem != "elsarticle" || has_package_layout_profile {
+                None
+            } else if has_option("1p") {
+                Some((384.0, 562.0, 0.0, false))
+            } else if has_option("3p") {
+                Some((468.0, 622.0, 24.0, uses_two_columns))
+            } else if has_option("5p") {
+                Some((522.0, 682.0, 18.0, true))
+            } else {
+                None
+            };
             if class_name == "article" && !has_package_layout_profile {
                 const TEX_POINT_TO_PDF_POINT: f32 = 72.0 / 72.27;
                 const TEX_INCH_PT: f32 = 72.27;
@@ -352,6 +384,60 @@ impl PageDisplayListOptions {
                 options.show_page_numbers = true;
                 options.page_number_font_size_pt = options.body_font_size_pt;
                 options.page_number_offset_pt = foot_skip_tex_pt * TEX_POINT_TO_PDF_POINT;
+            } else if class_stem == "elsart" && !has_package_layout_profile {
+                // Legacy elsart fixes the type at 12pt, even for 10pt/11pt
+                // requests. Its text height is quantized before conversion.
+                const PT: f32 = 72.0 / 72.27;
+                let stretch = if has_option("doublespacing") || has_option("reviewcopy") {
+                    1.7
+                } else {
+                    1.0
+                };
+                let leading = 14.5_f32 * stretch;
+                options.body_font_size_pt = 12.0 * PT;
+                options.line_height_pt = leading * PT;
+                options.margin_left_pt = 72.0 + 20.0 * PT;
+                options.margin_top_pt = 72.0 + 10.0 * PT;
+                options.set_whole_line_height(((651.0 - 10.0) / leading).floor() as usize);
+                options.column_count = if uses_two_columns { 2 } else { 1 };
+                options.column_gap_pt = 24.0 * PT;
+                options.paragraph_gap_pt = Some(12.0 * PT);
+                options.abstract_indent_pt = 0.1 * 33.0 * 12.0 * PT;
+            } else if let Some((width, height, gap, two_columns)) = elsarticle_geometry {
+                const PT: f32 = 72.0 / 72.27;
+                let (font, leading, top_skip, footnote) = match requested_font_size_pt {
+                    Some(11.0) => (10.95, 13.6, 11.0, 9.0),
+                    Some(12.0) => (12.0, 14.5, 12.0, 10.0),
+                    _ => (10.0, 12.0, 10.0, 8.0),
+                };
+                (options.page_width_pt, options.page_height_pt) = A4_PAPER_PT;
+                options.margin_left_pt = (options.page_width_pt - width * PT) / 2.0;
+                options.margin_bottom_pt = (options.page_height_pt - height * PT) / 2.0;
+                options.margin_top_pt = options.margin_bottom_pt + top_skip * PT;
+                options.column_count = if two_columns { 2 } else { 1 };
+                options.column_gap_pt = gap * PT;
+                options.body_font_size_pt = font * PT;
+                options.line_height_pt = leading * PT;
+                options.paragraph_first_line_indent_pt =
+                    if two_columns { font * PT } else { 15.0 * PT };
+                options.paragraph_gap_pt = Some(0.0);
+                options.bibliography_font_size_pt = Some(footnote * PT);
+                options.bibliography_item_gap_pt = 0.0;
+            } else if class_stem == "bioinfo" && !has_package_layout_profile {
+                // bioinfo asks crop to center a logical US Letter page on
+                // A4. The nocrop default disables marks, not this translation.
+                const PT: f32 = 72.0 / 72.27;
+                (options.page_width_pt, options.page_height_pt) = A4_PAPER_PT;
+                options.margin_left_pt = (options.page_width_pt - 612.0) / 2.0 + 4.5 * 12.0 * PT;
+                options.margin_top_pt =
+                    (options.page_height_pt - 792.0) / 2.0 + (2.9 * 12.0 + 16.0 + 19.0 + 10.0) * PT;
+                options.body_font_size_pt = 9.0 * PT;
+                options.line_height_pt = 11.0 * PT;
+                options.set_whole_line_height(58);
+                options.column_count = 2;
+                options.column_gap_pt = 18.0 * PT;
+                options.paragraph_first_line_indent_pt = 3.0 * 72.0 / 25.4;
+                options.paragraph_gap_pt = Some(0.0);
             } else if class_stem == "aa" && !has_package_layout_profile {
                 // Astronomy & Astrophysics specifies a fixed text area with
                 // asymmetric side margins. Its paper options use declaration order.
@@ -402,11 +488,7 @@ impl PageDisplayListOptions {
                 let lines = (0.76 * options.page_height_pt / options.line_height_pt).floor();
                 options.margin_left_pt = 0.14 * options.page_width_pt;
                 options.margin_top_pt = top + first_line;
-                // Match the line fitter's successive f32 additions, so the
-                // last whole line is not lost to rounding at the boundary.
-                let bottom = (0..lines as usize)
-                    .fold(options.margin_top_pt, |y, _| y + options.line_height_pt);
-                options.margin_bottom_pt = options.page_height_pt - bottom;
+                options.set_whole_line_height(lines as usize);
                 options.front_matter_top_pt = Some(options.margin_top_pt);
                 options.show_page_numbers = true;
                 options.page_number_offset_pt = 0.07 * options.page_height_pt;
@@ -471,7 +553,11 @@ impl PageDisplayListOptions {
                 options.page_height_pt = value as f32 / 1000.0;
             }
             if let Some(value) = layout.margin_top_pt_milli {
-                options.margin_top_pt = value as f32 / 1000.0;
+                let top = value as f32 / 1000.0;
+                if let Some(front_top) = &mut options.front_matter_top_pt {
+                    *front_top += top - options.margin_top_pt;
+                }
+                options.margin_top_pt = top;
             }
             if let Some(value) = layout.text_width_pt_milli {
                 let text_width_pt = value as f32 / 1000.0;
@@ -929,14 +1015,8 @@ pub fn build_page_display_lists(
     } else {
         0.0
     };
-    let page_content_width_pt = if uses_standard_article_metrics && column_count == 1 {
-        const TEX_POINT_TO_PDF_POINT: f32 = 72.0 / 72.27;
-        345.0 * TEX_POINT_TO_PDF_POINT
-    } else if let Some(width) = aa_text_width_pt(document_ir) {
-        width
-    } else {
-        (options.page_width_pt - options.margin_left_pt * 2.0).max(1.0)
-    };
+    let page_content_width_pt = fixed_text_width_pt(document_ir, column_count)
+        .unwrap_or_else(|| (options.page_width_pt - options.margin_left_pt * 2.0).max(1.0));
     let total_column_gap_pt = column_gap_pt * column_count.saturating_sub(1) as f32;
     let column_width_pt =
         ((page_content_width_pt - total_column_gap_pt).max(1.0) / column_count as f32).max(1.0);
@@ -945,7 +1025,27 @@ pub fn build_page_display_lists(
         .as_ref()
         .and_then(|layout| layout.text_font_family.as_ref())
         .map(|family| FontFamilyRequest::Named(family.clone()))
-        .unwrap_or(FontFamilyRequest::Serif);
+        .unwrap_or_else(|| {
+            let uses_times = document_ir
+                .layout
+                .as_ref()
+                .is_none_or(|layout| layout.profile.is_none())
+                && document_ir.document_class.as_ref().is_some_and(|class| {
+                    match class_file_stem(&class.name.trim().to_ascii_lowercase()) {
+                        "bioinfo" => true,
+                        "elsarticle" => class
+                            .options
+                            .iter()
+                            .any(|option| option.trim().eq_ignore_ascii_case("times")),
+                        _ => false,
+                    }
+                });
+            if uses_times {
+                FontFamilyRequest::Named("times".into())
+            } else {
+                FontFamilyRequest::Serif
+            }
+        });
     let body_font = FontRequest {
         family: text_font_family.clone(),
         series: FontSeries::Regular,
@@ -9617,12 +9717,111 @@ mod tests {
     }
 
     #[test]
+    fn elsart_uses_legacy_media_and_whole_baselines_even_with_unused_options() {
+        const PT: f32 = 72.0 / 72.27;
+        for (args, columns, lines) in [
+            (vec!["10pt", "a4paper"], 1, 44),
+            (vec!["twocolumn", "reviewcopy"], 2, 26),
+            (vec!["doublespacing"], 1, 26),
+        ] {
+            let document = journal_document("styles/elsart.cls", &args);
+            let page = PageDisplayListOptions::for_document_ir(&document);
+            assert_eq!(page.output_media(&document), (612.0, 792.0));
+            assert_eq!(page.body_font_size_pt, 12.0 * PT);
+            assert_eq!(page.column_count, columns);
+            assert_eq!(
+                super::fixed_text_width_pt(&document, columns),
+                Some(396.0 * PT)
+            );
+            assert_eq!(page.margin_left_pt, 72.0 + 20.0 * PT);
+            let bottom = (0..lines).fold(page.margin_top_pt, |y, _| y + page.line_height_pt);
+            assert!((bottom - (page.page_height_pt - page.margin_bottom_pt)).abs() < 0.001);
+        }
+    }
+
+    #[test]
+    fn elsarticle_journal_models_center_the_declared_text_area_on_a4() {
+        const PT: f32 = 72.0 / 72.27;
+        for (args, width, height, columns) in [
+            (vec!["1p", "twocolumn"], 384.0, 562.0, 1),
+            (vec!["3p"], 468.0, 622.0, 1),
+            (vec!["final", "3p", "twocolumn"], 468.0, 622.0, 2),
+            (vec!["5p"], 522.0, 682.0, 2),
+        ] {
+            let document = journal_document("elsarticle", &args);
+            let page = PageDisplayListOptions::for_document_ir(&document);
+            assert_eq!(page.output_media(&document), A4_PAPER_PT);
+            assert_eq!(page.column_count, columns);
+            assert!((page.page_width_pt - 2.0 * page.margin_left_pt - width * PT).abs() < 0.01);
+            assert!((page.page_height_pt - 2.0 * page.margin_bottom_pt - height * PT).abs() < 0.01);
+            assert!((page.margin_top_pt - page.margin_bottom_pt - 10.0 * PT).abs() < 0.01);
+        }
+    }
+
+    #[test]
+    fn bioinfo_centers_the_letter_layout_on_a4_with_or_without_crop_marks() {
+        const PT: f32 = 72.0 / 72.27;
+        for args in [vec![], vec!["crop"], vec!["nocrop"]] {
+            let document = journal_document("bioinfo", &args);
+            let page = PageDisplayListOptions::for_document_ir(&document);
+            assert_eq!(page.output_media(&document), A4_PAPER_PT);
+            assert_eq!(page.column_count, 2);
+            assert_eq!(page.column_gap_pt, 18.0 * PT);
+            assert_eq!(super::fixed_text_width_pt(&document, 2), Some(504.0 * PT));
+            assert!((page.margin_left_pt - 54.0 * PT - (A4_PAPER_PT.0 - 612.0) / 2.0).abs() < 0.01);
+            assert!((page.margin_top_pt - 79.8 * PT - (A4_PAPER_PT.1 - 792.0) / 2.0).abs() < 0.01);
+            let height = page.page_height_pt - page.margin_bottom_pt - page.margin_top_pt;
+            assert!((height - 58.0 * page.line_height_pt).abs() < 0.01);
+        }
+    }
+
+    #[test]
+    fn article_explicit_text_width_controls_line_fitting_and_footer_with_unequal_margins() {
+        for args in [vec!["12pt"], vec!["12pt", "twocolumn"]] {
+            let mut document = journal_document("article", &args);
+            let source = SourceProvenance::file("main.tex", 0, 90);
+            document.blocks.push(IrBlock::Paragraph(ParagraphBlock {
+                content: vec![InlineNode::Text {
+                    text: "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda".into(),
+                    source: source.clone(),
+                }],
+                source,
+            }));
+            document.layout = Some(DocumentLayoutIntent {
+                page_width_pt_milli: Some(700_000),
+                margin_left_pt_milli: Some(37_000),
+                margin_top_pt_milli: Some(55_000),
+                text_width_pt_milli: Some(180_000),
+                ..DocumentLayoutIntent::default()
+            });
+            let options = PageDisplayListOptions::for_document_ir(&document);
+            assert_eq!(options.margin_left_pt, 37.0);
+            assert!((options.front_matter_top_pt.unwrap() - 104.2).abs() < 0.01);
+            let pages = build_page_display_lists(&document, options);
+            assert_eq!(pages[0].width_pt, 700.0);
+            let mut wrapped = false;
+            let mut footer = None;
+            for op in &pages[0].ops {
+                if let DrawOp::TextRun(run) = op {
+                    if run.text == "1" {
+                        footer = Some(run.origin.x + run.approximate_advance_pt / 2.0);
+                    } else if !run.text.trim().is_empty() && run.origin.y > 56.0 {
+                        wrapped = true;
+                    }
+                }
+            }
+            assert!(wrapped);
+            assert!((footer.unwrap() - 127.0).abs() < 0.01);
+        }
+    }
+
+    #[test]
     fn aa_journal_uses_a4_and_fixed_text_area_with_column_and_paper_overrides() {
         let document = journal_document("aa", &[]);
         let page = PageDisplayListOptions::for_document_ir(&document);
         assert_eq!(page.output_media(&document), A4_PAPER_PT);
         assert_eq!(page.column_count, 2);
-        assert!((super::aa_text_width_pt(&document).unwrap() - 521.575).abs() < 0.01);
+        assert!((super::fixed_text_width_pt(&document, 2).unwrap() - 521.575).abs() < 0.01);
         assert!((page.margin_left_pt - 42.112).abs() < 0.01);
         assert!((page.margin_top_pt - 66.022).abs() < 0.01);
         assert!((page.column_gap_pt - 11.955).abs() < 0.01);
@@ -9634,15 +9833,15 @@ mod tests {
         assert_eq!(options.output_media(&letter), (612.0, 792.0));
         assert_eq!(options.column_count, 1);
         assert_eq!(
-            super::aa_text_width_pt(&letter),
-            super::aa_text_width_pt(&document)
+            super::fixed_text_width_pt(&letter, 1),
+            super::fixed_text_width_pt(&document, 2)
         );
 
         let referee = journal_document("aa", &["referee"]);
         let options = PageDisplayListOptions::for_document_ir(&referee);
         assert_eq!(options.column_count, 1);
         assert_eq!(options.line_height_pt, 1.5 * page.line_height_pt);
-        assert!((super::aa_text_width_pt(&referee).unwrap() - 391.181).abs() < 0.01);
+        assert!((super::fixed_text_width_pt(&referee, 1).unwrap() - 391.181).abs() < 0.01);
     }
 
     #[test]
@@ -9663,8 +9862,8 @@ mod tests {
 
     #[test]
     fn journal_class_defaults_defer_to_package_layout_profiles() {
-        for name in ["aa", "revtex4-2"] {
-            let mut document = journal_document(name, &["reprint"]);
+        for name in ["aa", "revtex4-2", "elsart", "elsarticle", "bioinfo"] {
+            let mut document = journal_document(name, &["reprint", "5p"]);
             document.layout = Some(DocumentLayoutIntent {
                 profile: Some("custom".into()),
                 text_width_pt_milli: Some(400_000),
@@ -9674,7 +9873,7 @@ mod tests {
             assert_eq!(page.output_media(&document), (612.0, 792.0));
             assert_eq!(page.column_count, 1);
             assert_eq!(page.margin_left_pt, 106.0);
-            assert_eq!(super::aa_text_width_pt(&document), None);
+            assert_eq!(super::fixed_text_width_pt(&document, 1), Some(400.0));
         }
     }
 
