@@ -258,6 +258,8 @@ pub(crate) enum Primitive {
     ProvidesClass,
     DocumentClass,
     SetPageMargins,
+    RejectCommandPatch,
+    RejectTokenPatch,
     LoadClass,
     LoadClassWithOptions,
     RequirePackage,

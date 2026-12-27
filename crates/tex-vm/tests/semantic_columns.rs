@@ -126,6 +126,37 @@ fn only_executed_column_primitives_change_layout_even_after_redefinition() {
 }
 
 #[test]
+fn unsupported_patch_code_in_a_start_hook_does_not_create_a_title_page() {
+    let source = r"\documentclass[twocolumn]{article}
+\usepackage{xpatch}
+\def\target{Original}
+\AtBeginDocument{\xpretocmd{\target}{HiddenBefore}{Success}{}\xapptocmd{\target}{HiddenAfter}{Success}{}}
+\begin{document}
+\twocolumn[Heading]
+\let\change\xpatchcmd
+\change{\target}{Original}{Replacement}{Success}{Failure}
+\target
+\end{document}";
+    let mut interner = ControlSequenceInterner::new();
+    let mut vm = Vm::new(&mut interner);
+    vm.set_entry_source_path("main.tex");
+    vm.enable_render_event_capture();
+    let result = vm.run_plain(source);
+    let stream = RenderEventStream::new(Some("patch".into()), result.render_events);
+    let document = build_document_ir(&stream, &());
+    let pages = build_page_display_lists(
+        &document,
+        PageDisplayListOptions::for_document_ir(&document),
+    );
+    assert_eq!(pages.len(), 1);
+    let text = body_runs(&pages[0])
+        .iter()
+        .map(|(text, _)| text.trim())
+        .collect::<String>();
+    assert_eq!(text.replace(' ', ""), "HeadingFailureOriginal");
+}
+
+#[test]
 fn consecutive_column_switches_without_content_do_not_ship_pages() {
     let pages = render(&format!(
         r"\onecolumn\twocolumn\onecolumn {SENTENCE}\twocolumn"

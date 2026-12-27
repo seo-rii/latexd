@@ -337,6 +337,18 @@ fn builtin_latex_module_source(label: &str, path: &Utf8Path) -> Option<&'static 
         ("package", package) if package.eq_ignore_ascii_case("anysize.sty") => {
             Some(r"\ProvidesPackage{anysize}\let\marginsize\latexdsetpagemargins")
         }
+        ("package", package) if package.eq_ignore_ascii_case("xpatch.sty") => {
+            // The built-in fallback cannot patch robust commands. Consume
+            // the patch literally and let the caller handle the failure.
+            // Executing the proposed replacement here leaks setup code into
+            // the first page when the request comes from a document hook.
+            Some(
+                r"\ProvidesPackage{xpatch}
+\ifdefined\xpretocmd\else\let\xpretocmd\latexdrejectcommandpatch\fi
+\ifdefined\xapptocmd\else\let\xapptocmd\latexdrejectcommandpatch\fi
+\ifdefined\xpatchcmd\else\let\xpatchcmd\latexdrejecttokenpatch\fi",
+            )
+        }
         ("package", package) if package.eq_ignore_ascii_case("authblk.sty") => {
             Some(AUTHBLK_PACKAGE_SHIM)
         }
@@ -20343,6 +20355,29 @@ impl<'i> Vm<'i> {
             Primitive::SetPageMargins => {
                 self.execute_page_margins(queue, source_offset_utf8, source_end_utf8);
             }
+            Primitive::RejectCommandPatch | Primitive::RejectTokenPatch => {
+                // Suppress scanner output for the target, patch operands
+                // and success code. Only the failure branch may execute.
+                let ignored = if primitive == Primitive::RejectTokenPatch {
+                    4
+                } else {
+                    3
+                };
+                for _ in 0..ignored {
+                    if self.read_macro_argument(queue).is_none() {
+                        return;
+                    }
+                }
+                self.record_suppressed_source_range(
+                    source_offset_utf8,
+                    self.last_token_end_utf8.max(source_end_utf8),
+                );
+                if let Some(failure) = self.read_macro_argument(queue) {
+                    for token in failure.into_iter().rev() {
+                        self.push_token_front(queue, token);
+                    }
+                }
+            }
             Primitive::DocumentClass | Primitive::LoadClass | Primitive::LoadClassWithOptions => {
                 // Use the normal macro table for the LaTeX hook. Its body is
                 // then part of both the preamble snapshot and its identity.
@@ -28068,6 +28103,8 @@ fn builtin_primitive(name: &str) -> Option<Primitive> {
         "onecolumn" => Some(Primitive::PageBreak(PageBreakKind::OneColumn)),
         "twocolumn" => Some(Primitive::PageBreak(PageBreakKind::TwoColumn)),
         "latexdsetpagemargins" => Some(Primitive::SetPageMargins),
+        "latexdrejectcommandpatch" => Some(Primitive::RejectCommandPatch),
+        "latexdrejecttokenpatch" => Some(Primitive::RejectTokenPatch),
         "LoadClass" => Some(Primitive::LoadClass),
         "LoadClassWithOptions" => Some(Primitive::LoadClassWithOptions),
         "RequirePackage" => Some(Primitive::RequirePackage),
@@ -28608,6 +28645,8 @@ fn primitive_name(primitive: Primitive) -> &'static str {
         Primitive::ProvidesClass => "ProvidesClass",
         Primitive::DocumentClass => "documentclass",
         Primitive::SetPageMargins => "latexdsetpagemargins",
+        Primitive::RejectCommandPatch => "latexdrejectcommandpatch",
+        Primitive::RejectTokenPatch => "latexdrejecttokenpatch",
         Primitive::LoadClass => "LoadClass",
         Primitive::LoadClassWithOptions => "LoadClassWithOptions",
         Primitive::RequirePackage => "RequirePackage",

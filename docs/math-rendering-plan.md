@@ -842,6 +842,12 @@ equal output, render events and diagnostics. Failed or divergent attempts
 keep the converged result and record a fallback. This validation requires a
 completed aux pass and does not demonstrate skipped execution of the tail.
 
+Epoch 13 invalidates preambles created before the built-in xpatch fallback.
+The fallback consumes the target, proposed edits and success code without
+executing them. Only the failure branch runs. This protects title layout
+from setup text in document hooks. Applying robust command patches remains
+outside the fallback's scope.
+
 The published viewer preloads a content-addressed gzip asset on supported
 browsers. A worker restart can share the compiled WebAssembly module. The
 raw file remains available for clients without gzip decompression support.
