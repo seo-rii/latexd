@@ -25,6 +25,7 @@ use crate::{
 pub(super) struct SemanticEnvironmentState {
     scanner_event_ids: HashSet<EventSequence>,
     pub(super) scanner_column_layout_event_ids: HashSet<EventSequence>,
+    preamble_layout: Vec<RenderEventEnvelope>,
     executed_events: Vec<RenderEventEnvelope>,
     included_authorities: Vec<IncludedEnvironmentAuthority>,
 }
@@ -56,6 +57,7 @@ impl Vm<'_> {
         VmSemanticEnvironmentSnapshot {
             scanner_event_ids,
             scanner_column_layout_event_ids,
+            preamble_layout: self.semantic_environment.preamble_layout.clone(),
             executed_events: self.semantic_environment.executed_events.clone(),
             included_authorities: self
                 .semantic_environment
@@ -82,6 +84,7 @@ impl Vm<'_> {
             .iter()
             .copied()
             .collect();
+        self.semantic_environment.preamble_layout = snapshot.preamble_layout.clone();
         self.semantic_environment.executed_events = snapshot.executed_events.clone();
         self.semantic_environment.included_authorities = snapshot
             .included_authorities
@@ -222,7 +225,14 @@ impl Vm<'_> {
             event_origin_for_executed_producer(producer),
         )
         .expect("executed layout has an ordinary event origin");
-        self.semantic_environment.executed_events.push(event);
+        // Source offsets in the entry file cannot order events before a
+        // child that supplies the first visible text. Keep execution order
+        // across preamble inputs and restore it ahead of all body events.
+        if self.execution_in_document {
+            self.semantic_environment.executed_events.push(event);
+        } else {
+            self.semantic_environment.preamble_layout.push(event);
+        }
     }
 
     pub(super) fn emit_executed_environment_boundary(
@@ -282,7 +292,8 @@ impl Vm<'_> {
         let scanner_column_layout_ids =
             mem::take(&mut self.semantic_environment.scanner_column_layout_event_ids);
         let mut executed = mem::take(&mut self.semantic_environment.executed_events);
-        if scanner_ids.is_empty() && executed.is_empty() {
+        let preamble = mem::take(&mut self.semantic_environment.preamble_layout);
+        if scanner_ids.is_empty() && executed.is_empty() && preamble.is_empty() {
             return;
         }
 
@@ -317,6 +328,7 @@ impl Vm<'_> {
         }
 
         insert_unmatched_environment_events(&mut reconciled, executed);
+        reconciled.splice(..0, preamble);
         let mut document_class_index = None;
         let mut content_started = false;
         for event_index in 0..reconciled.len() {

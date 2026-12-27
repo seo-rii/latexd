@@ -1164,6 +1164,8 @@ Visible.
     let (expected, actual) = replay_render_events_after_input_exit(source);
 
     assert_eq!(actual, expected);
+    assert!(matches!(actual[0].event, RenderEvent::DocumentClass(_)));
+    assert!(matches!(actual[1].event, RenderEvent::SetDocumentLayout(_)));
     let stream = RenderEventStream::new(Some("full".to_string()), actual);
     let document_ir = build_document_ir(&stream, &());
     let document_class = document_ir.document_class.expect("document class");

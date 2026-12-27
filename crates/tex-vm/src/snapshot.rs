@@ -1852,6 +1852,8 @@ impl VmSemanticListSnapshot {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VmSemanticEnvironmentSnapshot {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub preamble_layout: Vec<RenderEventEnvelope>,
     #[serde(default)]
     pub scanner_event_ids: Vec<EventSequence>,
     #[serde(default)]
@@ -1867,6 +1869,7 @@ impl VmSemanticEnvironmentSnapshot {
         let executed_event_ids = self
             .executed_events
             .iter()
+            .chain(self.preamble_layout.iter())
             .map(|event| event.meta.sequence)
             .collect::<Vec<_>>();
         values_are_unique_nonzero(&self.scanner_event_ids)
@@ -1876,6 +1879,13 @@ impl VmSemanticEnvironmentSnapshot {
                 .iter()
                 .all(|event_id| self.scanner_event_ids.contains(event_id))
             && values_are_unique_nonzero(&executed_event_ids)
+            && self.preamble_layout.iter().all(|event| {
+                matches!(
+                    event.event,
+                    tex_render_model::RenderEvent::DocumentClass(_)
+                        | tex_render_model::RenderEvent::SetDocumentLayout(_)
+                )
+            })
             && self
                 .included_authorities
                 .iter()
