@@ -19,6 +19,7 @@ mod raster_spec;
 #[cfg(test)]
 mod raster_spec_tests;
 mod renderer_cache;
+mod renderer_paint;
 
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -368,6 +369,7 @@ const RETAINED_BUILD_REVISIONS: u64 = 8;
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct RenderSessionTileCacheKey {
     bucket: RasterCacheKey,
+    local_paint: Option<[u8; 32]>,
     raster_size: [u32; 2],
     rect_x: u32,
     rect_y: u32,
@@ -901,9 +903,12 @@ fn render_session_tile_cache_key(
     page: &PageRenderInput,
     scale: f32,
     rect: &Rect,
+    paint: Option<&renderer_paint::PagePaint>,
 ) -> RenderSessionTileCacheKey {
+    let bucket = render_session_bucket_key(page, scale);
     RenderSessionTileCacheKey {
-        bucket: render_session_bucket_key(page, scale),
+        local_paint: paint.map(|paint| paint.digest(bucket.zoom_bucket, rect)),
+        bucket,
         raster_size: page.raster_dimensions(scale),
         rect_x: rect.x,
         rect_y: rect.y,
@@ -989,6 +994,7 @@ pub async fn serve(args: ServeArgs) -> Result<()> {
         artifacts_root,
         world: world.clone(),
         compiler: CompilerDriver::new(args.compiler_bin, args.compiler_args)
+            .with_tile_paint(&args.tile_renderer)
             .with_preview_artifacts(),
         tile_renderer: args.tile_renderer,
         editor_bridge: args.editor_bridge,
@@ -3969,6 +3975,7 @@ fn render_session_handle(state: &Arc<AppState>) -> RenderSessionHandle {
     }
     let (tx, mut rx) = mpsc::channel::<PinnedRenderRequest>(16);
     let config = state.tile_renderer.clone();
+    let tile_paint = state.compiler.tile_paint.clone();
     let metrics = render_session_metrics_handle(state);
     metrics
         .actor_spawn_count
@@ -4290,7 +4297,9 @@ fn render_session_handle(state: &Arc<AppState>) -> RenderSessionHandle {
                         continue;
                     }
                     let rect = render_session_prewarm_rect(&page, scale);
-                    let cache_key = render_session_tile_cache_key(&page, scale, &rect);
+                    let paint = tile_paint.as_ref().and_then(|cache| cache.lookup(&page));
+                    let cache_key =
+                        render_session_tile_cache_key(&page, scale, &rect, paint.as_deref());
                     if cached_tiles.get(&cache_key).is_some() {
                         remember_warm_bucket(warm_bucket, &mut warm_buckets, &mut warm_order);
                         metrics
@@ -4320,7 +4329,12 @@ fn render_session_handle(state: &Arc<AppState>) -> RenderSessionHandle {
                         remember_warm_bucket(warm_bucket, &mut warm_buckets, &mut warm_order);
                         for tile in tiles.iter().cloned() {
                             cached_tiles.insert(
-                                render_session_tile_cache_key(&page, scale, &tile.rect),
+                                render_session_tile_cache_key(
+                                    &page,
+                                    scale,
+                                    &tile.rect,
+                                    paint.as_deref(),
+                                ),
                                 tile,
                             );
                         }
@@ -4394,8 +4408,10 @@ fn render_session_handle(state: &Arc<AppState>) -> RenderSessionHandle {
                     let mut missing_indexes = Vec::<Vec<usize>>::new();
                     let mut missing_rects = Vec::new();
                     let mut missing_keys = BTreeMap::<RenderSessionTileCacheKey, usize>::new();
+                    let paint = tile_paint.as_ref().and_then(|cache| cache.lookup(&page));
                     for (index, rect) in rects.iter().enumerate() {
-                        let cache_key = render_session_tile_cache_key(&page, scale, rect);
+                        let cache_key =
+                            render_session_tile_cache_key(&page, scale, rect, paint.as_deref());
                         if let Some(tile) = cached_tiles.get(&cache_key).cloned() {
                             ordered_tiles[index] = Some(tile);
                         } else {
@@ -4428,7 +4444,12 @@ fn render_session_handle(state: &Arc<AppState>) -> RenderSessionHandle {
                                         missing_indexes.into_iter().zip(rendered_tiles.into_iter())
                                     {
                                         cached_tiles.insert(
-                                            render_session_tile_cache_key(&page, scale, &tile.rect),
+                                            render_session_tile_cache_key(
+                                                &page,
+                                                scale,
+                                                &tile.rect,
+                                                paint.as_deref(),
+                                            ),
                                             tile.clone(),
                                         );
                                         for index in missing_index {

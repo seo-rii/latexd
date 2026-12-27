@@ -53,6 +53,7 @@ pub struct CompilerDriver {
     compiler_bin: Option<String>,
     compiler_args: Vec<String>,
     preview_artifacts: bool,
+    pub(super) tile_paint: Option<crate::renderer_paint::TilePaintCache>,
 }
 
 /// Owned by a single serialized daemon build loop. A computed revision
@@ -1467,7 +1468,18 @@ impl CompilerDriver {
             compiler_bin,
             compiler_args,
             preview_artifacts: false,
+            tile_paint: None,
         }
+    }
+
+    pub(super) fn with_tile_paint(mut self, renderer: &crate::TileRendererConfig) -> Self {
+        if matches!(
+            renderer,
+            crate::TileRendererConfig::GsCli { .. } | crate::TileRendererConfig::GsApi { .. }
+        ) {
+            self.tile_paint = Some(crate::renderer_paint::TilePaintCache::default());
+        }
+        self
     }
 
     /// Reuse immutable published page
@@ -2541,6 +2553,9 @@ impl CompilerDriver {
                         ),
                     }
                 })?;
+                if let Some(cache) = &self.tile_paint {
+                    cache.record(page_path.as_str(), page);
+                }
                 page_pdf_paths.insert(
                     page.page_id.clone(),
                     Utf8PathBuf::from(format!("rev-{}/pages/{}.pdf", request.rev, page.page_id)),

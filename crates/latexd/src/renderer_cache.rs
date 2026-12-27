@@ -27,7 +27,11 @@ impl RenderSessionTileCacheKey {
             && self.rect_height == other.rect_height
             && self.raster_size == other.raster_size
             && self.bucket.zoom_bucket == other.bucket.zoom_bucket
-            && self.bucket.content_hash == other.bucket.content_hash
+            && match (self.local_paint, other.local_paint) {
+                (Some(left), Some(right)) => left == right,
+                (None, None) => self.bucket.content_hash == other.bucket.content_hash,
+                _ => false,
+            }
     }
 }
 
@@ -70,8 +74,10 @@ impl<'a> SessionTileCache<'a> {
             .iter()
             .rposition(|(old, _)| old.same_pixels(key))?;
         let (old, mut tile) = self.entries.remove(pos)?;
-        if old.bucket.page_id != key.bucket.page_id {
-            // The digest includes the page ID. Reuse only the pixels.
+        if old.bucket.page_id != key.bucket.page_id
+            || old.bucket.content_hash != key.bucket.content_hash
+        {
+            // Public tile digests still describe the whole current page.
             tile.key = tex_render_gs::tile_key(
                 &key.bucket.page_id,
                 &key.bucket.content_hash,
@@ -418,8 +424,9 @@ mod tests {
         let metrics = crate::RenderSessionMetrics::default();
         let mut cache = SessionTileCache::new(&metrics, 2 * 4 * 4 * 4);
         let mut page = page();
-        let key =
-            |page: &PageRenderInput, x| crate::render_session_tile_cache_key(page, 1.0, &rect(x));
+        let key = |page: &PageRenderInput, x| {
+            crate::render_session_tile_cache_key(page, 1.0, &rect(x), None)
+        };
         let mut renderer = MockRenderer;
         let mut insert = |cache: &mut SessionTileCache, page: &PageRenderInput, rect: Rect| {
             let tile = renderer
@@ -428,7 +435,7 @@ mod tests {
                 .pop()
                 .unwrap();
             cache.insert(
-                crate::render_session_tile_cache_key(page, 1.0, &tile.rect),
+                crate::render_session_tile_cache_key(page, 1.0, &tile.rect, None),
                 tile,
             );
         };

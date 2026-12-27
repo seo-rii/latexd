@@ -26,12 +26,12 @@ This document narrows that work so it does not sprawl into unrelated M7/M8/M9 ar
   pixels of padding clipped to the page edges. Backends without region support
   still rasterize the page once and crop the requested tiles.
 - A separate 64 MiB RGBA cache keeps up to 192 tiles, at most 32 per page and
-  revision. A hit requires the same page paint hash, raster dimensions, zoom
-  bucket and exact rectangle. Moving an unchanged page transfers ownership of
-  each requested tile to the new revision and refreshes its page ID and digest.
-  Detaching the previous revision releases only the tiles it still owns.
-  Changed page paint invalidates every tile on that page. Region-specific paint
-  hashes remain open.
+  revision. A hit requires matching paint, raster dimensions, zoom bucket and
+  exact rectangle. For supported internal PDFs, matching paint is evaluated
+  per tile. Other pages use the whole-page hash. Moving a page or reusing an
+  unchanged tile after an edit transfers ownership to the new revision and
+  refreshes the public page ID, content hash and digest. Detaching the previous
+  revision releases only the tiles it still owns.
 - Prewarm prioritizes the current page, then visible and adjacent pages. It
   shares the first-tile cache and suppresses duplicate work per revision, page
   and zoom. An oversized page can warm its first tile without a full raster.
@@ -81,6 +81,40 @@ Done when:
 - reused page artifacts remain renderable after several incremental builds without rebuilding session state
 
 ## Phase 3: Rectangle-Request Tile Path
+
+### Local paint after an edit
+
+The daemon records a bounded in-memory index when the internal compiler emits
+a page for Ghostscript. The index is scoped to a compiler driver and checks the
+immutable PDF path, page content hash and dimensions. It keeps at most 48 pages
+of 2,048 operations each, with up to 6 MiB of operation data. It retains no
+PDF bytes or source text. An evicted page and a page recovered from disk start
+without this index. Their tiles can still match by whole-page hash.
+
+Each tile hashes marks in display-list order at the canonical scale, with a
+four-pixel margin for edge rasterization. Filled rules use their rectangles.
+Bundled Computer Modern text uses full-width bands extending four em above
+and below the baseline to cover Type 1 glyph overhang and math extensions.
+Text that can use a system font contributes to every tile. The digest includes
+typeface, size, placement, text, resolved font and glyph data. A source-only
+offset change does not move ink. A clip or graphics-state change affects every
+tile. The current index excludes fractional page dimensions, image operations
+(including rotated and imported forms), external PDFs and mock rendering.
+
+Tile hits avoid raster work when all requested rectangles match. If a
+small page has even one miss the backend can still rasterize the whole page.
+Full-page and PNG cache keys keep the whole-page identity. The actor uses the
+same local paint checks on prewarm and foreground requests.
+
+Run `cargo test -p latexd --lib renderer_paint` for the cache and compiler
+checks. With `gs` on PATH the partial-edit test compares a mixed batch against
+an independent fresh raster after editing the first line. It requires three
+cold slices for the two original tiles plus one changed tile, and verifies
+that the reused tile contains actual ink. At 8× zoom a separate two-tile
+test edits one of two distant rules. It checks that the 4,896 × 6,336 page
+requires only three 260 × 260 clipped devices across both revisions.
+
+### Planning cold rectangles
 
 The actor compares horizontal and vertical cuts through the midpoint of the
 padded bounding rectangle. Each tile stays whole, assigned by the center of
