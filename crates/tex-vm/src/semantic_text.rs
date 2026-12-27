@@ -123,6 +123,14 @@ enum ExpansionMarkerAction {
 }
 
 impl Vm<'_> {
+    pub(super) fn text_checkpoint_entries(&self) -> usize {
+        self.semantic_text
+            .scanner_slots
+            .len()
+            .saturating_add(self.semantic_text.executed_events.len())
+            .saturating_add(self.semantic_text.executed_event_anchors.len())
+    }
+
     pub(super) fn semantic_text_snapshot(&self) -> VmSemanticTextSnapshot {
         let mut marker_actions = self
             .semantic_text

@@ -130,6 +130,9 @@ use snapshot::{
 const MAX_PENDING_QUEUE_ITEMS: usize = 1_000_000;
 const MAX_EXECUTED_TOKENS: usize = 5_000_000;
 const MAX_GROUP_DEPTH: usize = 1_000;
+// Each input snapshot can clone the entire semantic prefix. Bound the
+// cumulative entries captured per VM batch, independently of file count.
+const MAX_MODULE_CHECKPOINT_ENTRIES: usize = 250_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum IntegerScanPolicy {
@@ -1338,6 +1341,8 @@ pub struct Vm<'i> {
     module_traces: Vec<VmModuleTrace>,
     module_boundaries: Vec<VmModuleBoundary>,
     module_checkpoints: Vec<VmModuleCheckpoint>,
+    uncheckpointed_module_boundaries: Vec<VmModuleBoundary>,
+    remaining_checkpoint_entries: usize,
     token_execution_active: bool,
     output: String,
     render_event_capture: bool,
@@ -1428,6 +1433,8 @@ impl<'i> Vm<'i> {
             module_traces: Vec::new(),
             module_boundaries: Vec::new(),
             module_checkpoints: Vec::new(),
+            uncheckpointed_module_boundaries: Vec::new(),
+            remaining_checkpoint_entries: MAX_MODULE_CHECKPOINT_ENTRIES,
             token_execution_active: false,
             output: String::new(),
             render_event_capture: false,
@@ -16584,6 +16591,7 @@ impl<'i> Vm<'i> {
         self.execution_occurrences.clear();
 
         work_metrics::record_execution(executed_tokens);
+        self.remaining_checkpoint_entries = MAX_MODULE_CHECKPOINT_ENTRIES;
         VmOutcome {
             output: mem::take(&mut self.output),
             render_events: self.render_events.finish_batch(),
@@ -16597,6 +16605,7 @@ impl<'i> Vm<'i> {
             },
             module_traces: mem::take(&mut self.module_traces),
             module_checkpoints: mem::take(&mut self.module_checkpoints),
+            uncheckpointed_module_boundaries: mem::take(&mut self.uncheckpointed_module_boundaries),
         }
     }
 
@@ -17844,7 +17853,7 @@ impl<'i> Vm<'i> {
             }
             TokenKind::Character { .. } => String::new(),
         };
-        let input_enter_snapshot = matches!(
+        let input_enter_snapshot = (matches!(
             primitive,
             Primitive::Input
                 | Primitive::Include
@@ -17852,7 +17861,7 @@ impl<'i> Vm<'i> {
                 | Primitive::InputIfFileExists
                 | Primitive::Bibliography
                 | Primitive::PrintBibliography
-        )
+        ) && self.reserve_module_snapshot())
         .then(|| {
             let mut continuation_queue = queue.clone();
             continuation_queue.push_front(QueueItem::Token(primitive_token));
@@ -19784,20 +19793,20 @@ impl<'i> Vm<'i> {
                     );
                     return;
                 };
-                let checkpoint_snapshot =
-                    input_enter_snapshot.expect("bibliography input primitive snapshot");
                 let output_start_utf8 = self.output.len() as u32;
                 let resume_path = self.source_stack.last().map(|frame| frame.path.clone());
                 let continuation_stack = self.current_continuation_stack();
-                self.record_module_checkpoint(VmModuleCheckpoint {
-                    kind: VmModuleCheckpointKind::Enter,
-                    module_path: path.clone(),
-                    resume_path: resume_path.clone(),
-                    source_offset_utf8,
-                    continuation_stack: continuation_stack.clone(),
-                    output_start_utf8,
-                    snapshot: checkpoint_snapshot,
-                });
+                self.record_module_enter(
+                    VmModuleBoundary {
+                        kind: VmModuleCheckpointKind::Enter,
+                        module_path: path.clone(),
+                        resume_path: resume_path.clone(),
+                        source_offset_utf8,
+                        continuation_stack: continuation_stack.clone(),
+                        output_start_utf8,
+                    },
+                    input_enter_snapshot,
+                );
                 self.load_module(
                     &path,
                     "input",
@@ -21630,20 +21639,20 @@ impl<'i> Vm<'i> {
                     for token in then_body.into_iter().rev() {
                         self.push_token_front(queue, token);
                     }
-                    let checkpoint_snapshot =
-                        input_enter_snapshot.expect("input primitive snapshot");
                     let output_start_utf8 = self.output.len() as u32;
                     let resume_path = self.source_stack.last().map(|frame| frame.path.clone());
                     let continuation_stack = self.current_continuation_stack();
-                    self.record_module_checkpoint(VmModuleCheckpoint {
-                        kind: VmModuleCheckpointKind::Enter,
-                        module_path: path.clone(),
-                        resume_path: resume_path.clone(),
-                        source_offset_utf8,
-                        continuation_stack: continuation_stack.clone(),
-                        output_start_utf8,
-                        snapshot: checkpoint_snapshot,
-                    });
+                    self.record_module_enter(
+                        VmModuleBoundary {
+                            kind: VmModuleCheckpointKind::Enter,
+                            module_path: path.clone(),
+                            resume_path: resume_path.clone(),
+                            source_offset_utf8,
+                            continuation_stack: continuation_stack.clone(),
+                            output_start_utf8,
+                        },
+                        input_enter_snapshot,
+                    );
                     self.load_module(
                         &path,
                         "input",
@@ -21661,7 +21670,6 @@ impl<'i> Vm<'i> {
                 }
             }
             Primitive::AtInput => {
-                let checkpoint_snapshot = input_enter_snapshot.expect("input primitive snapshot");
                 let output_start_utf8 = self.output.len() as u32;
                 let resume_path = self.source_stack.last().map(|frame| frame.path.clone());
                 let continuation_stack = self.current_continuation_stack();
@@ -21671,15 +21679,17 @@ impl<'i> Vm<'i> {
                 let Some(path) = self.resolve_existing_project_path(&path) else {
                     return;
                 };
-                self.record_module_checkpoint(VmModuleCheckpoint {
-                    kind: VmModuleCheckpointKind::Enter,
-                    module_path: path.clone(),
-                    resume_path: resume_path.clone(),
-                    source_offset_utf8,
-                    continuation_stack: continuation_stack.clone(),
-                    output_start_utf8,
-                    snapshot: checkpoint_snapshot,
-                });
+                self.record_module_enter(
+                    VmModuleBoundary {
+                        kind: VmModuleCheckpointKind::Enter,
+                        module_path: path.clone(),
+                        resume_path: resume_path.clone(),
+                        source_offset_utf8,
+                        continuation_stack: continuation_stack.clone(),
+                        output_start_utf8,
+                    },
+                    input_enter_snapshot,
+                );
                 self.load_module(
                     &path,
                     "input",
@@ -24196,7 +24206,6 @@ impl<'i> Vm<'i> {
                 }
             }
             Primitive::Input => {
-                let checkpoint_snapshot = input_enter_snapshot.expect("input primitive snapshot");
                 let output_start_utf8 = self.output.len() as u32;
                 let resume_path = self.source_stack.last().map(|frame| frame.path.clone());
                 let continuation_stack = self.current_continuation_stack();
@@ -24204,15 +24213,17 @@ impl<'i> Vm<'i> {
                     return;
                 };
                 let path = self.resolve_existing_project_path(&path).unwrap_or(path);
-                self.record_module_checkpoint(VmModuleCheckpoint {
-                    kind: VmModuleCheckpointKind::Enter,
-                    module_path: path.clone(),
-                    resume_path: resume_path.clone(),
-                    source_offset_utf8,
-                    continuation_stack: continuation_stack.clone(),
-                    output_start_utf8,
-                    snapshot: checkpoint_snapshot,
-                });
+                self.record_module_enter(
+                    VmModuleBoundary {
+                        kind: VmModuleCheckpointKind::Enter,
+                        module_path: path.clone(),
+                        resume_path: resume_path.clone(),
+                        source_offset_utf8,
+                        continuation_stack: continuation_stack.clone(),
+                        output_start_utf8,
+                    },
+                    input_enter_snapshot,
+                );
                 self.load_module(
                     &path,
                     "input",
@@ -24225,7 +24236,6 @@ impl<'i> Vm<'i> {
                 );
             }
             Primitive::Include => {
-                let checkpoint_snapshot = input_enter_snapshot.expect("input primitive snapshot");
                 let output_start_utf8 = self.output.len() as u32;
                 let resume_path = self.source_stack.last().map(|frame| frame.path.clone());
                 let continuation_stack = self.current_continuation_stack();
@@ -24241,15 +24251,17 @@ impl<'i> Vm<'i> {
                     self.transcript.push(format!("include skipped {}", path));
                     return;
                 }
-                self.record_module_checkpoint(VmModuleCheckpoint {
-                    kind: VmModuleCheckpointKind::Enter,
-                    module_path: path.clone(),
-                    resume_path: resume_path.clone(),
-                    source_offset_utf8,
-                    continuation_stack: continuation_stack.clone(),
-                    output_start_utf8,
-                    snapshot: checkpoint_snapshot,
-                });
+                self.record_module_enter(
+                    VmModuleBoundary {
+                        kind: VmModuleCheckpointKind::Enter,
+                        module_path: path.clone(),
+                        resume_path: resume_path.clone(),
+                        source_offset_utf8,
+                        continuation_stack: continuation_stack.clone(),
+                        output_start_utf8,
+                    },
+                    input_enter_snapshot,
+                );
                 self.load_module(
                     &path,
                     "input",
@@ -24292,10 +24304,46 @@ impl<'i> Vm<'i> {
         }
     }
 
-    fn record_module_checkpoint(&mut self, checkpoint: VmModuleCheckpoint) {
-        self.module_boundaries
-            .push(VmModuleBoundary::from(&checkpoint));
-        self.module_checkpoints.push(checkpoint);
+    fn reserve_module_snapshot(&mut self) -> bool {
+        let cost = self
+            .render_events
+            .len()
+            .saturating_add(self.scanner_event_anchors.len())
+            .saturating_add(self.execution_occurrences.len())
+            .saturating_add(self.text_checkpoint_entries())
+            .max(1);
+        let available = self.remaining_checkpoint_entries;
+        self.remaining_checkpoint_entries = available.saturating_sub(cost);
+        cost <= available
+    }
+
+    fn record_module_enter(&mut self, boundary: VmModuleBoundary, snapshot: Option<VmSnapshot>) {
+        self.module_boundaries.push(boundary.clone());
+        self.retain_module_checkpoint(boundary, snapshot);
+    }
+
+    fn retain_module_checkpoint(
+        &mut self,
+        boundary: VmModuleBoundary,
+        snapshot: Option<VmSnapshot>,
+    ) {
+        // A nested input may exhaust the budget while reading an outer path.
+        // Keep all saved checkpoints in a prefix, followed by boundaries only.
+        if let Some(snapshot) = snapshot
+            && self.uncheckpointed_module_boundaries.is_empty()
+        {
+            self.module_checkpoints.push(VmModuleCheckpoint {
+                kind: boundary.kind,
+                module_path: boundary.module_path,
+                resume_path: boundary.resume_path,
+                source_offset_utf8: boundary.source_offset_utf8,
+                continuation_stack: boundary.continuation_stack,
+                output_start_utf8: boundary.output_start_utf8,
+                snapshot,
+            });
+        } else {
+            self.uncheckpointed_module_boundaries.push(boundary);
+        }
     }
 
     fn flush_module_end_markers(&mut self, queue: &mut VecDeque<QueueItem>) {
@@ -24356,25 +24404,20 @@ impl<'i> Vm<'i> {
                 output_end_utf8: self.output.len() as u32,
             });
             if let Some(checkpoint) = checkpoint {
-                self.module_boundaries.push(VmModuleBoundary {
+                let boundary = VmModuleBoundary {
                     kind: VmModuleCheckpointKind::Exit,
-                    module_path: path.clone(),
-                    resume_path: checkpoint.resume_path.clone(),
+                    module_path: path,
+                    resume_path: checkpoint.resume_path,
                     source_offset_utf8: checkpoint.source_offset_utf8,
-                    continuation_stack: checkpoint.continuation_stack.clone(),
+                    continuation_stack: checkpoint.continuation_stack,
                     output_start_utf8: self.output.len() as u32,
-                });
+                };
+                self.module_boundaries.push(boundary.clone());
                 if !self.token_execution_active {
-                    let snapshot = self.snapshot_with_input_queue(Some(queue));
-                    self.module_checkpoints.push(VmModuleCheckpoint {
-                        kind: VmModuleCheckpointKind::Exit,
-                        module_path: path,
-                        resume_path: checkpoint.resume_path,
-                        source_offset_utf8: checkpoint.source_offset_utf8,
-                        continuation_stack: checkpoint.continuation_stack,
-                        output_start_utf8: self.output.len() as u32,
-                        snapshot,
-                    });
+                    let snapshot = self
+                        .reserve_module_snapshot()
+                        .then(|| self.snapshot_with_input_queue(Some(queue)));
+                    self.retain_module_checkpoint(boundary, snapshot);
                 }
             }
         }
@@ -36131,6 +36174,57 @@ mod tests {
         assert_eq!(outcome.output, "Afrom-inputZ");
         assert!(outcome.diagnostics.is_empty());
         assert_eq!(outcome.loaded_modules, vec![Utf8PathBuf::from("defs.tex")]);
+    }
+
+    #[test]
+    fn module_checkpoint_budget_keeps_output_and_source_boundaries_after_exhaustion() {
+        fn run(budget: usize) -> super::VmOutcome {
+            let mut interner = ControlSequenceInterner::new();
+            let mut vm = Vm::new(&mut interner);
+            vm.set_entry_source_path("main.tex");
+            vm.enable_render_event_capture();
+            vm.mount_file("parent.tex", "B\\input{child}C");
+            vm.mount_file("child.tex", "D");
+            vm.remaining_checkpoint_entries = budget;
+            vm.run_plain("A\\input{parent}Z")
+        }
+        let full = run(super::MAX_MODULE_CHECKPOINT_ENTRIES);
+        let limited = run(0);
+        assert_eq!(full.module_checkpoints.len(), 4);
+        assert!(full.uncheckpointed_module_boundaries.is_empty());
+        assert!(limited.module_checkpoints.is_empty());
+        assert_eq!(limited.output, "ABDCZ");
+        assert_eq!(limited.render_events, full.render_events);
+        assert_eq!(limited.module_traces, full.module_traces);
+        assert_eq!(limited.loaded_modules, full.loaded_modules);
+        assert_eq!(limited.diagnostics, full.diagnostics);
+        assert_eq!(
+            limited.uncheckpointed_module_boundaries,
+            full.module_checkpoints
+                .iter()
+                .map(super::VmModuleBoundary::from)
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn module_checkpoint_budget_exhaustion_keeps_a_prefix_and_resets_for_next_batch() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.set_entry_source_path("main.tex");
+        vm.mount_file("part.tex", "B");
+        vm.remaining_checkpoint_entries = 1;
+        let first = vm.run_plain(r"\input{part}\input{part}");
+        assert_eq!(first.output, "BB");
+        assert_eq!(first.module_checkpoints.len(), 1);
+        assert_eq!(first.uncheckpointed_module_boundaries.len(), 3);
+        assert_eq!(
+            first.uncheckpointed_module_boundaries[0].kind,
+            super::VmModuleCheckpointKind::Exit
+        );
+        let next = vm.run_plain(r"\input{part}");
+        assert_eq!(next.module_checkpoints.len(), 2);
+        assert!(next.uncheckpointed_module_boundaries.is_empty());
     }
 
     #[test]

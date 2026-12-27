@@ -510,26 +510,33 @@ fn append_module_checkpoint_batch(
     module_boundaries: &mut Vec<VmModuleBoundary>,
     module_checkpoints: &mut Vec<VmModuleCheckpoint>,
     checkpoints: Vec<VmModuleCheckpoint>,
+    uncheckpointed_module_boundaries: Vec<VmModuleBoundary>,
     source_path: &Utf8PathBuf,
     source_offset_utf8: u32,
     output_offset_utf8: u32,
 ) {
-    for mut checkpoint in checkpoints {
-        if checkpoint.resume_path.as_ref() == Some(source_path) {
-            checkpoint.source_offset_utf8 = checkpoint
-                .source_offset_utf8
-                .saturating_add(source_offset_utf8);
+    let normalize = |resume_path: Option<&Utf8PathBuf>,
+                     source_start: &mut u32,
+                     stack: &mut [VmReplayFrame],
+                     output_start: &mut u32| {
+        if resume_path == Some(source_path) {
+            *source_start = source_start.saturating_add(source_offset_utf8);
         }
-        for frame in &mut checkpoint.continuation_stack {
+        for frame in stack {
             if &frame.path == source_path {
                 frame.source_offset_utf8 =
                     frame.source_offset_utf8.saturating_add(source_offset_utf8);
             }
         }
-        checkpoint.output_start_utf8 = checkpoint
-            .output_start_utf8
-            .saturating_add(output_offset_utf8);
-
+        *output_start = output_start.saturating_add(output_offset_utf8);
+    };
+    for mut checkpoint in checkpoints {
+        normalize(
+            checkpoint.resume_path.as_ref(),
+            &mut checkpoint.source_offset_utf8,
+            &mut checkpoint.continuation_stack,
+            &mut checkpoint.output_start_utf8,
+        );
         let boundary = VmModuleBoundary::from(&checkpoint);
         if checkpoint.kind == VmModuleCheckpointKind::Enter {
             checkpoint.snapshot.module_boundaries = module_boundaries.clone();
@@ -539,6 +546,17 @@ fn append_module_checkpoint_batch(
             checkpoint.snapshot.module_boundaries = module_boundaries.clone();
         }
         module_checkpoints.push(checkpoint);
+    }
+    // The VM stops taking snapshots for the remainder of a batch once the
+    // budget is exhausted. Keep those boundaries out of earlier snapshots.
+    for mut boundary in uncheckpointed_module_boundaries {
+        normalize(
+            boundary.resume_path.as_ref(),
+            &mut boundary.source_offset_utf8,
+            &mut boundary.continuation_stack,
+            &mut boundary.output_start_utf8,
+        );
+        module_boundaries.push(boundary);
     }
 }
 
@@ -830,6 +848,7 @@ pub fn capture_page_checkpoints(
                     &mut module_boundaries,
                     &mut normalized_module_checkpoints,
                     outcome.module_checkpoints,
+                    outcome.uncheckpointed_module_boundaries,
                     path,
                     source_offset_utf8,
                     output_offset_utf8,
@@ -880,6 +899,7 @@ pub fn capture_page_checkpoints(
                     &mut module_boundaries,
                     &mut normalized_module_checkpoints,
                     outcome.module_checkpoints,
+                    outcome.uncheckpointed_module_boundaries,
                     path,
                     source_offset_utf8,
                     output_offset_utf8,
@@ -1048,6 +1068,7 @@ fn run_project_with_session(
                 &mut module_boundaries,
                 &mut module_checkpoints,
                 preamble.module_checkpoints,
+                preamble.uncheckpointed_module_boundaries,
                 &toplevel,
                 0,
                 0,
@@ -1133,6 +1154,7 @@ fn run_project_with_session(
         &mut module_boundaries,
         &mut module_checkpoints,
         outcome.module_checkpoints,
+        outcome.uncheckpointed_module_boundaries,
         &toplevel,
         body_start as u32,
         output_prefix_len,
@@ -1301,6 +1323,7 @@ pub fn run_project_from_checkpoint_with_mounts(
             &mut module_boundaries,
             &mut module_checkpoints,
             outcome.module_checkpoints,
+            outcome.uncheckpointed_module_boundaries,
             &toplevel,
             body_start as u32,
             output_prefix_len,
@@ -1373,6 +1396,7 @@ pub fn run_project_from_checkpoint_with_mounts(
                 &mut module_boundaries,
                 &mut module_checkpoints,
                 outcome.module_checkpoints,
+                outcome.uncheckpointed_module_boundaries,
                 &frame.path,
                 start_offset as u32,
                 output_prefix_len,
@@ -1729,6 +1753,7 @@ pub fn run_project_with_snapshot(
         &mut module_boundaries,
         &mut module_checkpoints,
         outcome.module_checkpoints,
+        outcome.uncheckpointed_module_boundaries,
         &toplevel,
         0,
         0,
@@ -1985,7 +2010,10 @@ mod tests {
     use camino::Utf8PathBuf;
     use tempfile::tempdir;
     use tex_render_model::{EventProducer, MetadataField, RenderEvent};
-    use tex_vm::{VmDiagnosticKind, VmReplayFrame, VmRestoreError};
+    use tex_vm::{
+        VmDiagnosticKind, VmModuleBoundary, VmModuleCheckpoint, VmModuleCheckpointKind,
+        VmReplayFrame, VmRestoreError,
+    };
     use tex_world::ProjectWorld;
 
     use super::{
@@ -1995,6 +2023,93 @@ mod tests {
         run_project_from_base_snapshot, run_project_from_base_snapshot_with_mounts,
         run_project_from_checkpoint, run_project_pdf_from_base_snapshot, run_project_with_snapshot,
     };
+
+    #[test]
+    fn uncheckpointed_boundaries_do_not_leak_into_earlier_snapshots() {
+        let source = Utf8PathBuf::from("main.tex");
+        let enter = VmModuleCheckpoint {
+            kind: VmModuleCheckpointKind::Enter,
+            module_path: "first.tex".into(),
+            resume_path: Some(source.clone()),
+            source_offset_utf8: 2,
+            continuation_stack: Vec::new(),
+            output_start_utf8: 3,
+            snapshot: compile_mini_kernel_snapshot(),
+        };
+        let exit = VmModuleCheckpoint {
+            kind: VmModuleCheckpointKind::Exit,
+            source_offset_utf8: 8,
+            output_start_utf8: 10,
+            ..enter.clone()
+        };
+        let tail = VmModuleBoundary {
+            module_path: "second.tex".into(),
+            source_offset_utf8: 12,
+            output_start_utf8: 13,
+            ..VmModuleBoundary::from(&enter)
+        };
+        let mut boundaries = Vec::new();
+        let mut checkpoints = Vec::new();
+        super::append_module_checkpoint_batch(
+            &mut boundaries,
+            &mut checkpoints,
+            vec![enter, exit],
+            vec![tail],
+            &source,
+            100,
+            200,
+        );
+
+        assert_eq!(boundaries.len(), 3);
+        assert_eq!(checkpoints.len(), 2);
+        assert!(checkpoints[0].snapshot.module_boundaries.is_empty());
+        assert_eq!(checkpoints[1].snapshot.module_boundaries, boundaries[..2]);
+        assert_eq!(boundaries[0], VmModuleBoundary::from(&checkpoints[0]));
+        assert_eq!(boundaries[1], VmModuleBoundary::from(&checkpoints[1]));
+        assert_eq!(boundaries[2].module_path.as_str(), "second.tex");
+        assert_eq!(boundaries[2].source_offset_utf8, 112);
+        assert_eq!(boundaries[2].output_start_utf8, 213);
+    }
+
+    #[test]
+    fn uncheckpointed_nested_exit_rebases_only_the_matching_source_frame() {
+        let source = Utf8PathBuf::from("main.tex");
+        let tail = VmModuleBoundary {
+            kind: VmModuleCheckpointKind::Exit,
+            module_path: "nested.tex".into(),
+            resume_path: Some("child.tex".into()),
+            source_offset_utf8: 11,
+            continuation_stack: vec![
+                VmReplayFrame {
+                    path: source.clone(),
+                    source_offset_utf8: 7,
+                },
+                VmReplayFrame {
+                    path: "outer.tex".into(),
+                    source_offset_utf8: 12,
+                },
+            ],
+            output_start_utf8: u32::MAX - 1,
+        };
+        let mut boundaries = Vec::new();
+        let mut checkpoints = Vec::new();
+        super::append_module_checkpoint_batch(
+            &mut boundaries,
+            &mut checkpoints,
+            Vec::new(),
+            vec![tail],
+            &source,
+            100,
+            200,
+        );
+
+        assert!(checkpoints.is_empty());
+        assert_eq!(boundaries.len(), 1);
+        assert_eq!(boundaries[0].source_offset_utf8, 11);
+        assert_eq!(boundaries[0].continuation_stack[0].source_offset_utf8, 107);
+        assert_eq!(boundaries[0].continuation_stack[1].source_offset_utf8, 12);
+        assert_eq!(boundaries[0].output_start_utf8, u32::MAX);
+    }
 
     #[test]
     fn replay_fragment_boundary_does_not_split_visible_text() {

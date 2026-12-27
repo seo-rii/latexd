@@ -4,7 +4,10 @@ use camino::Utf8PathBuf;
 use serde::{Deserialize, Serialize};
 use tex_render_model::RenderEventEnvelope;
 
-use crate::{diagnostic::VmDiagnostic, snapshot::VmModuleCheckpoint};
+use crate::{
+    diagnostic::VmDiagnostic,
+    snapshot::{VmModuleBoundary, VmModuleCheckpoint},
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VmOutcome {
@@ -16,6 +19,8 @@ pub struct VmOutcome {
     pub loaded_modules: Vec<Utf8PathBuf>,
     pub module_traces: Vec<VmModuleTrace>,
     pub module_checkpoints: Vec<VmModuleCheckpoint>,
+    /// Source mapping continues after this batch stops capturing optional snapshots.
+    pub uncheckpointed_module_boundaries: Vec<VmModuleBoundary>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

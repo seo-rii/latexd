@@ -1832,21 +1832,23 @@ impl CompilerDriver {
                         &materialized.scan,
                         &candidate_layout.page_display_lists,
                     );
-                    let converged = derived_aux.equivalent_to(&next_aux);
+                    if !derived_aux.equivalent_to(&next_aux) {
+                        // Only aux values feed the next pass. Drop this build's
+                        // module snapshots, mounts and layout before starting it.
+                        next_aux = derived_aux;
+                        continue;
+                    }
                     // The final live pass has the same mounts, layout, asset
                     // cache and PDF policy. Reuse it only on exact aux equality.
                     if self.preview_artifacts && derived_aux == next_aux {
                         converged_live_layout = Some(candidate_layout);
                     }
-                    semantic_aux = Some(derived_aux.clone());
+                    semantic_aux = Some(derived_aux);
                     materialized_project = Some(materialized);
                     final_build = Some(candidate_build);
                     final_preamble_checkpoint = Some(candidate_preamble_checkpoint);
-                    if converged {
-                        semantic_fixpoint_reached = true;
-                        break;
-                    }
-                    next_aux = derived_aux;
+                    semantic_fixpoint_reached = true;
+                    break;
                 }
                 if !semantic_fixpoint_reached {
                     return Err(CompileFailure {
