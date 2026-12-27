@@ -164,6 +164,22 @@ state. Its output is compared separately against native clean PDFs and the
 original arXiv PDFs where available. The measurement excludes daemon caching,
 multi-pass preview convergence, final export latency and viewer behavior.
 
+The current probe also requires a nonempty PDF recorded as an output of the
+last native pass. It checks the file identity, size and timestamps against
+any earlier PDF and rejects an unchanged file. It verifies the page numbers
+of every raster batch and rejects conflicting hashes for the same recorded
+system input across passes or documents. A missing file-effect inventory or
+partial PDF comparison yields `incomplete_observation`. For a mismatch,
+`restore_differences` lists the one-based raster pages, changed file effects,
+effects unique to each lane and all dump effects. The tests use synthetic
+outputs to exercise these checks, including the KOMA-Script failure pattern,
+without a TeX installation or corpus download. The historical measurements
+below predate these checks.
+
+```sh
+python3 -m unittest scripts.tests.test_probe_pdftex_documents
+```
+
 The probe needs reviewed local sources and a trusted binary. It runs without
 shell escape, automatic font generation or inherited user TeX paths, with the
 fixture probe's CPU, address-space and file limits, a 180-second wall limit per

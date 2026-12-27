@@ -34,6 +34,7 @@ jobs:
           scripts.tests.test_check_snapshot_release_contract
           scripts.tests.test_check_v3_independence
           scripts.tests.test_check_v3_snapshot_migration
+          scripts.tests.test_probe_pdftex_documents
           scripts.tests.test_vm_restore_boundary
 
       - name: Verify TeX82 TFM validation ledger

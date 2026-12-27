@@ -49,6 +49,75 @@ class DocumentProbeTests(unittest.TestCase):
                 self.assertIn('-jobname=manuscript', run.call_args.args[0])
                 self.assertFalse(documents.inputs)
 
+    def test_only_the_last_pass_can_supply_the_native_pdf(self):
+        for lane in ('clean', 'restore'):
+            for outcome in ('stale', 'wrong_recorder', 'empty', 'fresh'):
+                with (self.subTest(lane=lane, outcome=outcome), tempfile.TemporaryDirectory() as tmp,
+                      patch.object(probe.shutil, 'which', return_value='pdflatex')):
+                    root = Path(tmp)
+                    documents = probe.Documents(root)
+                    pdf = root / 'paper.pdf'
+                    pdf.write_bytes(b'shipped PDF')
+
+                    def simulate(command, work, label):
+                        output = 'OUTPUT ./paper.pdf\n'
+                        if label == 'tex-2':
+                            self.assertEqual(pdf.read_bytes(), b'previous pass')
+                            if outcome != 'stale':
+                                pdf.write_bytes(b'' if outcome == 'empty' else b'last pass')
+                            if outcome == 'wrong_recorder':
+                                output = 'OUTPUT ./other.pdf\n'
+                        else:
+                            pdf.write_bytes(b'previous pass')
+                        (work / 'paper.fls').write_text(output)
+                        return {'exit_status': 0}
+
+                    with (patch.object(documents, 'run', side_effect=simulate),
+                          patch.object(documents, 'observe', return_value={'pages': 1}) as observe):
+                        result = documents.native(root, 'paper.tex', lane)
+                    if outcome == 'fresh':
+                        observe.assert_called_once_with(pdf, lane)
+                        self.assertEqual(result['effects'], {})
+                    else:
+                        self.assertIsNone(result)
+                        observe.assert_not_called()
+                        self.assertEqual(documents.errors[0]['lane'], lane)
+                        self.assertIn('paper.pdf', documents.errors[0]['error'])
+
+    def test_repeated_system_input_drift_aborts_pass_and_case_aggregation(self):
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch.object(probe.shutil, 'which', return_value='pdflatex')):
+            root = Path(tmp)
+            project = root / 'project'
+            project.mkdir()
+            package = root / 'package.sty'
+            documents = probe.Documents(root)
+
+            def simulate(command, work, label):
+                package.write_text(label)
+                (work / 'paper.fls').write_text(f'INPUT {package}\n')
+                return {'exit_status': 0}
+
+            with (patch.object(probe, 'TEXMF', (str(root),)),
+                  patch.object(documents, 'run', side_effect=simulate),
+                  self.assertRaisesRegex(ValueError, 'readset drift')):
+                documents.native(project, 'paper.tex', 'clean')
+
+            cases = [(name, project, 'paper.tex', None) for name in ('one', 'two', 'three')]
+            results = [(name, {'status': 'clean_failed'}, {str(package): value})
+                       for name, value in [('one', 'a'), ('two', 'a'), ('three', 'b')]]
+            output = root / 'report'
+            with (patch.object(probe, 'profile', return_value={}),
+                  patch.object(probe, 'prepare', return_value=cases),
+                  patch.object(probe, 'measure_case', side_effect=results),
+                  patch.object(probe.os, 'umask'), patch('builtins.print'),
+                  patch('sys.argv', ['probe', '--capture', '--output', str(output)]),
+                  self.assertRaisesRegex(ValueError, 'readset drift')):
+                probe.main()
+            partial = json.loads((output / 'partial.json').read_text())
+            self.assertEqual(list(partial['cases']), ['one', 'two'])
+            self.assertFalse((output / 'profile.json').exists())
+
     def test_observation_hashes_every_page_in_order_and_rejects_partial_batches(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(probe.shutil, 'which', return_value='pdflatex'):
             root = Path(tmp)
@@ -59,25 +128,87 @@ class DocumentProbeTests(unittest.TestCase):
             def simulate(command, work, label):
                 if label == 'info':
                     (work / 'info.log').write_text('Pages: 17\n')
-                elif label == 'text':
+                elif label == 'text' and not missing_text:
                     (work / 'text.txt').write_text('Text')
                 elif label.startswith('raster-'):
                     first, last = int(command[4]), int(command[6])
                     self.assertLessEqual(last - first + 1, 4)
                     for number in range(last, first - 1, -1):
                         if number != skip:
-                            (work / f'page-{number}.ppm').write_bytes(bytes([number]))
+                            page = 99 if number == mislabel else number
+                            data = b'' if number == empty else bytes([number])
+                            (work / f'page-{page:02}.ppm').write_bytes(data)
                 return {'exit_status': 0, 'log': work / 'info.log'}
 
             with patch.object(documents, 'run', side_effect=simulate):
-                skip = None
+                missing_text = False
+                skip = mislabel = empty = None
                 result = documents.observe_pdf(pdf)
                 self.assertEqual(result['pages'], 17)
                 self.assertEqual(result['rasters'], [probe.digest(bytes([i])) for i in range(1, 18)])
                 skip = 17
                 with self.assertRaisesRegex(ValueError, 'incomplete PDF'):
                     documents.observe_pdf(pdf)
+                skip, mislabel = None, 17
+                with self.assertRaisesRegex(ValueError, 'incomplete PDF'):
+                    documents.observe_pdf(pdf)
+                mislabel, empty = None, 17
+                with self.assertRaisesRegex(ValueError, 'incomplete PDF'):
+                    documents.observe_pdf(pdf)
+                missing_text = True
+                with self.assertRaisesRegex(ValueError, 'cannot extract text'):
+                    documents.observe_pdf(pdf)
                 self.assertEqual(list(root.iterdir()), [pdf])
+
+    def test_same_page_count_can_hide_text_pixels_and_auxiliary_drift(self):
+        # Synthetic replay of the KOMA-Script failure through the normal file
+        # inventory, PDF observation and case report paths.
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch.object(probe.shutil, 'which', return_value='pdflatex')):
+            root = Path(tmp)
+            project = root / 'project'
+            project.mkdir()
+            (project / 'paper.tex').write_bytes(b'\\documentclass{article}\n\\begin{document}Hello')
+            documents = probe.Documents(root)
+
+            def simulate(command, work, label):
+                if label.startswith('tex-'):
+                    if work.name == 'dump':
+                        (work / 'paper.fmt').write_bytes(b'format')
+                        output = 'paper.fmt'
+                    else:
+                        output = 'paper.pdf'
+                        (work / output).write_text(work.name + 'x' * int(label[-1]))
+                        for suffix in ('aux', 'toc'):
+                            (work / f'paper.{suffix}').write_text(work.name)
+                        (work / 'paper.slnc').write_text('unchanged')
+                    (work / 'paper.fls').write_text(f'OUTPUT {output}\n')
+                elif label == 'info':
+                    (work / 'info.log').write_text('Pages: 1\n')
+                elif label == 'text':
+                    (work / 'text.txt').write_text(Path(command[-2]).parent.name)
+                elif label == 'raster-1':
+                    (work / 'page-1.ppm').write_text(Path(command[-2]).parent.name)
+                return {'exit_status': 0, 'log': work / 'info.log'}
+
+            with patch.object(documents, 'run', side_effect=simulate):
+                case = documents.measure(project, 'paper.tex', None, None)
+            self.assertEqual(case['status'], 'mismatch')
+            self.assertEqual(case['restore_vs_clean'],
+                             dict(pages=True, text=False, rasters=False, effects=False))
+            self.assertEqual(case['restore_differences'], {
+                'raster_pages': [1], 'changed_effects': ['paper.aux', 'paper.toc'],
+                'clean_only_effects': [], 'restore_only_effects': [], 'dump_effects': [],
+            })
+
+    def test_extra_pages_and_effects_are_reported_by_lane(self):
+        clean = dict(rasters=['a'], effects={'removed.aux': None, 'same.toc': 'a'})
+        restored = dict(rasters=['a', 'b'], effects={'new.aux': 'b', 'same.toc': 'a'})
+        dump = dict(effects={'preamble.write': 'c'})
+        self.assertEqual(probe.restore_differences(clean, restored, dump), {
+            'raster_pages': [2], 'changed_effects': [], 'clean_only_effects': ['removed.aux'],
+            'restore_only_effects': ['new.aux'], 'dump_effects': ['preamble.write'],
+        })
 
     def test_reference_failure_keeps_native_result_and_skips_incomplete_comparison(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(probe.shutil, 'which', return_value='pdflatex'):
@@ -130,12 +261,20 @@ class DocumentProbeTests(unittest.TestCase):
 
     def test_clean_failure_and_dump_effects_are_never_equivalence(self):
         equal = dict(pages=1, text='text', rasters=['a'], effects={})
+        partial = dict(pages=1, effects={})
+        pdf_only = dict(pages=1, text='text', rasters=['a'])
+        truncated = dict(equal, pages=2)
         outcomes = [
             ([None], 'clean_failed'),
             ([equal, None], 'dump_failed'),
             ([equal, {'effects': {}}, None], 'restore_failed'),
             ([equal, {'effects': {'other.write': 'data'}}, equal], 'mismatch'),
-            ([equal, {'effects': {}}, equal], 'match'),
+            ([partial, {'effects': {}}, partial], 'incomplete_observation'),
+            ([truncated, {'effects': {}}, truncated], 'incomplete_observation'),
+            ([pdf_only, {'effects': {}}, equal], 'incomplete_observation'),
+            ([equal, {'effects': {}}, pdf_only], 'incomplete_observation'),
+            ([equal, {'format_bytes': 6}, equal], 'incomplete_observation'),
+            ([dict(equal, pdf_sha256='x'), {'effects': {}}, dict(equal, pdf_sha256='y')], 'match'),
         ]
         for outputs, expected in outcomes:
             with self.subTest(expected), tempfile.TemporaryDirectory() as tmp:
@@ -158,6 +297,9 @@ class DocumentProbeTests(unittest.TestCase):
                 with patch.object(documents, 'native', side_effect=simulate):
                     case = documents.measure(project, 'paper.tex', None, None)
                 self.assertEqual(case['status'], expected)
+                if expected == 'incomplete_observation':
+                    self.assertIsNone(case['restore_vs_clean'])
+                    self.assertEqual(documents.errors[0]['lane'], 'restore_vs_clean')
                 self.assertEqual((project / 'paper.tex').read_bytes(), original)
 
 

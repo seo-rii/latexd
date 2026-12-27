@@ -10,6 +10,7 @@ import argparse
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 import gzip
+from itertools import zip_longest
 import json
 import os
 from pathlib import Path
@@ -108,11 +109,52 @@ def split_document(source: bytes) -> tuple[bytes, bytes] | None:
     return source[:match.start()] + b'\\dump\n', source[match.start():]
 
 
+def complete_pdf(observation: dict | None) -> bool:
+    if not observation:
+        return False
+    pages = observation.get('pages')
+    text = observation.get('text')
+    rasters = observation.get('rasters')
+    return (type(pages) is int and 0 < pages <= MAX_PAGES
+            and isinstance(text, str) and bool(text)
+            and isinstance(rasters, list) and len(rasters) == pages
+            and all(isinstance(value, str) and value for value in rasters))
+
+
 def compare(left: dict | None, right: dict | None) -> dict | None:
-    if not left or not right:
+    if not complete_pdf(left) or not complete_pdf(right):
         return None
-    return {key: left[key] == right[key] for key in ('pages', 'text', 'rasters', 'effects')
-            if key in left and key in right}
+    match = {key: left[key] == right[key] for key in ('pages', 'text', 'rasters')}
+    # Reference and internal exports only have PDF observations.
+    if 'effects' in left and 'effects' in right:
+        match['effects'] = left['effects'] == right['effects']
+    return match
+
+
+def restore_differences(clean: dict, restored: dict, dump: dict) -> dict:
+    left, right = clean['effects'], restored['effects']
+    pages = zip_longest(clean['rasters'], restored['rasters'])
+    return {
+        'raster_pages': [i for i, (a, b) in enumerate(pages, 1) if a != b],
+        'clean_only_effects': sorted(left.keys() - right.keys()),
+        'restore_only_effects': sorted(right.keys() - left.keys()),
+        'changed_effects': sorted(k for k in left.keys() & right.keys() if left[k] != right[k]),
+        'dump_effects': sorted(dump['effects']),
+    }
+
+
+def record_input(inputs: dict, path: str, sha256: str) -> None:
+    if inputs.setdefault(path, sha256) != sha256:
+        raise ValueError(f'TeX readset drift for {path}')
+
+
+def pdf_stamp(pdf: Path) -> tuple | None:
+    if not pdf.is_file() or pdf.is_symlink():
+        return None
+    stat = pdf.stat()
+    if not stat.st_size:
+        return None
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
 
 
 class Documents(Probe):
@@ -132,6 +174,7 @@ class Documents(Probe):
         job = Path(entry).stem
         recorder = directory / f'{job}.fls'
         fmt = directory / f'{job}.fmt'
+        pdf = directory / f'{job}.pdf'
         if lane != 'restore' and fmt.exists():
             raise ValueError(f'unexpected source format {fmt}')
         before = inventory(directory)
@@ -141,23 +184,37 @@ class Documents(Probe):
             command.extend(['-ini', '&pdflatex'])
         elif lane == 'restore':
             command.append(f'-fmt=./{job}.fmt')
-        for number in range(1 if lane == 'dump' else 3):
+        passes = 1 if lane == 'dump' else 3
+        for number in range(passes):
             recorder.unlink(missing_ok=True)
+            final_pdf = lane != 'dump' and number == passes - 1
+            if final_pdf:
+                previous = pdf_stamp(pdf)
             run = self.run(command + [entry], directory, f'tex-{number}')
+            lines = set()
             if recorder.is_file():
-                for line in set(recorder.read_text(errors='replace').splitlines()):
+                lines = set(recorder.read_text(errors='replace').splitlines())
+                for line in lines:
                     if not line.startswith('INPUT '):
                         continue
                     path = directory / line[6:]
-                    if str(path) in self.inputs or path.resolve().is_relative_to(directory):
+                    if path.resolve().is_relative_to(directory):
                         continue
                     if not any(path.is_relative_to(base) for base in TEXMF) or '..' in path.parts:
                         raise ValueError(f'unexpected system input {path}')
-                    self.inputs[str(path)] = digest(path.read_bytes())
+                    record_input(self.inputs, str(path), digest(path.read_bytes()))
             if run['exit_status']:
                 return None
             if not recorder.is_file():
                 raise ValueError('missing TeX recorder')
+            if final_pdf:
+                # A successful pass may ship no pages. Preserve prior PDFs as
+                # possible inputs but never observe one as this pass's output.
+                recorded = any(directory / line[7:] == pdf for line in lines if line.startswith('OUTPUT '))
+                current = pdf_stamp(pdf)
+                if not recorded or current is None or current == previous:
+                    self.errors.append({'lane': lane, 'error': f'no fresh recorded output for {pdf.name}'})
+                    return None
         # Ignore the main PDF, recorder, format and diagnostic logs. Preserve
         # changed, added and removed files, including nonstandard write targets.
         after = inventory(directory)
@@ -169,8 +226,9 @@ class Documents(Probe):
                    if name not in ignored
                    and before.get(name) != after.get(name)}
         if lane == 'dump':
-            return {'effects': effects, 'format_bytes': fmt.stat().st_size} if fmt.is_file() else None
-        observation = self.observe(directory / f'{job}.pdf', lane)
+            size = fmt.stat().st_size if fmt.is_file() else 0
+            return {'effects': effects, 'format_bytes': size} if size else None
+        observation = self.observe(pdf, lane)
         return dict(observation, effects=effects) if observation else None
 
     def observe(self, pdf: Path, lane: str) -> dict | None:
@@ -191,7 +249,7 @@ class Documents(Probe):
             if info['exit_status'] or not pages or not 0 < int(pages[1]) <= MAX_PAGES:
                 raise ValueError(f'invalid or oversized PDF {pdf}')
             text = self.run(['pdftotext', '-layout', str(pdf), 'text.txt'], work, 'text')
-            if text['exit_status']:
+            if text['exit_status'] or not (work / 'text.txt').is_file():
                 raise ValueError(f'cannot extract text from {pdf}')
             # Hash raw pixels, never PNG metadata. Limit temporary disk use and
             # bound CPU per process even for image-heavy multi-page papers.
@@ -201,7 +259,9 @@ class Documents(Probe):
                 raster = self.run(['pdftoppm', '-r', '72', '-f', str(first), '-l', str(last),
                                    str(pdf), 'page'], work, f'raster-{first}')
                 images = sorted(work.glob('page-*.ppm'), key=lambda p: int(p.stem[5:]))
-                if raster['exit_status'] or len(images) != last - first + 1:
+                numbers = [int(path.stem[5:]) for path in images]
+                if (raster['exit_status'] or numbers != list(range(first, last + 1))
+                        or any(not path.stat().st_size for path in images)):
                     raise ValueError(f'incomplete PDF observation {pdf} on pages {first} to {last}')
                 for path in images:
                     rasters.append(digest(path.read_bytes()))
@@ -242,9 +302,17 @@ class Documents(Probe):
         if not result['restore']:
             return dict(result, status='restore_failed')
         match = compare(result['clean'], result['restore'])
+        # A restore must account for file effects on all three native lanes.
+        # Absent observations and empty effect inventories are distinct.
+        if match is None or any(not isinstance(result[lane].get('effects'), dict)
+                                for lane in ('clean', 'dump', 'restore')):
+            self.errors.append({'lane': 'restore_vs_clean', 'error': 'incomplete native observations'})
+            return dict(result, restore_vs_clean=None, status='incomplete_observation')
         result['restore_vs_clean'] = match
-        status = 'match' if all(match.values()) and not result['dump']['effects'] else 'mismatch'
-        return dict(result, status=status)
+        if all(match.values()) and not result['dump']['effects']:
+            return dict(result, status='match')
+        differences = restore_differences(result['clean'], result['restore'], result['dump'])
+        return dict(result, status='mismatch', restore_differences=differences)
 
 
 def measure_case(args):
@@ -291,7 +359,8 @@ def main():
         with ProcessPoolExecutor(max_workers=args.jobs) as pool:
             results = pool.map(measure_case, jobs) if args.jobs > 1 else map(measure_case, jobs)
             for name, case, observed in results:
-                inputs.update(observed)
+                for path, sha256 in observed.items():
+                    record_input(inputs, path, sha256)
                 report['cases'][name] = case
                 (output / 'partial.json').write_text(json.dumps(report))
                 print(name, case['status'], flush=True)
