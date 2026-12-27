@@ -415,6 +415,7 @@ test("a busy compiler worker leaves controls responsive and is terminated on a n
       body: `${await response.text()}
         const compile = globalThis.onmessage;
         globalThis.onmessage = (event) => {
+          if (event.data.type !== "compile") return compile(event);
           const source = new TextDecoder().decode(event.data.files["main.tex"]);
           if (source.includes("TEST_BLOCK_WORKER")) {
             postMessage({ type: "test_busy" });
@@ -471,5 +472,6 @@ test("a busy compiler worker leaves controls responsive and is terminated on a n
     window as unknown as { compilerTest: { created: number; terminated: number } }
   ).compilerTest)).toMatchObject({ created: 2, terminated: 1 });
   await expect(pdfLink).not.toHaveAttribute("href", initialPdf!);
+  expect(await page.evaluate(() => performance.getEntriesByName("latexd:wasi-module").length)).toBe(1);
   expect(pageErrors).toEqual([]);
 });
