@@ -1112,6 +1112,48 @@ Visible.
 }
 
 #[test]
+fn changed_input_replays_executed_class_and_page_margins_once() {
+    let source = r"\PassOptionsToClass{letterpaper}{article}
+\let\choose\documentclass
+\choose[11pt]{article}
+\usepackage{anysize}
+\let\framepage\marginsize
+\def\inside{25.4mm}
+\input{child}
+\begin{document}
+Visible.
+\end{document}";
+    let (expected, actual) = replay_render_events_after_changed_child_in(
+        source,
+        r"\framepage{1in}{1in}{1in}{1in}",
+        r"\iffalse\twocolumn\fi\framepage{\inside}{2in}{36bp}{1in}",
+    );
+    assert_eq!(actual, expected);
+    assert_eq!(
+        actual
+            .iter()
+            .filter(|e| matches!(e.event, RenderEvent::DocumentClass(_)))
+            .count(),
+        1
+    );
+    assert_eq!(
+        actual
+            .iter()
+            .filter(|e| matches!(e.event, RenderEvent::SetDocumentLayout(_)))
+            .count(),
+        1
+    );
+    let stream = RenderEventStream::new(Some("full".to_string()), actual);
+    let ir = build_document_ir(&stream, &());
+    assert_eq!(ir.document_class.unwrap().options, ["11pt", "letterpaper"]);
+    let layout = ir.layout.unwrap();
+    assert_eq!(layout.text_width_pt_milli, Some(396_000));
+    assert_eq!(layout.text_height_pt_milli, Some(684_000));
+    assert_eq!(layout.margin_left_pt_milli, Some(72_000));
+    assert_eq!(layout.margin_top_pt_milli, Some(36_000));
+}
+
+#[test]
 fn input_exit_snapshot_replays_column_layout_and_class_projection() {
     let source = r"\documentclass{article}
 \twocolumn

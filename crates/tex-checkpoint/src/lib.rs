@@ -21,9 +21,9 @@ use tex_vm::{
 mod segments;
 
 pub const CHECKPOINT_UNSAFE_STATE: &str = "CHECKPOINT_UNSAFE_STATE";
-// Older class preambles may lack the counter registers and reset edges
-// needed when a document redefines an equation or float number.
-pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 11;
+// Preambles must retain executed class, column and page-margin events.
+// Scanner-derived options from older revisions cannot safely be replayed.
+pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 12;
 
 const CHECKPOINT_DISK_SCHEMA_VERSION: u32 = 2;
 const SEGMENTED_DISK_SCHEMA_VERSION: u32 = 3;

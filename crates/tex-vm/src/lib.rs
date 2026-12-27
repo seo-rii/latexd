@@ -37,6 +37,7 @@ mod semantic_caption;
 mod semantic_environment;
 mod semantic_footnote;
 mod semantic_front_matter;
+mod semantic_geometry;
 mod semantic_graphic;
 mod semantic_heading;
 mod semantic_inline;
@@ -332,6 +333,9 @@ fn builtin_latex_module_source(label: &str, path: &Utf8Path) -> Option<&'static 
                 .any(|known| class.eq_ignore_ascii_case(known)) =>
         {
             Some(ARTICLE_CLASS_SHIM)
+        }
+        ("package", package) if package.eq_ignore_ascii_case("anysize.sty") => {
+            Some(r"\ProvidesPackage{anysize}\let\marginsize\latexdsetpagemargins")
         }
         ("package", package) if package.eq_ignore_ascii_case("authblk.sty") => {
             Some(AUTHBLK_PACKAGE_SHIM)
@@ -694,8 +698,6 @@ const COMMON_PACKAGE_SHIM: &str = r"
 \providecommand{\rfoot}[1]{}
 \providecommand{\pagestyle}[1]{}
 \providecommand{\thispagestyle}[1]{}
-\providecommand{\twocolumn}[1][]{#1}
-\providecommand{\onecolumn}{}
 \providecommand{\geometry}[1]{}
 \providecommand{\newgeometry}[1]{}
 \providecommand{\restoregeometry}{}
@@ -7150,15 +7152,11 @@ impl<'i> Vm<'i> {
                 "documentclass" | "LoadClass" | "LoadClassWithOptions" => {
                     let mut class_index = skip_ascii_whitespace(source, index);
                     let mut class_graphic_options = Vec::new();
-                    let mut document_class_options = Vec::new();
                     if command != "LoadClassWithOptions"
                         && let Some((options, _, _, after_options)) =
                             read_bracket_source_argument(source, class_index)
                     {
                         for option in options.split(',').map(str::trim) {
-                            if command == "documentclass" && !option.is_empty() {
-                                document_class_options.push(option.to_string());
-                            }
                             if matches!(option, "draft" | "final")
                                 && !class_graphic_options.contains(&option)
                             {
@@ -7177,19 +7175,6 @@ impl<'i> Vm<'i> {
                     if let Some((class_name, _, _, after_class)) =
                         read_braced_source_argument(source, class_index)
                     {
-                        if command == "documentclass" && include_depth == 0 {
-                            self.emit_render_event(
-                                RenderEvent::DocumentClass(DocumentClassEvent {
-                                    name: class_name.trim().to_string(),
-                                    options: document_class_options,
-                                }),
-                                SourceProvenance::file(
-                                    source_path.to_owned(),
-                                    command_start as u32,
-                                    after_class as u32,
-                                ),
-                            );
-                        }
                         let mut class_path =
                             normalize_relative_path(Utf8Path::new(class_name.trim()))
                                 .ok()
@@ -7253,33 +7238,13 @@ impl<'i> Vm<'i> {
                         index = after_class;
                     }
                 }
-                "twocolumn" | "onecolumn" if include_depth == 0 => {
-                    let column_count = if command == "twocolumn" { 2 } else { 1 };
-                    let event_id = self
-                        .emit_render_event(
-                            RenderEvent::SetDocumentLayout(DocumentLayoutIntent {
-                                column_count: Some(column_count),
-                                ..DocumentLayoutIntent::default()
-                            }),
-                            SourceProvenance::file(
-                                source_path.to_owned(),
-                                command_start as u32,
-                                index as u32,
-                            ),
-                        )
-                        .meta
-                        .sequence;
-                    self.semantic_environment
-                        .scanner_column_layout_event_ids
-                        .insert(event_id);
-                    if command == "twocolumn" {
-                        let argument_index = skip_ascii_whitespace(source, index);
-                        if let Some((_, content_start, content_end, _)) =
-                            read_bracket_source_argument(source, argument_index)
-                        {
-                            transparent_bracket_end = Some(content_end);
-                            index = content_start;
-                        }
+                "twocolumn" if include_depth == 0 => {
+                    let argument_index = skip_ascii_whitespace(source, index);
+                    if let Some((_, content_start, content_end, _)) =
+                        read_bracket_source_argument(source, argument_index)
+                    {
+                        transparent_bracket_end = Some(content_end);
+                        index = content_start;
                     }
                 }
                 "includeonly" => {
@@ -20359,6 +20324,25 @@ impl<'i> Vm<'i> {
                     }
                 }
             }
+            Primitive::OneColumn | Primitive::TwoColumn => {
+                let two = primitive == Primitive::TwoColumn;
+                self.emit_executed_layout_event(
+                    RenderEvent::SetDocumentLayout(DocumentLayoutIntent {
+                        column_count: Some(if two { 2 } else { 1 }),
+                        ..DocumentLayoutIntent::default()
+                    }),
+                    source_offset_utf8,
+                    source_end_utf8,
+                );
+                if two && let Some(content) = self.read_optional_bracket_tokens(queue) {
+                    for token in content.into_iter().rev() {
+                        self.push_token_front(queue, token);
+                    }
+                }
+            }
+            Primitive::SetPageMargins => {
+                self.execute_page_margins(queue, source_offset_utf8, source_end_utf8);
+            }
             Primitive::DocumentClass | Primitive::LoadClass | Primitive::LoadClassWithOptions => {
                 // Use the normal macro table for the LaTeX hook. Its body is
                 // then part of both the preamble snapshot and its identity.
@@ -20420,6 +20404,16 @@ impl<'i> Vm<'i> {
                                 options.push(option);
                             }
                         }
+                    }
+                    if primitive == Primitive::DocumentClass {
+                        self.emit_executed_layout_event(
+                            RenderEvent::DocumentClass(DocumentClassEvent {
+                                name: name.trim().to_string(),
+                                options: options.clone(),
+                            }),
+                            source_offset_utf8,
+                            self.last_token_end_utf8.max(source_end_utf8),
+                        );
                     }
                     self.load_module(
                         &class_path,
@@ -28071,6 +28065,9 @@ fn builtin_primitive(name: &str) -> Option<Primitive> {
         "ProvidesPackage" => Some(Primitive::ProvidesPackage),
         "ProvidesClass" => Some(Primitive::ProvidesClass),
         "documentclass" => Some(Primitive::DocumentClass),
+        "onecolumn" => Some(Primitive::OneColumn),
+        "twocolumn" => Some(Primitive::TwoColumn),
+        "latexdsetpagemargins" => Some(Primitive::SetPageMargins),
         "LoadClass" => Some(Primitive::LoadClass),
         "LoadClassWithOptions" => Some(Primitive::LoadClassWithOptions),
         "RequirePackage" => Some(Primitive::RequirePackage),
@@ -28608,6 +28605,9 @@ fn primitive_name(primitive: Primitive) -> &'static str {
         Primitive::ProvidesPackage => "ProvidesPackage",
         Primitive::ProvidesClass => "ProvidesClass",
         Primitive::DocumentClass => "documentclass",
+        Primitive::OneColumn => "onecolumn",
+        Primitive::TwoColumn => "twocolumn",
+        Primitive::SetPageMargins => "latexdsetpagemargins",
         Primitive::LoadClass => "LoadClass",
         Primitive::LoadClassWithOptions => "LoadClassWithOptions",
         Primitive::RequirePackage => "RequirePackage",
