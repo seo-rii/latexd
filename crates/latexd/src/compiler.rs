@@ -19,8 +19,8 @@ use tex_aux::{
 use tex_bootstrap::{
     ProjectPageMeta, ProjectPdfBuild, ProjectReplayCheckpoint, ProjectRunResult,
     build_project_pdf_from_checkpoint, build_project_pdf_from_checkpoint_with_mounts,
-    capture_page_checkpoints, compile_mini_kernel_snapshot, run_project_pdf_from_base_snapshot,
-    run_project_pdf_from_base_snapshot_with_mounts,
+    capture_page_checkpoints_with_mounts, compile_mini_kernel_snapshot,
+    run_project_pdf_from_base_snapshot, run_project_pdf_from_base_snapshot_with_mounts,
 };
 use tex_checkpoint::{
     CheckpointAttachmentCounts, CheckpointBundle, CheckpointBundleReuse, CheckpointKind,
@@ -1983,23 +1983,29 @@ impl CompilerDriver {
                                     &plan.checkpoint,
                                     &plan.output_prefix,
                                     &materialized.files,
-                                )
-                                .map_err(|error| CompileFailure {
-                                    diagnostics: vec![Diagnostic {
-                                        level: DiagnosticLevel::Error,
-                                        file: Some(request.toplevel.to_string()),
-                                        line: None,
-                                        message: format!(
-                                            "internal compiler semantic aux replay from shipout checkpoint failed: {error}"
-                                        ),
-                                    }],
-                                    message: format!(
-                                        "internal compiler semantic aux replay from shipout checkpoint failed: {error}"
-                                    ),
-                                })?;
-                                replay_plan = Some(plan.clone());
-                                final_build = Some(replayed_build);
-                                final_reused_checkpoint_id = Some(plan.checkpoint_id.clone());
+                                );
+                                // The converged aux pass used exactly these mounts. A
+                                // later checkpoint is only an optimization, never an
+                                // authority for replacing already observed output.
+                                let converged = &final_build.as_ref().expect("converged aux pass").run;
+                                match replayed_build {
+                                    Ok(replayed) if replayed.run.output == converged.output
+                                        && replayed.run.render_events == converged.render_events
+                                        && replayed.run.diagnostics == converged.diagnostics =>
+                                    {
+                                        replay_plan = Some(plan.clone());
+                                        final_build = Some(replayed);
+                                        final_reused_checkpoint_id = Some(plan.checkpoint_id.clone());
+                                    }
+                                    Ok(_) => {
+                                        trace.trace.checkpoint_fallback.get_or_insert_with(||
+                                            "shipout_replay_differs_from_converged_aux".to_string());
+                                    }
+                                    Err(_) => {
+                                        trace.trace.checkpoint_fallback.get_or_insert_with(||
+                                            "shipout_replay_unavailable_after_aux".to_string());
+                                    }
+                                }
                             }
                         }
                     }
@@ -2655,12 +2661,13 @@ impl CompilerDriver {
                     let capture_end = checkpoint_tail
                         .map(|tail| tail.current_page_start.max(plan.start_page_index))
                         .unwrap_or(build.page_metadata.len());
-                    let mut captured = capture_page_checkpoints(
+                    let mut captured = capture_page_checkpoints_with_mounts(
                         &world,
                         &plan.checkpoint,
                         plan.output_prefix.len() as u32,
                         &build.page_metadata[plan.start_page_index..capture_end],
                         &build.run.render_events,
+                        materialized_project.as_ref().map(|project| &project.files),
                     )
                     .map_err(|error| CompileFailure {
                         diagnostics: vec![Diagnostic {
@@ -2733,12 +2740,13 @@ impl CompilerDriver {
                     let capture_end = checkpoint_tail
                         .map(|tail| tail.current_page_start)
                         .unwrap_or(build.page_metadata.len());
-                    let mut checkpoints = capture_page_checkpoints(
+                    let mut checkpoints = capture_page_checkpoints_with_mounts(
                         &world,
                         &preamble_checkpoint,
                         0,
                         &build.page_metadata[..capture_end],
                         &build.run.render_events,
+                        materialized_project.as_ref().map(|project| &project.files),
                     )
                     .map_err(|error| CompileFailure {
                         diagnostics: vec![Diagnostic {

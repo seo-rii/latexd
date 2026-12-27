@@ -836,6 +836,12 @@ successful rebase. Invalid UTF-8 cursors are rejected during fragment replay
 and page checkpoint capture. A caller can rebuild from an earlier prefix.
 These checks do not establish transactional equivalence for all output sinks.
 
+Page capture and replay use the same materialized source bytes after aux
+substitutions. Optional shipout replay only replaces the converged build on
+equal output, render events and diagnostics. Failed or divergent attempts
+keep the converged result and record a fallback. This validation requires a
+completed aux pass and does not demonstrate skipped execution of the tail.
+
 The published viewer preloads a content-addressed gzip asset on supported
 browsers. A worker restart can share the compiled WebAssembly module. The
 raw file remains available for clients without gzip decompression support.

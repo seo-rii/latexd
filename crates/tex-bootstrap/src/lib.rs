@@ -743,14 +743,35 @@ pub fn capture_page_checkpoints(
     page_metadata: &[ProjectPageMeta],
     authoritative_render_events: &[RenderEventEnvelope],
 ) -> Result<Vec<ProjectReplayCheckpoint>> {
+    capture_page_checkpoints_with_mounts(
+        world,
+        checkpoint,
+        output_prefix_utf8,
+        page_metadata,
+        authoritative_render_events,
+        None,
+    )
+}
+
+/// Replay positions are byte offsets in the inputs actually executed. Aux
+/// substitutions may change both the length and the character boundaries.
+pub fn capture_page_checkpoints_with_mounts(
+    world: &ProjectWorld,
+    checkpoint: &ProjectReplayCheckpoint,
+    output_prefix_utf8: u32,
+    page_metadata: &[ProjectPageMeta],
+    authoritative_render_events: &[RenderEventEnvelope],
+    mounted_files: Option<&BTreeMap<Utf8PathBuf, String>>,
+) -> Result<Vec<ProjectReplayCheckpoint>> {
+    let read_source = |path: &camino::Utf8Path| -> Result<String> {
+        if let Some(source) = mounted_files.and_then(|files| files.get(path)) {
+            return Ok(source.clone());
+        }
+        read_tex_source_lossy(&world.root.join(path))
+            .with_context(|| format!("failed to read replay source {}", world.root.join(path)))
+    };
     let mut replay_frames = Vec::with_capacity(checkpoint.continuation_stack.len() + 1);
-    let resume_source = read_tex_source_lossy(&world.root.join(&checkpoint.resume_path))
-        .with_context(|| {
-            format!(
-                "failed to read replay source {}",
-                world.root.join(&checkpoint.resume_path)
-            )
-        })?;
+    let resume_source = read_source(&checkpoint.resume_path)?;
     let resume_offset = checked_replay_offset(
         &checkpoint.resume_path,
         &resume_source,
@@ -758,12 +779,7 @@ pub fn capture_page_checkpoints(
     )?;
     replay_frames.push((checkpoint.resume_path.clone(), resume_source, resume_offset));
     for frame in &checkpoint.continuation_stack {
-        let source = read_tex_source_lossy(&world.root.join(&frame.path)).with_context(|| {
-            format!(
-                "failed to read replay source {}",
-                world.root.join(&frame.path)
-            )
-        })?;
+        let source = read_source(&frame.path)?;
         let offset = checked_replay_offset(&frame.path, &source, frame.source_offset_utf8)?;
         replay_frames.push((frame.path.clone(), source, offset));
     }
@@ -780,6 +796,11 @@ pub fn capture_page_checkpoints(
             .unwrap_or_else(|| checkpoint.resume_path.clone()),
     );
     vm.set_execution_source_path(checkpoint.resume_path.clone());
+    if let Some(files) = mounted_files {
+        for (path, source) in files {
+            vm.mount_file(path.clone(), source.clone());
+        }
+    }
     vm.enable_render_event_capture();
     vm.enable_structured_table_events();
     // One immutable authoritative segment backs every checkpoint's cursor.
@@ -3906,6 +3927,16 @@ Following text.
         for error in [replay_error, capture_error] {
             assert!(error.to_string().contains("byte offset 1 in parent.tex"));
         }
+        let mounts = BTreeMap::from([("parent.tex".into(), "x".to_owned())]);
+        super::capture_page_checkpoints_with_mounts(
+            &world,
+            &checkpoint,
+            0,
+            &[],
+            &[],
+            Some(&mounts),
+        )
+        .unwrap();
     }
 
     #[test]
