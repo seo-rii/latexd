@@ -35,6 +35,7 @@ pub(super) struct SemanticTextState {
     space_run_active: bool,
     marker_actions: HashMap<ControlSequenceId, ExpansionMarkerAction>,
     expansion_stack: Vec<ExpansionContext>,
+    deferred_expansion_ends: Vec<Token>,
     next_marker_id: u64,
 }
 
@@ -593,6 +594,38 @@ impl Vm<'_> {
             queue,
             Token::control_sequence(begin_name, call_start_utf8 as usize, call_end_utf8 as usize),
         );
+    }
+
+    // A wrapper can end just before the argument of its last command. These
+    // private markers are not TeX tokens and must be invisible to argument
+    // scanners. Keep the current provenance until that command finishes.
+    pub(super) fn defer_semantic_expansion_end(&mut self, token: &Token) -> bool {
+        let TokenKind::ControlSequence { name } = token.kind else {
+            return false;
+        };
+        if !matches!(
+            self.semantic_text.marker_actions.get(&name),
+            Some(ExpansionMarkerAction::End(_))
+        ) {
+            return false;
+        }
+        self.semantic_text
+            .deferred_expansion_ends
+            .push(token.clone());
+        true
+    }
+
+    pub(super) fn requeue_semantic_expansion_ends(&mut self, queue: &mut VecDeque<QueueItem>) {
+        while let Some(token) = self.semantic_text.deferred_expansion_ends.pop() {
+            // Failed keyword probes discard a cloned queue. Its marker may
+            // still be in the live queue, or deferred by another probe.
+            if !queue
+                .iter()
+                .any(|item| matches!(item, QueueItem::Token(queued) if queued == &token))
+            {
+                self.push_token_front(queue, token);
+            }
+        }
     }
 
     pub(super) fn execute_semantic_expansion_marker(&mut self, name: ControlSequenceId) -> bool {
@@ -1653,6 +1686,76 @@ mod tests {
     use tex_tokens::ControlSequenceInterner;
 
     use super::*;
+
+    #[test]
+    fn discarded_argument_lookahead_does_not_duplicate_expansion_ends() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.set_entry_source_path("main.tex");
+        vm.enable_render_event_capture();
+        let mut queue = VecDeque::new();
+        vm.queue_macro_expansion("wrapper", 0, 8, Vec::new(), &mut queue);
+        let begin = vm.pop_next_token(&mut queue).unwrap();
+        vm.execute_token(begin, &mut queue);
+        vm.token_execution_active = true;
+        assert!(!vm.consume_text_keyword(&mut queue, "plus"));
+        vm.token_execution_active = false;
+        vm.requeue_semantic_expansion_ends(&mut queue);
+        assert_eq!(queue.len(), 1);
+    }
+
+    #[test]
+    fn nested_wrapper_markers_are_transparent_to_argument_scanning() {
+        let source = r"\def\outerwrap{\innerwrap}\def\innerwrap{\accept}\def\accept#1{X#1Y}\begin{document}\outerwrap{A}Tail\end{document}";
+        for capture in [false, true] {
+            let mut interner = ControlSequenceInterner::new();
+            let mut vm = Vm::new(&mut interner);
+            vm.set_entry_source_path("main.tex");
+            if capture {
+                vm.enable_render_event_capture();
+            }
+            let outcome = vm.run_plain(source);
+            assert_eq!(outcome.output, "XAYTail");
+            assert!(vm.semantic_text.expansion_stack.is_empty());
+            assert!(vm.semantic_text.marker_actions.is_empty());
+            assert!(vm.semantic_text.deferred_expansion_ends.is_empty());
+        }
+    }
+
+    #[test]
+    fn consumed_expansion_end_does_not_own_the_next_batch() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.set_entry_source_path("preamble.sty");
+        vm.enable_render_event_capture();
+        // The inner macro reads a token beyond its wrapper's replacement.
+        vm.run_plain(r"\def\consume#1{}\def\wrapper{\consume}\wrapper\relax");
+        let snapshot = vm.snapshot();
+        let text = &snapshot.semantic_capture.as_ref().unwrap().text;
+        assert!(text.expansion_stack.is_empty());
+        assert!(text.marker_actions.is_empty());
+        drop(vm);
+
+        let mut vm = Vm::try_restore(&mut interner, &snapshot).unwrap();
+        vm.set_entry_source_path("main.tex");
+        vm.enable_render_event_capture();
+        let outcome = vm.run_plain(r"\begin{document}Alpha \def\word{Beta}\word\end{document}");
+        let words = outcome
+            .render_events
+            .iter()
+            .filter_map(|event| {
+                let RenderEvent::Text(text) = &event.event else {
+                    return None;
+                };
+                let ProvenanceSpan::File(span) = &event.meta.source.primary else {
+                    panic!("expected file provenance")
+                };
+                assert_eq!(span.path.as_str(), "main.tex");
+                Some((text.text.as_str(), event.meta.source.expansion_stack.len()))
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(words, [("Alpha", 0), ("Beta", 1)]);
+    }
 
     #[test]
     fn eof_text_slot_claims_adjacent_zero_width_scanner_space() {

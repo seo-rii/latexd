@@ -16543,6 +16543,7 @@ impl<'i> Vm<'i> {
                 self.token_execution_active = true;
                 self.execute_token(token, &mut queue);
                 self.token_execution_active = false;
+                self.requeue_semantic_expansion_ends(&mut queue);
             }
             if self.at_end_document_hooks.is_empty() {
                 break;
@@ -24454,6 +24455,13 @@ impl<'i> Vm<'i> {
         loop {
             self.flush_module_end_markers(queue);
             match queue.front() {
+                Some(QueueItem::Token(token))
+                    if self.token_execution_active
+                        && self.render_event_capture
+                        && self.defer_semantic_expansion_end(token) =>
+                {
+                    queue.pop_front();
+                }
                 Some(QueueItem::Token(_)) => return true,
                 Some(QueueItem::CharacterSource(_)) => {
                     let Some(QueueItem::CharacterSource(mut mouth)) = queue.pop_front() else {

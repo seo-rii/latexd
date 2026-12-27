@@ -21,9 +21,9 @@ use tex_vm::{
 mod segments;
 
 pub const CHECKPOINT_UNSAFE_STATE: &str = "CHECKPOINT_UNSAFE_STATE";
-// Epoch 8 resolves conditional delimiters by meaning, including the repeat alias.
-// Earlier checkpoints can have consumed the rest of a module in an inactive branch.
-pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 8;
+// Epoch 9 keeps expansion-end metadata out of TeX arguments. Earlier snapshots
+// can retain a stale expansion owner and duplicate text across source files.
+pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 9;
 
 const CHECKPOINT_DISK_SCHEMA_VERSION: u32 = 2;
 const SEGMENTED_DISK_SCHEMA_VERSION: u32 = 3;
