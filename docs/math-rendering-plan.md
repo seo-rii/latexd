@@ -786,14 +786,27 @@ multi-stage plan remains open where the following evidence is still missing:
 
 | Review area | Implemented boundary | Remaining exit condition |
 | --- | --- | --- |
-| Phase 0: revision/artifact correctness | Captured inputs, publication and GC guards, internal label/source anchors, external SyncTeX source anchors and stream read tracking | Complete resolver readsets and a frozen external execution environment |
+| Phase 0: revision/artifact correctness | Captured inputs, in-project symlink target and rebinding checks, publication and GC guards, internal label/source anchors, external SyncTeX source anchors and stream read tracking | Complete resolver readsets and a frozen external execution environment |
 | Phase 1: common result and measurement | Native PDF page adapter, deferred export, execution and raster counters, matched Chromium edits on the same multi-page fixture in both modes | Representative latency measurements on a frozen profile and corpus |
-| Phase 2: execution core selection | 22 full-document probes, seven observed clean native PDFs, six fully matching restores and one divergent restore | 20–30 representative successful document pairs, continuation hooks, frozen package/font environment and final engine decision |
-| Phase 3: execution/shipout authority | Executed label anchors and actual display-page authority for aux page numbers | Eliminate authoritative source scanning; execute selected real kernel/class/packages |
-| Phase 4: safe prefix reuse | Shared event segments in memory and on disk, guarded in-memory preambles and measured skipped dispatches | Broader VM state sharing and verified continuation boundaries |
+| Phase 2: execution core selection | 22 full-document probes, seven observed clean native PDFs, six fully matching restores and one divergent restore. New probes check output freshness, page coverage and file effects | 20–30 representative successful document pairs, continuation hooks, frozen package/font environment and final engine decision |
+| Phase 3: execution/shipout authority | Executed label anchors, actual display-page authority for aux page numbers and document-start hooks for class-based documents | Eliminate authoritative source scanning and execute selected real kernel/class/packages |
+| Phase 4: safe prefix reuse | Shared event segments in memory and on disk, guarded in-memory preambles, measured skipped dispatches and hook replay across included-file edits | Broader VM state sharing and verified continuation boundaries |
 | Phase 5: convergence | Clean/incremental mutation oracle and reuse of the converged aux layout | General tail-state, aux and dependency equivalence with measured tail skipping |
-| Phase 6: rendering locality | Bounded raster and tile caches, clipped oversized misses, measured backend pixels and tile reuse across moved pages | Tile-local hashes for partially repainted pages, broader transform coverage and direct display-list rendering |
-| Phase 7: compatibility/operations | Worker isolation/cancellation, bounded corpus extraction, restart recovery | Persistent library session, deployment isolation, representative holdout fidelity and latency gates |
+| Phase 6: rendering locality | Bounded raster and tile caches, clipped oversized misses, measured backend pixels, reuse across moved pages and local reuse on eligible partially repainted internal pages | Broader transform and paint coverage and direct display-list rendering |
+| Phase 7: compatibility/operations | Worker isolation/cancellation, reuse of identical decoded pages and prepared glyph runs, bounded corpus extraction, revision-checked shard aggregation and restart recovery | Persistent library session, deployment isolation, representative holdout fidelity and latency gates |
+
+Checkpoint epoch 10 records pending document-start hooks in the macro table.
+An executed boundary consumes even an empty hook. This preserves late
+registrations in plain VM snapshots that carry no render-event capture state.
+The JHEP3 preview shim uses this boundary for its title, authors and abstract.
+Its default A4 text block uses the driver's default sheet unless a paper size
+is selected. Explicit paper choices affect both layout and the output sheet.
+The shim covers a subset of class behavior.
+
+The [renderer tests](./renderer-session-plan.md) measure reuse on a changed
+page with actual Ghostscript calls. Unsupported paint keeps the page-level
+key. Browser page reuse additionally requires identical serialized data,
+including source locations. Each WASI build still starts a fresh VM.
 
 The aux convergence loop now derives label pages from actual production display
 pages and executed named destinations. VM materialization preserves
