@@ -815,7 +815,34 @@ Repeated loads of the same module keep a single profile event. The replay
 tests retain the NeurIPS class projection through a versioned snapshot.
 ACL 2023 uses two columns with a 6 mm gutter. The A&A and REVTeX reprint
 layouts select their own defaults when a package profile does not override
-them. Document class discovery and other scanner paths still need migration.
+them.
+
+Epoch 12 retires checkpoints from before document class and column commands
+emitted their own events. Executed aliases and forwarded class options reach
+the layout projection. Before page content starts, column commands select
+the initial layout. A later command clears pending floats and starts a fresh
+sheet in the requested configuration. The page sequence shares numbering,
+content occurrence counts and pending destinations across these boundaries.
+Optional full-width opening material and class-specific output routines
+still need separate handling.
+The scanner still handles graphics dependencies and parts of the event stream.
+The built-in anysize shim accepts four expanded absolute margins and rejects
+invalid combinations as a unit. Fixed widths now survive asymmetric margins.
+Specific class defaults cover elsart, the elsarticle journal models and bioinfo.
+They do not implement the full class files.
+
+Serialized input continuations now require readable active sources and a
+successful rebase. Invalid UTF-8 cursors are rejected during fragment replay
+and page checkpoint capture. A caller can rebuild from an earlier prefix.
+These checks do not establish transactional equivalence for all output sinks.
+
+The published viewer preloads a content-addressed gzip asset on supported
+browsers. A worker restart can share the compiled WebAssembly module. The
+raw file remains available for clients without gzip decompression support.
+First paint, error recovery and steady editing require separate measurements.
+The corpus suite also reports ordered page matches based on distinctive
+adjacent word pairs. This helps locate page shifts without changing the
+indexed comparison or its thresholds.
 
 The [renderer tests](./renderer-session-plan.md) measure reuse on a changed
 page with actual Ghostscript calls. Unsupported paint keeps the page-level
