@@ -1516,6 +1516,22 @@ fn insert_unmatched_execution_events(
     forced_execution_ranges: &[ExecutionAuthorityRange],
     executed_event_anchors: &HashMap<EventSequence, VmExecutionAnchor>,
 ) {
+    if unmatched.is_empty() {
+        return;
+    }
+    // A conservative index of every fallback that could be present, including
+    // later insertions. Removing a fallback can only leave a false positive.
+    let mut fallback_starts = HashMap::<Utf8PathBuf, HashSet<u32>>::new();
+    for event in events.iter().chain(&unmatched) {
+        if matches!(event.event, RenderEvent::RawFallback(_)) {
+            for span in provenance_spans(&event.meta.source) {
+                fallback_starts
+                    .entry(span.path.clone())
+                    .or_default()
+                    .insert(span.start_utf8);
+            }
+        }
+    }
     let mut scanner_semantic_ranges = HashMap::<Utf8PathBuf, Vec<(u32, u32)>>::new();
     for event in events.iter().filter(|event| {
         !matches!(event.event, RenderEvent::RawFallback(_))
@@ -1548,6 +1564,7 @@ fn insert_unmatched_execution_events(
         *ranges = merged;
     }
 
+    let mut cursor: Option<(&Utf8Path, u32, usize)> = None;
     let mut index = 0;
     while index < unmatched.len() {
         let Some(anchor) = event_anchor(&unmatched[index]) else {
@@ -1575,12 +1592,10 @@ fn insert_unmatched_execution_events(
         {
             end += 1;
         }
-        let has_scanner_semantics = scanner_semantic_ranges
-            .get(&anchor.0)
-            .is_some_and(|ranges| {
-                let upper = ranges.partition_point(|(start, _)| *start < anchor.2);
-                upper > 0 && ranges[upper - 1].1 > anchor.1
-            });
+        let has_scanner_semantics = scanner_semantic_ranges.get(anchor.0).is_some_and(|ranges| {
+            let upper = ranges.partition_point(|(start, _)| *start < anchor.2);
+            upper > 0 && ranges[upper - 1].1 > anchor.1
+        });
         let forced_execution = unmatched[index..end].iter().any(|event| {
             event_is_in_forced_execution_range(
                 event,
@@ -1588,28 +1603,40 @@ fn insert_unmatched_execution_events(
                 executed_event_anchors.get(&event.meta.sequence),
             )
         });
-        if forced_execution {
+        let remove_at_start = !has_scanner_semantics;
+        if fallback_starts.get(anchor.0).is_some_and(|starts| {
+            forced_execution || (remove_at_start && starts.contains(&anchor.1))
+        }) {
+            let before = events.len();
             events.retain(|event| {
                 !matches!(event.event, RenderEvent::RawFallback(_))
-                    || !event_overlaps_anchor(event, &anchor.0, anchor.1, anchor.2)
+                    || !((forced_execution
+                        && event_overlaps_anchor(event, anchor.0, anchor.1, anchor.2))
+                        || (remove_at_start && event_starts_at(event, anchor.0, anchor.1)))
             });
+            if before != events.len() {
+                cursor = None;
+            }
         }
         if has_scanner_semantics {
             index = end;
             continue;
         }
-        events.retain(|event| {
-            !matches!(event.event, RenderEvent::RawFallback(_))
-                || !event_starts_at(event, &anchor.0, anchor.1)
-        });
-        let insertion = events
+        // Before the previous insertion no event on this path had a start
+        // at or beyond the old anchor. For a later anchor the same prefix
+        // still cannot match. Equal offsets must include the previous insert.
+        let from = cursor
+            .filter(|(path, start, _)| *path == anchor.0 && *start <= anchor.1)
+            .map_or(0, |(_, _, position)| position);
+        let insertion = events[from..]
             .iter()
             .position(|event| {
                 event_anchor(event)
                     .is_some_and(|(path, start, _)| path == anchor.0 && start >= anchor.1)
             })
-            .unwrap_or(events.len());
+            .map_or(events.len(), |offset| from + offset);
         events.splice(insertion..insertion, unmatched[index..end].iter().cloned());
+        cursor = Some((anchor.0, anchor.1, insertion));
         index = end;
     }
 }
@@ -1650,9 +1677,9 @@ fn event_is_in_forced_execution_range(
     })
 }
 
-fn event_anchor(event: &RenderEventEnvelope) -> Option<(Utf8PathBuf, u32, u32)> {
+fn event_anchor(event: &RenderEventEnvelope) -> Option<(&Utf8Path, u32, u32)> {
     match &event.meta.source.primary {
-        ProvenanceSpan::File(span) => Some((span.path.clone(), span.start_utf8, span.end_utf8)),
+        ProvenanceSpan::File(span) => Some((span.path.as_path(), span.start_utf8, span.end_utf8)),
         ProvenanceSpan::Generated(_) => None,
     }
 }
@@ -1789,6 +1816,86 @@ mod tests {
         attach_trailing_scanner_spaces_to_eof_slots(&mut slots, &[trailing_space], &sources);
 
         assert_eq!(slots[0].event_ids, vec![1, 2]);
+    }
+
+    #[test]
+    fn unmatched_insertion_restarts_after_removals_file_changes_and_backtracking() {
+        use tex_render_model::{FallbackReason, RawFallbackEvent};
+
+        let context = |sequence, path: &str, start, end| {
+            EventBuildContext::new(
+                sequence,
+                SourceProvenance::file(Utf8PathBuf::from(path), start, end),
+            )
+        };
+        let text = |sequence, path: &str, start, end| {
+            RenderEventEnvelope::try_from_origin(
+                RenderEvent::Text(TextEvent { text: "x".into() }),
+                context(sequence, path, start, end),
+                EventOrigin::macro_expansion(),
+            )
+            .unwrap()
+        };
+        let fallback = |sequence, start| {
+            RenderEventEnvelope::try_from_origin(
+                RenderEvent::RawFallback(RawFallbackEvent {
+                    source_excerpt: "x".into(),
+                    expanded_text: None,
+                    normalized_visible_text: None,
+                    environment: None,
+                    reason: FallbackReason::UnsupportedEnvironment,
+                    source_hash: None,
+                    full_source_artifact: None,
+                    table_rules: Vec::new(),
+                    table_cell_spans: Vec::new(),
+                    table_columns: Vec::new(),
+                    table_width_spec: None,
+                    truncated: false,
+                }),
+                context(sequence, "a.tex", start, 15),
+                EventOrigin::raw_fallback(),
+            )
+            .unwrap()
+        };
+        let anchor = VmExecutionAnchor {
+            path: "a.tex".into(),
+            continuation_stack: Vec::new(),
+            occurrence: 0,
+        };
+        let range = ExecutionAuthorityRange {
+            path: anchor.path.clone(),
+            start_utf8: 9,
+            end_utf8: 10,
+            execution_anchor: anchor.clone(),
+        };
+        let mut events = vec![
+            text(1, "b.tex", 7, 8),
+            fallback(2, 1),
+            fallback(3, 2),
+            text(4, "a.tex", 20, 21),
+            text(5, "a.tex", 12, 13),
+        ];
+        let unmatched = vec![
+            text(6, "a.tex", 5, 6),
+            text(7, "a.tex", 9, 10), // Removing both fallbacks shifts the insertion point.
+            text(8, "a.tex", 9, 11),
+            text(9, "a.tex", 3, 4),
+            text(10, "b.tex", 6, 7),
+        ];
+        insert_unmatched_execution_events(
+            &mut events,
+            unmatched,
+            &[range],
+            &HashMap::from([(7, anchor)]),
+        );
+
+        assert_eq!(
+            events
+                .iter()
+                .map(|event| event.meta.sequence)
+                .collect::<Vec<_>>(),
+            vec![10, 1, 9, 6, 8, 7, 4, 5]
+        );
     }
 
     #[test]
