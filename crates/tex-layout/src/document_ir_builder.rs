@@ -200,7 +200,9 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
     }
 
     pub fn build(mut self, stream: &RenderEventStream) -> DocumentIr {
+        let mut content_started = false;
         for envelope in &stream.events {
+            content_started |= envelope.event.starts_page_content();
             match &envelope.event {
                 RenderEvent::DocumentClass(event) => {
                     self.document_class = Some(DocumentClassIr {
@@ -210,6 +212,14 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                     });
                 }
                 RenderEvent::SetDocumentLayout(event) => {
+                    if content_started && let Some(kind) = event.column_break() {
+                        self.flush_paragraph();
+                        self.push_block(IrBlock::PageBreak(PageBreakBlock {
+                            kind,
+                            source: envelope.meta.source.clone(),
+                        }));
+                        continue;
+                    }
                     let layout = self
                         .layout
                         .get_or_insert_with(DocumentLayoutIntent::default);

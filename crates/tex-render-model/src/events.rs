@@ -336,6 +336,24 @@ pub enum RenderEvent {
 }
 
 impl RenderEvent {
+    /// Once content has been laid out, a column switch must start a new
+    /// sheet. Opening the document and setting title metadata do not count.
+    pub fn starts_page_content(&self) -> bool {
+        match self {
+            Self::Text(event) => !event.text.trim().is_empty(),
+            Self::DocumentClass(_)
+            | Self::SetDocumentLayout(_)
+            | Self::SetDocumentMetadata(_)
+            | Self::BeginBlock(_)
+            | Self::EndBlock(_)
+            | Self::LabelDefinition(_)
+            | Self::Diagnostic(_)
+            | Self::ParagraphBreak(_)
+            | Self::Space(_) => false,
+            _ => true,
+        }
+    }
+
     pub fn default_mode_hint(&self) -> ModeHint {
         match self {
             Self::Text(_) | Self::Space(_) => ModeHint::Horizontal,
@@ -498,6 +516,29 @@ pub enum PageBreakKind {
     NewPage,
     ClearPage,
     ClearDoublePage,
+    OneColumn,
+    TwoColumn,
+}
+
+impl DocumentLayoutIntent {
+    /// Only a standalone column command forces a page break. A package
+    /// profile may specify columns together with other document defaults.
+    pub fn column_break(&self) -> Option<PageBreakKind> {
+        let count = self.column_count?;
+        if *self
+            != (Self {
+                column_count: Some(count),
+                ..Self::default()
+            })
+        {
+            return None;
+        }
+        match count {
+            1 => Some(PageBreakKind::OneColumn),
+            2 => Some(PageBreakKind::TwoColumn),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

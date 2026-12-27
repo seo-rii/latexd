@@ -257,8 +257,6 @@ pub(crate) enum Primitive {
     ProvidesPackage,
     ProvidesClass,
     DocumentClass,
-    OneColumn,
-    TwoColumn,
     SetPageMargins,
     LoadClass,
     LoadClassWithOptions,

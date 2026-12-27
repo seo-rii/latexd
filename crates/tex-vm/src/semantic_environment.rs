@@ -318,7 +318,9 @@ impl Vm<'_> {
 
         insert_unmatched_environment_events(&mut reconciled, executed);
         let mut document_class_index = None;
+        let mut content_started = false;
         for event_index in 0..reconciled.len() {
+            content_started |= reconciled[event_index].event.starts_page_content();
             match &reconciled[event_index].event {
                 RenderEvent::DocumentClass(_) if document_class_index.is_none() => {
                     document_class_index = Some(event_index);
@@ -332,11 +334,11 @@ impl Vm<'_> {
 
                     let projection = if layout.profile.as_deref() == Some("neurips_2019") {
                         Some(Projection::FontSize("10pt"))
-                    } else if scanner_column_layout_ids
-                        .contains(&reconciled[event_index].meta.sequence)
-                        || (layout.profile.is_none()
-                            && layout.column_count.is_some()
-                            && !scanner_ids.contains(&reconciled[event_index].meta.sequence))
+                    } else if !content_started
+                        && (scanner_column_layout_ids
+                            .contains(&reconciled[event_index].meta.sequence)
+                            || (layout.column_break().is_some()
+                                && !scanner_ids.contains(&reconciled[event_index].meta.sequence)))
                     {
                         match layout.column_count {
                             Some(1) => Some(Projection::Columns("onecolumn")),

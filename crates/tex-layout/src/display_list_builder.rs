@@ -969,8 +969,78 @@ fn build_logical_container(
 
 pub fn build_page_display_lists(
     document_ir: &DocumentIr,
-    options: PageDisplayListOptions,
+    mut options: PageDisplayListOptions,
 ) -> Vec<PageDisplayList> {
+    let mut state = PageSequence {
+        pages: Vec::new(),
+        pending_labels: document_ir.labels.clone(),
+        occurrences: std::collections::BTreeMap::new(),
+    };
+    state.pending_labels.sort_by(|left, right| {
+        match (&left.source.primary, &right.source.primary) {
+            (ProvenanceSpan::File(left), ProvenanceSpan::File(right)) => left
+                .path
+                .cmp(&right.path)
+                .then(left.start_utf8.cmp(&right.start_utf8)),
+            (ProvenanceSpan::File(_), ProvenanceSpan::Generated(_)) => std::cmp::Ordering::Less,
+            (ProvenanceSpan::Generated(_), ProvenanceSpan::File(_)) => std::cmp::Ordering::Greater,
+            (ProvenanceSpan::Generated(left), ProvenanceSpan::Generated(right)) => {
+                left.stable_id.cmp(&right.stable_id)
+            }
+        }
+    });
+    // Switching columns clears floats and changes the line measure, but
+    // keeps the class text block, numbering, destinations and page identity.
+    let text_width = fixed_text_width_pt(document_ir, options.column_count.max(1))
+        .unwrap_or_else(|| (options.page_width_pt - options.margin_left_pt * 2.0).max(1.0));
+    let mut start = 0;
+    for (index, block) in document_ir.blocks.iter().enumerate() {
+        let IrBlock::PageBreak(boundary) = block else {
+            continue;
+        };
+        let columns = match boundary.kind {
+            PageBreakKind::OneColumn => 1,
+            PageBreakKind::TwoColumn => 2,
+            _ => continue,
+        };
+        if start < index {
+            layout_column_run(
+                document_ir,
+                &document_ir.blocks[start..index],
+                options.clone(),
+                text_width,
+                Some(&boundary.source),
+                &mut state,
+            );
+        }
+        options.column_count = columns;
+        start = index + 1;
+    }
+    layout_column_run(
+        document_ir,
+        &document_ir.blocks[start..],
+        options,
+        text_width,
+        None,
+        &mut state,
+    );
+    state.pages
+}
+
+struct PageSequence {
+    pages: Vec<PageDisplayList>,
+    pending_labels: Vec<tex_render_model::LabelDefinitionIr>,
+    occurrences: std::collections::BTreeMap<String, usize>,
+}
+
+fn layout_column_run(
+    document_ir: &DocumentIr,
+    blocks: &[IrBlock],
+    options: PageDisplayListOptions,
+    page_content_width_pt: f32,
+    boundary: Option<&SourceProvenance>,
+    state: &mut PageSequence,
+) {
     let (width_pt, height_pt) = options.output_media(document_ir);
     let mut page_hash_seed = format!("options:{options:?}:font-metrics:basic-v1");
     if (width_pt, height_pt) != (options.page_width_pt, options.page_height_pt) {
@@ -1015,8 +1085,6 @@ pub fn build_page_display_lists(
     } else {
         0.0
     };
-    let page_content_width_pt = fixed_text_width_pt(document_ir, column_count)
-        .unwrap_or_else(|| (options.page_width_pt - options.margin_left_pt * 2.0).max(1.0));
     let total_column_gap_pt = column_gap_pt * column_count.saturating_sub(1) as f32;
     let column_width_pt =
         ((page_content_width_pt - total_column_gap_pt).max(1.0) / column_count as f32).max(1.0);
@@ -1289,7 +1357,7 @@ pub fn build_page_display_lists(
     };
 
     let mut logical_items = Vec::new();
-    for (block_index, block) in document_ir.blocks.iter().enumerate() {
+    for (block_index, block) in blocks.iter().enumerate() {
         match block {
             IrBlock::TitleBlock(block) => {
                 if let Some(title) = &block.title {
@@ -1786,10 +1854,10 @@ pub fn build_page_display_lists(
                 }));
             }
             IrBlock::Paragraph(block) => {
-                let follows_heading = block_index > 0
-                    && matches!(document_ir.blocks[block_index - 1], IrBlock::Heading(_));
-                let follows_display_math = block_index > 0
-                    && matches!(document_ir.blocks[block_index - 1], IrBlock::DisplayMath(_));
+                let follows_heading =
+                    block_index > 0 && matches!(blocks[block_index - 1], IrBlock::Heading(_));
+                let follows_display_math =
+                    block_index > 0 && matches!(blocks[block_index - 1], IrBlock::DisplayMath(_));
                 logical_items.push(LogicalItem::Text(LogicalTextRun {
                     segments: inline_segments(&block.content),
                     source: block.source.clone(),
@@ -1907,7 +1975,7 @@ pub fn build_page_display_lists(
                         let item_baseline_delta_pt =
                             (options.line_height_pt + top_sep_tex_pt) * TEX_POINT_TO_PDF_POINT;
                         let gap_before_tex_pt = if block_index > 0
-                            && matches!(document_ir.blocks[block_index - 1], IrBlock::List(_))
+                            && matches!(blocks[block_index - 1], IrBlock::List(_))
                         {
                             partop_sep_tex_pt
                         } else {
@@ -3095,8 +3163,7 @@ pub fn build_page_display_lists(
     }
     let logical_items = grouped_logical_items;
 
-    let author_notes = document_ir
-        .blocks
+    let author_notes = blocks
         .iter()
         .find_map(|block| match block {
             IrBlock::TitleBlock(block) => Some(
@@ -3204,22 +3271,9 @@ pub fn build_page_display_lists(
             },
         );
     }
-    let mut pages = Vec::new();
-    let mut pending_labels = document_ir.labels.clone();
-    pending_labels.sort_by(
-        |left, right| match (&left.source.primary, &right.source.primary) {
-            (ProvenanceSpan::File(left), ProvenanceSpan::File(right)) => left
-                .path
-                .cmp(&right.path)
-                .then(left.start_utf8.cmp(&right.start_utf8)),
-            (ProvenanceSpan::File(_), ProvenanceSpan::Generated(_)) => std::cmp::Ordering::Less,
-            (ProvenanceSpan::Generated(_), ProvenanceSpan::File(_)) => std::cmp::Ordering::Greater,
-            (ProvenanceSpan::Generated(left), ProvenanceSpan::Generated(right)) => {
-                left.stable_id.cmp(&right.stable_id)
-            }
-        },
-    );
-    let mut page_content_occurrences = std::collections::BTreeMap::<String, usize>::new();
+    let mut pages = std::mem::take(&mut state.pages);
+    let pending_labels = &mut state.pending_labels;
+    let page_content_occurrences = &mut state.occurrences;
     let mut finish_page = |pages: &mut Vec<PageDisplayList>, mut pending: PendingPage| {
         if uses_nips_2014_metrics && pages.is_empty() {
             let note_font_size_pt = 8.9664;
@@ -3607,8 +3661,7 @@ pub fn build_page_display_lists(
         ])
     };
     let mut pending = new_pending_page();
-    let has_title_block = document_ir
-        .blocks
+    let has_title_block = blocks
         .iter()
         .any(|block| matches!(block, IrBlock::TitleBlock(_)));
     if has_title_block {
@@ -5593,8 +5646,17 @@ pub fn build_page_display_lists(
             y = column_start_ys[0];
         }
     }
+    if let Some(source) = boundary {
+        let x = options.margin_left_pt + column_index as f32 * (column_width_pt + column_gap_pt);
+        emit_due_destinations(source, Point { x, y }, &mut pending);
+    }
     drop(emit_due_destinations);
-    for label in pending_labels.drain(..) {
+    let remaining = if boundary.is_none() {
+        pending_labels.len()
+    } else {
+        0
+    };
+    for label in pending_labels.drain(..remaining) {
         record_source_spans(&label.source, &mut pending.source_spans);
         pending.hash_input.push('\u{1f}');
         pending.hash_input.push_str("dest:");
@@ -5611,7 +5673,7 @@ pub fn build_page_display_lists(
         }));
     }
 
-    if pending.ops.is_empty() && pages.is_empty() {
+    if pending.ops.is_empty() && pages.is_empty() && boundary.is_none() {
         pending.text = String::new();
         pending.hash_input = format!("options:{options:?}:font-metrics:basic-v1");
         finish_page(&mut pages, pending);
@@ -5619,7 +5681,7 @@ pub fn build_page_display_lists(
         finish_page(&mut pages, pending);
     }
 
-    pages
+    state.pages = pages;
 }
 
 #[cfg(test)]

@@ -17890,6 +17890,22 @@ impl<'i> Vm<'i> {
                 }
                 self.capture_executed_line_break(source_offset_utf8, invocation_end_utf8);
             }
+            Primitive::PageBreak(kind @ (PageBreakKind::OneColumn | PageBreakKind::TwoColumn)) => {
+                let two = kind == PageBreakKind::TwoColumn;
+                self.emit_executed_layout_event(
+                    RenderEvent::SetDocumentLayout(DocumentLayoutIntent {
+                        column_count: Some(if two { 2 } else { 1 }),
+                        ..DocumentLayoutIntent::default()
+                    }),
+                    source_offset_utf8,
+                    source_end_utf8,
+                );
+                if two && let Some(content) = self.read_optional_bracket_tokens(queue) {
+                    for token in content.into_iter().rev() {
+                        self.push_token_front(queue, token);
+                    }
+                }
+            }
             Primitive::PageBreak(kind) => {
                 self.capture_executed_page_break(kind, source_offset_utf8, source_end_utf8);
             }
@@ -20321,22 +20337,6 @@ impl<'i> Vm<'i> {
                             self.provided_classes.insert(module_path, version);
                         }
                         _ => unreachable!(),
-                    }
-                }
-            }
-            Primitive::OneColumn | Primitive::TwoColumn => {
-                let two = primitive == Primitive::TwoColumn;
-                self.emit_executed_layout_event(
-                    RenderEvent::SetDocumentLayout(DocumentLayoutIntent {
-                        column_count: Some(if two { 2 } else { 1 }),
-                        ..DocumentLayoutIntent::default()
-                    }),
-                    source_offset_utf8,
-                    source_end_utf8,
-                );
-                if two && let Some(content) = self.read_optional_bracket_tokens(queue) {
-                    for token in content.into_iter().rev() {
-                        self.push_token_front(queue, token);
                     }
                 }
             }
@@ -28065,8 +28065,8 @@ fn builtin_primitive(name: &str) -> Option<Primitive> {
         "ProvidesPackage" => Some(Primitive::ProvidesPackage),
         "ProvidesClass" => Some(Primitive::ProvidesClass),
         "documentclass" => Some(Primitive::DocumentClass),
-        "onecolumn" => Some(Primitive::OneColumn),
-        "twocolumn" => Some(Primitive::TwoColumn),
+        "onecolumn" => Some(Primitive::PageBreak(PageBreakKind::OneColumn)),
+        "twocolumn" => Some(Primitive::PageBreak(PageBreakKind::TwoColumn)),
         "latexdsetpagemargins" => Some(Primitive::SetPageMargins),
         "LoadClass" => Some(Primitive::LoadClass),
         "LoadClassWithOptions" => Some(Primitive::LoadClassWithOptions),
@@ -28490,6 +28490,8 @@ fn primitive_name(primitive: Primitive) -> &'static str {
         Primitive::PageBreak(PageBreakKind::NewPage) => "newpage",
         Primitive::PageBreak(PageBreakKind::ClearPage) => "clearpage",
         Primitive::PageBreak(PageBreakKind::ClearDoublePage) => "cleardoublepage",
+        Primitive::PageBreak(PageBreakKind::OneColumn) => "onecolumn",
+        Primitive::PageBreak(PageBreakKind::TwoColumn) => "twocolumn",
         Primitive::Footnote(FootnoteCommandKind::Footnote) => "footnote",
         Primitive::Footnote(FootnoteCommandKind::FootnoteText) => "footnotetext",
         Primitive::Footnote(FootnoteCommandKind::TableFootnote) => "tablefootnote",
@@ -28605,8 +28607,6 @@ fn primitive_name(primitive: Primitive) -> &'static str {
         Primitive::ProvidesPackage => "ProvidesPackage",
         Primitive::ProvidesClass => "ProvidesClass",
         Primitive::DocumentClass => "documentclass",
-        Primitive::OneColumn => "onecolumn",
-        Primitive::TwoColumn => "twocolumn",
         Primitive::SetPageMargins => "latexdsetpagemargins",
         Primitive::LoadClass => "LoadClass",
         Primitive::LoadClassWithOptions => "LoadClassWithOptions",
