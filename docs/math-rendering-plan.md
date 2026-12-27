@@ -789,7 +789,7 @@ multi-stage plan remains open where the following evidence is still missing:
 | Phase 0: revision/artifact correctness | Captured inputs, in-project symlink target and rebinding checks, publication and GC guards, internal label/source anchors, external SyncTeX source anchors and stream read tracking | Complete resolver readsets and a frozen external execution environment |
 | Phase 1: common result and measurement | Native PDF page adapter, deferred export, execution and raster counters, matched Chromium edits on the same multi-page fixture in both modes | Representative latency measurements on a frozen profile and corpus |
 | Phase 2: execution core selection | 22 full-document probes, seven observed clean native PDFs, six fully matching restores and one divergent restore. New probes check output freshness, page coverage and file effects | 20–30 representative successful document pairs, continuation hooks, frozen package/font environment and final engine decision |
-| Phase 3: execution/shipout authority | Executed label anchors, actual display-page authority for aux page numbers and document-start hooks for class-based documents | Eliminate authoritative source scanning and execute selected real kernel/class/packages |
+| Phase 3: execution/shipout authority | Executed label anchors, actual display-page authority for aux page numbers, document-start hooks, package layout requests and section/equation steps | Eliminate authoritative source scanning and execute selected real kernel/class/packages |
 | Phase 4: safe prefix reuse | Shared event segments in memory and on disk, guarded in-memory preambles, measured skipped dispatches and hook replay across included-file edits | Broader VM state sharing and verified continuation boundaries |
 | Phase 5: convergence | Clean/incremental mutation oracle and reuse of the converged aux layout | General tail-state, aux and dependency equivalence with measured tail skipping |
 | Phase 6: rendering locality | Bounded raster and tile caches, clipped oversized misses, measured backend pixels, reuse across moved pages and local reuse on eligible partially repainted internal pages | Broader transform and paint coverage and direct display-list rendering |
@@ -802,6 +802,20 @@ The JHEP3 preview shim uses this boundary for its title, authors and abstract.
 Its default A4 text block uses the driver's default sheet unless a paper size
 is selected. Explicit paper choices affect both layout and the output sheet.
 The shim covers a subset of class behavior.
+
+Epoch 11 invalidates preambles without the built-in article counter registers.
+Native and browser paths now step section and equation counters at executed,
+unstarred boundaries. Explicit steps and these boundaries share child resets.
+Tests check skipped branches, custom formats and restored counters. This
+does not cover every AMS alignment, tag, or automatic float counter.
+
+Known package layout profiles now originate at an executed package request.
+An alias or a macro can issue the request. An inactive branch cannot.
+Repeated loads of the same module keep a single profile event. The replay
+tests retain the NeurIPS class projection through a versioned snapshot.
+ACL 2023 uses two columns with a 6 mm gutter. The A&A and REVTeX reprint
+layouts select their own defaults when a package profile does not override
+them. Document class discovery and other scanner paths still need migration.
 
 The [renderer tests](./renderer-session-plan.md) measure reuse on a changed
 page with actual Ghostscript calls. Unsupported paint keeps the page-level

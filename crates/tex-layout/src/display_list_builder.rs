@@ -128,6 +128,31 @@ impl Default for PageDisplayListOptions {
 
 const A4_PAPER_PT: (f32, f32) = (595.276, 841.89);
 
+fn class_file_stem(lowercase_name: &str) -> &str {
+    let name = lowercase_name
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or_default();
+    name.strip_suffix(".cls").unwrap_or(name)
+}
+
+fn aa_text_width_pt(document: &DocumentIr) -> Option<f32> {
+    let class = document.document_class.as_ref()?;
+    if class_file_stem(&class.name.trim().to_ascii_lowercase()) != "aa"
+        || document
+            .layout
+            .as_ref()
+            .is_some_and(|layout| layout.profile.is_some() || layout.text_width_pt_milli.is_some())
+    {
+        return None;
+    }
+    let referee = class
+        .options
+        .iter()
+        .any(|option| option.trim().eq_ignore_ascii_case("referee"));
+    Some(184.0 * 72.0 / 25.4 * if referee { 0.75 } else { 1.0 })
+}
+
 fn is_jhep_class(name: &str) -> bool {
     let name = name.trim().rsplit(['/', '\\']).next().unwrap_or_default();
     name.eq_ignore_ascii_case("JHEP3") || name.eq_ignore_ascii_case("JHEP3.cls")
@@ -230,15 +255,20 @@ impl PageDisplayListOptions {
                 }
                 _ => {}
             }
-            let explicitly_one_column = document_class
-                .options
-                .iter()
-                .any(|option| option.trim().eq_ignore_ascii_case("onecolumn"));
-            let explicitly_two_column = document_class
-                .options
-                .iter()
-                .any(|option| option.trim().eq_ignore_ascii_case("twocolumn"));
-            let class_defaults_to_two_columns = matches!(class_name.as_str(), "ieeetran");
+            let has_option = |name: &str| {
+                document_class
+                    .options
+                    .iter()
+                    .any(|option| option.trim().eq_ignore_ascii_case(name))
+            };
+            let explicitly_one_column = has_option("onecolumn");
+            let explicitly_two_column = has_option("twocolumn");
+            let class_stem = class_file_stem(&class_name);
+            let revtex_reprint = matches!(class_stem, "revtex4" | "revtex4-1" | "revtex4-2")
+                && !has_package_layout_profile
+                && has_option("reprint")
+                && !has_option("preprint");
+            let class_defaults_to_two_columns = class_name == "ieeetran" || revtex_reprint;
             let uses_two_columns =
                 !explicitly_one_column && (explicitly_two_column || class_defaults_to_two_columns);
             if class_name == "article" && !has_package_layout_profile {
@@ -322,6 +352,37 @@ impl PageDisplayListOptions {
                 options.show_page_numbers = true;
                 options.page_number_font_size_pt = options.body_font_size_pt;
                 options.page_number_offset_pt = foot_skip_tex_pt * TEX_POINT_TO_PDF_POINT;
+            } else if class_stem == "aa" && !has_package_layout_profile {
+                // Astronomy & Astrophysics specifies a fixed text area with
+                // asymmetric side margins. Its paper options use declaration order.
+                const PT: f32 = 72.0 / 72.27;
+                (options.page_width_pt, options.page_height_pt) = if has_option("legalpaper") {
+                    (612.0, 1008.0)
+                } else if has_option("letterpaper") {
+                    (612.0, 792.0)
+                } else {
+                    A4_PAPER_PT
+                };
+                let referee = has_option("referee");
+                let (font, leading, indent, top_skip) = match requested_font_size_pt {
+                    Some(11.0) => (10.95, 13.6, 17.0, 11.0),
+                    Some(12.0) => (12.0, 14.5, 18.0, 12.0),
+                    _ => (10.0, 11.0, 15.0, 10.0),
+                };
+                let text_top = 72.0 + (-40.0 + 12.0 + 12.0) * PT;
+                options.margin_left_pt = 72.0 - 30.0 * PT;
+                options.margin_top_pt = text_top + top_skip * PT;
+                options.margin_bottom_pt = options.page_height_pt - text_top - 705.0 * PT;
+                options.column_count = if explicitly_one_column || referee {
+                    1
+                } else {
+                    2
+                };
+                options.column_gap_pt = 12.0 * PT;
+                options.body_font_size_pt = font * PT;
+                options.line_height_pt = leading * PT * if referee { 1.5 } else { 1.0 };
+                options.paragraph_first_line_indent_pt = indent * PT;
+                options.paragraph_gap_pt = Some(0.0);
             } else if is_jhep_class(&class_name) && !has_package_layout_profile {
                 // JHEP3 defaults to A4 and 11pt, with a centred 72% text
                 // column. Round the text height down to whole stretched
@@ -871,6 +932,8 @@ pub fn build_page_display_lists(
     let page_content_width_pt = if uses_standard_article_metrics && column_count == 1 {
         const TEX_POINT_TO_PDF_POINT: f32 = 72.0 / 72.27;
         345.0 * TEX_POINT_TO_PDF_POINT
+    } else if let Some(width) = aa_text_width_pt(document_ir) {
+        width
     } else {
         (options.page_width_pt - options.margin_left_pt * 2.0).max(1.0)
     };
@@ -9539,6 +9602,80 @@ mod tests {
             .collect::<String>();
 
         assert_eq!(text, "1 Intro");
+    }
+
+    fn journal_document(class: &str, args: &[&str]) -> DocumentIr {
+        DocumentIr::with_document_class_and_labels(
+            Vec::new(),
+            Some(DocumentClassIr {
+                name: class.into(),
+                options: args.iter().map(|option| option.to_string()).collect(),
+                source: SourceProvenance::file("main.tex", 0, 20),
+            }),
+            Vec::new(),
+        )
+    }
+
+    #[test]
+    fn aa_journal_uses_a4_and_fixed_text_area_with_column_and_paper_overrides() {
+        let document = journal_document("aa", &[]);
+        let page = PageDisplayListOptions::for_document_ir(&document);
+        assert_eq!(page.output_media(&document), A4_PAPER_PT);
+        assert_eq!(page.column_count, 2);
+        assert!((super::aa_text_width_pt(&document).unwrap() - 521.575).abs() < 0.01);
+        assert!((page.margin_left_pt - 42.112).abs() < 0.01);
+        assert!((page.margin_top_pt - 66.022).abs() < 0.01);
+        assert!((page.column_gap_pt - 11.955).abs() < 0.01);
+        assert!((page.line_height_pt - 10.959).abs() < 0.01);
+        assert!((page.page_height_pt - page.margin_bottom_pt - 758.426).abs() < 0.01);
+
+        let letter = journal_document("styles/AA.cls", &["letterpaper", "onecolumn", "twocolumn"]);
+        let options = PageDisplayListOptions::for_document_ir(&letter);
+        assert_eq!(options.output_media(&letter), (612.0, 792.0));
+        assert_eq!(options.column_count, 1);
+        assert_eq!(
+            super::aa_text_width_pt(&letter),
+            super::aa_text_width_pt(&document)
+        );
+
+        let referee = journal_document("aa", &["referee"]);
+        let options = PageDisplayListOptions::for_document_ir(&referee);
+        assert_eq!(options.column_count, 1);
+        assert_eq!(options.line_height_pt, 1.5 * page.line_height_pt);
+        assert!((super::aa_text_width_pt(&referee).unwrap() - 391.181).abs() < 0.01);
+    }
+
+    #[test]
+    fn revtex_reprint_selects_two_columns_only_for_supported_journal_classes() {
+        let columns = |class, args: &[&str]| {
+            PageDisplayListOptions::for_document_ir(&journal_document(class, args)).column_count
+        };
+        for name in ["revtex4", "revtex4-1", "revtex4-2", "styles/REVTeX4-2.cls"] {
+            assert_eq!(columns(name, &["aps", "reprint"]), 2);
+            assert_eq!(columns(name, &["reprint", "onecolumn"]), 1);
+            assert_eq!(columns(name, &["preprint", "reprint"]), 1);
+            assert_eq!(columns(name, &[]), 1);
+        }
+        for name in ["article", "revtex", "revtex4-3", "custom"] {
+            assert_eq!(columns(name, &["reprint"]), 1);
+        }
+    }
+
+    #[test]
+    fn journal_class_defaults_defer_to_package_layout_profiles() {
+        for name in ["aa", "revtex4-2"] {
+            let mut document = journal_document(name, &["reprint"]);
+            document.layout = Some(DocumentLayoutIntent {
+                profile: Some("custom".into()),
+                text_width_pt_milli: Some(400_000),
+                ..DocumentLayoutIntent::default()
+            });
+            let page = PageDisplayListOptions::for_document_ir(&document);
+            assert_eq!(page.output_media(&document), (612.0, 792.0));
+            assert_eq!(page.column_count, 1);
+            assert_eq!(page.margin_left_pt, 106.0);
+            assert_eq!(super::aa_text_width_pt(&document), None);
+        }
     }
 
     #[test]
