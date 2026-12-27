@@ -751,7 +751,11 @@ pub fn capture_page_checkpoints(
                 world.root.join(&checkpoint.resume_path)
             )
         })?;
-    let resume_offset = align_char_boundary(&resume_source, checkpoint.source_offset_utf8 as usize);
+    let resume_offset = checked_replay_offset(
+        &checkpoint.resume_path,
+        &resume_source,
+        checkpoint.source_offset_utf8,
+    )?;
     replay_frames.push((checkpoint.resume_path.clone(), resume_source, resume_offset));
     for frame in &checkpoint.continuation_stack {
         let source = read_tex_source_lossy(&world.root.join(&frame.path)).with_context(|| {
@@ -760,7 +764,7 @@ pub fn capture_page_checkpoints(
                 world.root.join(&frame.path)
             )
         })?;
-        let offset = align_char_boundary(&source, frame.source_offset_utf8 as usize);
+        let offset = checked_replay_offset(&frame.path, &source, frame.source_offset_utf8)?;
         replay_frames.push((frame.path.clone(), source, offset));
     }
     let mut checkpoints = Vec::with_capacity(page_metadata.len());
@@ -1228,54 +1232,37 @@ pub fn run_project_from_checkpoint_with_mounts(
         source_offset_utf8: checkpoint.source_offset_utf8,
     });
     replay_frames.extend(checkpoint.continuation_stack.clone());
-    let current_continuation_sources =
-        checkpoint
-            .snapshot
-            .input_continuation
-            .as_ref()
-            .and_then(|continuation| {
-                continuation
-                    .source_stack
-                    .iter()
-                    .rev()
-                    .map(|frame| {
-                        if frame.path == toplevel {
-                            return Some(source[body_start..].to_string());
-                        }
-                        if let Some(source) = mounted_files.get(&frame.path) {
-                            return Some(source.clone());
-                        }
-                        read_tex_source_lossy(&world.root.join(&frame.path)).ok()
-                    })
-                    .collect::<Option<Vec<_>>>()
-            });
-    let continuation_is_restorable = checkpoint
+    if let Some(continuation) = checkpoint
         .snapshot
         .input_continuation
         .as_ref()
-        .is_some_and(|continuation| continuation.is_restorable());
-    if continuation_is_restorable
-        && current_continuation_sources
-            .as_ref()
-            .is_some_and(|sources| {
-                !vm.can_rebase_render_recovery_sources(sources.iter().map(String::as_str))
-            })
+        .filter(|continuation| continuation.is_restorable())
     {
-        bail!(
-            "checkpoint scanner lookahead depends on changed active input; rebuild from a safe prefix"
-        );
-    }
-    let can_resume_serialized_input = continuation_is_restorable
-        && current_continuation_sources
-            .as_ref()
-            .is_some_and(|sources| {
-                vm.rebase_restored_input_sources(sources.iter().map(String::as_str))
+        // Plain source fragments cannot reconstruct pending macro tokens or
+        // scanner state if any active input fails to load or rebase.
+        let mut sources = Vec::with_capacity(continuation.source_stack.len());
+        for frame in continuation.source_stack.iter().rev() {
+            sources.push(if frame.path == toplevel {
+                source[body_start..].to_owned()
+            } else if let Some(mounted) = mounted_files.get(&frame.path) {
+                mounted.clone()
+            } else {
+                read_tex_source_lossy(&world.root.join(&frame.path))
+                    .with_context(|| format!("failed to read checkpoint input {}", frame.path))?
             });
-    if can_resume_serialized_input {
+        }
+        if !vm.can_rebase_render_recovery_sources(sources.iter().map(String::as_str)) {
+            bail!(
+                "checkpoint scanner lookahead depends on changed active input; rebuild from a safe prefix"
+            );
+        }
+        if !vm.rebase_restored_input_sources(sources.iter().map(String::as_str)) {
+            bail!("cannot rebase checkpoint input; rebuild from a safe prefix");
+        }
         let output_prefix_len = output.len() as u32;
         let outcome = vm
             .resume_continuation()
-            .expect("validated input continuation must be restorable");
+            .context("cannot resume checkpoint input; rebuild from a safe prefix")?;
         output.push_str(&outcome.output);
         let already_absolute_through_event_id =
             max_render_event_id(&render_events).max(restored_event_max);
@@ -1335,7 +1322,8 @@ pub fn run_project_from_checkpoint_with_mounts(
                 read_tex_source_lossy(&source_path)
                     .with_context(|| format!("failed to read replay source {source_path}"))?
             };
-            let start_offset = align_char_boundary(&source, frame.source_offset_utf8 as usize);
+            let start_offset =
+                checked_replay_offset(&frame.path, &source, frame.source_offset_utf8)?;
             vm.set_execution_source_path(frame.path.clone());
             let output_prefix_len = output.len() as u32;
             let outcome = vm.run_plain(&source[start_offset..]);
@@ -1960,6 +1948,15 @@ fn document_body_start(source: &str) -> usize {
         .find(r"\begin{document}")
         .map(|offset| offset + r"\begin{document}".len())
         .unwrap_or(0)
+}
+
+// A page span is an approximate target, but a checkpoint cursor is exact.
+// Rounding it can replay already executed tokens or skip the edited suffix.
+fn checked_replay_offset(path: &camino::Utf8Path, source: &str, offset: u32) -> Result<usize> {
+    if !source.is_char_boundary(offset as usize) {
+        bail!("invalid checkpoint byte offset {offset} in {path}; rebuild from a safe prefix");
+    }
+    Ok(offset as usize)
 }
 
 fn align_char_boundary(source: &str, requested_offset: usize) -> usize {
@@ -3863,6 +3860,94 @@ Following text.
                 path: Utf8PathBuf::from("main.tex"),
                 source_offset_utf8: main_source.find(" suffix").expect("main suffix offset") as u32,
             }]
+        );
+    }
+
+    #[test]
+    fn fragment_replay_and_page_capture_require_exact_source_cursors() {
+        let directory = tempdir().unwrap();
+        let root = Utf8PathBuf::from_path_buf(directory.path().to_owned()).unwrap();
+        let preamble = r"\begin{document}";
+        fs::write(root.join("main.tex"), format!("{preamble}A")).unwrap();
+        let world = ProjectWorld::load(root.clone()).unwrap();
+        let (_, mut checkpoint) =
+            run_project_from_base_snapshot(&world, &compile_mini_kernel_snapshot()).unwrap();
+        assert!(checkpoint.snapshot.input_continuation.is_none());
+        assert_eq!(checkpoint.source_offset_utf8 as usize, preamble.len());
+        for suffix in ["B", ""] {
+            let mounts = BTreeMap::from([("main.tex".into(), format!("{preamble}{suffix}"))]);
+            let replay =
+                super::run_project_from_checkpoint_with_mounts(&world, &checkpoint, "", &mounts)
+                    .unwrap();
+            assert_eq!(replay.output, suffix);
+        }
+        for invalid in [
+            String::new(),
+            format!("{}é", &preamble[..preamble.len() - 1]),
+        ] {
+            let mounts = BTreeMap::from([("main.tex".into(), invalid.clone())]);
+            let error =
+                super::run_project_from_checkpoint_with_mounts(&world, &checkpoint, "", &mounts)
+                    .unwrap_err();
+            assert!(error.to_string().contains("invalid checkpoint byte offset"));
+            fs::write(root.join("main.tex"), invalid).unwrap();
+            let error = capture_page_checkpoints(&world, &checkpoint, 0, &[], &[]).unwrap_err();
+            assert!(error.to_string().contains("invalid checkpoint byte offset"));
+        }
+
+        fs::write(root.join("main.tex"), preamble).unwrap();
+        fs::write(root.join("parent.tex"), "é").unwrap();
+        checkpoint.continuation_stack.push(VmReplayFrame {
+            path: "parent.tex".into(),
+            source_offset_utf8: 1,
+        });
+        let replay_error = run_project_from_checkpoint(&world, &checkpoint, "").unwrap_err();
+        let capture_error = capture_page_checkpoints(&world, &checkpoint, 0, &[], &[]).unwrap_err();
+        for error in [replay_error, capture_error] {
+            assert!(error.to_string().contains("byte offset 1 in parent.tex"));
+        }
+    }
+
+    #[test]
+    fn serialized_replay_cannot_drop_missing_or_unrebasable_active_inputs() {
+        let directory = tempdir().unwrap();
+        let root = Utf8PathBuf::from_path_buf(directory.path().to_owned()).unwrap();
+        let source = r"A\input{parent}Z";
+        fs::write(root.join("main.tex"), source).unwrap();
+        let world = ProjectWorld::load(root).unwrap();
+        // Without scanner lookahead, the Mouth cursor still has to rebase.
+        let mut interner = tex_tokens::ControlSequenceInterner::new();
+        let mut vm = tex_vm::Vm::new(&mut interner);
+        vm.set_entry_source_path("main.tex");
+        vm.mount_file("parent.tex", r"B\input{child}C");
+        vm.mount_file("child.tex", "D");
+        let full = vm.run_plain(source);
+        let exit = full
+            .module_checkpoints
+            .iter()
+            .find(|c| {
+                c.kind == VmModuleCheckpointKind::Exit && c.module_path.as_str() == "child.tex"
+            })
+            .unwrap();
+        let checkpoint = super::ProjectReplayCheckpoint {
+            output_offset_utf8: exit.output_start_utf8,
+            snapshot: exit.snapshot.clone(),
+            resume_path: exit.resume_path.clone().unwrap(),
+            source_offset_utf8: exit.source_offset_utf8,
+            continuation_stack: exit.continuation_stack.clone(),
+            render_event_prefix: Default::default(),
+        };
+        let prefix = &full.output[..exit.output_start_utf8 as usize];
+        let missing = run_project_from_checkpoint(&world, &checkpoint, prefix).unwrap_err();
+        assert!(missing.to_string().contains("checkpoint input parent.tex"));
+        let mounts = BTreeMap::from([("parent.tex".into(), "X".repeat(24))]);
+        let changed =
+            super::run_project_from_checkpoint_with_mounts(&world, &checkpoint, prefix, &mounts)
+                .unwrap_err();
+        assert!(
+            changed
+                .to_string()
+                .contains("cannot rebase checkpoint input")
         );
     }
 
