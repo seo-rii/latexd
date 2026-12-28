@@ -379,9 +379,10 @@ impl Engine {
         let link = self.pdf.open_links[k];
         let margin = self.dimen_par(PDF_LINK_MARGIN_CODE);
         let raw = self.rectangle_of(link.size, outer, margin);
-        let Some(&Spec::Link { object, .. }) = self.pdf.specs.get(link.spec) else {
+        let Some(spec @ Spec::Link { object, .. }) = self.pdf.specs.get(link.spec) else {
             return;
         };
+        let (spec, object) = (spec.clone(), *object);
         // Later parts need objects of their own.
         let first = !link.started;
         let object = if first {
@@ -390,11 +391,10 @@ impl Engine {
             self.pdf.new_object(Object::Reserved)
         };
         let rect = self.transformed(raw);
-        self.pdf.page.annotations.push(PlacedAnnotation {
-            object,
-            rect,
-            spec: link.spec,
-        });
+        self.pdf
+            .page
+            .annotations
+            .push(PlacedAnnotation { object, rect, spec });
         let part = self.pdf.page.annotations.len() - 1;
         let link = &mut self.pdf.open_links[k];
         link.part = Some(part);
@@ -578,13 +578,13 @@ impl Engine {
             }
             Spec::Object(_) | Spec::Thread { .. } | Spec::SnapY(..) | Spec::SnapYComp(_) => {}
             Spec::Annotation { object, .. } => {
+                let spec = spec.clone();
                 let size = self.rule_size(p);
                 let rect = self.transformed(self.rectangle_of(size, outer, 0));
-                self.pdf.page.annotations.push(PlacedAnnotation {
-                    object,
-                    rect,
-                    spec: index,
-                });
+                self.pdf
+                    .page
+                    .annotations
+                    .push(PlacedAnnotation { object, rect, spec });
             }
             Spec::Link { .. } => {
                 self.pdf.open_links.push(OpenLink {

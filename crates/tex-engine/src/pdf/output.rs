@@ -813,10 +813,7 @@ impl<'a> Output<'a> {
         if !page.annotations.is_empty() {
             let mut list = Vec::new();
             for annotation in &page.annotations {
-                let Some(spec) = self.document.state.specs.get(annotation.spec) else {
-                    continue;
-                };
-                let body = match spec {
+                let body = match &annotation.spec {
                     Spec::Annotation { data, .. } => text(data),
                     Spec::Link { attr, action, .. } => {
                         let attr = attr.as_deref().map(text).unwrap_or_default();
@@ -1540,7 +1537,7 @@ mod tests {
         });
         let name = DestId::Name(Arc::from(*b"here"));
         let link = state.new_object(Object::Reserved);
-        let spec = state.specs.push(Spec::Link {
+        let spec = Spec::Link {
             object: link,
             attr: None,
             action: Arc::new(Action::Goto {
@@ -1548,7 +1545,7 @@ mod tests {
                 target: Target::Dest(name.clone()),
                 new_window: None,
             }),
-        });
+        };
         page.annotations.push(PlacedAnnotation {
             object: link,
             rect: PageRect {
@@ -1805,7 +1802,7 @@ mod tests {
         let mut state = PdfState::default();
         let name = DestId::Name(Arc::from(*b"second"));
         let link = state.new_object(Object::Reserved);
-        let spec = state.specs.push(Spec::Link {
+        let spec = Spec::Link {
             object: link,
             attr: None,
             action: Arc::new(Action::Goto {
@@ -1813,7 +1810,7 @@ mod tests {
                 target: Target::Dest(name.clone()),
                 new_window: None,
             }),
-        });
+        };
         for index in 0..2 {
             let mut page = Page {
                 width: 200 << 16,
@@ -1825,7 +1822,7 @@ mod tests {
                 page.annotations.push(PlacedAnnotation {
                     object: link,
                     rect: PageRect::default(),
-                    spec,
+                    spec: spec.clone(),
                 });
             } else {
                 page.dests.push(PlacedDest {

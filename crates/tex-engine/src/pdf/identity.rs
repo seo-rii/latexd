@@ -181,12 +181,12 @@ impl<'a> PageDigests<'a> {
         for annotation in &page.annotations {
             let rect = annotation.rect;
             out.numbers([rect.left, rect.top, rect.right, rect.bottom]);
-            match self.document.state.specs.get(annotation.spec) {
-                Some(Spec::Annotation { data, .. }) => {
+            match &annotation.spec {
+                Spec::Annotation { data, .. } => {
                     out.data.push(b'a');
                     out.code(data);
                 }
-                Some(Spec::Link { attr, action, .. }) => {
+                Spec::Link { attr, action, .. } => {
                     out.data.push(b'l');
                     out.optional_code(attr.as_deref());
                     self.action(out, action, index);
@@ -312,7 +312,7 @@ mod tests {
             file: None,
         })));
         let link = state.new_object(Object::Reserved);
-        let spec = state.specs.push(Spec::Link {
+        let spec = Spec::Link {
             object: link,
             attr: None,
             action: Arc::new(Action::Goto {
@@ -320,7 +320,7 @@ mod tests {
                 target: Target::Dest(DestId::Name(target.as_bytes().into())),
                 new_window: None,
             }),
-        });
+        };
         for _ in 0..before {
             state.pages.push(Arc::default());
         }

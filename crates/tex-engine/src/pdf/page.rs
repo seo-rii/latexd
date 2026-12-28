@@ -5,6 +5,8 @@
 
 use std::sync::Arc;
 
+use crate::pdfstate::Spec;
+
 /// Bytes that are copied to the output.
 pub type Bytes = Arc<[u8]>;
 
@@ -89,8 +91,8 @@ pub struct PageRect {
 pub struct PlacedAnnotation {
     pub object: i32,
     pub rect: PageRect,
-    /// Index of the `Spec` that describes it.
-    pub spec: usize,
+    /// What the whatsit node said.
+    pub spec: Spec,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
