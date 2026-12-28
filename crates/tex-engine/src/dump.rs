@@ -556,6 +556,12 @@ impl Engine {
         load_format(config, host, bytes).map_err(str::to_owned)
     }
 
+    /// Identifies the format files that this build of the engine can use, for names
+    /// in a cache.
+    pub fn format_key() -> String {
+        format!("{VERSION}-{:08x}", primitives_fingerprint())
+    }
+
     /// 1310
     fn decode_strings(&mut self, file: &mut Reader) -> Load<()> {
         // The one-character strings and the empty string always exist.

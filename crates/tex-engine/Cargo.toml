@@ -9,3 +9,6 @@ description = "TeX-compatible typesetting core with source origins and snapshots
 flate2.workspace = true
 image.workspace = true
 lopdf.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

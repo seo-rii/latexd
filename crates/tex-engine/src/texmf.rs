@@ -7,7 +7,8 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::SystemTime;
 
 use crate::host::{FileKind, Host, HostFile};
 
@@ -140,19 +141,51 @@ impl Texmf {
     }
 }
 
+/// The project directory of a host. A clone can change it between two runs.
+#[derive(Debug, Clone, Default)]
+pub struct ProjectRoot(Arc<Mutex<PathBuf>>);
+
+impl ProjectRoot {
+    pub fn new(root: impl Into<PathBuf>) -> Self {
+        Self(Arc::new(Mutex::new(root.into())))
+    }
+
+    pub fn set(&self, root: impl Into<PathBuf>) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = root.into();
+    }
+
+    pub fn get(&self) -> PathBuf {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+/// Contents of a file in a tree with the time and length it had.
+type Cached = (Option<SystemTime>, u64, Arc<[u8]>);
+
 /// Reads files of a project directory and of the installed trees.
 pub struct NativeHost {
-    root: PathBuf,
+    root: ProjectRoot,
     texmf: Arc<Texmf>,
+    /// Files of the trees that were read already. A session asks for all of them
+    /// again before each run.
+    cache: HashMap<PathBuf, Cached>,
     /// Contents that replace files on disk, such as unsaved editor buffers.
     overlay: HashMap<String, Arc<[u8]>>,
 }
 
 impl NativeHost {
     pub fn new(root: impl Into<PathBuf>, texmf: Arc<Texmf>) -> Self {
+        Self::with_root(ProjectRoot::new(root), texmf)
+    }
+
+    pub fn with_root(root: ProjectRoot, texmf: Arc<Texmf>) -> Self {
         Self {
-            root: root.into(),
+            root,
             texmf,
+            cache: HashMap::new(),
             overlay: HashMap::new(),
         }
     }
@@ -171,16 +204,53 @@ impl NativeHost {
         name
     }
 
+    fn read_cached(&mut self, path: PathBuf) -> Option<Arc<[u8]>> {
+        let meta = std::fs::metadata(&path).ok()?;
+        let stamp = (meta.modified().ok(), meta.len());
+        if let Some((time, length, data)) = self.cache.get(&path)
+            && (*time, *length) == stamp
+        {
+            return Some(data.clone());
+        }
+        let data: Arc<[u8]> = std::fs::read(&path).ok()?.into();
+        self.cache.insert(path, (stamp.0, stamp.1, data.clone()));
+        Some(data)
+    }
+
     fn locate(&self, name: &str, kind: FileKind) -> Option<PathBuf> {
-        let local = self.root.join(name);
+        let local = self.root.get().join(name);
         if local.is_file() {
             return Some(local);
         }
         if Path::new(name).is_absolute() {
             return None;
         }
-        self.texmf.find(name, kind).filter(|path| path.is_file())
+        self.texmf
+            .find(name, kind)
+            .filter(|path| path.is_file())
+            .or_else(|| same_name_in_other_case(&local))
     }
+}
+
+/// Projects from systems that ignore the case of file names often have `ACL.sty`
+/// in the source and `acl.sty` on disk. TeX Live accepts this as well, but only
+/// for files outside of its trees.
+fn same_name_in_other_case(path: &Path) -> Option<PathBuf> {
+    let (directory, name) = (path.parent()?, path.file_name()?.to_str()?);
+    let mut found: Vec<PathBuf> = std::fs::read_dir(directory)
+        .ok()?
+        .flatten()
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_str()
+                .is_some_and(|other| other.eq_ignore_ascii_case(name))
+        })
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file())
+        .collect();
+    found.sort();
+    found.into_iter().next()
 }
 
 impl Host for NativeHost {
@@ -192,15 +262,23 @@ impl Host for NativeHost {
                 data: data.clone(),
             });
         }
+        if name == "/dev/null" {
+            // Packages open this file to find out which system they run on.
+            return Some(HostFile {
+                path: name.into(),
+                data: Arc::from([]),
+            });
+        }
         let path = self.locate(name, kind)?;
-        let data = std::fs::read(&path).ok()?;
-        let shown = match path.strip_prefix(&self.root) {
-            Ok(inside) => Self::normalized(&inside.to_string_lossy()).into(),
-            Err(_) => path.to_string_lossy().into(),
-        };
+        if let Ok(inside) = path.strip_prefix(self.root.get()) {
+            return Some(HostFile {
+                path: Self::normalized(&inside.to_string_lossy()).into(),
+                data: std::fs::read(&path).ok()?.into(),
+            });
+        }
         Some(HostFile {
-            path: shown,
-            data: data.into(),
+            path: path.to_string_lossy().into(),
+            data: self.read_cached(path)?,
         })
     }
 
@@ -230,6 +308,17 @@ mod tests {
             "./tex/latex/base:\narticle.cls\nx.sty\n\n./tex/generic/x:\nx.sty\nplain.tex\n",
         );
         texmf
+    }
+
+    #[test]
+    fn a_project_file_is_found_in_another_case_after_the_trees() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("acl2023.sty"), "x").unwrap();
+        let mut host = NativeHost::new(dir.path(), Arc::new(Texmf::default()));
+        let file = host.read("ACL2023.sty", FileKind::Tex).unwrap();
+        assert_eq!((&*file.path, &*file.data), ("acl2023.sty", &b"x"[..]));
+        assert!(host.read("ACL2024.sty", FileKind::Tex).is_none());
+        assert!(host.read("/dev/null", FileKind::Tex).is_some());
     }
 
     #[test]

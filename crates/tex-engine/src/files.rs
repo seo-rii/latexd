@@ -447,7 +447,7 @@ impl Engine {
     }
 
     /// The job name as text.
-    pub fn job_name_text(&mut self) -> String {
+    pub fn job_name_text(&self) -> String {
         if self.job_name != 0 {
             self.str_text(self.job_name)
         } else {
