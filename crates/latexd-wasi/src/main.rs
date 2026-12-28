@@ -1,3 +1,5 @@
+mod included_pdf;
+
 use std::{collections::BTreeMap, fs, path::Path};
 
 use serde::{Deserialize, Serialize};
@@ -12,6 +14,8 @@ struct CompileRequest {
     revision: u64,
     entry: String,
     files: Vec<String>,
+    #[serde(default)]
+    pdf_pages: BTreeMap<String, Vec<included_pdf::PdfPage>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -23,6 +27,8 @@ struct CompileResponse {
     extracted_text: String,
     diagnostics: Vec<String>,
     error: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    included_pdfs: Vec<String>,
 }
 
 fn main() {
@@ -34,6 +40,7 @@ fn main() {
         extracted_text: String::new(),
         diagnostics: Vec::new(),
         error: Some(error),
+        included_pdfs: Vec::new(),
     });
     let bytes = serde_json::to_vec(&response).expect("compile response should serialize");
     fs::write(Path::new(WORKSPACE).join("output.json"), bytes)
@@ -135,9 +142,14 @@ fn compile() -> Result<CompileResponse, String> {
             extracted_text: String::new(),
             diagnostics,
             error: Some(error),
+            included_pdfs: Vec::new(),
         });
     }
-    let stream = RenderEventStream::new(Some(entry), outcome.render_events);
+    let mut stream = RenderEventStream::new(Some(entry), outcome.render_events);
+    let included_pdfs = included_pdf::prepare(&mut stream, &request.pdf_pages, |asset_ref| {
+        fs::read(Path::new(WORKSPACE).join(asset_ref))
+            .map_err(|error| format!("failed to read {asset_ref}: {error}"))
+    })?;
     let event_count = stream.events.len();
     let document = tex_layout::build_document_ir(&stream, &());
     let extracted_text = document.extracted_text();
@@ -180,6 +192,7 @@ fn compile() -> Result<CompileResponse, String> {
         extracted_text,
         diagnostics,
         error: None,
+        included_pdfs,
     })
 }
 

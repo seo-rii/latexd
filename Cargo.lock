@@ -1691,6 +1691,7 @@ dependencies = [
 name = "tex-pdf"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "image",
  "tex-fonts",
  "tex-layout",

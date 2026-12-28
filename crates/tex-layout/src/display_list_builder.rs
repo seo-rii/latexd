@@ -128,6 +128,41 @@ impl Default for PageDisplayListOptions {
 
 const A4_PAPER_PT: (f32, f32) = (595.276, 841.89);
 
+// PostScript A4 media is specified in whole big points. Keep logical
+// dimensions in millimetres (converted to points) for line and page fitting.
+const POSTSCRIPT_A4_PT: (f32, f32) = (595.0, 842.0);
+
+fn uses_postscript_a4(document: &DocumentIr) -> bool {
+    let Some(class) = &document.document_class else {
+        return false;
+    };
+    let name = class.name.trim().to_ascii_lowercase();
+    let stem = class_file_stem(&name);
+    if !matches!(stem, "bioinfo" | "elsarticle") {
+        return false;
+    }
+    for option in class.options.iter().rev() {
+        match option.trim().to_ascii_lowercase().as_str() {
+            "pdftex" | "luatex" | "xetex" | "dvipdfmx" => return false,
+            "dvips" => return true,
+            _ => {}
+        }
+    }
+    // Model the legacy crop driver's sheet for bioinfo. For elsarticle,
+    // infer the PostScript path only from an actual EPS figure.
+    fn has_eps(block: &IrBlock) -> bool {
+        match block {
+            IrBlock::Graphic(image) | IrBlock::FullWidthGraphic(image) => {
+                image.asset_format == Some(tex_render_model::GraphicAssetFormat::Eps)
+            }
+            IrBlock::Float(float) => float.children.iter().any(has_eps),
+            IrBlock::LayoutContainer(container) => container.children.iter().any(has_eps),
+            _ => false,
+        }
+    }
+    stem == "bioinfo" || document.blocks.iter().any(has_eps)
+}
+
 fn class_file_stem(lowercase_name: &str) -> &str {
     let name = lowercase_name
         .rsplit(['/', '\\'])
@@ -194,18 +229,22 @@ impl PageDisplayListOptions {
         // Legacy JHEP sets the TeX registers to A4 without selecting a
         // driver sheet. Preserve its text block and the default output
         // medium separately. Explicit class or package sizes take priority.
-        if logical == A4_PAPER_PT
-            && document.document_class.as_ref().is_some_and(|class| {
-                is_jhep_class(&class.name) && jhep_explicit_paper(&class.options).is_none()
-            })
-            && document.layout.as_ref().is_none_or(|layout| {
-                layout.profile.is_none()
-                    && layout.page_width_pt_milli.is_none()
-                    && layout.page_height_pt_milli.is_none()
+        if logical != A4_PAPER_PT
+            || document.layout.as_ref().is_some_and(|layout| {
+                layout.profile.is_some()
+                    || layout.page_width_pt_milli.is_some()
+                    || layout.page_height_pt_milli.is_some()
             })
         {
+            return logical;
+        }
+        if document.document_class.as_ref().is_some_and(|class| {
+            is_jhep_class(&class.name) && jhep_explicit_paper(&class.options).is_none()
+        }) {
             let default = Self::default();
             (default.page_width_pt, default.page_height_pt)
+        } else if uses_postscript_a4(document) {
+            POSTSCRIPT_A4_PT
         } else {
             logical
         }
@@ -773,6 +812,7 @@ fn parse_table_width_spec_pt(
 }
 
 struct PendingPage {
+    is_included_pdf: bool,
     ops: Vec<DrawOp>,
     source_spans: Vec<SourceSpan>,
     text: String,
@@ -3275,7 +3315,7 @@ fn layout_column_run(
     let pending_labels = &mut state.pending_labels;
     let page_content_occurrences = &mut state.occurrences;
     let mut finish_page = |pages: &mut Vec<PageDisplayList>, mut pending: PendingPage| {
-        if uses_nips_2014_metrics && pages.is_empty() {
+        if !pending.is_included_pdf && uses_nips_2014_metrics && pages.is_empty() {
             let note_font_size_pt = 8.9664;
             let note_line_height_pt = 10.9589;
             let note_text_x = 124.139;
@@ -3417,7 +3457,7 @@ fn layout_column_run(
                 baseline_y += 2.0;
             }
         }
-        if options.show_page_numbers {
+        if options.show_page_numbers && !pending.is_included_pdf {
             let page_number = pages.len() + 1;
             let text = page_number.to_string();
             let mut font = body_font.clone();
@@ -3507,6 +3547,7 @@ fn layout_column_run(
         });
     };
     let new_pending_page = || PendingPage {
+        is_included_pdf: false,
         ops: Vec::new(),
         source_spans: Vec::new(),
         text: String::new(),
@@ -4990,6 +5031,9 @@ fn layout_column_run(
                     pending = new_pending_page();
                 }
 
+                // pdfpages defaults to an empty page style. Preserve the page
+                // count without drawing a second footer over the source PDF.
+                pending.is_included_pdf = true;
                 let (natural_width_pt, natural_height_pt) = logical
                     .asset_dimensions
                     .and_then(|dimensions| {
@@ -9826,7 +9870,8 @@ mod tests {
         for args in [vec![], vec!["crop"], vec!["nocrop"]] {
             let document = journal_document("bioinfo", &args);
             let page = PageDisplayListOptions::for_document_ir(&document);
-            assert_eq!(page.output_media(&document), A4_PAPER_PT);
+            assert_eq!((page.page_width_pt, page.page_height_pt), A4_PAPER_PT);
+            assert_eq!(page.output_media(&document), (595.0, 842.0));
             assert_eq!(page.column_count, 2);
             assert_eq!(page.column_gap_pt, 18.0 * PT);
             assert_eq!(super::fixed_text_width_pt(&document, 2), Some(504.0 * PT));
@@ -9835,6 +9880,61 @@ mod tests {
             let height = page.page_height_pt - page.margin_bottom_pt - page.margin_top_pt;
             assert!((height - 58.0 * page.line_height_pt).abs() < 0.01);
         }
+    }
+
+    #[test]
+    fn journal_driver_changes_media_without_reflowing_content() {
+        let mut doc = journal_document("elsarticle", &["final", "3p", "twocolumn"]);
+        let source = SourceProvenance::file("main.tex", 0, 40);
+        doc.blocks.push(IrBlock::Float(FloatBlock {
+            kind: FloatKind::Figure,
+            placement: FloatPlacement::Here,
+            full_width: false,
+            children: vec![IrBlock::Graphic(GraphicBlock {
+                path: "plot.eps".into(),
+                options: None,
+                page_selection: None,
+                asset_format: Some(GraphicAssetFormat::Eps),
+                asset_hash: None,
+                asset_dimensions: None,
+                caption: None,
+                caption_source: None,
+                source: source.clone(),
+            })],
+            caption: None,
+            caption_source: None,
+            source,
+        }));
+        let render = |doc: &DocumentIr| {
+            build_page_display_lists(doc, PageDisplayListOptions::for_document_ir(doc))
+        };
+        let legacy = render(&doc);
+        assert_eq!((legacy[0].width_pt, legacy[0].height_pt), (595.0, 842.0));
+        doc.document_class
+            .as_mut()
+            .unwrap()
+            .options
+            .push("pdftex".into());
+        let direct = render(&doc);
+        assert_eq!((direct[0].width_pt, direct[0].height_pt), A4_PAPER_PT);
+        assert_eq!(legacy[0].ops, direct[0].ops);
+        assert_ne!(legacy[0].content_hash, direct[0].content_hash);
+
+        let direct = journal_document("bioinfo", &["pdftex"]);
+        assert_eq!(
+            PageDisplayListOptions::for_document_ir(&direct).output_media(&direct),
+            A4_PAPER_PT
+        );
+        let mut explicit = journal_document("bioinfo", &["dvips"]);
+        explicit.layout = Some(DocumentLayoutIntent {
+            page_width_pt_milli: Some(595_276),
+            page_height_pt_milli: Some(841_890),
+            ..Default::default()
+        });
+        assert_eq!(
+            PageDisplayListOptions::for_document_ir(&explicit).output_media(&explicit),
+            A4_PAPER_PT
+        );
     }
 
     #[test]
@@ -12304,11 +12404,17 @@ mod tests {
             PageDisplayListOptions {
                 page_width_pt: 200.0,
                 page_height_pt: 300.0,
+                show_page_numbers: true,
                 ..PageDisplayListOptions::default()
             },
         );
 
         assert_eq!(display_lists.len(), 2);
+        assert!(
+            display_lists
+                .iter()
+                .all(|page| matches!(page.ops.as_slice(), [DrawOp::Image(_)]))
+        );
         let first = display_lists[0]
             .ops
             .iter()

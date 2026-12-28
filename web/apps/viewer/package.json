@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@bjorn3/browser_wasi_shim": "^0.4.2",
+    "@hyzyla/pdfium": "3.0.1",
     "@latexd/viewer-core": "workspace:*"
   },
   "devDependencies": {

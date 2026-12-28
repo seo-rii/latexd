@@ -239,7 +239,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       }));
       const nextAssets = materializeBrowserAssets(
         result.page_artifact.assets,
-        projectFiles,
+        result.generatedImages ? { ...projectFiles, ...result.generatedImages } : projectFiles,
         (bytes, mimeType) => URL.createObjectURL(new Blob([bytes as BlobPart], {
           type: mimeType
         }))

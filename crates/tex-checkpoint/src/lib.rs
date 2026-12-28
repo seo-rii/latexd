@@ -21,9 +21,9 @@ use tex_vm::{
 mod segments;
 
 pub const CHECKPOINT_UNSAFE_STATE: &str = "CHECKPOINT_UNSAFE_STATE";
-// Older preambles lack the class counters and package-owned declarations.
-// Rebuild before replaying a project that redefines those commands.
-pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 17;
+// Rebuild preambles captured before the PDF output register was initialized.
+// Old snapshots can lack the binding or have evaluated a different branch.
+pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 18;
 
 const CHECKPOINT_DISK_SCHEMA_VERSION: u32 = 2;
 const SEGMENTED_DISK_SCHEMA_VERSION: u32 = 3;
@@ -2710,6 +2710,14 @@ mod tests {
         assert_eq!(left, right);
     }
 
+    // The frozen fingerprint vectors below use the original epoch-17 VM
+    // inputs. Keep them byte-for-byte identical despite the new PDF default.
+    fn epoch_17_fixture(mut snapshot: tex_vm::VmSnapshot) -> tex_vm::VmSnapshot {
+        assert!(snapshot.scopes[0].remove("pdfoutput").is_some());
+        assert_eq!(snapshot.registers.remove(&249), Some(1));
+        snapshot
+    }
+
     #[test]
     fn vm_semantic_hash_is_stable_policy_independent_and_state_complete() {
         let mut first_interner = ControlSequenceInterner::new();
@@ -2748,6 +2756,22 @@ mod tests {
         assert_eq!(first_muskip_hash, second_muskip_hash);
         assert_eq!(
             (first_hash.as_str(), first_muskip_hash.as_str()),
+            (
+                "51c9946482aa9e3c23c39c357968399a7b1da506345af6492e1e9402d0fc7fb0",
+                "df438c25bf17386cc6da358438569a268e72287612e507442f23a887955a3e91",
+            )
+        );
+        let legacy_first = epoch_17_fixture(first.clone());
+        let legacy_muskip = epoch_17_fixture(first_muskip.clone());
+        assert_eq!(
+            (
+                super::checkpoint_vm_semantic_hash(&legacy_first)
+                    .unwrap()
+                    .as_str(),
+                super::checkpoint_vm_semantic_hash(&legacy_muskip)
+                    .unwrap()
+                    .as_str(),
+            ),
             (
                 "55d9206986dbe96fb89a79e06b363b5d4d104f3b77e28b07d512015cdbd29b06",
                 "ed142f79e88c2bcff4311ad59c5fce98f18b64ec594800e91c783cf3ab5bd696",
@@ -2853,7 +2877,7 @@ mod tests {
         let mut vm = Vm::new(&mut interner);
         let outcome = vm.run_plain("{");
         assert!(outcome.diagnostics.is_empty(), "{:#?}", outcome.diagnostics);
-        let mut root = vm.snapshot();
+        let mut root = epoch_17_fixture(vm.snapshot());
         root.integer_parameter_state = Some(VmIntegerParameterStateV1 {
             layers: vec![
                 vec![VmIntegerParameterAssignmentV1 {
@@ -2957,7 +2981,7 @@ mod tests {
         let mut vm = Vm::new(&mut interner);
         let outcome = vm.run_plain("{");
         assert!(outcome.diagnostics.is_empty(), "{:#?}", outcome.diagnostics);
-        let mut root = vm.snapshot();
+        let mut root = epoch_17_fixture(vm.snapshot());
         root.layout_integer_parameter_state = Some(VmLayoutIntegerParameterStateV1 {
             layers: vec![
                 vec![VmLayoutIntegerParameterAssignmentV1 {
@@ -3062,7 +3086,7 @@ mod tests {
         let mut vm = Vm::new(&mut interner);
         let outcome = vm.run_plain("{");
         assert!(outcome.diagnostics.is_empty(), "{:#?}", outcome.diagnostics);
-        let mut local_default = vm.snapshot();
+        let mut local_default = epoch_17_fixture(vm.snapshot());
         local_default.dimension_parameter_state = Some(VmDimensionParameterStateV1 {
             layers: vec![
                 vec![],
@@ -3237,18 +3261,18 @@ mod tests {
     fn magnification_v3_fingerprint_vectors_are_frozen() {
         let mut interner = ControlSequenceInterner::new();
         let mut vm = Vm::new(&mut interner);
-        let mut root_owner = vm.snapshot();
+        let mut root_owner = epoch_17_fixture(vm.snapshot());
         root_owner.magnification_state = Some(VmMagnificationStateV1 {
             requested_layers: vec![Some(2_000)],
             prepared_effective: Some(2_000),
         });
-        let mut prepared_default = vm.snapshot();
+        let mut prepared_default = epoch_17_fixture(vm.snapshot());
         prepared_default.magnification_state = Some(VmMagnificationStateV1 {
             requested_layers: vec![None],
             prepared_effective: Some(1_000),
         });
         assert!(vm.run_plain("{").diagnostics.is_empty());
-        let mut local_mismatch = vm.snapshot();
+        let mut local_mismatch = epoch_17_fixture(vm.snapshot());
         local_mismatch.magnification_state = Some(VmMagnificationStateV1 {
             requested_layers: vec![Some(2_000), Some(1_000)],
             prepared_effective: Some(2_000),
@@ -3277,7 +3301,7 @@ mod tests {
         let mut vm = Vm::new(&mut interner);
         let outcome = vm.run_plain(r"\def\latentcapabilitywitness{\csname}");
         assert!(outcome.diagnostics.is_empty(), "{:#?}", outcome.diagnostics);
-        let mut snapshot = vm.snapshot();
+        let mut snapshot = epoch_17_fixture(vm.snapshot());
         snapshot.muskip_registers.insert(17, 123);
         snapshot.mathcode_state = Some(VmCodeTableStateV1 {
             layers: vec![vec![VmCodeTableAssignmentV1 {
@@ -3329,7 +3353,7 @@ mod tests {
         let mut vm = Vm::new(&mut interner);
         let outcome = vm.run_plain(r"\def\codecapabilitywitness{\mathcode\delcode}");
         assert!(outcome.diagnostics.is_empty(), "{:#?}", outcome.diagnostics);
-        let mut base = vm.snapshot();
+        let mut base = epoch_17_fixture(vm.snapshot());
         base.magnification_state = Some(VmMagnificationStateV1 {
             requested_layers: vec![Some(2_000)],
             prepared_effective: Some(2_000),

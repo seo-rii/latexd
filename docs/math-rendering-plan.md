@@ -795,6 +795,15 @@ multi-stage plan remains open where the following evidence is still missing:
 | Phase 6: rendering locality | Bounded raster and tile caches, clipped oversized misses, measured backend pixels, reuse across moved pages and local reuse on eligible partially repainted internal pages | Broader transform and paint coverage and direct display-list rendering |
 | Phase 7: compatibility/operations | Worker isolation/cancellation, reuse of identical decoded pages and prepared glyph runs, bounded corpus extraction, revision-checked shard aggregation and restart recovery | Persistent library session, deployment isolation, representative holdout fidelity and latency gates |
 
+For an executed `\includepdf` with an explicit project PDF path the WASI
+worker now obtains the requested source paths from the VM, prepares local
+bitmaps and compiles the final page artifact. Browser and native compilation
+share page selection. Included sheets suppress generated folios. A bounded
+content cache survives edits in the same worker, while each VM run is fresh.
+The pinned 1412.6980v9 check compares every preview and download page against
+the corresponding sheet of the embedded source PDF, including a range edit.
+Keep those scores separate from general TeX typesetting and prose-edit latency.
+
 Checkpoint epoch 10 records pending document-start hooks in the macro table.
 An executed boundary consumes even an empty hook. This preserves late
 registrations in plain VM snapshots that carry no render-event capture state.

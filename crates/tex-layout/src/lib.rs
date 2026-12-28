@@ -3,12 +3,14 @@ use std::collections::BTreeMap;
 mod display_list_builder;
 mod document_ir_builder;
 mod font_metrics;
+mod included_pdf;
 mod math_ir;
 mod math_layout;
 pub(crate) mod paragraph_breaker;
 
 pub use display_list_builder::{PageDisplayListOptions, build_page_display_lists};
 pub use document_ir_builder::{DocumentIrBuilder, build_document_ir};
+pub use included_pdf::included_pdf_pages;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct LayoutOptions {

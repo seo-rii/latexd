@@ -1810,6 +1810,7 @@ impl<'i> Vm<'i> {
             );
         }
         for (name, register_index) in [
+            ("pdfoutput", "249"),
             ("endlinechar", "250"),
             ("globaldefs", "251"),
             ("count@", "255"),
@@ -1835,6 +1836,10 @@ impl<'i> Vm<'i> {
                 false,
             );
         }
+        // The preview and export backends produce PDF. Keep this writable
+        // so preamble conditionals and local assignments see the same mode.
+        vm.eqtb
+            .assign_count(249, 1, AssignmentScope::Global, 0, &mut vm.save_stack);
         vm.eqtb.ensure_count(251);
         vm.eqtb.assign_count(
             252,
@@ -39562,6 +39567,60 @@ mod tests {
 
         assert_eq!(outcome.output, "[C][C]");
         assert!(outcome.diagnostics.is_empty());
+    }
+
+    #[test]
+    fn pdfoutput_is_an_initialized_scoped_count_and_survives_restore() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        let outcome = vm.run_plain(
+            r"[\the\pdfoutput]\ifnum\pdfoutput>0 T\else F\fi{\pdfoutput=0\relax[\the\pdfoutput]}[\the\pdfoutput]\pdfoutput=0\relax",
+        );
+        assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
+        assert_eq!(outcome.output, "[1]T[0][1]");
+
+        let mut restored_interner = ControlSequenceInterner::new();
+        let mut restored = Vm::restore(&mut restored_interner, &vm.snapshot());
+        let outcome =
+            restored.run_plain(r"[\the\pdfoutput]\pdfoutput=1\relax\ifnum\pdfoutput=1 T\else F\fi");
+        assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
+        assert_eq!(outcome.output, "[0]T");
+    }
+
+    #[test]
+    fn newcount_skips_the_initialized_pdfoutput_register() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.next_count_register = vm.resolve_count_register_name("pdfoutput").unwrap();
+        let outcome = vm.run_plain(r"\newcount\other\other=7\relax[\the\pdfoutput][\the\other]");
+        assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
+        assert_eq!(outcome.output, "[1][7]");
+    }
+
+    #[test]
+    fn pdfoutput_assignment_does_not_create_a_text_page_before_an_included_pdf() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.enable_render_event_capture();
+        let outcome = vm.run_plain(
+            r"\pdfoutput=1
+\documentclass[a4paper]{article}
+\usepackage{pdfpages}
+\begin{document}
+\includepdf[pages=1-last]{paper.pdf}
+\end{document}",
+        );
+        assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
+        let stream = RenderEventStream::new(Some("main.tex".to_owned()), outcome.render_events);
+        let document = tex_layout::build_document_ir(&stream, &());
+        let pages = tex_layout::build_page_display_lists(
+            &document,
+            tex_layout::PageDisplayListOptions::for_document_ir(&document),
+        );
+        assert_eq!(pages.len(), 1);
+        assert!(
+            matches!(pages[0].ops.as_slice(), [tex_render_model::DrawOp::Image(image)] if image.asset_ref == "paper.pdf")
+        );
     }
 
     #[test]

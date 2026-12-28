@@ -8,6 +8,8 @@ export type BrowserCompileResult = {
   build_metadata: BrowserBuildMetadata;
   diagnostics: string[];
   pdf: Uint8Array;
+  // Generated pages are revision-local. They must never become editor inputs.
+  generatedImages?: Record<string, Uint8Array>;
 };
 
 export type BrowserCompileRequest = {

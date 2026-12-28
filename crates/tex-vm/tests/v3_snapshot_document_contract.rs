@@ -731,6 +731,7 @@ fn canonical_versioned_writer_round_trips_each_muskip_capability_shape() {
     combined_vm.run_plain(r"\newmuskip\first\first=2.5mu");
     let combined = combined_vm.snapshot();
     let mut golden_bytes = Vec::new();
+    let mut epoch_17_bytes = Vec::new();
 
     for (name, snapshot) in [("scalar", scalar), ("alias", alias), ("combined", combined)] {
         let document = VmSnapshotDocument::from_snapshot(snapshot.clone());
@@ -769,10 +770,39 @@ fn canonical_versioned_writer_round_trips_each_muskip_capability_shape() {
             encoded.len(),
             blake3::hash(&encoded).to_hex().to_string(),
         ));
+
+        // Preserve the original writer vectors for the same state before
+        // the PDF output count was initialized in epoch 18.
+        let mut old = snapshot;
+        assert!(old.scopes[0].remove("pdfoutput").is_some());
+        assert_eq!(old.registers.remove(&249), Some(1));
+        let bytes = serde_json::to_vec(&VmSnapshotDocument::from_snapshot(old))
+            .expect("serialize epoch-17 fixture");
+        epoch_17_bytes.push((name, bytes.len(), blake3::hash(&bytes).to_hex().to_string()));
     }
 
     assert_eq!(
         golden_bytes,
+        [
+            (
+                "scalar",
+                10_978,
+                "c1e40221425841d8e15519808d1935c7be6209ec9f3f293e8e3fb21e57ed5fac".to_string(),
+            ),
+            (
+                "alias",
+                11_378,
+                "cee1350ca4c5e479915ac7a9eae39a82932701c692d93a5eeda30cf5d889f164".to_string(),
+            ),
+            (
+                "combined",
+                11_499,
+                "dad484dc10067be22551bed150db0f8c704249fc7e3f3bee245afd1e43d92f90".to_string(),
+            ),
+        ]
+    );
+    assert_eq!(
+        epoch_17_bytes,
         [
             (
                 "scalar",

@@ -2118,14 +2118,41 @@ fn decode_pdf_image(bytes: &[u8]) -> Option<EmbeddedRasterImage> {
 }
 
 fn build_image_xobject(object_id: usize, image: &EmbeddedRasterImage) -> Vec<u8> {
+    // A single browser PDF inclusion can supply dozens of opaque bitmaps.
+    // Avoid retaining and transferring a second full RGB copy for every page.
+    if cfg!(target_os = "wasi") && image.rgb.len() >= 64 * 1024 {
+        return compressed_image_xobject(object_id, image);
+    }
+    image_stream(object_id, image, "", &image.rgb)
+}
+
+fn compressed_image_xobject(object_id: usize, image: &EmbeddedRasterImage) -> Vec<u8> {
+    use std::io::Write;
+
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+    if encoder.write_all(&image.rgb).is_ok()
+        && let Ok(bytes) = encoder.finish()
+        && bytes.len() < image.rgb.len()
+    {
+        return image_stream(object_id, image, " /Filter /FlateDecode", &bytes);
+    }
+    image_stream(object_id, image, "", &image.rgb)
+}
+
+fn image_stream(
+    object_id: usize,
+    image: &EmbeddedRasterImage,
+    filter: &str,
+    bytes: &[u8],
+) -> Vec<u8> {
     let mut object = format!(
-        "{object_id} 0 obj << /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length {} >> stream\n",
+        "{object_id} 0 obj << /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /DeviceRGB /BitsPerComponent 8{filter} /Length {} >> stream\n",
         image.width,
         image.height,
-        image.rgb.len()
+        bytes.len()
     )
     .into_bytes();
-    object.extend_from_slice(&image.rgb);
+    object.extend_from_slice(bytes);
     object.extend_from_slice(b"\nendstream\nendobj\n");
     object
 }
@@ -3314,6 +3341,29 @@ mod tests {
             )
             .expect("encode jpeg");
         bytes
+    }
+
+    #[test]
+    fn compressed_image_declares_exact_lossless_stream_length() {
+        use std::io::Read;
+        let image = super::EmbeddedRasterImage {
+            width: 256,
+            height: 128,
+            rgb: [0_u8, 130, 250].repeat(256 * 128),
+        };
+        let stream = super::compressed_image_xobject(7, &image);
+        let start = stream.iter().position(|b| *b == b'\n').unwrap() + 1;
+        let header = std::str::from_utf8(&stream[..start]).unwrap();
+        let body = stream[start..]
+            .strip_suffix(b"\nendstream\nendobj\n")
+            .unwrap();
+        assert!(body.len() < image.rgb.len());
+        assert!(header.contains(&format!("/Filter /FlateDecode /Length {} ", body.len())));
+        let mut restored = Vec::new();
+        flate2::read::ZlibDecoder::new(body)
+            .read_to_end(&mut restored)
+            .unwrap();
+        assert_eq!(restored, image.rgb);
     }
 
     #[test]

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { arxivBasic, measureArxivBasicEdits, measureVisibleEdits } from "./visible-edits";
 import { comparePreviewPdf } from "./preview-pdf";
+import { expectDownloadedPanels, expectPreviewPanels, panelPdf } from "./pdf-panels";
 
 const testDirectory = path.dirname(fileURLToPath(import.meta.url));
 
@@ -477,6 +478,85 @@ Image removed.
     }
   }, imageUrl!)).toBe(false);
   expect(pageErrors).toEqual([]);
+});
+
+test("WASI loads PDFium on demand and paints selected PDF pages in source order", async ({
+  page, context, baseURL
+}, testInfo) => {
+  test.setTimeout(60_000);
+  const origin = new URL(baseURL!).origin;
+  const unexpected: string[] = [];
+  const decoders: string[] = [];
+  let projectOpen = false;
+  await context.route("**/*", (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.protocol === "http:" || url.protocol === "https:") {
+      if (url.origin !== origin || request.method() !== "GET") {
+        // Block from navigation onwards, measure requests attributable to
+        // the imported project after the starter document is ready.
+        if (projectOpen) unexpected.push(request.method() + " " + url.origin);
+        return route.abort();
+      }
+      if (/pdfium.*\.wasm$/i.test(url.pathname)) decoders.push(url.pathname);
+    }
+    return route.continue();
+  });
+
+  const picker = page.locator('input[type="file"][webkitdirectory]');
+  const preview = page.locator('[aria-label="WebAssembly document preview"]');
+  const pdf = page.getByRole("link", { name: "Download PDF" });
+  const revision = (n: number) => expect(preview).toHaveAttribute(
+    "data-build-revision", String(n), { timeout: 15_000 }
+  );
+  async function openProject(name: string, tex: string, panels: Buffer) {
+    const dir = testInfo.outputPath(name);
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, "main.tex"), tex);
+    await writeFile(path.join(dir, "panels.pdf"), panels);
+    await picker.setInputFiles(dir);
+  }
+
+  await page.setViewportSize({ width: 1920, height: 1440 });
+  await page.goto("./", { waitUntil: "domcontentloaded" });
+  await revision(1);
+  projectOpen = true;
+  const input = panelPdf();
+  const source = String.raw`\documentclass{article}
+\usepackage{pdfpages}
+\begin{document}
+\includepdf[pages={3,1,3}]{panels.pdf}
+\end{document}`;
+  // Merely importing a folder with a PDF must not download a second WASM.
+  await openProject("ordinary", String.raw`\documentclass{article}
+\begin{document}No images.\end{document}`, input);
+  await revision(2);
+  expect(decoders).toEqual([]);
+
+  await openProject("selected", source, input);
+  await revision(3);
+  expect(decoders).toHaveLength(1);
+  const selected = ["blue", "red", "blue"];
+  await expectPreviewPanels(page, selected);
+  await expectDownloadedPanels(page, testInfo.outputPath("selected.pdf"), selected);
+
+  const edited = source.replace("3,1,3", "2,3,1");
+  await page.getByPlaceholder("Type LaTeX here…").fill(edited);
+  await revision(4);
+  const reordered = ["green", "blue", "red"];
+  await expectPreviewPanels(page, reordered);
+  const lastGood = await pdf.getAttribute("href");
+  expect(lastGood).toMatch(/^blob:/);
+
+  // The same path with different bytes must not hit the previous PDF cache.
+  await openProject("broken", edited, Buffer.from("%PDF-1.4\ntruncated\n"));
+  await expect(page.locator(".editor-status__badge")).toHaveText("error", { timeout: 15_000 });
+  await expect(page.locator(".editor-status p")).toContainText(/pdf/i);
+  await revision(4);
+  await expect(pdf).toHaveAttribute("href", lastGood!);
+  await expectPreviewPanels(page, reordered);
+  expect(decoders).toHaveLength(1);
+  expect(unexpected).toEqual([]);
 });
 
 test("browser SVG and downloaded PDF agree on math, table, image and link pages", async ({ page }) => {

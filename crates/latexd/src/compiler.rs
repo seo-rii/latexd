@@ -863,68 +863,7 @@ fn expand_included_pdf_events(events: &mut RenderEventStream, root: &Utf8Path) {
 }
 
 fn included_pdf_pages(options: Option<&str>, page_count: u32) -> Vec<u32> {
-    if page_count == 0 {
-        return Vec::new();
-    }
-    let Some(options) = options else {
-        return vec![1];
-    };
-    let mut option_parts = Vec::new();
-    let mut part_start = 0usize;
-    let mut brace_depth = 0usize;
-    for (index, ch) in options.char_indices() {
-        match ch {
-            '{' => brace_depth += 1,
-            '}' if brace_depth > 0 => brace_depth -= 1,
-            ',' if brace_depth == 0 => {
-                option_parts.push(&options[part_start..index]);
-                part_start = index + 1;
-            }
-            _ => {}
-        }
-    }
-    option_parts.push(&options[part_start..]);
-    let Some(specification) = option_parts.iter().find_map(|part| {
-        let (key, value) = part.split_once('=')?;
-        key.trim()
-            .eq_ignore_ascii_case("pages")
-            .then_some(value.trim())
-    }) else {
-        return vec![1];
-    };
-    let specification = specification
-        .strip_prefix('{')
-        .and_then(|value| value.strip_suffix('}'))
-        .unwrap_or(specification);
-    let parse_endpoint = |value: &str, default: u32| {
-        let value = value.trim();
-        if value.is_empty() {
-            Some(default)
-        } else if value.eq_ignore_ascii_case("last") {
-            Some(page_count)
-        } else {
-            value.parse::<u32>().ok()
-        }
-    };
-    let mut pages = Vec::new();
-    for part in specification.split(',').map(str::trim) {
-        if let Some((start, end)) = part.split_once('-') {
-            let (Some(start), Some(end)) =
-                (parse_endpoint(start, 1), parse_endpoint(end, page_count))
-            else {
-                continue;
-            };
-            if start <= end {
-                pages.extend(start..=end);
-            } else {
-                pages.extend((end..=start).rev());
-            }
-        } else if let Some(page) = parse_endpoint(part, 1) {
-            pages.push(page);
-        }
-    }
-    pages.retain(|page| (1..=page_count).contains(page));
-    if pages.is_empty() { vec![1] } else { pages }
+    tex_layout::included_pdf_pages(options, page_count).collect()
 }
 
 fn resolve_graphic_asset_materializer(

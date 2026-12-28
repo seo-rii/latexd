@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+flate2.workspace = true
 tex-fonts = { path = "../tex-fonts" }
 image.workspace = true
 tex-layout = { path = "../tex-layout" }
