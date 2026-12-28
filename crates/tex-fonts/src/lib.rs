@@ -314,24 +314,25 @@ impl TfmMetrics {
 }
 
 pub fn encode_text(face: TexFontFace, text: &str) -> Option<Vec<u8>> {
-    text.chars()
-        .map(|ch| {
-            if ch.is_whitespace() {
-                return Some(b' ');
-            }
-            if face == TexFontFace::MathExtension10 {
-                match ch {
-                    '∑' => Some(88),
-                    '∏' => Some(89),
-                    '∫' => Some(90),
-                    _ if ch.is_ascii() => Some(ch as u8),
-                    _ => None,
-                }
-            } else {
-                ch.is_ascii().then_some(ch as u8)
-            }
-        })
-        .collect()
+    text.chars().map(|ch| encode_character(face, ch)).collect()
+}
+
+/// The code of a character in the encoding of a face, if it has one there.
+pub fn encode_character(face: TexFontFace, ch: char) -> Option<u8> {
+    if ch.is_whitespace() {
+        return Some(b' ');
+    }
+    if face == TexFontFace::MathExtension10 {
+        match ch {
+            '∑' => Some(88),
+            '∏' => Some(89),
+            '∫' => Some(90),
+            _ if ch.is_ascii() => Some(ch as u8),
+            _ => None,
+        }
+    } else {
+        ch.is_ascii().then_some(ch as u8)
+    }
 }
 
 pub fn text_advance_em(face: TexFontFace, text: &str) -> Option<f32> {
