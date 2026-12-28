@@ -18,7 +18,8 @@
     "test": "pnpm test:scripts && pnpm --filter @latexd/viewer-core test && pnpm --filter @latexd/viewer-app test",
     "test:scripts": "node --test scripts/*.test.mjs",
     "test:e2e": "pnpm --filter @latexd/viewer-app test:e2e",
-    "test:e2e:wasm": "pnpm --filter @latexd/viewer-app test:e2e:wasm"
+    "test:e2e:wasm": "pnpm --filter @latexd/viewer-app test:e2e:wasm",
+    "test:e2e:engine": "pnpm --filter @latexd/viewer-app test:e2e:engine"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"
