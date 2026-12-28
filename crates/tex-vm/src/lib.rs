@@ -349,6 +349,9 @@ fn builtin_latex_module_source(label: &str, path: &Utf8Path) -> Option<&'static 
 \ifdefined\xpatchcmd\else\let\xpatchcmd\latexdrejecttokenpatch\fi",
             )
         }
+        ("package", package) if package.eq_ignore_ascii_case("algorithmic.sty") => {
+            Some(ALGORITHMIC_PACKAGE_SHIM)
+        }
         ("package", package) if package.eq_ignore_ascii_case("authblk.sty") => {
             Some(AUTHBLK_PACKAGE_SHIM)
         }
@@ -545,6 +548,21 @@ const ARTICLE_CLASS_SHIM: &str = r##"
 \providecommand{\theequation}{\arabic{equation}}
 \providecommand{\thefigure}{\arabic{figure}}
 \providecommand{\thetable}{\arabic{table}}
+\providecommand{\topfraction}{.7}
+\providecommand{\bottomfraction}{.3}
+\providecommand{\textfraction}{.2}
+\providecommand{\floatpagefraction}{.5}
+\providecommand{\dbltopfraction}{.7}
+\providecommand{\dblfloatpagefraction}{.5}
+\providecommand{\>}{\space}
+\providecommand{\liminf}{lim\space inf}
+\providecommand{\limsup}{lim\space sup}
+\providecommand{\newtheorem}{\@ifnextchar*{\latexd@unnumberedtheorem}{\latexd@theorem}}
+\def\latexd@unnumberedtheorem*#1#2{}
+\def\latexd@theorem#1{\@ifnextchar[{\latexd@sharedtheorem{#1}}{\latexd@numberedtheorem{#1}}}
+\def\latexd@sharedtheorem#1[#2]#3{\expandafter\gdef\csname latexd@theorem@#1\endcsname{#2}\expandafter\gdef\csname the#1\endcsname{\csname the#2\endcsname}}
+\def\latexd@numberedtheorem#1#2{\@ifundefined{c@#1}{\expandafter\newcount\csname c@#1\endcsname}{}\expandafter\gdef\csname latexd@theorem@#1\endcsname{#1}\expandafter\gdef\csname the#1\endcsname{\arabic{#1}}\@ifnextchar[{\latexd@withintheorem{#1}}{}}
+\def\latexd@withintheorem#1[#2]{\@addtoreset{#1}{#2}\expandafter\gdef\csname the#1\endcsname{\csname the#2\endcsname.\arabic{#1}}}
 \def\chaptermark#1{}
 \def\partmark#1{}
 \def\sectionmark#1{}
@@ -668,6 +686,16 @@ const BRAKET_PACKAGE_SHIM: &str = r"
 \providecommand{\ket}[1]{|#1>}
 \providecommand{\bra}[1]{<#1|}
 \providecommand{\braket}[2]{<#1|#2>}
+";
+
+const ALGORITHMIC_PACKAGE_SHIM: &str = r"
+\ProvidesPackage{algorithmic}
+\providecommand{\algorithmicrequire}{Require:}
+\providecommand{\algorithmicensure}{Ensure:}
+\providecommand{\algorithmiccomment}[1]{\{#1\}}
+\providecommand{\REQUIRE}{\algorithmicrequire\space}
+\providecommand{\ENSURE}{\algorithmicensure\space}
+\providecommand{\COMMENT}[1]{\algorithmiccomment{#1}}
 ";
 
 const AUTHBLK_PACKAGE_SHIM: &str = r"
@@ -950,7 +978,6 @@ const BUILTIN_PACKAGE_SHIMS: &[&str] = &[
     "algpseudocode.sty",
     "algorithm.sty",
     "algorithm2e.sty",
-    "algorithmic.sty",
     "algorithmicx.sty",
     "amsfonts.sty",
     "amsmath.sty",
@@ -19142,6 +19169,13 @@ impl<'i> Vm<'i> {
                 }
                 if environment == "equation" {
                     self.step_latex_counter("equation");
+                } else if let Some(Meaning::Macro(counter)) =
+                    self.lookup_meaning(&format!("latexd@theorem@{environment}"))
+                {
+                    // The article shim records the shared or independent counter in
+                    // the macro table so restored preambles retain the same binding.
+                    let name = self.tokens_to_text(counter.body);
+                    self.step_latex_counter(&name);
                 }
                 if environment == "document" {
                     self.execution_in_document = true;
@@ -36076,6 +36110,68 @@ mod tests {
             assert!(output.contains(expected), "{output}");
         }
         assert_eq!(output, replay.output);
+    }
+
+    #[test]
+    fn article_renewal_defaults_allow_float_and_math_overrides() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.enable_render_event_capture();
+        vm.mount_file(
+            "floatprefs.sty",
+            r"\renewcommand{\topfraction}{.9}\renewcommand{\textfraction}{.1}",
+        );
+        let outcome = vm.run_plain(
+            r"\documentclass{article}\usepackage{floatprefs,amsmath}\renewcommand{\>}{R}\renewcommand{\liminf}{L}\renewcommand{\limsup}{U}\begin{document}[\topfraction/\textfraction/\bottomfraction][\>\liminf\limsup]\end{document}",
+        );
+        assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
+        assert_eq!(outcome.output.trim(), "[.9/.1/.3][RLU]");
+    }
+
+    #[test]
+    fn article_renewal_theorem_counters_follow_their_declarations_after_restore() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        let preamble = vm.run_plain(
+            r"\documentclass{article}\newtheorem{claim}{Claim}[section]\newtheorem{result}[claim]{Result}\newtheorem*{remark}{Remark}\newtheorem{axiom}{Axiom}\renewcommand{\theaxiom}{\Alph{axiom}}",
+        );
+        assert!(
+            preamble.diagnostics.is_empty(),
+            "{:?}",
+            preamble.diagnostics
+        );
+        assert!(preamble.output.trim().is_empty(), "{}", preamble.output);
+        let snapshot = vm.snapshot();
+        let mut restored = Vm::restore(&mut interner, &snapshot);
+        let outcome = restored.run_plain_fragment(
+            r"\begin{document}\stepcounter{section}\begin{claim}[\theclaim]\end{claim}\begin{result}[\theresult]\end{result}\stepcounter{section}\renewcommand{\theresult}{\Alph{claim}}\begin{result}[\theresult/\theclaim]\end{result}\begin{axiom}[\theaxiom]\end{axiom}\end{document}",
+            true,
+        );
+        assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
+        assert_eq!(outcome.output.trim(), "[1.1][1.2][A/2.1][A]");
+        let invalid = restored.run_plain(r"\renewcommand{\theremark}{x}");
+        assert_eq!(
+            invalid.diagnostics[0].detail,
+            r"renewcommand \theremark undefined"
+        );
+    }
+
+    #[test]
+    fn article_renewal_algorithmic_labels_require_the_package() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        let missing = vm.run_plain(
+            r"\documentclass{article}\usepackage{algorithm}\renewcommand{\algorithmicrequire}{In}",
+        );
+        assert_eq!(
+            missing.diagnostics[0].detail,
+            r"renewcommand \algorithmicrequire undefined"
+        );
+        let outcome = vm.run_plain(
+            r"\usepackage{algorithmic}\renewcommand{\algorithmiccomment}[1]{//#1}\renewcommand{\algorithmicrequire}{In}\renewcommand{\algorithmicensure}{Out}\begin{document}\begin{algorithmic}\REQUIRE x\ENSURE y\COMMENT{note}\end{algorithmic}\end{document}",
+        );
+        assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
+        assert_eq!(outcome.output.trim(), "In xOut y//note");
     }
 
     #[test]

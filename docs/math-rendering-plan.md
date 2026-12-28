@@ -838,7 +838,9 @@ These checks do not establish transactional equivalence for all output sinks.
 
 Page capture and replay use the same materialized source bytes after aux
 substitutions. Optional shipout replay only replaces the converged build on
-equal output, render events and diagnostics. Failed or divergent attempts
+equal output, ordered render events and diagnostics. The comparison excludes
+the local sequence number that the renderer reassigns in stream order.
+It retains the payload, source and all other metadata. Failed or divergent attempts
 keep the converged result and record a fallback. This validation requires a
 completed aux pass and does not demonstrate skipped execution of the tail.
 
@@ -848,10 +850,19 @@ executing them. Only the failure branch runs. This protects title layout
 from setup text in document hooks. Applying robust command patches remains
 outside the fallback's scope.
 
+Epoch 14 invalidates preambles missing the new article defaults and
+algorithmic labels. Article theorem declarations retain independent or
+shared counter bindings and reset rules across restore. These shims cover
+counter expansion and label overrides. Full theorem styling and float
+placement remain separate work.
+
 The published viewer preloads a content-addressed gzip asset on supported
 browsers. A worker restart can share the compiled WebAssembly module. The
 raw file remains available for clients without gzip decompression support.
 First paint, error recovery and steady editing require separate measurements.
+Directory imports use document declarations and body markers to suggest
+an entry file. The user can change it independently of the current editor
+file when a project contains multiple TeX files.
 The corpus suite also reports ordered page matches based on distinctive
 adjacent word pairs. This helps locate page shifts without changing the
 indexed comparison or its thresholds.
