@@ -31,7 +31,8 @@ class CiWorkflowTests(unittest.TestCase):
             r"^ +test: (\S+)\n(?: +target: --test (\S+)\n)?", self.nightly, re.MULTILINE))
         selected = {name.rsplit("::", 1)[-1]: (name, jobs[name] or None) for name in jobs}
 
-        ignored = [(path, name) for path, text in rust_sources().items()
+        sources = rust_sources()
+        ignored = [(path, name) for path, text in sources.items()
                    for name in IGNORED_TEST.findall(text)]
         self.assertGreaterEqual(len(ignored), 7)
         self.assertEqual(set(selected), {name for _, name in ignored})
@@ -43,7 +44,16 @@ class CiWorkflowTests(unittest.TestCase):
                 else:
                     self.assertEqual(path.parent, Path("crates/latexd/src"))
                     self.assertIsNone(target)
-                    self.assertIn(path.stem, full_name.split("::"))
+                    # The file that declares the module gives the start of the name.
+                    declaration = re.compile(rf"(?m)^(?:pub )?mod {path.stem};")
+                    parents = [source.stem for source, text in sources.items()
+                               if source.parent == path.parent and declaration.search(text)]
+                    self.assertEqual(len(parents), 1)
+                    prefix = "" if parents == ["lib"] else f"{parents[0]}::"
+                    # An indented function belongs to the "tests" module inside the file.
+                    inner = re.search(rf"(?m)^ +(?:async )?fn {name}\(", sources[path])
+                    self.assertEqual(
+                        full_name, f"{prefix}{path.stem}::{'tests::' if inner else ''}{name}")
 
     def test_every_nightly_variable_is_read_by_a_rust_test(self) -> None:
         sources = "".join(rust_sources().values())

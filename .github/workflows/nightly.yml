@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       mutations:
-        description: Edits in each mutation run (32 to 100000)
+        description: Edits in each mutation run, at least 32 (1,000 took 20 minutes, the limit is 3 hours)
         required: false
         default: 2000
         type: number
@@ -185,6 +185,9 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: nightly-release
+          # Only the first job that ends can save the entry. This job builds no
+          # test dependencies, so it leaves that to the test jobs.
+          save-if: false
 
       - name: Build the daemon
         run: cargo build --locked --release -p latexd --bin latexd

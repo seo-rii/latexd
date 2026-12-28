@@ -50,6 +50,11 @@ class RunIgnoredTestTests(unittest.TestCase):
              "--exact", "module::long_case", "--nocapture"],
         )
 
+    def test_a_colored_result_line_is_read(self) -> None:
+        output = result_line(1).replace("ok", "\x1b[32mok\x1b[0m")
+
+        self.assertEqual(self.run_main(output)[0], 0)
+
     def test_report_exists_while_the_test_still_runs(self) -> None:
         self.run_main(result_line(1))
 

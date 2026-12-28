@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 
 
+COLOR = re.compile(r"\x1b\[[0-9;]*m")
 RESULT = re.compile(r"^test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored;", re.MULTILINE)
 
 
@@ -31,7 +32,8 @@ def evaluate(exit_status: int, output: str) -> tuple[str, str | None]:
     """Return the status and the reason when the run is not one passed test."""
     if exit_status != 0:
         return "failed", f"cargo exited with status {exit_status}"
-    results = [tuple(map(int, match)) for match in RESULT.findall(output)]
+    # The toolchain action turns Cargo colors on for every later step.
+    results = [tuple(map(int, match)) for match in RESULT.findall(COLOR.sub("", output))]
     if results != [(1, 0, 0)]:
         return "failed", f"expected exactly one passed test, cargo reported {results}"
     return "passed", None
