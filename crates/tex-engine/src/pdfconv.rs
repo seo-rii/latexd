@@ -390,15 +390,37 @@ impl Engine {
         }
     }
 
+    /// The last thing in a line that takes space. The kern stands before the place
+    /// where the line was broken, so remains of the break can follow it.
     fn last_before_right_skip(&self, line: Ptr) -> Ptr {
-        let (mut before, mut p) = (NULL, self.list_ptr(line));
-        while p != NULL && self.link(p) != NULL {
-            (before, p) = (p, self.link(p));
+        let mut last = NULL;
+        let mut p = self.list_ptr(line);
+        while p != NULL {
+            let next = self.link(p);
+            let is_end = next == NULL && self.is_margin_skip(p, RIGHT_SKIP_CODE);
+            if !is_end && !self.is_remains_of_break(p) {
+                last = p;
+            }
+            p = next;
         }
-        if p != NULL && self.is_margin_skip(p, RIGHT_SKIP_CODE) {
-            before
-        } else {
-            p
+        last
+    }
+
+    /// Nodes without any width that can stand at a break. `\parfillskip` is one of
+    /// them if it is zero.
+    fn is_remains_of_break(&self, p: Ptr) -> bool {
+        if self.is_char_node(p) {
+            return false;
+        }
+        match self.type_(p) {
+            PENALTY_NODE => true,
+            KERN_NODE | MATH_NODE => self.width(p) == 0,
+            DISC_NODE => self.pre_break(p) == NULL,
+            GLUE_NODE => {
+                let spec = self.glue_ptr(p);
+                [self.width(spec), self.stretch(spec), self.shrink(spec)] == [0; 3]
+            }
+            _ => false,
         }
     }
 
