@@ -90,6 +90,9 @@ pub struct EditorBridgeConfig {
 
 #[derive(Debug, Clone)]
 pub enum TileRendererConfig {
+    /// Offer no raster tiles. The viewer shows the SVG pages.
+    None,
+    /// Uniform grey tiles for tests of the tile path.
     Mock,
     GsCli {
         program: String,
@@ -108,9 +111,12 @@ pub enum TileRendererConfig {
     },
 }
 
+const NO_TILE_RENDERER: &str = "no tile renderer is configured";
+
 impl TileRendererConfig {
     fn session_identity(&self) -> String {
         match self {
+            Self::None => "none".to_string(),
             Self::Mock => "mock".to_string(),
             Self::GsCli { program } => format!("gs-cli:{program}"),
             Self::GsApi { library_path, .. } => format!("gs-api:{library_path}"),
@@ -125,6 +131,7 @@ impl TileRendererConfig {
         scale: f32,
     ) -> anyhow::Result<tex_render_gs::RasterImage> {
         match self {
+            Self::None => Err(anyhow!(NO_TILE_RENDERER)),
             Self::Mock => {
                 let mut renderer = MockRenderer;
                 renderer.render_full_page(page, scale)
@@ -166,6 +173,7 @@ impl TileRendererConfig {
         rects: &[Rect],
     ) -> anyhow::Result<Vec<TileImage>> {
         match self {
+            Self::None => Err(anyhow!(NO_TILE_RENDERER)),
             Self::Mock => {
                 let mut renderer = MockRenderer;
                 renderer.render_tiles(page, scale, rects)
@@ -204,6 +212,7 @@ impl TileRendererConfig {
 
     fn build_session_renderer(&self) -> RenderSessionRenderer {
         match self {
+            Self::None => RenderSessionRenderer::None,
             Self::Mock => RenderSessionRenderer::Mock(MockRenderer),
             Self::GsCli { program } => RenderSessionRenderer::GsCli(CliRenderer {
                 program: program.clone(),
@@ -235,6 +244,7 @@ impl TileRendererConfig {
 }
 
 enum RenderSessionRenderer {
+    None,
     Mock(MockRenderer),
     GsCli(CliRenderer),
     GsApi(GsApiRenderer),
@@ -253,6 +263,7 @@ impl Renderer for RenderSessionRenderer {
         scale: f32,
     ) -> anyhow::Result<tex_render_gs::RasterImage> {
         match self {
+            Self::None => Err(anyhow!(NO_TILE_RENDERER)),
             Self::Mock(renderer) => renderer.render_full_page(page, scale),
             Self::GsCli(renderer) => renderer.render_full_page(page, scale),
             Self::GsApi(renderer) => renderer.render_full_page(page, scale),
@@ -277,7 +288,7 @@ impl Renderer for RenderSessionRenderer {
         match self {
             Self::GsCli(renderer) => renderer.render_region_tiles(page, scale, rects),
             Self::GsApi(renderer) => renderer.render_region_tiles(page, scale, rects),
-            Self::Mock(_) => None,
+            Self::None | Self::Mock(_) => None,
             #[cfg(test)]
             Self::CountingMock { .. } => None,
         }
@@ -290,6 +301,7 @@ impl Renderer for RenderSessionRenderer {
         rects: &[Rect],
     ) -> anyhow::Result<Vec<TileImage>> {
         match self {
+            Self::None => Err(anyhow!(NO_TILE_RENDERER)),
             Self::Mock(renderer) => renderer.render_tiles(page, scale, rects),
             Self::GsCli(renderer) => renderer.render_tiles(page, scale, rects),
             Self::GsApi(renderer) => renderer.render_tiles(page, scale, rects),
@@ -2347,6 +2359,9 @@ async fn revision_page_png(
     Query(query): Query<RasterQuery>,
     State(state): State<Arc<AppState>>,
 ) -> Response {
+    if matches!(state.tile_renderer, TileRendererConfig::None) {
+        return text_response(StatusCode::NOT_FOUND, NO_TILE_RENDERER);
+    }
     let _revision_pin = preview_leases::pin_job(&state.build_root, rev).await;
     let Some(page_id) = parse_png_path_suffix(&page_png) else {
         return text_response(StatusCode::NOT_FOUND, "requested page id was not found");
@@ -2815,6 +2830,9 @@ async fn revision_tile_png(
     Query(query): Query<RasterQuery>,
     State(state): State<Arc<AppState>>,
 ) -> Response {
+    if matches!(state.tile_renderer, TileRendererConfig::None) {
+        return text_response(StatusCode::NOT_FOUND, NO_TILE_RENDERER);
+    }
     let _revision_pin = preview_leases::pin_job(&state.build_root, rev).await;
     let Some(tile_y) = parse_png_u32_path_suffix(&tile_y_png) else {
         return text_response(StatusCode::NOT_FOUND, "requested tile was not found");
@@ -2967,7 +2985,7 @@ async fn required_tiles(
         Ok(spec) => spec,
         Err(error) => return text_response(StatusCode::BAD_REQUEST, error),
     };
-    let tiles = match spec.required_tiles(&Viewport {
+    let mut tiles = match spec.required_tiles(&Viewport {
         left: query.left,
         top: query.top,
         width: query.width,
@@ -2976,6 +2994,9 @@ async fn required_tiles(
         Ok(tiles) => tiles,
         Err(error) => return text_response(StatusCode::BAD_REQUEST, error),
     };
+    if matches!(state.tile_renderer, TileRendererConfig::None) {
+        tiles.clear();
+    }
     let zoom_bucket = spec.zoom_bucket;
     let response = TileManifestResponse {
         rev,
@@ -5162,6 +5183,9 @@ async fn handle_socket(mut socket: WebSocket, state: Arc<AppState>) -> Result<()
 }
 
 async fn prewarm_viewport_rasters(state: &Arc<AppState>, message: ClientMsg) {
+    if matches!(state.tile_renderer, TileRendererConfig::None) {
+        return;
+    }
     let ClientMsg::ViewportChanged {
         zoom,
         current_page,
@@ -9265,6 +9289,118 @@ mod tests {
             manifest.items[0].png_url,
             "/artifacts/rev/9/tiles/page-a/100/0/0.png?tile_size=256"
         );
+    }
+
+    #[tokio::test]
+    async fn no_tile_renderer_offers_no_tiles() {
+        let tempdir = tempdir().expect("tempdir");
+        let root = Utf8PathBuf::from_path_buf(tempdir.path().to_path_buf()).expect("utf8 tempdir");
+        fs::write(
+            root.join("00README.yaml"),
+            "compiler: pdf_latex\ntoplevel:\n  - main.tex\n",
+        )
+        .expect("manifest");
+        fs::write(root.join("main.tex"), "hello").expect("main tex");
+        let build_root = root.join(".latexd/build");
+        fs::create_dir_all(build_root.join("rev-9")).expect("rev dir");
+        fs::write(
+            build_root.join("rev-9/page-metadata.json"),
+            serde_json::to_vec(&vec![PageArtifactMeta {
+                page_id: "page-a".to_string(),
+                index: 0,
+                line_count: 1,
+                width_pt: 512,
+                height_pt: 640,
+                natural_size_pt: None,
+                content_hash: "hash-a".to_string(),
+                text_start_utf8: 0,
+                text_end_utf8: 10,
+                pdf_artifact_path: Utf8PathBuf::from("rev-9/pages/page-a.pdf"),
+                source_spans: vec![ArtifactSourceSpan {
+                    file: Utf8PathBuf::from("main.tex"),
+                    start_utf8: 0,
+                    end_utf8: 10,
+                }],
+            }])
+            .expect("serialize metadata"),
+        )
+        .expect("write page metadata");
+        let (events, _) = broadcast::channel(4);
+        let state = Arc::new(AppState {
+            root: root.clone(),
+            build_root: build_root.clone(),
+            artifacts_root: root.join(".latexd/artifacts"),
+            world: ProjectWorld::load(root.clone()).expect("world"),
+            compiler: CompilerDriver::new(None, Vec::new()),
+            tile_renderer: TileRendererConfig::None,
+            editor_bridge: None,
+            raster_cache: RwLock::new(BTreeMap::new()),
+            inflight_rasters: RwLock::new(BTreeMap::new()),
+            build_cache: RwLock::new(BuildCache::default()),
+            live: RwLock::new(LivePreviewState::default()),
+            events,
+        });
+
+        let response = required_tiles(
+            Path((9, "page-a".to_string())),
+            Query(RequiredTilesQuery {
+                scale: Some(1.0),
+                left: 0,
+                top: 0,
+                width: 300,
+                height: 300,
+                tile_size: Some(256),
+            }),
+            State(state.clone()),
+        )
+        .await;
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("body");
+        let manifest: TileManifestResponse =
+            serde_json::from_slice(&body).expect("decode manifest");
+
+        assert!(manifest.items.is_empty());
+
+        let query = || RasterQuery {
+            scale: None,
+            tile_size: Some(256),
+        };
+        let tile = revision_tile_png(
+            Path((9, "page-a".to_string(), 100, 0, "0.png".to_string())),
+            Query(query()),
+            State(state.clone()),
+        )
+        .await;
+        assert_eq!(tile.status(), StatusCode::NOT_FOUND);
+        let page = revision_page_png(
+            Path((9, "page-a.png".to_string())),
+            Query(query()),
+            State(state.clone()),
+        )
+        .await;
+        assert_eq!(page.status(), StatusCode::NOT_FOUND);
+
+        let metadata = fs::read(build_root.join("rev-9/page-metadata.json")).expect("metadata");
+        {
+            let mut live = state.live.write().await;
+            live.snapshot.last_applied_rev = 9;
+            live.page_metadata = serde_json::from_slice(&metadata).expect("decode metadata");
+        }
+        prewarm_viewport_rasters(
+            &state,
+            ClientMsg::ViewportChanged {
+                zoom: 1.0,
+                current_page: 1,
+                scroll_top: 0.0,
+                visible_pages: vec!["page-a".to_string()],
+            },
+        )
+        .await;
+        let metrics = render_session_metrics_snapshot(&state).await;
+        assert_eq!(metrics.prewarm_request_count, 0);
     }
 
     #[tokio::test]

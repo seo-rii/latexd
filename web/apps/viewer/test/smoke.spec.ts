@@ -67,6 +67,8 @@ test("viewer app renders the bundled sample without request failures", async ({ 
   expect(viewerGeometry.layoutWidth ?? 0).toBeGreaterThan(viewerGeometry.sidebarWidth ?? 0);
   expect(viewerGeometry.previewStackOffsetTop).not.toBeNull();
   expect(viewerGeometry.frameScrollHeight ?? 0).toBeGreaterThan(viewerGeometry.frameClientHeight ?? 0);
+  await expect(page.locator(".page-card img").first()).toBeVisible();
+  await expect(page.locator("img.page-tile")).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText("latexd request failed");
   expect(failedApiResponses).toEqual([]);
 });

@@ -81,7 +81,8 @@ tracked in [`docs/math-rendering-plan.md`](./docs/math-rendering-plan.md).
 - TeX Live with `kpsewhich` and Computer Modern TFM/PFB files for TeX-compatible
   internal text and math metrics. The renderer falls back to standard PDF fonts
   when those files are unavailable, with lower visual fidelity.
-- Ghostscript if you want the real raster/tile renderer path.
+- Optional: Ghostscript for the raster tile renderers (`--tile-renderer gs-cli`
+  or `gs-api`). By default the viewer shows the SVG pages without raster tiles.
 - Optional: `pdftotext`, `pdfinfo`, and `pdftoppm` for PDF text, page-count,
   and first-page raster oracle checks.
 

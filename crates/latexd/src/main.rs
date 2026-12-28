@@ -35,7 +35,8 @@ struct ServeCli {
     compiler_bin: Option<String>,
     #[arg(long = "compiler-arg")]
     compiler_args: Vec<String>,
-    #[arg(long, value_enum, default_value_t = TileRendererMode::Mock)]
+    /// Raster tiles to lay over the SVG pages. `mock` tiles are grey test images.
+    #[arg(long, value_enum, default_value_t = TileRendererMode::None)]
     tile_renderer: TileRendererMode,
     #[arg(long)]
     gs_bin: Option<String>,
@@ -59,8 +60,9 @@ struct RenderIrCli {
     output_dir: String,
 }
 
-#[derive(Debug, Clone, Copy, ValueEnum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum TileRendererMode {
+    None,
     Mock,
     GsCli,
     GsApi,
@@ -92,15 +94,14 @@ async fn main() -> Result<()> {
         Command::Serve(command) => {
             let root = Utf8PathBuf::from(command.root);
             let tile_renderer = match command.tile_renderer {
+                TileRendererMode::None => TileRendererConfig::None,
                 TileRendererMode::Mock => TileRendererConfig::Mock,
                 TileRendererMode::GsCli => {
                     let program = if let Some(gs_bin) = command.gs_bin {
                         gs_bin
                     } else {
                         which::which("gs")
-                            .context(
-                                "failed to find `gs`; pass --gs-bin or use --tile-renderer mock",
-                            )?
+                            .context("failed to find `gs`; pass --gs-bin or omit --tile-renderer")?
                             .to_string_lossy()
                             .to_string()
                     };
@@ -108,7 +109,7 @@ async fn main() -> Result<()> {
                 }
                 TileRendererMode::GsApi => {
                     let runtime = Arc::new(GsApiRuntime::new(command.libgs.as_deref()).context(
-                        "failed to initialize libgs runtime; pass --libgs or use --tile-renderer gs-cli/mock",
+                        "failed to initialize libgs runtime; pass --libgs or use --tile-renderer gs-cli",
                     )?);
                     let library_path = runtime.library_path().to_string_lossy().to_string();
                     let runtime_pool = Arc::new(
@@ -332,5 +333,26 @@ mod tests {
         };
         assert_eq!(command.root, "/tmp/project");
         assert_eq!(command.compiler_bin.as_deref(), Some("internal"));
+    }
+
+    fn tile_renderer(args: &[&str]) -> TileRendererMode {
+        let args = ["latexd", "serve"].iter().chain(args);
+        match Cli::try_parse_from(args).expect("parse").command {
+            Command::Serve(command) => command.tile_renderer,
+            command => panic!("unexpected {command:?}"),
+        }
+    }
+
+    #[test]
+    fn serve_overlays_no_raster_tiles_by_default() {
+        assert_eq!(tile_renderer(&[]), TileRendererMode::None);
+        assert_eq!(
+            tile_renderer(&["--tile-renderer", "mock"]),
+            TileRendererMode::Mock
+        );
+        assert_eq!(
+            tile_renderer(&["--tile-renderer", "gs-cli"]),
+            TileRendererMode::GsCli
+        );
     }
 }
