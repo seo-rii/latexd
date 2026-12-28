@@ -1786,6 +1786,7 @@ dependencies = [
  "tex-render-model",
  "tex-tokens",
  "tex-world",
+ "unicode-normalization",
 ]
 
 [[package]]

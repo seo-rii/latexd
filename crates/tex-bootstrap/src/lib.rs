@@ -21,13 +21,6 @@ use tex_world::{ProjectWorld, read_tex_source_lossy};
 pub const MINI_KERNEL_SOURCE: &str = r##"
 \def\par{ }
 \def\relax{}
-\def\'#1{#1}
-\def\`#1{#1}
-\def\"#1{#1}
-\def\^#1{#1}
-\def\~#1{#1}
-\def\=#1{#1}
-\def\.#1{#1}
 \def\latexdtitle{}
 \def\latexdauthor{}
 \def\latexddate{}
@@ -313,9 +306,6 @@ pub const MINI_KERNEL_SOURCE: &str = r##"
 \def\){}
 \def\&{and}
 \def\_{_}
-\def\"#1{#1}
-\def\'#1{#1}
-\def\c#1{#1}
 \def\bar#1{#1}
 \def\hat#1{#1}
 \def\dot#1{#1}

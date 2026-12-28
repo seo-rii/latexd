@@ -86,6 +86,22 @@ fn escaped_percent_stays_in_the_formula() {
 }
 
 #[test]
+fn percent_sign_of_a_formula_does_not_start_a_comment_in_a_caption() {
+    let outcome = capture(
+        r"\begin{document}\begin{figure}\caption{With $95\%$ confidence}\end{figure}\end{document}",
+    );
+    let captions = outcome
+        .render_events
+        .iter()
+        .filter_map(|event| match &event.event {
+            RenderEvent::Caption(caption) => Some(caption.text.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(captions, ["With 95% confidence"]);
+}
+
+#[test]
 fn comment_after_a_command_keeps_the_command_apart_from_the_next_letter() {
     assert_eq!(
         body("$\\alpha%\n b$ and $\\alpha%\nb$ and $a%\nb$"),

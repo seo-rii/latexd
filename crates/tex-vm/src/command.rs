@@ -121,6 +121,28 @@ pub(crate) struct TextSymbolCommand {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TextAccentCommand {
+    Acute,
+    Grave,
+    Diaeresis,
+    Circumflex,
+    Tilde,
+    Macron,
+    DotAbove,
+    Breve,
+    Caron,
+    DoubleAcute,
+    Ring,
+    Cedilla,
+    Ogonek,
+    DotBelow,
+    MacronBelow,
+    Tie,
+    /// `\a`, which takes the name of the accent from the next character.
+    Tabbing,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TextScriptCommand {
     Superscript,
     Subscript,
@@ -233,6 +255,7 @@ pub(crate) enum Primitive {
     BibliographyString,
     BibliographyText(BibliographyTextCommand),
     TextSymbol(TextSymbolCommand),
+    TextAccent(TextAccentCommand),
     TextScript(TextScriptCommand),
     InlineVerbatim(InlineVerbatimCommand),
     BibliographyWrapper(BibliographyWrapperCommand),

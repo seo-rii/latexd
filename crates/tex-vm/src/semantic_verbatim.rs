@@ -84,7 +84,7 @@ pub(super) fn read_inline_verbatim_source(
 /// scanner give several ASCII characters a meaning and leave these alone.
 const PROTECTED_ASCII: u32 = 0xF0000;
 
-fn protect_verbatim_character(ch: char) -> char {
+pub(super) fn protect_verbatim_character(ch: char) -> char {
     if ch.is_ascii() && !ch.is_ascii_alphanumeric() {
         char::from_u32(PROTECTED_ASCII + ch as u32).expect("private-use character")
     } else {

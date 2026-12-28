@@ -50,6 +50,7 @@ mod semantic_text;
 mod semantic_transaction;
 mod semantic_verbatim;
 mod snapshot;
+mod text_accent;
 
 use command::{
     BibliographyFieldCommand, BibliographyMetadataCommand, BibliographyTextCommand,
@@ -57,7 +58,7 @@ use command::{
     HeadingCommand, InlineVerbatimCommand, IntegerParameterCommand, LegacyGraphicCommand,
     LegacyGraphicSyntax, LinkCommand, MacroDefinition, MacroFlags, MathDelimiterCommand, Meaning,
     NatbibSplitSuffixCommand, PhantomWrapperCommand, Primitive, ReferenceCommand,
-    TextScriptCommand, TextSymbolCommand,
+    TextAccentCommand, TextScriptCommand, TextSymbolCommand,
 };
 pub use diagnostic::{VmDiagnostic, VmDiagnosticKind};
 pub use dimension_parameter::{
@@ -128,6 +129,10 @@ use snapshot::{
     default_next_count_register, default_next_dimen_register, default_next_muskip_register,
     default_next_read_stream, default_next_skip_register, default_next_toks_register,
     default_next_write_stream,
+};
+use text_accent::{
+    blank_false_accents, compose_source_text_letters, read_source_text_accent,
+    redefined_source_text_accent,
 };
 
 const MAX_PENDING_QUEUE_ITEMS: usize = 1_000_000;
@@ -578,21 +583,6 @@ const ARTICLE_CLASS_SHIM: &str = r##"
 \ProvidesClass{article}[2026/01/01 latexd article shim]
 \def\articleclass{article}
 \makeatletter
-\def\'#1{#1}
-\def\`#1{#1}
-\def\"#1{#1}
-\def\^#1{#1}
-\def\~#1{#1}
-\def\=#1{#1}
-\def\.#1{#1}
-\providecommand{\a}[1]{#1}
-\providecommand{\b}[1]{#1}
-\providecommand{\c}[1]{#1}
-\providecommand{\d}[1]{#1}
-\providecommand{\k}[1]{#1}
-\providecommand{\t}[1]{#1}
-\providecommand{\u}[1]{#1}
-\providecommand{\H}[1]{#1}
 \providecommand{\L}{Ł}
 \providecommand{\ell}{ℓ}
 \providecommand{\vec}[1]{#1}
@@ -1361,9 +1351,20 @@ struct RenderEventScanState {
     hidden_environments: HashSet<String>,
     heading_counters: [u32; 6],
     pending_footnote_mark: Option<(FootnoteId, Option<String>)>,
+    /// Accent names such as `d` that the document defines as something else.
+    redefined_text_accents: HashSet<String>,
 }
 
 impl RenderEventScanState {
+    /// Returns the end of the accent command and argument at `index`.
+    fn text_accent_end(&self, source: &str, index: usize) -> Option<usize> {
+        let command = scan_latex_command(source, &mut (index + 1));
+        if self.redefined_text_accents.contains(command) {
+            return None;
+        }
+        read_source_text_accent(source, index).map(|(_, after)| after)
+    }
+
     fn new(
         root_source_continues: bool,
         hidden_environments: HashSet<String>,
@@ -2730,6 +2731,11 @@ impl<'i> Vm<'i> {
                 index += 1;
                 continue;
             }
+            if in_document && let Some(after) = scan_state.text_accent_end(source, index) {
+                // The accented letter belongs to the word around it.
+                index = after;
+                continue;
+            }
             self.capture_text_events(source_path, source, text_start, index, in_document);
             let command_start = index;
             index += 1;
@@ -2737,6 +2743,9 @@ impl<'i> Vm<'i> {
                 break;
             }
             let command = scan_latex_command(source, &mut index);
+            if let Some(accent) = redefined_source_text_accent(source, command, index) {
+                scan_state.redefined_text_accents.insert(accent.to_string());
+            }
             let inactive_conditional_body_start = if command == "iffalse" {
                 Some(index)
             } else if command == "if" {
@@ -6633,7 +6642,15 @@ impl<'i> Vm<'i> {
                                             .trim_end()
                                             .to_string()
                                     } else {
-                                        normalize_latex_text_with_inline_placeholders(body_source)
+                                        normalize_latex_text_with_inline_placeholders(
+                                            blank_false_accents(
+                                                body_source,
+                                                other,
+                                                &scan_state.redefined_text_accents,
+                                            )
+                                            .as_deref()
+                                            .unwrap_or(body_source),
+                                        )
                                     };
                                     let normalized_visible_text = if matches!(
                                         other,
@@ -8359,6 +8376,12 @@ impl<'i> Vm<'i> {
                                     inner_index += 1;
                                     continue;
                                 }
+                                if let Some(after) =
+                                    scan_state.text_accent_end(&source[..content_end], inner_index)
+                                {
+                                    inner_index = after;
+                                    continue;
+                                }
                                 self.capture_text_events(
                                     source_path,
                                     source,
@@ -9049,6 +9072,13 @@ impl<'i> Vm<'i> {
                                                     }
                                                     if bytes[argument_inner_index] != b'\\' {
                                                         argument_inner_index += 1;
+                                                        continue;
+                                                    }
+                                                    if let Some(after) = scan_state.text_accent_end(
+                                                        &source[..text_end],
+                                                        argument_inner_index,
+                                                    ) {
+                                                        argument_inner_index = after;
                                                         continue;
                                                     }
                                                     self.capture_text_events(
@@ -16224,9 +16254,10 @@ impl<'i> Vm<'i> {
         let mut newline_count = 0usize;
         let mut previous_was_carriage_return = false;
         let mut emitted_break_for_whitespace = false;
+        let mut accent_end = start;
         for (relative_index, ch) in source[start..end].char_indices() {
             let absolute_index = start + relative_index;
-            if matches!(ch, '{' | '}') {
+            if absolute_index < accent_end || matches!(ch, '{' | '}') {
                 continue;
             }
             if ch.is_whitespace() || ch == '~' {
@@ -16311,7 +16342,14 @@ impl<'i> Vm<'i> {
             if pending_word.is_empty() {
                 pending_word_start = Some(absolute_index);
             }
-            pending_word.push(ch);
+            if ch == '\\'
+                && let Some((text, after)) = read_source_text_accent(&source[..end], absolute_index)
+            {
+                pending_word.push_str(&text);
+                accent_end = after;
+            } else {
+                pending_word.push(ch);
+            }
         }
         if !pending_word.is_empty() {
             let word_start = pending_word_start.take().unwrap_or(start);
@@ -17675,10 +17713,12 @@ impl<'i> Vm<'i> {
                 ) {
                     return;
                 }
-                self.separate_executed_inline_content();
                 let meaning = self
                     .lookup_meaning(&control_sequence)
                     .or_else(|| preview_primitive(&control_sequence).map(Meaning::Primitive));
+                if !matches!(meaning, Some(Meaning::Primitive(Primitive::TextAccent(_)))) {
+                    self.separate_executed_inline_content();
+                }
 
                 match meaning {
                     Some(Meaning::Macro(definition)) => {
@@ -19699,6 +19739,9 @@ impl<'i> Vm<'i> {
                     self.push_legacy_output_char(ch);
                 }
                 self.flush_executed_text_capture();
+            }
+            Primitive::TextAccent(command) => {
+                self.execute_text_accent(command, source_offset_utf8, queue);
             }
             Primitive::InlineVerbatim(command) => {
                 self.execute_inline_verbatim(command, source_offset_utf8, source_end_utf8, queue);
@@ -28012,6 +28055,9 @@ fn builtin_primitive(name: &str) -> Option<Primitive> {
     if let Some(command) = builtin_text_symbol(name) {
         return Some(Primitive::TextSymbol(command));
     }
+    if let Some(command) = TextAccentCommand::from_name(name) {
+        return Some(Primitive::TextAccent(command));
+    }
     if let Some(parameter) = LayoutIntegerParameterId::from_source_name(name) {
         return Some(Primitive::IntegerParameter(
             IntegerParameterCommand::Layout(parameter),
@@ -28748,6 +28794,7 @@ fn primitive_name(primitive: Primitive) -> &'static str {
         Primitive::BibliographyString => "bibstring",
         Primitive::BibliographyText(command) => command.canonical_name,
         Primitive::TextSymbol(command) => command.canonical_name,
+        Primitive::TextAccent(command) => command.name(),
         Primitive::TextScript(TextScriptCommand::Superscript) => "textsuperscript",
         Primitive::TextScript(TextScriptCommand::Subscript) => "textsubscript",
         Primitive::InlineVerbatim(InlineVerbatimCommand::Verb) => "verb",
@@ -30164,9 +30211,15 @@ fn normalize_latex_text(source: &str) -> String {
     if let Some(protected) = ProtectedVerbatim::new(source) {
         return restore_verbatim_text(normalize_latex_text(&protected.text));
     }
+    if let Some(composed) = compose_source_text_letters(source) {
+        return restore_verbatim_text(strip_latex_commands(&composed));
+    }
+    strip_latex_commands(source)
+}
+
+fn strip_latex_commands(source: &str) -> String {
     let mut text = String::new();
     let mut in_command = false;
-    let mut pending_accent = None;
     let mut previous_space = false;
     for ch in source.chars() {
         if in_command {
@@ -30175,11 +30228,7 @@ fn normalize_latex_text(source: &str) -> String {
             }
             in_command = false;
             match ch {
-                '!' => continue,
-                '\'' | '"' | '`' | '^' | '~' | '=' | '.' => {
-                    pending_accent = Some(ch);
-                    continue;
-                }
+                '!' | '\'' | '"' | '`' | '^' | '~' | '=' | '.' => continue,
                 ',' | ';' | ':' | ' ' => {
                     if !text.is_empty() {
                         previous_space = true;
@@ -30205,10 +30254,6 @@ fn normalize_latex_text(source: &str) -> String {
                 }
             }
             ch => {
-                let ch = pending_accent
-                    .take()
-                    .and_then(|accent| compose_latex_accent(accent, ch))
-                    .unwrap_or(ch);
                 if previous_space {
                     text.push(' ');
                     previous_space = false;
@@ -30218,80 +30263,6 @@ fn normalize_latex_text(source: &str) -> String {
         }
     }
     text.trim().to_string()
-}
-
-fn compose_latex_accent(accent: char, ch: char) -> Option<char> {
-    match (accent, ch) {
-        ('\'', 'a') => Some('\u{00e1}'),
-        ('\'', 'e') => Some('\u{00e9}'),
-        ('\'', 'i') => Some('\u{00ed}'),
-        ('\'', 'o') => Some('\u{00f3}'),
-        ('\'', 'u') => Some('\u{00fa}'),
-        ('\'', 'y') => Some('\u{00fd}'),
-        ('\'', 'A') => Some('\u{00c1}'),
-        ('\'', 'E') => Some('\u{00c9}'),
-        ('\'', 'I') => Some('\u{00cd}'),
-        ('\'', 'O') => Some('\u{00d3}'),
-        ('\'', 'U') => Some('\u{00da}'),
-        ('\'', 'Y') => Some('\u{00dd}'),
-        ('`', 'a') => Some('\u{00e0}'),
-        ('`', 'e') => Some('\u{00e8}'),
-        ('`', 'i') => Some('\u{00ec}'),
-        ('`', 'o') => Some('\u{00f2}'),
-        ('`', 'u') => Some('\u{00f9}'),
-        ('`', 'A') => Some('\u{00c0}'),
-        ('`', 'E') => Some('\u{00c8}'),
-        ('`', 'I') => Some('\u{00cc}'),
-        ('`', 'O') => Some('\u{00d2}'),
-        ('`', 'U') => Some('\u{00d9}'),
-        ('"', 'a') => Some('\u{00e4}'),
-        ('"', 'e') => Some('\u{00eb}'),
-        ('"', 'i') => Some('\u{00ef}'),
-        ('"', 'o') => Some('\u{00f6}'),
-        ('"', 'u') => Some('\u{00fc}'),
-        ('"', 'y') => Some('\u{00ff}'),
-        ('"', 'A') => Some('\u{00c4}'),
-        ('"', 'E') => Some('\u{00cb}'),
-        ('"', 'I') => Some('\u{00cf}'),
-        ('"', 'O') => Some('\u{00d6}'),
-        ('"', 'U') => Some('\u{00dc}'),
-        ('^', 'a') => Some('\u{00e2}'),
-        ('^', 'e') => Some('\u{00ea}'),
-        ('^', 'i') => Some('\u{00ee}'),
-        ('^', 'o') => Some('\u{00f4}'),
-        ('^', 'u') => Some('\u{00fb}'),
-        ('^', 'A') => Some('\u{00c2}'),
-        ('^', 'E') => Some('\u{00ca}'),
-        ('^', 'I') => Some('\u{00ce}'),
-        ('^', 'O') => Some('\u{00d4}'),
-        ('^', 'U') => Some('\u{00db}'),
-        ('~', 'a') => Some('\u{00e3}'),
-        ('~', 'n') => Some('\u{00f1}'),
-        ('~', 'o') => Some('\u{00f5}'),
-        ('~', 'A') => Some('\u{00c3}'),
-        ('~', 'N') => Some('\u{00d1}'),
-        ('~', 'O') => Some('\u{00d5}'),
-        ('=', 'a') => Some('\u{0101}'),
-        ('=', 'e') => Some('\u{0113}'),
-        ('=', 'i') => Some('\u{012b}'),
-        ('=', 'o') => Some('\u{014d}'),
-        ('=', 'u') => Some('\u{016b}'),
-        ('=', 'A') => Some('\u{0100}'),
-        ('=', 'E') => Some('\u{0112}'),
-        ('=', 'I') => Some('\u{012a}'),
-        ('=', 'O') => Some('\u{014c}'),
-        ('=', 'U') => Some('\u{016a}'),
-        ('.', 'c') => Some('\u{010b}'),
-        ('.', 'e') => Some('\u{0117}'),
-        ('.', 'g') => Some('\u{0121}'),
-        ('.', 'z') => Some('\u{017c}'),
-        ('.', 'C') => Some('\u{010a}'),
-        ('.', 'E') => Some('\u{0116}'),
-        ('.', 'G') => Some('\u{0120}'),
-        ('.', 'I') => Some('\u{0130}'),
-        ('.', 'Z') => Some('\u{017b}'),
-        _ => None,
-    }
 }
 
 fn source_range_contains_graphic_command(source: &str, start: usize, end: usize) -> bool {
@@ -30755,6 +30726,15 @@ fn normalize_latex_text_with_inline_placeholders(source: &str) -> String {
     } else {
         source
     };
+    if let Some(composed) = compose_source_text_letters(source) {
+        return restore_verbatim_text(normalize_composed_latex_text(&composed));
+    }
+    normalize_composed_latex_text(source)
+}
+
+/// Normalizes source that has no accents outside math any more. What remains
+/// of an unreadable formula must not turn into accents.
+fn normalize_composed_latex_text(source: &str) -> String {
     let bytes = source.as_bytes();
     let escaped_marker = |index: usize| -> bool {
         let mut slash_count = 0usize;
@@ -30878,7 +30858,7 @@ fn normalize_latex_text_with_inline_placeholders(source: &str) -> String {
         math_cursor += ch.len_utf8();
     }
     if let Some(rewritten) = math_rewritten {
-        return normalize_latex_text_with_inline_placeholders(&rewritten);
+        return normalize_composed_latex_text(&rewritten);
     }
     let mut text = String::new();
     let mut chunk_start = 0;
@@ -30899,7 +30879,7 @@ fn normalize_latex_text_with_inline_placeholders(source: &str) -> String {
         suppress_next_interword_space.set(false);
     };
     let append_normalized_text = |output: &mut String, source: &str| {
-        let plain_text = normalize_latex_text(source);
+        let plain_text = strip_latex_commands(source);
         append_text(output, &plain_text);
     };
     while scan_index < source.len() {
@@ -40361,11 +40341,11 @@ mod tests {
 
         for visible in [
             "Qutrit Paper",
-            "F. A. Cardenas-Lopez",
+            "F. A. Cárdenas-López",
             "f.cardenas@example.test",
             "M. Sanz",
             "m.sanz@example.test",
-            "Forschungszentrum Julich GmbH",
+            "Forschungszentrum Jülich GmbH",
             "University of the Basque Country",
         ] {
             assert!(

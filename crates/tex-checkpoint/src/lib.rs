@@ -21,9 +21,9 @@ use tex_vm::{
 mod segments;
 
 pub const CHECKPOINT_UNSAFE_STATE: &str = "CHECKPOINT_UNSAFE_STATE";
-// Page checkpoints captured before macro math got a place lack the execution
-// anchors that order it, and hold it after the text that it belongs to.
-pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 22;
+// Checkpoints captured before text accents became commands hold the class shim
+// macros that dropped them, and text without its accents.
+pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 23;
 
 const CHECKPOINT_DISK_SCHEMA_VERSION: u32 = 2;
 const SEGMENTED_DISK_SCHEMA_VERSION: u32 = 3;

@@ -507,9 +507,11 @@ fn aliased_dynamic_builder_and_split_name_tokens_require_tolerance_before_execut
 
 #[test]
 fn caret_encoded_spellings_remain_unreachable_through_the_current_mouth() {
-    for (source, requires_capability) in [
-        (r"\^^74olerance=123", false),
-        (r"\csna^^6de toler^^61nce\endcsname=123", true),
+    // Without caret encoding, the first source starts with the accent `\^` and
+    // the second one with the unknown command `\csna`.
+    for (source, requires_capability, is_undefined) in [
+        (r"\^^74olerance=123", false, false),
+        (r"\csna^^6de toler^^61nce\endcsname=123", true, true),
     ] {
         let mut interner = ControlSequenceInterner::new();
         let vm = Vm::new(&mut interner);
@@ -560,11 +562,14 @@ fn caret_encoded_spellings_remain_unreachable_through_the_current_mouth() {
         let outcome = restored
             .resume_continuation()
             .expect("resume encoded source");
-        assert!(
+        assert_eq!(
             outcome.diagnostics.iter().any(|diagnostic| {
                 diagnostic.kind == VmDiagnosticKind::UndefinedControlSequence
-            })
+            }),
+            is_undefined
         );
+        // The assignment is text.
+        assert!(outcome.output.contains("=123"), "{}", outcome.output);
         assert!(restored.snapshot().integer_parameter_state.is_none());
     }
 }
