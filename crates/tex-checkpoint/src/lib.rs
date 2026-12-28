@@ -21,9 +21,9 @@ use tex_vm::{
 mod segments;
 
 pub const CHECKPOINT_UNSAFE_STATE: &str = "CHECKPOINT_UNSAFE_STATE";
-// Older preambles lack article defaults, theorem counter bindings and
-// algorithmic labels, so they can reject valid renewals after restore.
-pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 14;
+// Older preambles can recursively expand size declarations or install
+// package-specific commands before those packages have been requested.
+pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 15;
 
 const CHECKPOINT_DISK_SCHEMA_VERSION: u32 = 2;
 const SEGMENTED_DISK_SCHEMA_VERSION: u32 = 3;

@@ -856,6 +856,13 @@ shared counter bindings and reset rules across restore. These shims cover
 counter expansion and label overrides. Full theorem styling and float
 placement remain separate work.
 
+Epoch 15 invalidates preambles with recursive size declarations or unrelated
+package commands. The browser's article shim consumes the same operands as
+native `\@setsize` and `\@setfontsize`. It does not implement font selection.
+The article defaults now include the footnote counter and line spacing macro.
+The fancyhdr and todonotes shims register their own commands on package load.
+Both algorithmic and algpseudocode accept changes to their loop labels.
+
 The published viewer preloads a content-addressed gzip asset on supported
 browsers. A worker restart can share the compiled WebAssembly module. The
 raw file remains available for clients without gzip decompression support.

@@ -349,8 +349,17 @@ fn builtin_latex_module_source(label: &str, path: &Utf8Path) -> Option<&'static 
 \ifdefined\xpatchcmd\else\let\xpatchcmd\latexdrejecttokenpatch\fi",
             )
         }
+        ("package", package) if package.eq_ignore_ascii_case("algpseudocode.sty") => {
+            Some(ALGPSEUDOCODE_PACKAGE_SHIM)
+        }
         ("package", package) if package.eq_ignore_ascii_case("algorithmic.sty") => {
             Some(ALGORITHMIC_PACKAGE_SHIM)
+        }
+        ("package", package) if package.eq_ignore_ascii_case("todonotes.sty") => {
+            Some(r"\ProvidesPackage{todonotes}\providecommand{\todo}[2][]{}")
+        }
+        ("package", package) if package.eq_ignore_ascii_case("fancyhdr.sty") => {
+            Some(FANCYHDR_PACKAGE_SHIM)
         }
         ("package", package) if package.eq_ignore_ascii_case("authblk.sty") => {
             Some(AUTHBLK_PACKAGE_SHIM)
@@ -544,6 +553,11 @@ const ARTICLE_CLASS_SHIM: &str = r##"
 \@ifundefined{c@equation}{\newcount\c@equation}{}
 \@ifundefined{c@figure}{\newcount\c@figure}{}
 \@ifundefined{c@table}{\newcount\c@table}{}
+\@ifundefined{c@footnote}{\newcount\c@footnote}{}
+\providecommand{\thefootnote}{\arabic{footnote}}
+\providecommand{\baselinestretch}{}
+\providecommand{\P}{¶}
+\providecommand{\S}{§}
 \providecommand{\thesection}{\arabic{section}}
 \providecommand{\theequation}{\arabic{equation}}
 \providecommand{\thefigure}{\arabic{figure}}
@@ -557,6 +571,8 @@ const ARTICLE_CLASS_SHIM: &str = r##"
 \providecommand{\>}{\space}
 \providecommand{\liminf}{lim\space inf}
 \providecommand{\limsup}{lim\space sup}
+\providecommand{\@setsize}[4]{}
+\providecommand{\@setfontsize}[3]{}
 \providecommand{\newtheorem}{\@ifnextchar*{\latexd@unnumberedtheorem}{\latexd@theorem}}
 \def\latexd@unnumberedtheorem*#1#2{}
 \def\latexd@theorem#1{\@ifnextchar[{\latexd@sharedtheorem{#1}}{\latexd@numberedtheorem{#1}}}
@@ -688,11 +704,27 @@ const BRAKET_PACKAGE_SHIM: &str = r"
 \providecommand{\braket}[2]{<#1|#2>}
 ";
 
+const ALGPSEUDOCODE_PACKAGE_SHIM: &str = r"
+\ProvidesPackage{algpseudocode}
+\providecommand{\algorithmicrequire}{Require:}
+\providecommand{\algorithmicensure}{Ensure:}
+\providecommand{\algorithmicforall}{for all}
+\providecommand{\algorithmicdo}{do}
+\providecommand{\algorithmiccomment}[1]{#1}
+\providecommand{\ForAll}[1]{\algorithmicforall\space #1\space\algorithmicdo}
+\providecommand{\Require}{\algorithmicrequire\space}
+\providecommand{\Ensure}{\algorithmicensure\space}
+\providecommand{\Comment}[1]{\algorithmiccomment{#1}}
+";
+
 const ALGORITHMIC_PACKAGE_SHIM: &str = r"
 \ProvidesPackage{algorithmic}
 \providecommand{\algorithmicrequire}{Require:}
 \providecommand{\algorithmicensure}{Ensure:}
 \providecommand{\algorithmiccomment}[1]{\{#1\}}
+\providecommand{\algorithmicforall}{for all}
+\providecommand{\algorithmicdo}{do}
+\providecommand{\FORALL}[1]{\algorithmicforall\space #1\space\algorithmicdo}
 \providecommand{\REQUIRE}{\algorithmicrequire\space}
 \providecommand{\ENSURE}{\algorithmicensure\space}
 \providecommand{\COMMENT}[1]{\algorithmiccomment{#1}}
@@ -717,6 +749,23 @@ const AUTHBLK_PACKAGE_SHIM: &str = r"
 \makeatother
 ";
 
+const FANCYHDR_PACKAGE_SHIM: &str = r"
+\ProvidesPackage{fancyhdr}
+\providecommand{\headrulewidth}{0.4pt}
+\providecommand{\footrulewidth}{0pt}
+\providecommand{\fancyhf}[2][]{}
+\providecommand{\fancyhead}[2][]{}
+\providecommand{\fancyfoot}[2][]{}
+\providecommand{\lhead}[1]{}
+\providecommand{\chead}[1]{}
+\providecommand{\rhead}[1]{}
+\providecommand{\lfoot}[1]{}
+\providecommand{\cfoot}[1]{}
+\providecommand{\rfoot}[1]{}
+\providecommand{\pagestyle}[1]{}
+\providecommand{\thispagestyle}[1]{}
+";
+
 const COMMON_PACKAGE_SHIM: &str = r"
 \providecommand{\hypersetup}[1]{}
 \providecommand{\href}[2]{#2}
@@ -727,15 +776,6 @@ const COMMON_PACKAGE_SHIM: &str = r"
 \providecommand{\includegraphics}[2][]{[image]}
 \providecommand{\includepdf}[2][]{}
 \providecommand{\captionof}[2]{#2}
-\providecommand{\fancyhf}[1]{}
-\providecommand{\fancyhead}[2][]{}
-\providecommand{\fancyfoot}[2][]{}
-\providecommand{\lhead}[1]{}
-\providecommand{\chead}[1]{}
-\providecommand{\rhead}[1]{}
-\providecommand{\lfoot}[1]{}
-\providecommand{\cfoot}[1]{}
-\providecommand{\rfoot}[1]{}
 \providecommand{\pagestyle}[1]{}
 \providecommand{\thispagestyle}[1]{}
 \providecommand{\geometry}[1]{}
@@ -820,7 +860,6 @@ const COMMON_PACKAGE_SHIM: &str = r"
 \providecommand{\capbeside}{}
 \providecommand{\affil}[2][]{\latexdsetaffiliation{#2}#2}
 \providecommand{\thanks}[1]{#1}
-\providecommand{\todo}[1]{}
 \providecommand{\sout}[1]{#1}
 \providecommand{\uline}[1]{#1}
 \providecommand{\hl}[1]{#1}
@@ -975,7 +1014,6 @@ const BUILTIN_PACKAGE_SHIMS: &[&str] = &[
     "CJK.sty",
     "CJKutf8.sty",
     "aliascnt.sty",
-    "algpseudocode.sty",
     "algorithm.sty",
     "algorithm2e.sty",
     "algorithmicx.sty",
@@ -1018,7 +1056,6 @@ const BUILTIN_PACKAGE_SHIMS: &[&str] = &[
     "eso-pic.sty",
     "etoolbox.sty",
     "fancybox.sty",
-    "fancyhdr.sty",
     "float.sty",
     "floatflt.sty",
     "floatrow.sty",
@@ -1092,7 +1129,6 @@ const BUILTIN_PACKAGE_SHIMS: &[&str] = &[
     "tikz-qtree.sty",
     "times.sty",
     "tocloft.sty",
-    "todonotes.sty",
     "txfonts.sty",
     "ulem.sty",
     "upgreek.sty",
@@ -36122,6 +36158,33 @@ mod tests {
     }
 
     #[test]
+    fn article_font_size_operands_are_consumed_during_execution_and_full_expansion() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.enable_render_event_capture();
+        vm.mount_file(
+            "sizes.sty",
+            r"\def\Large{\@setsize\Large{16pt}\xivpt\@xivpt}\def\small{\@setfontsize\small{9}{10}}",
+        );
+        let outcome = vm.run_plain(
+            r"\documentclass{article}\usepackage{sizes}\begin{document}\Large A\small B\edef\saved{\small X\Large Y}[\saved]\end{document}",
+        );
+        assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
+        assert_eq!(outcome.output.trim(), "AB[XY]");
+    }
+
+    #[test]
+    fn article_font_size_helpers_preserve_existing_definitions() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        let outcome = vm.run_plain(
+            r"\makeatletter\def\@setsize#1#2#3#4{[#2]}\def\@setfontsize#1#2#3{[#2/#3]}\makeatother\documentclass{article}\makeatletter\@setsize\Large{16pt}\xivpt\@xivpt\@setfontsize\small{9}{10}\makeatother",
+        );
+        assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
+        assert_eq!(outcome.output.trim(), "[16pt][9/10]");
+    }
+
+    #[test]
     fn article_renewal_defaults_allow_float_and_math_overrides() {
         let mut interner = ControlSequenceInterner::new();
         let mut vm = Vm::new(&mut interner);
@@ -36163,6 +36226,17 @@ mod tests {
             invalid.diagnostics[0].detail,
             r"renewcommand \theremark undefined"
         );
+    }
+
+    #[test]
+    fn algpseudocode_uses_its_own_for_all_label() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        let outcome = vm.run_plain(
+            r"\documentclass{article}\usepackage{algorithm,algpseudocode}\renewcommand{\algorithmicforall}{foreach}\begin{document}\ForAll{x}\end{document}",
+        );
+        assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
+        assert_eq!(outcome.output.trim(), "foreach x do");
     }
 
     #[test]
@@ -52768,6 +52842,74 @@ Fallback text.
         ] {
             assert!(!visible_text.contains(hidden), "{visible_text}");
         }
+    }
+
+    #[test]
+    fn article_counter_and_label_overrides_survive_restore() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        let preamble = vm.run_plain(
+            r"\documentclass{article}\usepackage{algorithmic}\renewcommand{\algorithmicforall}{Each}\renewcommand{\algorithmicdo}{run}\renewcommand{\thefootnote}{\alph{footnote}}\renewcommand{\baselinestretch}{1.1}\renewcommand{\P}{P}\renewcommand{\S}{S}",
+        );
+        assert!(
+            preamble.diagnostics.is_empty(),
+            "{:?}",
+            preamble.diagnostics
+        );
+        let snapshot = vm.snapshot();
+        let mut restored = Vm::restore(&mut interner, &snapshot);
+        let outcome = restored.run_plain_fragment(
+            r"\begin{document}\stepcounter{footnote}[\thefootnote/\baselinestretch/\P\S][\FORALL{x}]\end{document}",
+            true,
+        );
+        assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
+        assert_eq!(outcome.output.trim(), "[a/1.1/PS][Each x run]");
+    }
+
+    #[test]
+    fn todonotes_does_not_reserve_user_commands_before_package_load() {
+        for (source, expected) in [
+            (
+                r"\usepackage{geometry}\newcommand{\todo}[1]{#1}\begin{document}\todo{custom}\end{document}",
+                "custom",
+            ),
+            (
+                r"\usepackage{todonotes}\begin{document}\todo[inline]{draft}Done\end{document}",
+                "Done",
+            ),
+            (
+                r"\usepackage{todonotes}\renewcommand{\todo}[1]{#1}\begin{document}\todo{edited}\end{document}",
+                "edited",
+            ),
+        ] {
+            let mut interner = ControlSequenceInterner::new();
+            let mut vm = Vm::new(&mut interner);
+            let run = vm.run_plain(source);
+            assert!(run.diagnostics.is_empty(), "{:?}", run.diagnostics);
+            assert_eq!(run.output.trim(), expected);
+        }
+    }
+
+    #[test]
+    fn fancyhdr_rule_overrides_are_scoped_to_package_load() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        let missing = vm.run_plain(
+            r"\documentclass{article}\usepackage{amsmath}\renewcommand{\headrulewidth}{1pt}",
+        );
+        assert_eq!(
+            missing.diagnostics[0].detail,
+            r"renewcommand \headrulewidth undefined"
+        );
+        vm.mount_file(
+            "journal.sty",
+            r"\RequirePackage{fancyhdr}\renewcommand{\headrulewidth}{1pt}\renewcommand{\footrulewidth}{2pt}",
+        );
+        let run = vm.run_plain(
+            r"\usepackage{journal}\fancyhf[LR]{setup}\begin{document}[\headrulewidth/\footrulewidth]\end{document}",
+        );
+        assert!(run.diagnostics.is_empty(), "{:?}", run.diagnostics);
+        assert_eq!(run.output.trim(), "[1pt/2pt]");
     }
 
     #[test]
