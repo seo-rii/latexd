@@ -1,6 +1,7 @@
 //! Displaying token lists and meanings (part 20 and sections 295, 296, 306).
 
 use crate::constants::*;
+use crate::extcodes::*;
 use crate::state::*;
 
 impl Engine {
@@ -114,11 +115,10 @@ impl Engine {
             self.print_char(i32::from(b':'));
             self.print_ln();
             self.token_show(self.cur_chr);
-        } else if self.cur_cmd == TOP_BOT_MARK {
+        } else if self.cur_cmd == TOP_BOT_MARK && self.cur_chr < MARKS_CODE {
             self.print_char(i32::from(b':'));
             self.print_ln();
-            let mark = self.cur_mark.get(self.cur_chr as usize);
-            self.token_show(mark.copied().unwrap_or(NULL));
+            self.token_show(self.class_mark(0, self.cur_chr as usize));
         }
     }
 }

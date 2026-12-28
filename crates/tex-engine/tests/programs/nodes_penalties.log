@@ -1,0 +1,804 @@
+(./nodes_penalties.tex
+> \box1=
+\vbox(104.88889+0.0)x60.0
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 153
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 3
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 3
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 3
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set 3.00002 []
+.\penalty 3
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 3
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 3
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 154
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+! OK.
+\try ->\setbox 1=\vbox {\x \x \x \par }\showbox 1
+l.26 \try
+> \box1=
+\vbox(104.88889+0.0)x60.0
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 153
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 3
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 3
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 3
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set 3.00002 []
+.\penalty 3
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 3
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 3
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 154
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+! OK.
+\try ->\setbox 1=\vbox {\x \x \x \par }\showbox 1
+l.28 \try
+          \the\parshape
+> \box1=
+\vbox(104.88889+0.0)x60.0
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 153
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 3
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 3
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 3
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 154
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+.\glue(\parskip) 0.0 plus 1.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 153
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 4.33334 []
+.\penalty 154
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+! OK.
+l.29 \setbox1=\vbox{\x\x\par \x\par}\showbox1
+> \box1=
+\vbox(92.88889+0.0)x70.0
+.\hbox(6.94444+0.0)x70.0, glue set - 0.50003 []
+.\penalty 157
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x70.0, glue set 1.2222 []
+.\penalty 7
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x70.0, glue set 2.16664 []
+.\penalty 7
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x70.0, glue set 1.55556 []
+.\penalty 158
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x70.0, glue set 10.83318fil []
+.\glue(\parskip) 0.0 plus 1.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 153
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 4.33334 []
+.\penalty 154
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+! OK.
+l.30 ...shape 1 0pt 70pt \x\x\par \x\par}\showbox1
+> \box1=
+\vbox(104.88889+0.0)x60.0
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 103
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 203
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set 3.00002 []
+.\penalty 303
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 454
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+! OK.
+\try ->\setbox 1=\vbox {\x \x \x \par }\showbox 1
+l.32 \try
+> \box1=
+\vbox(104.88889+0.0)x60.0
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 2103
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 2203
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 2303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 2303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set 3.00002 []
+.\penalty 2303
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 2303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 2303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 1303
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+! OK.
+\try ->\setbox 1=\vbox {\x \x \x \par }\showbox 1
+l.34 \try
+> \box1=
+\vbox(320.88889+0.0)x60.0
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 8103
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 8203
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 8303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 8303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set 3.00002 []
+.\penalty 8303
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 7303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 6303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 5303
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.75002
+.\hbox(4.30554+0.0)x5.28589, shifted 27.35706, display []
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 8103
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 8203
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 7303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 6303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 5303
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x4.29166, shifted 27.85417, display []
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 2103
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 2203
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 2303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 2303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 1303
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+! OK.
+\disp ...x $$a$$\x \x $$b$$\x \x \par }\showbox 1
+l.37 \disp
+> \box1=
+\vbox(320.88889+0.0)x60.0
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 8101
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 8202
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 8303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 8304
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set 3.00002 []
+.\penalty 8304
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 7304
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 6304
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 5304
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.75002
+.\hbox(4.30554+0.0)x5.28589, shifted 27.35706, display []
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 8104
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 8204
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 7304
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 6304
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 5304
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x4.29166, shifted 27.85417, display []
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 2104
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 2204
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 2304
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 2304
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 1304
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+! OK.
+l.39 ...3 4 \x\x\x$$a$$\x\x$$b$$\x\x\par}\showbox1
+> \box1=
+\vbox(320.88889+0.0)x60.0
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 8153
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 8003
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 8003
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 8003
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set 3.00002 []
+.\penalty 8003
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 7003
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 6003
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 5003
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.75002
+.\hbox(4.30554+0.0)x5.28589, shifted 27.35706, display []
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 8153
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 8003
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 7003
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 6003
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 5003
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x4.29166, shifted 27.85417, display []
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 2153
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 2003
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 2003
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 2003
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 1003
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+! OK.
+\disp ...x $$a$$\x \x $$b$$\x \x \par }\showbox 1
+l.40 {\clubpenalties=0 \disp
+                            \widowpenalties=-1 \disp\displaywidowpenalties0\...
+> \box1=
+\vbox(320.88889+0.0)x60.0
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 8153
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 8003
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 8003
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 8003
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set 3.00002 []
+.\penalty 8003
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 7003
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 6003
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 5003
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.75002
+.\hbox(4.30554+0.0)x5.28589, shifted 27.35706, display []
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 8153
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 8003
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 7003
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 6003
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 5003
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x4.29166, shifted 27.85417, display []
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 153
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 3
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 3
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 3
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 154
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+! OK.
+\disp ...x $$a$$\x \x $$b$$\x \x \par }\showbox 1
+l.40 ...bpenalties=0 \disp\widowpenalties=-1 \disp
+                                                  \displaywidowpenalties0\disp}
+> \box1=
+\vbox(320.88889+0.0)x60.0
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 153
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 3
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 3
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 3
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set 3.00002 []
+.\penalty 3
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 3
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 3
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 53
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.75002
+.\hbox(4.30554+0.0)x5.28589, shifted 27.35706, display []
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 153
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 3
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 3
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 3
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 53
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x4.29166, shifted 27.85417, display []
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 153
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 3
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 3
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 3
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 154
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+! OK.
+\disp ...x $$a$$\x \x $$b$$\x \x \par }\showbox 1
+l.40 ...lties=-1 \disp\displaywidowpenalties0\disp
+                                                  }
+> \box1=
+\vbox(320.88889+0.0)x60.0
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 8103
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 8203
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 8303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 8303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set 3.00002 []
+.\penalty 8303
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 7303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 6303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 5303
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.75002
+.\hbox(4.30554+0.0)x5.28589, shifted 27.35706, display []
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 8103
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 8203
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 7303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 6303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 5303
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x4.29166, shifted 27.85417, display []
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 2103
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 2203
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 2303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 2303
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 1303
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+! OK.
+\disp ...x $$a$$\x \x $$b$$\x \x \par }\showbox 1
+l.41 \disp
+> \box1=
+\vbox(176.88889+0.0)x60.0
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.75002
+.\hbox(4.30554+0.0)x5.28589, shifted 27.35706, display []
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+! OK.
+l.43 ...epenalties 1 0 \x\x$$a$$\x\x\par}\showbox1
+! Undefined control sequence.
+l.45   \interlinepenalties 1 -10000 \x a\break
+                                              \x}\showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+> \box1=
+\vbox(68.88889+0.0)x60.0
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 10000
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 10000
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 10000
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 2.24997 []
+.\penalty 10000
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 10000
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+! OK.
+l.45 ...epenalties 1 -10000 \x a\break\x}\showbox1
+> \box1=
+\vbox(104.88889+0.0)x60.0
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 2020
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 2020
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 2020
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 2020
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set 3.00002 []
+.\penalty 2020
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 2020
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 2020
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 1020
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+! OK.
+\try ->\setbox 1=\vbox {\x \x \x \par }\showbox 1
+l.46 {\globaldefs=1 \clubpenalties1 17 }\try
+> \box1=
+\vbox(104.88889+0.0)x60.0
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 2153
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 2003
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 2003
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 2003
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set 3.00002 []
+.\penalty 2003
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 2003
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 2003
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 1003
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+! OK.
+\try ->\setbox 1=\vbox {\x \x \x \par }\showbox 1
+l.47 {\global\clubpenalties0 }\try
+! Undefined control sequence.
+l.48 \clubpenalties 2 5 \undefined
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Missing number, treated as zero.
+<to be read again>
+                   \setbox
+...
+l.49 \try
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+> \box1=
+\vbox(104.88889+0.0)x60.0
+.\hbox(6.94444+0.0)x60.0, glue set 2.49998 []
+.\penalty 2008
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x60.0, glue set 16.00008 []
+.\penalty 2003
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 2003
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 2003
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set 3.00002 []
+.\penalty 2003
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.2222 []
+.\penalty 2003
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x60.0, glue set 3.74998 []
+.\penalty 2003
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x60.0, glue set - 0.66669 []
+.\penalty 1003
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x60.0, glue set 0.83318fil []
+! OK.
+\try ->\setbox 1=\vbox {\x \x \x \par }\showbox 1
+l.49 \try
+ )
+No pages of output.
+MD5 of the DVI file: none

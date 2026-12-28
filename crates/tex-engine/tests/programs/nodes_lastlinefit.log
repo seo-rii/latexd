@@ -1,0 +1,3194 @@
+(./nodes_lastlinefit.tex
+[]\tenrm aaa bbb ccc ddd eee
+@ via @@0 b=126 p=0 d=28496
+@@1: line 1.0 t=28496 -> @@0
+fff
+@ via @@0 b=0 p=0 d=100
+@@2: line 1.2 t=100 -> @@0
+ggg hhh iii jjj aaa
+@ via @@1 b=50 p=0 d=3600
+@ via @@2 b=779 p=0 d=632521
+@@3: line 2.1 t=32096 -> @@1
+bbb
+@ via @@2 b=2 p=0 d=144
+@@4: line 2.2 t=244 -> @@2
+ccc ddd eee fff
+@ via @@3 b=401 p=0 d=168921
+@@5: line 3.0 t=201017 -> @@3
+ggg
+@ via @@3 b=0 p=0 d=100
+@ via @@4 b=518 p=0 d=288784
+@@6: line 3.2 t=32196 -> @@3
+hhh
+@ via @@4 b=0 p=0 d=100
+@@7: line 3.2 t=344 -> @@4
+iii jjj aaa
+@ via @@5 b=779 p=0 d=622521
+@@8: line 4.0 t=823538 -> @@5
+bb
+@\par via @@5 b=0 p=-10000 d=10100
+@\par via @@6 b=0 p=-10000 d=100
+@\par via @@7 b=0 p=-10000 d=100
+@\par via @@8 b=0 p=-10000 d=10100
+@@9: line 4.2- t=444 -> @@7
+> \box1=
+\vbox(44.88889+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 0.07407
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\rightskip) 0.0
+.\penalty 150
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x100.0, glue set 0.27776
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.07407
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\rightskip) 0.0
+.\penalty 151
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 47.38873fil
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...box 1=\vbox {\x \x aaa bb\par }\showbox 1
+l.27 \try
+[]\tenrm aaa bbb ccc ddd eee
+@ via @@0 b=126 p=0 d=28496
+@@1: line 1.0 t=28496 s=12.99986 g=12.0 -> @@0
+fff
+@ via @@0 b=0 p=0 d=100
+@@2: line 1.2 t=100 s=1.11093 g=15.0 -> @@0
+ggg hhh iii jjj aaa
+@ via @@1 b=50 p=0 d=3600
+@ via @@2 b=779 p=0 d=632521
+@@3: line 2.1 t=32096 s=11.94418 g=15.0 -> @@1
+bbb
+@ via @@2 b=2 p=0 d=144
+@@4: line 2.2 t=244 s=4.1664 g=15.0 -> @@2
+ccc ddd eee fff
+@ via @@3 b=401 p=0 d=168921
+@@5: line 3.0 t=201017 s=19.11098 g=12.0 -> @@3
+ggg
+@ via @@3 b=0 p=0 d=100
+@ via @@4 b=518 p=0 d=288784
+@@6: line 3.2 t=32196 s=1.11093 g=15.0 -> @@3
+hhh
+@ via @@4 b=0 p=0 d=100
+@@7: line 3.2 t=344 s=1.11093 g=15.0 -> @@4
+iii jjj aaa
+@ via @@5 b=779 p=0 d=622521
+@@8: line 4.0 t=823538 s=23.83311 g=12.0 -> @@5
+bb
+@\par via @@5 b=27 p=-10000 d=1369
+@\par via @@6 b=0 p=-10000 d=100
+@\par via @@7 b=0 p=-10000 d=100
+@\par via @@8 b=0 p=-10000 d=10100
+@@9: line 4.2- t=444 s=47.38873 a=0.66656 -> @@7
+> \box1=
+\vbox(44.88889+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 0.07407
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\rightskip) 0.0
+.\penalty 150
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x100.0, glue set 0.27776
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.07407
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\rightskip) 0.0
+.\penalty 151
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.07407
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\penalty 10000
+..\glue(\parfillskip) 46.72217
+..\glue(\rightskip) 0.0
+! OK.
+\try ...box 1=\vbox {\x \x aaa bb\par }\showbox 1
+l.28 \lastlinefit=1000 \try
+[]\tenrm aaa bbb ccc ddd eee
+@ via @@0 b=126 p=0 d=28496
+@@1: line 1.0 t=28496 s=12.99986 g=12.0 -> @@0
+fff
+@ via @@0 b=0 p=0 d=100
+@@2: line 1.2 t=100 s=1.11093 g=15.0 -> @@0
+ggg hhh iii jjj aaa
+@ via @@1 b=50 p=0 d=3600
+@ via @@2 b=779 p=0 d=632521
+@@3: line 2.1 t=32096 s=11.94418 g=15.0 -> @@1
+bbb
+@ via @@2 b=2 p=0 d=144
+@@4: line 2.2 t=244 s=4.1664 g=15.0 -> @@2
+ccc ddd eee fff
+@ via @@3 b=401 p=0 d=168921
+@@5: line 3.0 t=201017 s=19.11098 g=12.0 -> @@3
+ggg
+@ via @@3 b=0 p=0 d=100
+@ via @@4 b=518 p=0 d=288784
+@@6: line 3.2 t=32196 s=1.11093 g=15.0 -> @@3
+hhh
+@ via @@4 b=0 p=0 d=100
+@@7: line 3.2 t=344 s=1.11093 g=15.0 -> @@4
+iii jjj aaa
+@ via @@5 b=779 p=0 d=622521
+@@8: line 4.0 t=823538 s=23.83311 g=12.0 -> @@5
+bb
+@\par via @@5 b=27 p=-10000 d=1369
+@\par via @@6 b=0 p=-10000 d=100
+@\par via @@7 b=0 p=-10000 d=100
+@\par via @@8 b=0 p=-10000 d=10100
+@@9: line 4.2- t=444 s=47.38873 a=0.33328 -> @@7
+> \box1=
+\vbox(44.88889+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 0.07407
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\rightskip) 0.0
+.\penalty 150
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x100.0, glue set 0.27776
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.07407
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\rightskip) 0.0
+.\penalty 151
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.03703
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\penalty 10000
+..\glue(\parfillskip) 47.05545
+..\glue(\rightskip) 0.0
+! OK.
+\try ...box 1=\vbox {\x \x aaa bb\par }\showbox 1
+l.29 \lastlinefit=500 \try
+[]\tenrm aaa bbb ccc ddd eee
+@ via @@0 b=126 p=0 d=28496
+@@1: line 1.0 t=28496 s=12.99986 g=12.0 -> @@0
+fff
+@ via @@0 b=0 p=0 d=100
+@@2: line 1.2 t=100 s=1.11093 g=15.0 -> @@0
+ggg hhh iii jjj aaa
+@ via @@1 b=50 p=0 d=3600
+@ via @@2 b=779 p=0 d=632521
+@@3: line 2.1 t=32096 s=11.94418 g=15.0 -> @@1
+bbb
+@ via @@2 b=2 p=0 d=144
+@@4: line 2.2 t=244 s=4.1664 g=15.0 -> @@2
+ccc ddd eee fff
+@ via @@3 b=401 p=0 d=168921
+@@5: line 3.0 t=201017 s=19.11098 g=12.0 -> @@3
+ggg
+@ via @@3 b=0 p=0 d=100
+@ via @@4 b=518 p=0 d=288784
+@@6: line 3.2 t=32196 s=1.11093 g=15.0 -> @@3
+hhh
+@ via @@4 b=0 p=0 d=100
+@@7: line 3.2 t=344 s=1.11093 g=15.0 -> @@4
+iii jjj aaa
+@ via @@5 b=779 p=0 d=622521
+@@8: line 4.0 t=823538 s=23.83311 g=12.0 -> @@5
+bb
+@\par via @@5 b=27 p=-10000 d=1369
+@\par via @@6 b=0 p=-10000 d=100
+@\par via @@7 b=0 p=-10000 d=100
+@\par via @@8 b=0 p=-10000 d=10100
+@@9: line 4.2- t=444 s=47.38873 a=0.66656 -> @@7
+> \box1=
+\vbox(44.88889+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 0.07407
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\rightskip) 0.0
+.\penalty 150
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x100.0, glue set 0.27776
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.07407
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\rightskip) 0.0
+.\penalty 151
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.07407
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\penalty 10000
+..\glue(\parfillskip) 46.72217
+..\glue(\rightskip) 0.0
+! OK.
+\try ...box 1=\vbox {\x \x aaa bb\par }\showbox 1
+l.30 \lastlinefit=5000 \try
+[]\tenrm aaa bbb ccc ddd eee
+@ via @@0 b=126 p=0 d=28496
+@@1: line 1.0 t=28496 -> @@0
+fff
+@ via @@0 b=0 p=0 d=100
+@@2: line 1.2 t=100 -> @@0
+ggg hhh iii jjj aaa
+@ via @@1 b=50 p=0 d=3600
+@ via @@2 b=779 p=0 d=632521
+@@3: line 2.1 t=32096 -> @@1
+bbb
+@ via @@2 b=2 p=0 d=144
+@@4: line 2.2 t=244 -> @@2
+ccc ddd eee fff
+@ via @@3 b=401 p=0 d=168921
+@@5: line 3.0 t=201017 -> @@3
+ggg
+@ via @@3 b=0 p=0 d=100
+@ via @@4 b=518 p=0 d=288784
+@@6: line 3.2 t=32196 -> @@3
+hhh
+@ via @@4 b=0 p=0 d=100
+@@7: line 3.2 t=344 -> @@4
+iii jjj aaa
+@ via @@5 b=779 p=0 d=622521
+@@8: line 4.0 t=823538 -> @@5
+bb
+@\par via @@5 b=0 p=-10000 d=10100
+@\par via @@6 b=0 p=-10000 d=100
+@\par via @@7 b=0 p=-10000 d=100
+@\par via @@8 b=0 p=-10000 d=10100
+@@9: line 4.2- t=444 -> @@7
+> \box1=
+\vbox(44.88889+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 0.07407
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\rightskip) 0.0
+.\penalty 150
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x100.0, glue set 0.27776
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.07407
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\rightskip) 0.0
+.\penalty 151
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 47.38873fil
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...box 1=\vbox {\x \x aaa bb\par }\showbox 1
+l.31 \lastlinefit=-1 \try
+[]\tenrm aaa bbb ccc ddd eee
+@ via @@0 b=126 p=0 d=28496
+@@1: line 1.0 t=28496 s=12.99986 g=12.0 -> @@0
+fff
+@ via @@0 b=0 p=0 d=100
+@@2: line 1.2 t=100 s=1.11093 g=15.0 -> @@0
+ggg hhh iii jjj aaa
+@ via @@1 b=50 p=0 d=3600
+@ via @@2 b=779 p=0 d=632521
+@@3: line 2.1 t=32096 s=11.94418 g=15.0 -> @@1
+bbb
+@ via @@2 b=2 p=0 d=144
+@@4: line 2.2 t=244 s=4.1664 g=15.0 -> @@2
+ccc ddd eee fff
+@ via @@3 b=401 p=0 d=168921
+@@5: line 3.0 t=201017 s=19.11098 g=12.0 -> @@3
+ggg
+@ via @@3 b=0 p=0 d=100
+@ via @@4 b=518 p=0 d=288784
+@@6: line 3.2 t=32196 s=1.11093 g=15.0 -> @@3
+hhh
+@ via @@4 b=0 p=0 d=100
+@@7: line 3.2 t=344 s=1.11093 g=15.0 -> @@4
+iii jjj aaa
+@ via @@5 b=779 p=0 d=622521
+@@8: line 4.0 t=823538 s=23.83311 g=12.0 -> @@5
+bb
+@\par via @@6 b=0 p=-10000 d=100
+@\par via @@7 b=0 p=-10000 d=100
+@\par via @@8 b=0 p=-10000 d=10100
+@@9: line 4.2- t=444 s=27.38873 a=0.66656 -> @@7
+> \box1=
+\vbox(44.88889+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 0.07407
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\rightskip) 0.0
+.\penalty 150
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x100.0, glue set 0.27776
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.07407
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\rightskip) 0.0
+.\penalty 151
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.07407
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\penalty 10000
+..\glue(\parfillskip) 46.72217 minus 2.0
+..\glue(\rightskip) 0.0
+! OK.
+\try ...box 1=\vbox {\x \x aaa bb\par }\showbox 1
+l.33 {\parfillskip=20pt plus 1fill minus 2pt \try
+                                                 }
+[]\tenrm aaa bbb ccc ddd eee
+@ via @@0 b=126 p=0 d=28496
+@@1: line 1.0 t=28496 -> @@0
+fff
+@ via @@0 b=0 p=0 d=100
+@@2: line 1.2 t=100 -> @@0
+ggg hhh iii jjj aaa
+@ via @@1 b=50 p=0 d=3600
+@ via @@2 b=779 p=0 d=632521
+@@3: line 2.1 t=32096 -> @@1
+bbb
+@ via @@2 b=2 p=0 d=144
+@@4: line 2.2 t=244 -> @@2
+ccc ddd eee fff
+@ via @@3 b=401 p=0 d=168921
+@@5: line 3.0 t=201017 -> @@3
+ggg
+@ via @@3 b=0 p=0 d=100
+@ via @@4 b=518 p=0 d=288784
+@@6: line 3.2 t=32196 -> @@3
+hhh
+@ via @@4 b=0 p=0 d=100
+@@7: line 3.2 t=344 -> @@4
+iii jjj aaa
+@ via @@5 b=779 p=0 d=622521
+@@8: line 4.0 t=823538 -> @@5
+bb
+@\par via @@6 b=0 p=-10000 d=100
+@\par via @@7 b=2 p=-10000 d=144
+@\par via @@8 b=32 p=-10000 d=1764
+@@9: line 4.2- t=488 -> @@7
+> \box1=
+\vbox(44.88889+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 0.07407
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\rightskip) 0.0
+.\penalty 150
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x100.0, glue set 0.27776
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.07407
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\rightskip) 0.0
+.\penalty 151
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.25127
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\penalty 10000
+..\glue(\parfillskip) 20.0 plus 100.0
+..\glue(\rightskip) 0.0
+! OK.
+\try ...box 1=\vbox {\x \x aaa bb\par }\showbox 1
+l.34 {\parfillskip=20pt plus 100pt \try
+                                       }
+[]\tenrm aaa bbb ccc ddd eee
+@ via @@0 b=126 p=0 d=28496
+@@1: line 1.0 t=28496 -> @@0
+fff
+@ via @@0 b=0 p=0 d=100
+@@2: line 1.2 t=100 -> @@0
+ggg hhh iii jjj aaa
+@ via @@1 b=50 p=0 d=3600
+@ via @@2 b=779 p=0 d=632521
+@@3: line 2.1 t=32096 -> @@1
+bbb
+@ via @@2 b=2 p=0 d=144
+@@4: line 2.2 t=244 -> @@2
+ccc ddd eee fff
+@ via @@3 b=401 p=0 d=168921
+@@5: line 3.0 t=201017 -> @@3
+ggg
+@ via @@3 b=0 p=0 d=100
+@ via @@4 b=518 p=0 d=288784
+@@6: line 3.2 t=32196 -> @@3
+hhh
+@ via @@4 b=0 p=0 d=100
+@@7: line 3.2 t=344 -> @@4
+iii jjj aaa
+@ via @@5 b=779 p=0 d=622521
+@@8: line 4.0 t=823538 -> @@5
+bb
+@\par via @@5 b=0 p=-10000 d=10100
+@\par via @@6 b=0 p=-10000 d=100
+@\par via @@7 b=0 p=-10000 d=100
+@\par via @@8 b=0 p=-10000 d=10100
+@@9: line 4.2- t=444 -> @@7
+> \box1=
+\vbox(44.88889+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 0.07407
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\rightskip) 0.0
+.\penalty 150
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x100.0, glue set 0.27776
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.07407
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\rightskip) 0.0
+.\penalty 151
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set -47.38873fil
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus -1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...box 1=\vbox {\x \x aaa bb\par }\showbox 1
+l.35 {\parfillskip=0pt plus -1fil \try
+                                      }
+[]\tenrm aaa
+@ via @@0 b=0 p=0 d=100
+@@1: line 1.2 t=100 -> @@0
+bbb
+@ via @@0 b=0 p=0 d=100
+@ via @@1 b=0 p=0 d=100
+@@2: line 1.2 t=100 -> @@0
+ccc
+@ via @@0 b=0 p=0 d=100
+@ via @@1 b=0 p=0 d=100
+@ via @@2 b=0 p=0 d=100
+@@3: line 1.2 t=100 -> @@0
+ddd
+@ via @@0 b=0 p=0 d=100
+@ via @@1 b=0 p=0 d=100
+@ via @@2 b=0 p=0 d=100
+@ via @@3 b=0 p=0 d=100
+@@4: line 1.2 t=100 -> @@0
+eee
+@ via @@0 b=0 p=0 d=100
+@ via @@1 b=0 p=0 d=100
+@ via @@2 b=0 p=0 d=100
+@ via @@3 b=0 p=0 d=100
+@ via @@4 b=0 p=0 d=100
+@@5: line 1.2 t=100 -> @@0
+fff
+@ via @@0 b=0 p=0 d=100
+@ via @@1 b=0 p=0 d=100
+@ via @@2 b=0 p=0 d=100
+@ via @@3 b=0 p=0 d=100
+@ via @@4 b=0 p=0 d=100
+@ via @@5 b=0 p=0 d=100
+@@6: line 1.2 t=100 -> @@0
+ggg
+@ via @@1 b=0 p=0 d=100
+@ via @@2 b=0 p=0 d=100
+@ via @@3 b=0 p=0 d=100
+@ via @@4 b=0 p=0 d=100
+@ via @@5 b=0 p=0 d=100
+@ via @@6 b=0 p=0 d=100
+@@7: line 2.2 t=200 -> @@6
+hhh
+@ via @@2 b=0 p=0 d=100
+@ via @@3 b=0 p=0 d=100
+@ via @@4 b=0 p=0 d=100
+@ via @@5 b=0 p=0 d=100
+@ via @@6 b=0 p=0 d=100
+@ via @@7 b=0 p=0 d=100
+@@8: line 2.2 t=200 -> @@6
+iii
+@ via @@3 b=0 p=0 d=100
+@ via @@4 b=0 p=0 d=100
+@ via @@5 b=0 p=0 d=100
+@ via @@6 b=0 p=0 d=100
+@ via @@7 b=0 p=0 d=100
+@ via @@8 b=0 p=0 d=100
+@@9: line 2.2 t=200 -> @@6
+jjj
+@ via @@4 b=0 p=0 d=100
+@ via @@5 b=0 p=0 d=100
+@ via @@6 b=0 p=0 d=100
+@ via @@7 b=0 p=0 d=100
+@ via @@8 b=0 p=0 d=100
+@ via @@9 b=0 p=0 d=100
+@@10: line 2.2 t=200 -> @@6
+aaa
+@ via @@4 b=39 p=0 d=2401
+@ via @@5 b=0 p=0 d=100
+@ via @@6 b=0 p=0 d=100
+@ via @@7 b=0 p=0 d=100
+@ via @@8 b=0 p=0 d=100
+@ via @@9 b=0 p=0 d=100
+@ via @@10 b=0 p=0 d=100
+@@11: line 2.2 t=200 -> @@6
+@@12: line 2.3 t=2501 -> @@4
+bbb
+@ via @@6 b=0 p=0 d=100
+@ via @@7 b=0 p=0 d=100
+@ via @@8 b=0 p=0 d=100
+@ via @@9 b=0 p=0 d=100
+@ via @@10 b=0 p=0 d=100
+@ via @@11 b=0 p=0 d=100
+@ via @@12 b=0 p=0 d=100
+@@13: line 2.2 t=200 -> @@6
+ccc
+@ via @@7 b=0 p=0 d=100
+@ via @@8 b=0 p=0 d=100
+@ via @@9 b=0 p=0 d=100
+@ via @@10 b=0 p=0 d=100
+@ via @@11 b=0 p=0 d=100
+@ via @@12 b=0 p=0 d=100
+@ via @@13 b=0 p=0 d=100
+@@14: line 3.2 t=300 -> @@13
+ddd
+@ via @@8 b=0 p=0 d=100
+@ via @@9 b=0 p=0 d=100
+@ via @@10 b=0 p=0 d=100
+@ via @@11 b=0 p=0 d=100
+@ via @@12 b=0 p=0 d=100
+@ via @@13 b=0 p=0 d=100
+@ via @@14 b=0 p=0 d=100
+@@15: line 3.2 t=300 -> @@13
+eee
+@ via @@9 b=0 p=0 d=100
+@ via @@10 b=0 p=0 d=100
+@ via @@11 b=0 p=0 d=100
+@ via @@12 b=0 p=0 d=100
+@ via @@13 b=0 p=0 d=100
+@ via @@14 b=0 p=0 d=100
+@ via @@15 b=0 p=0 d=100
+@@16: line 3.2 t=300 -> @@13
+fff
+@ via @@10 b=0 p=0 d=100
+@ via @@11 b=0 p=0 d=100
+@ via @@12 b=0 p=0 d=100
+@ via @@13 b=0 p=0 d=100
+@ via @@14 b=0 p=0 d=100
+@ via @@15 b=0 p=0 d=100
+@ via @@16 b=0 p=0 d=100
+@@17: line 3.2 t=300 -> @@13
+ggg
+@ via @@11 b=0 p=0 d=100
+@ via @@12 b=0 p=0 d=100
+@ via @@13 b=0 p=0 d=100
+@ via @@14 b=0 p=0 d=100
+@ via @@15 b=0 p=0 d=100
+@ via @@16 b=0 p=0 d=100
+@ via @@17 b=0 p=0 d=100
+@@18: line 3.2 t=300 -> @@13
+hhh
+@ via @@13 b=0 p=0 d=100
+@ via @@14 b=0 p=0 d=100
+@ via @@15 b=0 p=0 d=100
+@ via @@16 b=0 p=0 d=100
+@ via @@17 b=0 p=0 d=100
+@ via @@18 b=0 p=0 d=100
+@@19: line 3.2 t=300 -> @@13
+iii
+@ via @@14 b=0 p=0 d=100
+@ via @@15 b=0 p=0 d=100
+@ via @@16 b=0 p=0 d=100
+@ via @@17 b=0 p=0 d=100
+@ via @@18 b=0 p=0 d=100
+@ via @@19 b=0 p=0 d=100
+@@20: line 4.2 t=400 -> @@19
+jjj
+@ via @@15 b=0 p=0 d=100
+@ via @@16 b=0 p=0 d=100
+@ via @@17 b=0 p=0 d=100
+@ via @@18 b=0 p=0 d=100
+@ via @@19 b=0 p=0 d=100
+@ via @@20 b=0 p=0 d=100
+@@21: line 4.2 t=400 -> @@19
+aaa
+@ via @@15 b=39 p=0 d=2401
+@ via @@16 b=0 p=0 d=100
+@ via @@17 b=0 p=0 d=100
+@ via @@18 b=0 p=0 d=100
+@ via @@19 b=0 p=0 d=100
+@ via @@20 b=0 p=0 d=100
+@ via @@21 b=0 p=0 d=100
+@@22: line 4.2 t=400 -> @@19
+@@23: line 4.3 t=2701 -> @@15
+bb
+@\par via @@16 b=5 p=-10000 d=225
+@\par via @@17 b=0 p=-10000 d=100
+@\par via @@18 b=0 p=-10000 d=100
+@\par via @@19 b=0 p=-10000 d=100
+@\par via @@20 b=0 p=-10000 d=100
+@\par via @@21 b=0 p=-10000 d=100
+@\par via @@22 b=0 p=-10000 d=100
+@\par via @@23 b=0 p=-10000 d=100
+@@24: line 4.2- t=400 -> @@19
+> \box1=
+\vbox(44.88889+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 0.55547fil
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\rightskip) 0.0 plus 2.0fil
+.\penalty 150
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x100.0, glue set 2.0832fil
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\rightskip) 0.0 plus 2.0fil
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.55547fil
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\rightskip) 0.0 plus 2.0fil
+.\penalty 151
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 15.79625fil
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0 plus 2.0fil
+! OK.
+\try ...box 1=\vbox {\x \x aaa bb\par }\showbox 1
+l.36 {\rightskip=0pt plus 2fil \try
+                                   }
+[]\tenrm aaa bbb ccc
+@ via @@0 b=552 p=0 d=325844
+@@1: line 1.0 t=325844 s=45.99991 g=26.0 -> @@0
+ddd
+@ via @@0 b=74 p=0 d=7056
+@@2: line 1.1 t=7056 s=26.33319 g=29.0 -> @@0
+eee
+@ via @@0 b=3 p=0 d=169
+@@3: line 1.2 t=169 s=9.99986 g=32.0 -> @@0
+fff
+@ via @@0 b=5 p=0 d=225
+@ via @@1 b=804 p=0 d=662596
+@@4: line 1.2 t=225 s=-1.88907 g=5.0 -> @@0
+ggg
+@ via @@1 b=162 p=0 d=29584
+@ via @@2 b=883 p=0 d=797449
+@@5: line 2.0 t=355428 s=34.11098 g=29.0 -> @@1
+hhh
+@ via @@1 b=9 p=0 d=10361
+@ via @@2 b=162 p=0 d=29584
+@ via @@3 b=729 p=0 d=556121
+@@6: line 2.0 t=36640 s=34.11098 g=29.0 -> @@2
+iii
+@ via @@1 b=0 p=0 d=10100
+@ via @@2 b=36 p=0 d=2116
+@ via @@3 b=244 p=0 d=74516
+@ via @@4 b=752 p=0 d=590644
+@@7: line 2.1 t=9172 s=22.77762 g=32.0 -> @@2
+jjj
+@ via @@2 b=3 p=0 d=169
+@ via @@3 b=60 p=0 d=4900
+@ via @@4 b=239 p=0 d=72001
+@@8: line 2.1 t=5069 s=26.94423 g=32.0 -> @@3
+@@9: line 2.2 t=7225 s=10.6109 g=35.0 -> @@2
+aaa
+@ via @@3 b=2 p=0 d=144
+@ via @@4 b=27 p=0 d=1369
+@ via @@5 b=239 p=0 d=62001
+@@10: line 2.1 t=1594 s=20.83311 g=32.0 -> @@4
+@@11: line 2.2 t=313 s=8.94418 g=35.0 -> @@3
+bbb
+@ via @@4 b=0 p=0 d=100
+@ via @@5 b=21 p=0 d=961
+@ via @@6 b=239 p=0 d=62001
+@ via @@7 b=718 p=0 d=529984
+@@12: line 2.2 t=325 s=1.1664 g=35.0 -> @@4
+ccc
+@ via @@5 b=0 p=0 d=10100
+@ via @@6 b=34 p=0 d=1936
+@ via @@7 b=158 p=0 d=28224
+@ via @@8 b=552 p=0 d=315844
+@ via @@9 b=552 p=0 d=325844
+@@13: line 3.0 t=37396 s=33.83319 g=29.0 -> @@7
+@@14: line 3.1 t=38576 s=22.49983 g=32.0 -> @@6
+ddd
+@ via @@6 b=0 p=0 d=10100
+@ via @@7 b=9 p=0 d=361
+@ via @@8 b=74 p=0 d=7056
+@ via @@9 b=74 p=0 d=7056
+@ via @@10 b=494 p=0 d=254016
+@ via @@11 b=494 p=0 d=264016
+@@15: line 3.1 t=12125 s=26.33319 g=29.0 -> @@8
+@@16: line 3.2 t=9533 s=14.16647 g=32.0 -> @@7
+eee
+@ via @@7 b=8 p=0 d=324
+@ via @@8 b=3 p=0 d=169
+@ via @@9 b=3 p=0 d=169
+@ via @@10 b=89 p=0 d=9801
+@ via @@11 b=89 p=0 d=9801
+@ via @@12 b=614 p=0 d=399376
+@@17: line 3.1 t=10114 s=27.99991 g=29.0 -> @@11
+@@18: line 3.2 t=5238 s=9.99986 g=32.0 -> @@8
+fff
+@ via @@8 b=5 p=0 d=225
+@ via @@9 b=5 p=0 d=225
+@ via @@10 b=13 p=0 d=529
+@ via @@11 b=13 p=0 d=529
+@ via @@12 b=187 p=0 d=48809
+@ via @@13 b=804 p=0 d=662596
+@ via @@14 b=804 p=0 d=662596
+@@19: line 3.1 t=842 s=16.11098 g=32.0 -> @@11
+@@20: line 3.2 t=5294 s=-1.88907 g=5.0 -> @@8
+ggg
+@ via @@10 b=5 p=0 d=225
+@ via @@11 b=5 p=0 d=225
+@ via @@12 b=17 p=0 d=729
+@ via @@13 b=162 p=0 d=29584
+@ via @@14 b=162 p=0 d=29584
+@ via @@15 b=883 p=0 d=797449
+@ via @@16 b=883 p=0 d=807449
+@@21: line 3.1 t=1054 s=17.77765 g=32.0 -> @@12
+@@22: line 3.2 t=538 s=-1.88907 g=5.0 -> @@11
+hhh
+@ via @@12 b=5 p=0 d=225
+@ via @@13 b=9 p=0 d=10361
+@ via @@14 b=9 p=0 d=361
+@ via @@15 b=162 p=0 d=29584
+@ via @@16 b=162 p=0 d=39584
+@ via @@17 b=729 p=0 d=546121
+@ via @@18 b=729 p=0 d=556121
+@@23: line 3.2 t=550 s=-1.88907 g=5.0 -> @@12
+iii
+@ via @@13 b=0 p=0 d=10100
+@ via @@14 b=0 p=0 d=100
+@ via @@15 b=36 p=0 d=2116
+@ via @@16 b=36 p=0 d=2116
+@ via @@17 b=244 p=0 d=64516
+@ via @@18 b=244 p=0 d=74516
+@ via @@19 b=752 p=0 d=580644
+@ via @@20 b=752 p=0 d=590644
+@@24: line 4.1 t=11649 s=22.77762 g=32.0 -> @@16
+jjj
+@ via @@15 b=3 p=0 d=169
+@ via @@16 b=3 p=0 d=169
+@ via @@17 b=60 p=0 d=4900
+@ via @@18 b=60 p=0 d=4900
+@ via @@19 b=239 p=0 d=62001
+@ via @@20 b=239 p=0 d=72001
+@@25: line 4.1 t=10138 s=26.94423 g=32.0 -> @@18
+@@26: line 4.2 t=9702 s=10.6109 g=35.0 -> @@16
+aaa
+@ via @@17 b=2 p=0 d=144
+@ via @@18 b=2 p=0 d=144
+@ via @@19 b=27 p=0 d=1369
+@ via @@20 b=27 p=0 d=1369
+@ via @@21 b=239 p=0 d=62001
+@ via @@22 b=239 p=0 d=72001
+@@27: line 4.1 t=2211 s=20.83311 g=32.0 -> @@19
+@@28: line 4.2 t=5382 s=8.94418 g=35.0 -> @@18
+bb
+@\par via @@17 b=63 p=-10000 d=15329
+@\par via @@18 b=63 p=-10000 d=5329
+@\par via @@19 b=1 p=-10000 d=121
+@\par via @@20 b=5 p=-10000 d=225
+@\par via @@21 b=17 p=-10000 d=729
+@\par via @@22 b=5 p=-10000 d=225
+@\par via @@23 b=5 p=-10000 d=225
+@\par via @@24 b=36 p=-10000 d=2116
+@\par via @@25 b=60 p=-10000 d=4900
+@\par via @@26 b=3 p=-10000 d=169
+@\par via @@27 b=27 p=-10000 d=1369
+@\par via @@28 b=2 p=-10000 d=144
+@@29: line 4.1- t=1783 s=24.72202 a=17.77765 -> @@21
+@@30: line 4.2- t=763 s=24.72202 a=-1.51126 -> @@22
+@@31: line 4.3- t=10567 s=0.0 a=0.0 -> @@18
+> \box1=
+\vbox(44.88889+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 0.3125
+..\glue(\leftskip) 3.0
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\rightskip) 0.0 plus 20.0
+.\penalty 150
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x100.0, glue set 0.25555
+..\glue(\leftskip) 3.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\rightskip) 0.0 plus 20.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set - 0.3778
+..\glue(\leftskip) 3.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\rightskip) 0.0 plus 20.0
+.\penalty 151
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set - 0.37782
+..\glue(\leftskip) 3.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\penalty 10000
+..\glue(\parfillskip) 26.23328
+..\glue(\rightskip) 0.0 plus 20.0
+! OK.
+\try ...box 1=\vbox {\x \x aaa bb\par }\showbox 1
+l.37 {\rightskip=0pt plus 20pt \leftskip=3pt \try
+                                                 }
+[]\tenrm aaa bbb ccc ddd eee
+@ via @@0 b=29 p=0 d=1521
+@@1: line 1.1 t=1521 s=7.99986 g=12.0 -> @@0
+fff
+@ via @@0 b=2 p=0 d=144
+@@2: line 1.2 t=144 s=-3.88907 g=15.0 -> @@0
+ggg hhh iii jjj
+@ via @@1 b=896 p=0 d=820836
+@@3: line 2.0 t=822357 s=24.94423 g=12.0 -> @@1
+aaa
+@ via @@1 b=10 p=0 d=400
+@ via @@2 b=386 p=0 d=166816
+@@4: line 2.2 t=1921 s=6.94418 g=15.0 -> @@1
+bbb
+@ via @@1 b=35 p=0 d=12025
+@ via @@2 b=0 p=0 d=100
+@@5: line 2.2 t=244 s=-0.8336 g=15.0 -> @@2
+ccc
+@ via @@2 b=86 p=0 d=9216
+@@6: line 2.3 t=9360 s=-17.16693 g=18.0 -> @@2
+ddd eee
+@ via @@3 b=29 p=0 d=1521
+@@7: line 3.1 t=823878 s=7.99986 g=12.0 -> @@3
+fff
+@ via @@3 b=2 p=0 d=10144
+@ via @@4 b=162 p=0 d=39584
+@@8: line 3.0 t=41505 s=14.11098 g=12.0 -> @@4
+ggg
+@ via @@4 b=2 p=0 d=144
+@ via @@5 b=226 p=0 d=65696
+@@9: line 3.2 t=2065 s=-3.88907 g=15.0 -> @@4
+hhh
+@ via @@5 b=2 p=0 d=144
+@ via @@6 b=110 p=0 d=24400
+@@10: line 3.2 t=388 s=-3.88907 g=15.0 -> @@5
+iii
+@ via @@5 b=60 p=0 d=4900
+@ via @@6 b=0 p=0 d=100
+@@11: line 3.2 t=9460 s=1.1109 g=15.0 -> @@6
+@@12: line 3.3 t=5144 s=-15.22243 g=18.0 -> @@5
+jjj
+@ via @@6 b=23 p=0 d=1089
+@ via @@7 b=896 p=0 d=820836
+@@13: line 3.3 t=10449 s=-11.05582 g=18.0 -> @@6
+aaa
+@ via @@7 b=10 p=0 d=400
+@ via @@8 b=386 p=0 d=156816
+@@14: line 4.0 t=198321 s=18.83311 g=12.0 -> @@8
+bb
+@\par via @@7 b=6 p=-10000 d=256
+@\par via @@8 b=3 p=-10000 d=10169
+@\par via @@9 b=2 p=-10000 d=144
+@\par via @@10 b=2 p=-10000 d=144
+@\par via @@11 b=0 p=-10000 d=100
+@\par via @@12 b=60 p=-10000 d=4900
+@\par via @@13 b=23 p=-10000 d=1089
+@\par via @@14 b=0 p=-10000 d=10100
+@@15: line 4.2- t=532 s=42.38873 a=-2.33344 -> @@10
+@@16: line 4.3- t=10044 s=53.72209 a=-5.07414 -> @@12
+> \box1=
+\vbox(44.88889+0.0)x95.0
+.\hbox(6.94444+0.0)x95.0, glue set - 0.25928
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\rightskip) 0.0
+.\penalty 150
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x95.0, glue set - 0.05557
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x95.0, glue set - 0.25928
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\rightskip) 0.0
+.\penalty 151
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x95.0, glue set - 0.25928
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm b
+..\tenrm b
+..\penalty 10000
+..\glue(\parfillskip) 44.72217
+..\glue(\rightskip) 0.0
+! OK.
+\try ...box 1=\vbox {\x \x aaa bb\par }\showbox 1
+l.38 ...ip=3pt plus 3pt minus 3pt \hsize=95pt \try
+                                                   \hsize=92pt \try}
+[]\tenrm aaa bbb ccc ddd eee
+@ via @@0 b=7 p=0 d=289
+@@1: line 1.2 t=289 s=4.99986 g=12.0 -> @@0
+fff
+@ via @@0 b=10 p=0 d=400
+@@2: line 1.2 t=400 s=-6.88907 g=15.0 -> @@0
+ggg hhh iii jjj
+@ via @@1 b=611 p=0 d=395641
+@@3: line 2.0 t=395930 s=21.94423 g=12.0 -> @@1
+aaa
+@ via @@1 b=2 p=0 d=144
+@ via @@2 b=228 p=0 d=66644
+@@4: line 2.2 t=433 s=3.94418 g=15.0 -> @@1
+bbb
+@ via @@1 b=66 p=0 d=5776
+@ via @@2 b=2 p=0 d=144
+@@5: line 2.2 t=544 s=-3.8336 g=15.0 -> @@2
+@@6: line 2.3 t=6065 s=-15.72253 g=18.0 -> @@1
+ccc ddd eee
+@ via @@3 b=7 p=0 d=10289
+@@7: line 3.2 t=406219 s=4.99986 g=12.0 -> @@3
+fff
+@ via @@3 b=10 p=0 d=10400
+@ via @@4 b=78 p=0 d=7744
+@@8: line 3.1 t=8177 s=11.11098 g=12.0 -> @@4
+ggg
+@ via @@4 b=10 p=0 d=400
+@ via @@5 b=120 p=0 d=26900
+@ via @@6 b=120 p=0 d=26900
+@@9: line 3.2 t=833 s=-6.88907 g=15.0 -> @@4
+hhh
+@ via @@5 b=10 p=0 d=400
+@ via @@6 b=10 p=0 d=400
+@@10: line 3.2 t=944 s=-6.88907 g=15.0 -> @@5
+iii jjj
+@ via @@7 b=611 p=0 d=395641
+@@11: line 4.0 t=801860 s=21.94423 g=12.0 -> @@7
+aaa
+@ via @@7 b=2 p=0 d=144
+@ via @@8 b=228 p=0 d=56644
+@@12: line 4.0 t=64821 s=15.83311 g=12.0 -> @@8
+bb
+@\par via @@7 b=18 p=-10000 d=784
+@\par via @@8 b=0 p=-10000 d=100
+@\par via @@9 b=10 p=-10000 d=400
+@\par via @@10 b=10 p=-10000 d=400
+@\par via @@11 b=611 p=-10000 d=385641
+@\par via @@12 b=0 p=-10000 d=10100
+@@13: line 4.2- t=1233 s=19.72202 a=-5.51126 -> @@9
+> \box1=
+\vbox(44.88889+0.0)x92.0
+.\hbox(6.94444+0.0)x92.0, glue set 0.41666
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\rightskip) 0.0
+.\penalty 150
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x92.0, glue set 0.26294
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x92.0, glue set - 0.45927
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\rightskip) 0.0
+.\penalty 151
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x92.0, glue set - 0.45927
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 3.0
+..\tenrm b
+..\tenrm b
+..\penalty 10000
+..\glue(\parfillskip) 25.23328
+..\glue(\rightskip) 0.0
+! OK.
+\try ...box 1=\vbox {\x \x aaa bb\par }\showbox 1
+l.38 ...inus 3pt \hsize=95pt \try \hsize=92pt \try
+                                                  }
+[]\tenrm aaa bbb ccc ddd eee
+@ via @@0 b=126 p=0 d=28496
+@@1: line 1.0 t=28496 s=12.99986 g=12.0 -> @@0
+fff
+@ via @@0 b=0 p=0 d=100
+@@2: line 1.2 t=100 s=1.11093 g=15.0 -> @@0
+ggg hhh iii jjj aaa
+@ via @@1 b=50 p=0 d=3600
+@ via @@2 b=779 p=0 d=632521
+@@3: line 2.1 t=32096 s=11.94418 g=15.0 -> @@1
+bbb
+@ via @@2 b=2 p=0 d=144
+@@4: line 2.2 t=244 s=4.1664 g=15.0 -> @@2
+ccc ddd eee fff
+@ via @@3 b=401 p=0 d=168921
+@@5: line 3.0 t=201017 s=19.11098 g=12.0 -> @@3
+ggg
+@ via @@3 b=0 p=0 d=100
+@ via @@4 b=518 p=0 d=288784
+@@6: line 3.2 t=32196 s=1.11093 g=15.0 -> @@3
+hhh
+@ via @@4 b=0 p=0 d=100
+@@7: line 3.2 t=344 s=1.11093 g=15.0 -> @@4
+iii jjj
+@\par via @@5 b=401 p=-10000 d=168921
+@\par via @@6 b=0 p=-10000 d=100
+@\par via @@7 b=0 p=-10000 d=100
+@@8: line 4.2- t=444 s=79.49992 a=0.22218 -> @@7
+! Undefined control sequence.
+l.39 \setbox1=\vbox{\x\x$$a$$\x\hfil\break
+                                           aaa bbb ccc\par}\showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+\tenrm aaa bbb ccc ddd eee
+@ via @@0 b=126 p=0 d=28496
+@@1: line 8.0 t=28496 s=12.99986 g=12.0 -> @@0
+fff
+@ via @@0 b=0 p=0 d=100
+@@2: line 8.2 t=100 s=1.11093 g=15.0 -> @@0
+ggg hhh iii jjj  aaa
+@ via @@1 b=0 p=0 d=10100
+@ via @@2 b=0 p=0 d=100
+@@3: line 9.2 t=200 s=0.0 g=0.0 -> @@2
+bbb
+@ via @@2 b=0 p=0 d=100
+@@4: line 9.2 t=200 s=0.0 g=0.0 -> @@2
+ccc
+@\par via @@3 b=0 p=-10000 d=100
+@\par via @@4 b=0 p=-10000 d=100
+@@5: line 10.2- t=300 s=0.0 a=0.0 -> @@4
+> \box1=
+\vbox(114.94444+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 0.07407
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\rightskip) 0.0
+.\penalty 150
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x100.0, glue set 0.27776
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.07407
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\rightskip) 0.0
+.\penalty 50
+.\glue(\baselineskip) 3.37697
+.\hbox(6.67859+1.94444)x100.0, glue set 0.07407
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\penalty 10000
+..\glue(\parfillskip) 79.27774
+..\glue(\rightskip) 0.0
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.75002
+.\hbox(4.30554+0.0)x5.28589, shifted 47.35706, display
+..\teni a
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x100.0, glue set 0.07407
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\rightskip) 0.0
+.\penalty 150
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x100.0, glue set 4.1664fil
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\glue 0.0 plus 1.0fil
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\rightskip) 0.0
+.\penalty 151
+.\glue(\baselineskip) 5.75002
+.\hbox(4.30554+0.0)x100.0, glue set 86.66667fil
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+l.39 ...a$$\x\hfil\break aaa bbb ccc\par}\showbox1
+[]\tenrm aaa bbb ccc ddd eee
+@ via @@0 b=126 p=0 d=28496
+@@1: line 1.0 t=28496 s=12.99986 g=12.0 -> @@0
+fff
+@ via @@0 b=0 p=0 d=100
+@@2: line 1.2 t=100 s=1.11093 g=15.0 -> @@0
+ggg hhh iii jjj aaa
+@ via @@1 b=50 p=0 d=3600
+@ via @@2 b=779 p=0 d=632521
+@@3: line 2.1 t=32096 s=11.94418 g=15.0 -> @@1
+bbb
+@ via @@2 b=2 p=0 d=144
+@@4: line 2.2 t=244 s=4.1664 g=15.0 -> @@2
+ccc ddd eee fff
+@ via @@3 b=401 p=0 d=168921
+@@5: line 3.0 t=201017 s=19.11098 g=12.0 -> @@3
+ggg
+@ via @@3 b=0 p=0 d=100
+@ via @@4 b=518 p=0 d=288784
+@@6: line 3.2 t=32196 s=1.11093 g=15.0 -> @@3
+hhh
+@ via @@4 b=0 p=0 d=100
+@@7: line 3.2 t=344 s=1.11093 g=15.0 -> @@4
+iii jjj
+@\par via @@5 b=401 p=-10000 d=168921
+@\par via @@6 b=0 p=-10000 d=100
+@\par via @@7 b=0 p=-10000 d=100
+@@8: line 4.2- t=444 s=79.49992 a=0.22218 -> @@7
+\tenrm aaa bbb ccc ddd eee
+@ via @@0 b=126 p=0 d=28496
+@@1: line 8.0 t=28496 s=12.99986 g=12.0 -> @@0
+fff
+@ via @@0 b=0 p=0 d=100
+@@2: line 8.2 t=100 s=1.11093 g=15.0 -> @@0
+ggg hhh iii jjj aaa
+@ via @@1 b=50 p=0 d=3600
+@ via @@2 b=779 p=0 d=632521
+@@3: line 9.1 t=32096 s=11.94418 g=15.0 -> @@1
+bbb
+@ via @@1 b=84 p=0 d=18836
+@ via @@2 b=0 p=0 d=100
+@@4: line 9.2 t=200 s=0.0 g=0.0 -> @@2
+ccc
+@\par via @@3 b=50 p=-10000 d=3600
+@\par via @@4 b=0 p=-10000 d=100
+@@5: line 10.2- t=300 s=0.0 a=0.0 -> @@4
+> \box1=
+\vbox(114.94444+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 0.07407
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\rightskip) 0.0
+.\penalty 150
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x100.0, glue set 0.27776
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.07407
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\rightskip) 0.0
+.\penalty 50
+.\glue(\baselineskip) 3.37697
+.\hbox(6.67859+1.94444)x100.0, glue set 0.07407
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\penalty 10000
+..\glue(\parfillskip) 79.27774
+..\glue(\rightskip) 0.0
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.75002
+.\hbox(4.30554+0.0)x5.28589, shifted 47.35706, display
+..\teni a
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x100.0, glue set 0.07407
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\rightskip) 0.0
+.\penalty 150
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x100.0, glue set 7.1664fil
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue 0.0 plus 1.0fil
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\rightskip) 0.0
+.\penalty 151
+.\glue(\baselineskip) 5.75002
+.\hbox(4.30554+0.0)x100.0, glue set 86.66667fil
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+l.40 ...\x\x$$a$$\x aaa\hfil bbb ccc\par}\showbox1
+[]\tenrm aaa bbb ccc ddd eee
+@ via @@0 b=126 p=0 d=28496
+@@1: line 1.0 t=28496 s=12.99986 g=12.0 -> @@0
+fff
+@ via @@0 b=0 p=0 d=100
+@@2: line 1.2 t=100 s=1.11093 g=15.0 -> @@0
+ggg hhh iii jjj aaa
+@ via @@1 b=50 p=0 d=3600
+@ via @@2 b=779 p=0 d=632521
+@@3: line 2.1 t=32096 s=11.94418 g=15.0 -> @@1
+bbb
+@ via @@2 b=2 p=0 d=144
+@@4: line 2.2 t=244 s=4.1664 g=15.0 -> @@2
+ccc ddd eee fff
+@ via @@3 b=401 p=0 d=168921
+@@5: line 3.0 t=201017 s=19.11098 g=12.0 -> @@3
+ggg
+@ via @@3 b=0 p=0 d=100
+@ via @@4 b=518 p=0 d=288784
+@@6: line 3.2 t=32196 s=1.11093 g=15.0 -> @@3
+hhh
+@ via @@4 b=0 p=0 d=100
+@@7: line 3.2 t=344 s=1.11093 g=15.0 -> @@4
+iii jjj aa
+@\par via @@5 b=401 p=-10000 d=168921
+@\par via @@6 b=0 p=-10000 d=100
+@\par via @@7 b=0 p=-10000 d=100
+@@8: line 4.2- t=444 s=66.4999 a=0.44437 -> @@7
+\tenrm aa bb cc
+@\par via @@0 b=0 p=-10000 d=*
+@@1: line 8.2- t=0 s=0.0 a=0.0 -> @@0
+> \box1=
+\vbox(126.94444+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 0.07407
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\rightskip) 0.0
+.\penalty 150
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x100.0, glue set 0.27776
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.07407
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\rightskip) 0.0
+.\penalty 50
+.\glue(\baselineskip) 3.37697
+.\hbox(6.67859+1.94444)x100.0, glue set 0.07407
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 66.05553
+..\glue(\rightskip) 0.0
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.75002
+.\hbox(4.30554+0.0)x5.28589, shifted 47.35706, display
+..\teni a
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x100.0, glue set 63.99994fil
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm c
+..\tenrm c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x4.29166, shifted 47.85417, display
+..\teni b
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+! OK.
+l.41 ...=\vbox{\x\x aa$$a$$aa bb cc$$b$$}\showbox1
+[]\tenrm aaa bbb ccc ddd eee
+@ via @@0 b=126 p=0 d=28496
+@@1: line 1.0 t=28496 -> @@0
+fff
+@ via @@0 b=0 p=0 d=100
+@@2: line 1.2 t=100 -> @@0
+ggg hhh iii jjj aaa
+@ via @@1 b=50 p=0 d=3600
+@ via @@2 b=779 p=0 d=632521
+@@3: line 2.1 t=32096 -> @@1
+bbb
+@ via @@2 b=2 p=0 d=144
+@@4: line 2.2 t=244 -> @@2
+ccc ddd eee fff
+@ via @@3 b=401 p=0 d=168921
+@@5: line 3.0 t=201017 -> @@3
+ggg
+@ via @@3 b=0 p=0 d=100
+@ via @@4 b=518 p=0 d=288784
+@@6: line 3.2 t=32196 -> @@3
+hhh
+@ via @@4 b=0 p=0 d=100
+@@7: line 3.2 t=344 -> @@4
+iii jjj aa
+@\par via @@5 b=0 p=-10000 d=10100
+@\par via @@6 b=0 p=-10000 d=100
+@\par via @@7 b=0 p=-10000 d=100
+@@8: line 4.2- t=444 -> @@7
+\tenrm aa bb cc
+@\par via @@0 b=0 p=-10000 d=*
+@@1: line 8.2- t=0 -> @@0
+> \box1=
+\vbox(126.94444+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 0.07407
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\rightskip) 0.0
+.\penalty 150
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x100.0, glue set 0.27776
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.07407
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\rightskip) 0.0
+.\penalty 50
+.\glue(\baselineskip) 3.37697
+.\hbox(6.67859+1.94444)x100.0, glue set 66.4999fil
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.75002
+.\hbox(4.30554+0.0)x5.28589, shifted 47.35706, display
+..\teni a
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x100.0, glue set 63.99994fil
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm c
+..\tenrm c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x4.29166, shifted 47.85417, display
+..\teni b
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+! OK.
+l.42 ...\vbox{\x\x aa$$a$$aa bb cc$$b$$}\showbox1
+                                                  }
+[]\tenrm aaa bbb ccc ddd eee
+@ via @@0 b=126 p=0 d=28496
+@@1: line 1.0 t=28496 s=12.99986 g=12.0 -> @@0
+fff
+@ via @@0 b=0 p=0 d=100
+@@2: line 1.2 t=100 s=1.11093 g=15.0 -> @@0
+ggg hhh iii jjj aaa
+@ via @@1 b=50 p=0 d=3600
+@ via @@2 b=779 p=0 d=632521
+@@3: line 2.1 t=32096 s=11.94418 g=15.0 -> @@1
+bbb
+@ via @@2 b=2 p=0 d=144
+@@4: line 2.2 t=244 s=4.1664 g=15.0 -> @@2
+ccc ddd eee fff
+@ via @@3 b=401 p=0 d=168921
+@@5: line 3.0 t=201017 s=19.11098 g=12.0 -> @@3
+ggg
+@ via @@3 b=0 p=0 d=100
+@ via @@4 b=518 p=0 d=288784
+@@6: line 3.2 t=32196 s=1.11093 g=15.0 -> @@3
+hhh
+@ via @@4 b=0 p=0 d=100
+@@7: line 3.2 t=344 s=1.11093 g=15.0 -> @@4
+iii jjj aaa
+@ via @@5 b=779 p=0 d=622521
+@@8: line 4.0 t=823538 s=23.83311 g=12.0 -> @@5
+bb
+@\par via @@5 b=27 p=-10000 d=1369
+@\par via @@6 b=0 p=-10000 d=100
+@\par via @@7 b=0 p=-10000 d=100
+@\par via @@8 b=0 p=-10000 d=10100
+@@9: line 4.2- t=444 s=47.38873 a=0.66656 -> @@7
+> \box1=
+\vbox(44.88889+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 0.07407
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\rightskip) 0.0
+.\penalty 150
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x100.0, glue set 0.27776
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.07407
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\rightskip) 0.0
+.\penalty 151
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.07407
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\penalty 10000
+..\glue(\parfillskip) 46.72217
+..\glue(\rightskip) 0.0
+! OK.
+\try ...box 1=\vbox {\x \x aaa bb\par }\showbox 1
+l.43 {\looseness=1 \try
+                       }{\looseness=-2 \try}{\looseness=3 \emergencystretch=...
+[]\tenrm aaa bbb ccc ddd eee
+@ via @@0 b=126 p=0 d=28496
+@@1: line 1.0 t=28496 s=12.99986 g=12.0 -> @@0
+fff
+@ via @@0 b=0 p=0 d=100
+@@2: line 1.2 t=100 s=1.11093 g=15.0 -> @@0
+ggg hhh iii jjj aaa
+@ via @@1 b=50 p=0 d=3600
+@ via @@2 b=779 p=0 d=632521
+@@3: line 2.1 t=32096 s=11.94418 g=15.0 -> @@1
+bbb
+@ via @@2 b=2 p=0 d=144
+@@4: line 2.2 t=244 s=4.1664 g=15.0 -> @@2
+ccc ddd eee fff
+@ via @@3 b=401 p=0 d=168921
+@@5: line 3.0 t=201017 s=19.11098 g=12.0 -> @@3
+ggg
+@ via @@3 b=0 p=0 d=100
+@ via @@4 b=518 p=0 d=288784
+@@6: line 3.2 t=32196 s=1.11093 g=15.0 -> @@3
+hhh
+@ via @@4 b=0 p=0 d=100
+@@7: line 3.2 t=344 s=1.11093 g=15.0 -> @@4
+iii jjj aaa
+@ via @@5 b=779 p=0 d=622521
+@@8: line 4.0 t=823538 s=23.83311 g=12.0 -> @@5
+bb
+@\par via @@5 b=27 p=-10000 d=1369
+@\par via @@6 b=0 p=-10000 d=100
+@\par via @@7 b=0 p=-10000 d=100
+@\par via @@8 b=0 p=-10000 d=10100
+@@9: line 4.2- t=444 s=47.38873 a=0.66656 -> @@7
+> \box1=
+\vbox(44.88889+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 0.07407
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\rightskip) 0.0
+.\penalty 150
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x100.0, glue set 0.27776
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.07407
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\rightskip) 0.0
+.\penalty 151
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.07407
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\penalty 10000
+..\glue(\parfillskip) 46.72217
+..\glue(\rightskip) 0.0
+! OK.
+\try ...box 1=\vbox {\x \x aaa bb\par }\showbox 1
+l.43 {\looseness=1 \try}{\looseness=-2 \try
+                                           }{\looseness=3 \emergencystretch=...
+[]\tenrm aaa bbb ccc ddd eee
+@ via @@0 b=126 p=0 d=28496
+@@1: line 1.0 t=28496 s=12.99986 g=12.0 -> @@0
+fff
+@ via @@0 b=0 p=0 d=100
+@@2: line 1.2 t=100 s=1.11093 g=15.0 -> @@0
+ggg hhh iii jjj aaa
+@ via @@1 b=50 p=0 d=3600
+@ via @@2 b=779 p=0 d=632521
+@@3: line 2.1 t=32096 s=11.94418 g=15.0 -> @@1
+bbb
+@ via @@2 b=2 p=0 d=144
+@@4: line 2.2 t=244 s=4.1664 g=15.0 -> @@2
+ccc ddd eee fff
+@ via @@3 b=401 p=0 d=168921
+@@5: line 3.0 t=201017 s=19.11098 g=12.0 -> @@3
+ggg
+@ via @@3 b=0 p=0 d=100
+@ via @@4 b=518 p=0 d=288784
+@@6: line 3.2 t=32196 s=1.11093 g=15.0 -> @@3
+hhh
+@ via @@4 b=0 p=0 d=100
+@@7: line 3.2 t=344 s=1.11093 g=15.0 -> @@4
+iii jjj aaa
+@ via @@5 b=779 p=0 d=622521
+@@8: line 4.0 t=823538 s=23.83311 g=12.0 -> @@5
+bb
+@\par via @@5 b=27 p=-10000 d=1369
+@\par via @@6 b=0 p=-10000 d=100
+@\par via @@7 b=0 p=-10000 d=100
+@\par via @@8 b=0 p=-10000 d=10100
+@@9: line 4.2- t=444 s=47.38873 a=0.66656 -> @@7
+> \box1=
+\vbox(44.88889+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 0.07407
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\rightskip) 0.0
+.\penalty 150
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x100.0, glue set 0.27776
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.07407
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\rightskip) 0.0
+.\penalty 151
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.07407
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\penalty 10000
+..\glue(\parfillskip) 46.72217
+..\glue(\rightskip) 0.0
+! OK.
+\try ...box 1=\vbox {\x \x aaa bb\par }\showbox 1
+l.43 ...}{\looseness=3 \emergencystretch=10pt \try
+                                                  }
+[]\tenrm aaa bbb ccc ddd eee
+@ via @@0 b=126 p=0 d=28496
+@@1: line 1.0 t=28496 s=12.99986 g=12.0 -> @@0
+fff
+@ via @@0 b=0 p=0 d=100
+@@2: line 1.2 t=100 s=1.11093 g=15.0 -> @@0
+ggg hhh iii jjj aaa
+@ via @@1 b=50 p=0 d=3600
+@ via @@2 b=779 p=0 d=632521
+@@3: line 2.1 t=32096 s=11.94418 g=15.0 -> @@1
+bbb
+@ via @@2 b=2 p=0 d=144
+@@4: line 2.2 t=244 s=4.1664 g=15.0 -> @@2
+ccc ddd eee fff
+@ via @@3 b=401 p=0 d=168921
+@@5: line 3.0 t=201017 s=19.11098 g=12.0 -> @@3
+ggg
+@ via @@3 b=0 p=0 d=100
+@ via @@4 b=518 p=0 d=288784
+@@6: line 3.2 t=32196 s=1.11093 g=15.0 -> @@3
+hhh
+@ via @@4 b=0 p=0 d=100
+@@7: line 3.2 t=344 s=1.11093 g=15.0 -> @@4
+iii jjj aaa
+@ via @@5 b=779 p=0 d=622521
+@@8: line 4.0 t=823538 s=23.83311 g=12.0 -> @@5
+bb
+@\par via @@5 b=27 p=-10000 d=1369
+@\par via @@6 b=0 p=-10000 d=100
+@\par via @@7 b=0 p=-10000 d=100
+@\par via @@8 b=0 p=-10000 d=10100
+@@9: line 4.2- t=444 s=47.38873 a=0.66656 -> @@7
+> \box1=
+\vbox(44.88889+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 0.07407
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\rightskip) 0.0
+.\penalty 150
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x100.0, glue set 0.27776
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\tenrm b
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.07407
+..\tenrm c
+..\tenrm c
+..\tenrm c
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm d
+..\tenrm d
+..\tenrm d
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm e
+..\tenrm e
+..\tenrm e
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm ^^K (ligature ff)
+..\tenrm f
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm g
+..\tenrm g
+..\tenrm g
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm h
+..\tenrm h
+..\tenrm h
+..\glue(\rightskip) 0.0
+.\penalty 151
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x100.0, glue set 0.07407
+..\tenrm i
+..\tenrm i
+..\tenrm i
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm j
+..\tenrm j
+..\tenrm j
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\glue(\spaceskip) 3.0 plus 3.0 minus 1.0
+..\tenrm b
+..\tenrm b
+..\penalty 10000
+..\glue(\parfillskip) 46.72217
+..\glue(\rightskip) 0.0
+! OK.
+\try ...box 1=\vbox {\x \x aaa bb\par }\showbox 1
+l.44 {\parshape 3 0pt 60pt 10pt 70pt 0pt 80pt \try
+                                                  }
+ )
+No pages of output.
+MD5 of the DVI file: none

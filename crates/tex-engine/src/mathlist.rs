@@ -2,6 +2,7 @@
 //! construction of fractions, radicals, operators, accents and scripts.
 
 use crate::constants::*;
+use crate::extcodes::*;
 use crate::state::*;
 
 // 702
@@ -682,6 +683,11 @@ impl Engine {
         Ok(())
     }
 
+    /// Whether the noad `q` is the delimiter of `\middle`.
+    fn is_middle_noad(&self, q: Ptr) -> bool {
+        self.type_(q) == RIGHT_NOAD && self.subtype(q) == MIDDLE_NOAD
+    }
+
     // 762
     pub fn make_left_right(&mut self, q: Ptr, style: i32, max_d: Scaled, max_h: Scaled) -> i32 {
         self.cur_size = size_of_style(style);
@@ -728,6 +734,11 @@ impl Engine {
                 Done::WithNoad => {
                     r = q;
                     r_type = self.type_(r);
+                    if self.is_middle_noad(q) {
+                        r_type = LEFT_NOAD; // what follows is at the left of a segment
+                        self.cur_style = style;
+                        self.set_size_and_mu();
+                    }
                 }
                 Done::WithNode => {}
                 Done::WithRule => {
@@ -770,7 +781,14 @@ impl Engine {
                     RADICAL_NOAD => s = RADICAL_NOAD_SIZE,
                     ACCENT_NOAD => s = ACCENT_NOAD_SIZE,
                     FRACTION_NOAD => s = FRACTION_NOAD_SIZE,
-                    LEFT_NOAD | RIGHT_NOAD => t = self.make_left_right(q, style, max_d, max_h),
+                    LEFT_NOAD | RIGHT_NOAD => {
+                        t = self.make_left_right(q, style, max_d, max_h);
+                        if self.config.extended {
+                            // Every segment starts and ends in the initial style.
+                            self.cur_style = style;
+                            self.set_size_and_mu();
+                        }
+                    }
                     STYLE_NODE => {
                         // 763
                         self.cur_style = self.subtype(q);
@@ -824,7 +842,7 @@ impl Engine {
                         p = z;
                     }
                 }
-                r_type = t;
+                r_type = if self.is_middle_noad(q) { OPEN_NOAD } else { t };
             }
             r = q;
             q = self.link(q);

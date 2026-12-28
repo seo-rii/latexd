@@ -1,0 +1,638 @@
+(./nodes_discards.tex
+### vertical mode entered at line 0
+### recent contributions:
+\kern 3.0
+\mark{a}
+\glue 4.0
+prevdepth ignored
+! OK.
+<recently read> \showlists
+l.9 ...enalty10\kern3pt\mark{a}\vskip4pt\showlists
+page 0
+### internal vertical mode entered at line 14
+\glue 1.0
+\penalty 10
+\kern 3.0
+\glue 4.0
+prevdepth ignored
+### internal vertical mode entered at line 14 (\output routine)
+prevdepth ignored
+### vertical mode entered at line 0
+### recent contributions:
+\glue 5.0
+\penalty 6
+prevdepth ignored
+! OK.
+\pageshow ...box 1\vbox {\pagediscards \showlists
+                                                  }\showbox 1
+...
+l.14 \hrule height 18pt \vskip5pt\penalty6\kern
+                                               7pt\hrule
+> \box1=
+\vbox(8.0+0.0)x0.0
+.\glue 1.0
+.\penalty 10
+.\kern 3.0
+.\glue 4.0
+! OK.
+\pageshow ...\pagediscards \showlists }\showbox 1
+...
+l.14 \hrule height 18pt \vskip5pt\penalty6\kern
+                                               7pt\hrule
+### internal vertical mode entered at line 14
+prevdepth ignored
+### internal vertical mode entered at line 14 (\output routine)
+prevdepth ignored
+### vertical mode entered at line 0
+### recent contributions:
+\glue 5.0
+\penalty 6
+prevdepth ignored
+! OK.
+\pageshow ...box 1\vbox {\pagediscards \showlists
+                                                  }\showbox 1
+...
+l.14 \hrule height 18pt \vskip5pt\penalty6\kern
+                                               7pt\hrule
+> \box1=
+\vbox(0.0+0.0)x0.0
+! OK.
+\pageshow ...\pagediscards \showlists }\showbox 1
+...
+l.14 \hrule height 18pt \vskip5pt\penalty6\kern
+                                               7pt\hrule
+> \box1=
+\vbox(0.0+0.0)x0.0
+! OK.
+<output> ...ox 1\vbox {\splitdiscards }\showbox 1
+                                                  \showbox 100 }
+...
+l.14 \hrule height 18pt \vskip5pt\penalty6\kern
+                                               7pt\hrule
+> \box100=void
+! OK.
+<output> ...plitdiscards }\showbox 1 \showbox 100
+                                                  }
+...
+l.14 \hrule height 18pt \vskip5pt\penalty6\kern
+                                               7pt\hrule
+### vertical mode entered at line 0
+### recent contributions:
+\kern 7.0
+\rule(0.4+0.0)x*
+prevdepth ignored
+! OK.
+<recently read> \showlists
+l.15 \showlists
+### internal vertical mode entered at line 16
+\glue 5.0
+\penalty 6
+prevdepth ignored
+### vertical mode entered at line 0
+### recent contributions:
+\kern 7.0
+\rule(0.4+0.0)x*
+prevdepth ignored
+! OK.
+l.16 \setbox2\vbox{\pagediscards\showlists
+                                          }
+### internal vertical mode entered at line 23
+\penalty 0
+\kern 6.0
+\glue 7.0
+\penalty 8
+prevdepth ignored
+### vertical mode entered at line 0
+### current page:
+\glue(\topskip) 2.6
+\rule(0.4+0.0)x*
+total height 3.0
+ goal height 20.0
+prevdepth ignored
+! OK.
+l.23 \setbox6\vbox{\splitdiscards\showlists
+                                           }
+> \box3=
+\vbox(14.4+0.0)x0.0
+.\mark{b}
+.\glue(\splittopskip) 1.6
+.\rule(0.4+0.0)x*
+.\kern 9.0
+.\rule(0.4+0.0)x*
+.\penalty 0
+.\glue 2.0
+.\kern 1.0
+! OK.
+l.24 \showbox3
+> \box3=void
+! OK.
+l.27 \showbox3
+               \showbox5
+> \box5=
+\vbox(1.0+0.0)x0.0
+.\glue(\splittopskip) 1.6
+.\rule(0.4+0.0)x*
+.\kern 9.0
+.\rule(0.4+0.0)x*
+! OK.
+l.27 \showbox3 \showbox5
+### vertical mode entered at line 0
+### current page:
+\glue(\topskip) 2.6
+\rule(0.4+0.0)x*
+total height 3.0
+ goal height 20.0
+### recent contributions:
+\penalty 0
+\glue 2.0
+\kern 1.0
+prevdepth ignored
+! OK.
+l.28 \splitdiscards\showlists
+### vertical mode entered at line 0
+### current page:
+\glue(\topskip) 2.6
+\rule(0.4+0.0)x*
+total height 3.0
+ goal height 20.0
+### recent contributions:
+\penalty 0
+\glue 2.0
+\kern 1.0
+prevdepth ignored
+! OK.
+l.31 \splitdiscards\showlists
+> \box0=
+\vbox(1.0+0.0)x0.0
+.\penalty 0
+.\kern 1.0
+! OK.
+l.33 \setbox0\vbox{\splitdiscards}\showbox0
+> \box0=
+\vbox(0.0+0.0)x0.0
+! OK.
+\see ->\setbox 0\vbox {\splitdiscards }\showbox 0
+l.37 \mk \setbox0\vsplit20 to 2pt \see
+> \box0=
+\vbox(0.0+0.0)x0.0
+! OK.
+\see ->\setbox 0\vbox {\splitdiscards }\showbox 0
+l.38 \mk \setbox0\vsplit8 to 2pt \see
+> \box0=
+\vbox(1.0+0.0)x0.0
+.\penalty 5
+.\kern 1.0
+! OK.
+\see ->\setbox 0\vbox {\splitdiscards }\showbox 0
+l.39 \mk \mk \see
+> \box0=
+\vbox(0.0+0.0)x0.0
+! OK.
+\see ->\setbox 0\vbox {\splitdiscards }\showbox 0
+l.40 ...gvdiscards=0 \setbox7\vsplit7 to 3pt }\see
+! \vsplit needs a \vbox.
+l.41 \mk \setbox7=\hbox{}\setbox0=\vsplit7 to 0pt
+                                                  \see
+The box you are trying to split is an \hbox.
+I can't split such a box, so I'll leave it alone.
+> \box0=
+\vbox(0.0+0.0)x0.0
+! OK.
+\see ->\setbox 0\vbox {\splitdiscards }\showbox 0
+l.41 ...tbox7=\hbox{}\setbox0=\vsplit7 to 0pt \see
+### internal vertical mode entered at line 42
+prevdepth ignored
+### vertical mode entered at line 0
+### current page:
+\glue(\topskip) 2.6
+\rule(0.4+0.0)x*
+total height 3.0
+ goal height 20.0
+### recent contributions:
+\penalty 0
+\glue 2.0
+\kern 1.0
+prevdepth ignored
+! OK.
+l.42 ...discards\unskip\unkern\unpenalty\showlists
+                                                  }\see
+> \box0=
+\vbox(0.0+0.0)x0.0
+! OK.
+\see ->\setbox 0\vbox {\splitdiscards }\showbox 0
+l.42 ...rds\unskip\unkern\unpenalty\showlists}\see
+> \pagediscards=\pagediscards.
+l.45 \show\pagediscards
+                       \show\splitdiscards
+> \splitdiscards=\splitdiscards.
+l.45 \show\pagediscards\show\splitdiscards
+! Missing } inserted.
+<inserted text>
+                }
+...
+l.46 \hbox{\pagediscards
+                        }
+I've inserted something that you may have forgotten.
+(See the <inserted text> above.)
+With luck, this will get me unwedged. But if you
+really didn't forget anything, try typing `2' now; then
+my insertion and my current dilemma will both disappear.
+! Too many }'s.
+l.46 \hbox{\pagediscards}
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+! Missing $ inserted.
+<inserted text>
+                $
+...
+l.47 \hbox{$\pagediscards
+                         $}
+I've inserted a begin-math/end-math symbol since I think
+you left one out. Proceed, with fingers crossed.
+! Math formula deleted: Insufficient symbol fonts.
+<inserted text> $
+...
+l.47 \hbox{$\pagediscards
+                         $}
+Sorry, but I can't typeset math unless \textfont 2
+and \scriptfont 2 and \scriptscriptfont 2 have all
+the \fontdimen values needed in math symbol fonts.
+! Missing } inserted.
+<inserted text>
+                }
+...
+l.47 \hbox{$\pagediscards
+                         $}
+I've inserted something that you may have forgotten.
+(See the <inserted text> above.)
+With luck, this will get me unwedged. But if you
+really didn't forget anything, try typing `2' now; then
+my insertion and my current dilemma will both disappear.
+! Extra }, or forgotten $.
+<recently read> }
+l.47 \hbox{$\pagediscards$}
+I've deleted a group-closing symbol because it seems to be
+spurious, as in `$x}$'. But perhaps the } is legitimate and
+you forgot something else, as in `\hbox{$x}'. In such cases
+the way to recover is to insert both the forgotten and the
+deleted material, e.g., by typing `I$}'.
+! Missing $ inserted.
+<inserted text>
+                $
+...
+l.48 \hsize=100pt \noindent\splitdiscards
+                                          \showlists
+I've inserted a begin-math/end-math symbol since I think
+you left one out. Proceed, with fingers crossed.
+! Math formula deleted: Insufficient symbol fonts.
+<inserted text> $
+...
+l.48 \hsize=100pt \noindent\splitdiscards
+                                          \showlists
+Sorry, but I can't typeset math unless \textfont 2
+and \scriptfont 2 and \scriptscriptfont 2 have all
+the \fontdimen values needed in math symbol fonts.
+### vertical mode entered at line 0
+### current page:
+\glue(\topskip) 2.6
+\rule(0.4+0.0)x*
+\penalty 0
+\glue 2.0
+\kern 1.0
+\hbox(0.0+0.0)x0.0
+\kern 7.0
+\glue(\baselineskip) 0.0
+\hbox(0.0+0.0)x0.0
+.\mathon
+.\mathoff
+\glue(\parskip) 0.0
+\glue(\baselineskip) 0.0
+\hbox(0.0+0.0)x0.0
+.\hbox(0.0+0.0)x0.0
+.\mathon
+.\mathoff
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+total height 13.0
+ goal height 20.0
+prevdepth 0.0, prevgraf 1 line
+! OK.
+l.48 ...e=100pt \noindent\splitdiscards \showlists
+page 1
+### internal vertical mode entered at line 54
+prevdepth ignored
+### internal vertical mode entered at line 54 (\output routine)
+prevdepth ignored
+### vertical mode entered at line 0
+### recent contributions:
+\glue(\parskip) 0.0
+\glue(\baselineskip) 0.0
+\hbox(0.0+0.0)x0.0
+.\hbox(0.0+0.0)x0.0
+.\mathon
+.\mathoff
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+\rule(5.0+0.0)x*
+\insert100, natural size 22.0; split(2.0,100.0); float cost 0
+.\rule(4.0+0.0)x*
+.\penalty 0
+.\kern 3.0
+.\rule(5.0+0.0)x*
+.\penalty 1
+.\kern 3.0
+.\rule(7.0+0.0)x*
+\rule(5.0+0.0)x*
+\penalty 0
+prevdepth ignored, prevgraf 1 line
+! OK.
+\pageshow ...box 1\vbox {\pagediscards \showlists
+                                                  }\showbox 1
+...
+l.54 \hrule height5pt \penalty0
+                                \vskip3pt\kern5pt\penalty-10000\kern3pt\pena...
+> \box1=
+\vbox(0.0+0.0)x0.0
+! OK.
+\pageshow ...\pagediscards \showlists }\showbox 1
+...
+l.54 \hrule height5pt \penalty0
+                                \vskip3pt\kern5pt\penalty-10000\kern3pt\pena...
+### internal vertical mode entered at line 54
+prevdepth ignored
+### internal vertical mode entered at line 54 (\output routine)
+prevdepth ignored
+### vertical mode entered at line 0
+### recent contributions:
+\glue(\parskip) 0.0
+\glue(\baselineskip) 0.0
+\hbox(0.0+0.0)x0.0
+.\hbox(0.0+0.0)x0.0
+.\mathon
+.\mathoff
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+\rule(5.0+0.0)x*
+\insert100, natural size 22.0; split(2.0,100.0); float cost 0
+.\rule(4.0+0.0)x*
+.\penalty 0
+.\kern 3.0
+.\rule(5.0+0.0)x*
+.\penalty 1
+.\kern 3.0
+.\rule(7.0+0.0)x*
+\rule(5.0+0.0)x*
+\penalty 0
+prevdepth ignored, prevgraf 1 line
+! OK.
+\pageshow ...box 1\vbox {\pagediscards \showlists
+                                                  }\showbox 1
+...
+l.54 \hrule height5pt \penalty0
+                                \vskip3pt\kern5pt\penalty-10000\kern3pt\pena...
+> \box1=
+\vbox(0.0+0.0)x0.0
+! OK.
+\pageshow ...\pagediscards \showlists }\showbox 1
+...
+l.54 \hrule height5pt \penalty0
+                                \vskip3pt\kern5pt\penalty-10000\kern3pt\pena...
+> \box1=
+\vbox(1.0+0.0)x0.0
+.\penalty 5
+.\kern 1.0
+! OK.
+<output> ...ox 1\vbox {\splitdiscards }\showbox 1
+                                                  \showbox 100 }
+l.54 \hrule height5pt \penalty0
+                                \vskip3pt\kern5pt\penalty-10000\kern3pt\pena...
+> \box100=void
+! OK.
+<output> ...plitdiscards }\showbox 1 \showbox 100
+                                                  }
+l.54 \hrule height5pt \penalty0
+                                \vskip3pt\kern5pt\penalty-10000\kern3pt\pena...
+page 2
+### internal vertical mode entered at line 54
+\glue(\parskip) 0.0
+\glue(\baselineskip) 0.0
+prevdepth ignored
+### internal vertical mode entered at line 54 (\output routine)
+prevdepth ignored
+### vertical mode entered at line 0
+### current page: (held over for next output)
+\insert100, natural size 15.0; split(2.0,100.0); float cost 0
+.\glue(\splittopskip) 0.0
+.\rule(5.0+0.0)x*
+.\penalty 1
+.\kern 3.0
+.\rule(7.0+0.0)x*
+### recent contributions:
+\penalty 10000
+\glue 3.0
+\kern 5.0
+\penalty -10000
+prevdepth ignored, prevgraf 1 line
+! OK.
+\pageshow ...box 1\vbox {\pagediscards \showlists
+                                                  }\showbox 1
+...
+l.54 ...alty0 \vskip3pt\kern5pt\penalty-10000\kern
+                                                  3pt\penalty-10000
+> \box1=
+\vbox(0.0+0.0)x0.0
+.\glue(\parskip) 0.0
+.\glue(\baselineskip) 0.0
+! OK.
+\pageshow ...\pagediscards \showlists }\showbox 1
+...
+l.54 ...alty0 \vskip3pt\kern5pt\penalty-10000\kern
+                                                  3pt\penalty-10000
+### internal vertical mode entered at line 54
+prevdepth ignored
+### internal vertical mode entered at line 54 (\output routine)
+prevdepth ignored
+### vertical mode entered at line 0
+### current page: (held over for next output)
+\insert100, natural size 15.0; split(2.0,100.0); float cost 0
+.\glue(\splittopskip) 0.0
+.\rule(5.0+0.0)x*
+.\penalty 1
+.\kern 3.0
+.\rule(7.0+0.0)x*
+### recent contributions:
+\penalty 10000
+\glue 3.0
+\kern 5.0
+\penalty -10000
+prevdepth ignored, prevgraf 1 line
+! OK.
+\pageshow ...box 1\vbox {\pagediscards \showlists
+                                                  }\showbox 1
+...
+l.54 ...alty0 \vskip3pt\kern5pt\penalty-10000\kern
+                                                  3pt\penalty-10000
+> \box1=
+\vbox(0.0+0.0)x0.0
+! OK.
+\pageshow ...\pagediscards \showlists }\showbox 1
+...
+l.54 ...alty0 \vskip3pt\kern5pt\penalty-10000\kern
+                                                  3pt\penalty-10000
+> \box1=
+\vbox(0.0+0.0)x0.0
+! OK.
+<output> ...ox 1\vbox {\splitdiscards }\showbox 1
+                                                  \showbox 100 }
+...
+l.54 ...alty0 \vskip3pt\kern5pt\penalty-10000\kern
+                                                  3pt\penalty-10000
+> \box100=
+\vbox(4.0+0.0)x0.0
+.\rule(4.0+0.0)x*
+! OK.
+<output> ...plitdiscards }\showbox 1 \showbox 100
+                                                  }
+...
+l.54 ...alty0 \vskip3pt\kern5pt\penalty-10000\kern
+                                                  3pt\penalty-10000
+### vertical mode entered at line 0
+### current page:
+\insert100, natural size 15.0; split(2.0,100.0); float cost 0
+.\glue(\splittopskip) 0.0
+.\rule(5.0+0.0)x*
+.\penalty 1
+.\kern 3.0
+.\rule(7.0+0.0)x*
+total height 0.0
+ goal height 11.0
+\insert100 adds 9.0, #1 might split
+prevdepth ignored, prevgraf 1 line
+! OK.
+l.55 \showlists
+> \box1=
+\vbox(11.0+0.0)x0.0
+.\penalty 10000
+.\glue 3.0
+.\kern 5.0
+.\penalty -10000
+.\kern 3.0
+.\penalty -10000
+! OK.
+l.56 \setbox1\vbox{\pagediscards}\showbox1
+> \box0=
+\vbox(0.0+0.0)x0.0
+! OK.
+\see ->\setbox 0\vbox {\splitdiscards }\showbox 0
+l.57 \see
+page 3
+### internal vertical mode entered at line 61
+\glue 3.0
+\glue 4.0
+prevdepth ignored
+### internal vertical mode entered at line 61 (\output routine)
+prevdepth ignored
+### vertical mode entered at line 0
+### current page: (held over for next output)
+\insert100, natural size 7.0; split(2.0,100.0); float cost 0
+.\glue(\splittopskip) 0.0
+.\rule(7.0+0.0)x*
+### recent contributions:
+\penalty 10000
+prevdepth ignored, prevgraf 1 line
+! OK.
+\pageshow ...box 1\vbox {\pagediscards \showlists
+                                                  }\showbox 1
+...
+l.61 \vskip5pt \penalty-10000
+> \box1=
+\vbox(7.0+0.0)x0.0
+.\glue 3.0
+.\glue 4.0
+! OK.
+\pageshow ...\pagediscards \showlists }\showbox 1
+...
+l.61 \vskip5pt \penalty-10000
+### internal vertical mode entered at line 61
+prevdepth ignored
+### internal vertical mode entered at line 61 (\output routine)
+prevdepth ignored
+### vertical mode entered at line 0
+### current page: (held over for next output)
+\insert100, natural size 7.0; split(2.0,100.0); float cost 0
+.\glue(\splittopskip) 0.0
+.\rule(7.0+0.0)x*
+### recent contributions:
+\penalty 10000
+prevdepth ignored, prevgraf 1 line
+! OK.
+\pageshow ...box 1\vbox {\pagediscards \showlists
+                                                  }\showbox 1
+...
+l.61 \vskip5pt \penalty-10000
+> \box1=
+\vbox(0.0+0.0)x0.0
+! OK.
+\pageshow ...\pagediscards \showlists }\showbox 1
+...
+l.61 \vskip5pt \penalty-10000
+> \box1=
+\vbox(0.0+0.0)x0.0
+! OK.
+<output> ...ox 1\vbox {\splitdiscards }\showbox 1
+                                                  \showbox 100 }
+l.61 \vskip5pt \penalty-10000
+> \box100=
+\vbox(5.0+0.0)x0.0
+.\glue(\splittopskip) 0.0
+.\rule(5.0+0.0)x*
+! OK.
+<output> ...plitdiscards }\showbox 1 \showbox 100
+                                                  }
+l.61 \vskip5pt \penalty-10000
+> \box1=
+\vbox(0.0+0.0)x0.0
+.\penalty 10000
+! OK.
+l.62 \setbox1\vbox{\pagediscards}\showbox1
+### vertical mode entered at line 0
+### current page:
+\insert100, natural size 7.0; split(2.0,100.0); float cost 0
+.\glue(\splittopskip) 0.0
+.\rule(7.0+0.0)x*
+total height 0.0
+ goal height 8.0
+\insert100 adds 12.0, #1 might split
+### recent contributions:
+\kern 3.0
+\glue 5.0
+prevdepth ignored, prevgraf 1 line
+! OK.
+l.63 \kern 3pt\vskip 5pt \pagediscards \showlists
+### vertical mode entered at line 0
+### current page:
+\insert100, natural size 7.0; split(2.0,100.0); float cost 0
+.\glue(\splittopskip) 0.0
+.\rule(7.0+0.0)x*
+total height 0.0
+ goal height 8.0
+\insert100 adds 12.0, #1 might split
+### recent contributions:
+\kern 3.0
+\glue 5.0
+prevdepth ignored, prevgraf 1 line
+! OK.
+l.64 \pagediscards \showlists
+[4] [4] [4] [4]
+> \box1=
+\vbox(3.0+0.0)x0.0
+.\glue 3.0
+.\penalty 4
+! OK.
+l.69 \setbox1\vbox{\pagediscards}\showbox1
+[4] [4] )
+Output written on nodes_discards.dvi (6 pages, 360 bytes).
+MD5 of the DVI file: a171f2999fd2f34c699a989daf12b9f9

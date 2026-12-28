@@ -6,6 +6,7 @@
 
 use crate::constants::*;
 use crate::pdfext::{PDF_NODE_SIZE, is_pdf_node};
+use crate::extcodes::*;
 use crate::state::*;
 
 /// Largest depth that `show_box` displays. The book limits it by the free space
@@ -328,6 +329,10 @@ impl Engine {
             MARK_NODE => {
                 // 196
                 self.print_esc("mark");
+                if self.mark_class(p) != 0 {
+                    self.print_char(i32::from(b's'));
+                    self.print_int(self.mark_class(p));
+                }
                 self.print_mark(self.mark_ptr(p));
             }
             ADJUST_NODE => {
@@ -403,6 +408,9 @@ impl Engine {
                 self.print_s(", shifted ");
                 self.print_scaled(self.shift_amount(p));
             }
+            if self.config.extended && self.subtype(p) == DISPLAY_BOX {
+                self.print_s(", display");
+            }
         }
         self.show_sublist(b'.', self.list_ptr(p));
     }
@@ -471,12 +479,16 @@ impl Engine {
                 self.print_delimiter(self.nucleus(p));
             }
             RIGHT_NOAD => {
-                self.print_esc("right");
+                self.print_esc(if self.subtype(p) == MIDDLE_NOAD {
+                    "middle"
+                } else {
+                    "right"
+                });
                 self.print_delimiter(self.nucleus(p));
             }
             _ => {}
         }
-        if self.subtype(p) != NORMAL {
+        if self.subtype(p) != NORMAL && self.type_(p) < LEFT_NOAD {
             if self.subtype(p) == LIMITS {
                 self.print_esc("limits");
             } else {

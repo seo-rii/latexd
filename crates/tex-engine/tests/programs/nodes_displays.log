@@ -1,0 +1,393 @@
+(./nodes_displays.tex
+> \box3=
+\hbox(6.44444+2.0)x125.0
+.\hbox(4.0+2.0)x50.0, display
+..\rule(4.0+2.0)x50.0
+.\kern69.99998
+.\hbox(6.44444+0.0)x5.00002, display
+..\tenrm 1
+! OK.
+l.39 \showbox3
+> \box4=
+\hbox(6.44444+2.0)x125.0
+.\hbox(4.0+2.0)x50.0, display
+..\rule(4.0+2.0)x50.0
+.\kern69.99998
+.\hbox(6.44444+0.0)x5.00002, display
+..\tenrm 1
+! OK.
+l.40 \setbox4=\copy3 \showbox4
+> \box5=
+\hbox(6.44444+2.0)x100.0
+.\hbox(4.0+2.0)x50.0, display
+..\rule(4.0+2.0)x50.0
+.\kern69.99998
+.\hbox(6.44444+0.0)x5.00002, display
+..\tenrm 1
+.\glue 0.0 plus 1.0fil
+! OK.
+l.41 ...x5=\hbox to 100pt{\unhcopy3\hfil}\showbox5
+! Extra alignment tab has been changed to \cr.
+<recently read> \endtemplate
+...
+l.42 ...ndent=20pt \halign{#&#&#\cr a\span\span b&
+                                                  c\cr a&b&c\cr\noalign{\hru...
+You have given more \span or & marks than there were
+in the preamble to the \halign or \valign now in progress.
+So I'll assume that you meant to type \cr instead.
+! Extra alignment tab has been changed to \cr.
+<recently read> \endtemplate
+...
+l.44 $$\halign{#&#&#\cr a\span\span b&
+                                      c\cr a&b&c\cr\noalign{\hrule\hbox{x}}a...
+You have given more \span or & marks than there were
+in the preamble to the \halign or \valign now in progress.
+So I'll assume that you meant to type \cr instead.
+! Extra alignment tab has been changed to \cr.
+<recently read> \endtemplate
+...
+l.46 ...x{\halign{#&#&#\cr a&b&c\cr a\span\span b&
+                                                  c\cr }}\showbox1
+You have given more \span or & marks than there were
+in the preamble to the \halign or \valign now in progress.
+So I'll assume that you meant to type \cr instead.
+> \box1=
+\vbox(30.94444+0.0)x15.00003
+.\hbox(6.94444+0.0)x15.00003
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x5.00002
+...\tenrm a
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x5.55557
+...\tenrm b
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x4.44444
+...\tenrm c
+..\glue(\tabskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x15.00003
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x5.00002
+...\tenrm a
+...\tenrm b
+..\glue(\tabskip) 0.0
+..\hbox(0.0+0.0)x5.55557
+..\glue(\tabskip) 0.0
+..\hbox(0.0+0.0)x4.44444
+..\glue(\tabskip) 0.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x15.00003
+..\glue(\tabskip) 0.0
+..\hbox(4.30554+0.0)x5.00002
+...\tenrm c
+..\glue(\tabskip) 0.0
+! OK.
+l.46 ...cr a&b&c\cr a\span\span b&c\cr }}\showbox1
+> \box255=
+\vbox(643.20255+0.0)x200.0, glue set 41.44704fill
+.\glue(\topskip) 10.0
+.\hbox(0.0+0.0)x200.0, glue set 180.0fil
+..\hbox(0.0+0.0)x20.0
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\penalty 10000
+.\glue(\abovedisplayshortskip) 0.0 plus 3.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x5.28589, shifted 97.35706, display
+..\teni a
+.\penalty 0
+.\glue(\belowdisplayshortskip) 7.0 plus 3.0 minus 4.0
+.\penalty 10000
+.\glue(\abovedisplayshortskip) 0.0 plus 3.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x102.64294, shifted 97.35706
+..\hbox(4.30554+0.0)x5.28589, display
+...\teni a
+..\kern93.0654
+..\hbox(6.94444+0.0)x4.29166, display
+...\teni b
+.\penalty 0
+.\glue(\belowdisplayshortskip) 7.0 plus 3.0 minus 4.0
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x102.64294
+..\hbox(6.94444+0.0)x4.29166, display
+...\teni b
+..\kern93.0654
+..\hbox(4.30554+0.0)x5.28589, display
+...\teni a
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+.\penalty 10000
+.\glue(\abovedisplayshortskip) 0.0 plus 3.0
+.\glue(\baselineskip) 8.0
+.\hbox(4.0+2.0)x190.0, shifted 5.0, display
+..\rule(4.0+2.0)x190.0
+.\penalty 10000
+.\glue(\baselineskip) 6.0
+.\hbox(4.0+2.0)x30.0, shifted 170.0, display
+..\rule(4.0+2.0)x30.0
+.\penalty 0
+.\penalty 10000
+.\glue(\baselineskip) 6.0
+.\hbox(4.0+2.0)x30.0, display
+..\rule(4.0+2.0)x30.0
+.\penalty 10000
+.\glue(\baselineskip) 6.0
+.\hbox(4.0+2.0)x190.0, shifted 5.0, display
+..\rule(4.0+2.0)x190.0
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+.\penalty 10000
+.\glue(\abovedisplayshortskip) 0.0 plus 3.0
+.\glue(\baselineskip) 6.0
+.\hbox(4.0+2.0)x200.0, display
+..\rule(4.0+2.0)x230.0
+.\penalty 0
+.\glue(\belowdisplayshortskip) 7.0 plus 3.0 minus 4.0
+.\penalty 10000
+.\glue(\abovedisplayshortskip) 0.0 plus 3.0
+.\glue(\baselineskip) 5.69446
+.\hbox(4.30554+0.0)x5.00002, shifted 97.5, display
+..\hbox(4.30554+0.0)x5.00002
+...\tenrm a
+.\penalty 0
+.\glue(\belowdisplayshortskip) 7.0 plus 3.0 minus 4.0
+.\penalty 10000
+.\glue(\abovedisplayshortskip) 0.0 plus 3.0
+.\glue(\baselineskip) 4.5
+.\hbox(7.5+2.5)x13.06369, shifted 93.46815, display
+..\hbox(7.5+2.5)x13.06369
+...\hbox(7.5+2.5)x3.8889
+....\tenrm (
+...\teni a
+...\hbox(7.5+2.5)x3.8889
+....\tenrm )
+.\penalty 0
+.\glue(\belowdisplayshortskip) 7.0 plus 3.0 minus 4.0
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.19446
+.\hbox(4.30554+0.0)x16.66672, display
+..\glue(\tabskip) 0.0
+..\hbox(4.30554+0.0)x16.66672
+...\tenrm a
+..\glue(\tabskip) 0.0
+.\penalty 5
+.\rule(0.4+0.0)x16.66672
+.\hbox(6.94444+0.0)x16.66672, display
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x16.66672
+...\tenrm b
+...\tenrm b
+...\tenrm b
+..\glue(\tabskip) 0.0
+.\glue 3.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x16.66672, display
+..\glue(\tabskip) 0.0
+..\hbox(4.30554+0.0)x16.66672
+...\tenrm c
+..\glue(\tabskip) 0.0
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x50.0, glue set 33.33328fil, display
+..\glue(\tabskip) 0.0
+..\hbox(4.30554+0.0)x16.66672
+...\tenrm a
+..\glue(\tabskip) 0.0 plus 1.0fil
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x50.0, glue set 33.33328fil, display
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x16.66672
+...\tenrm b
+...\tenrm b
+...\tenrm b
+..\glue(\tabskip) 0.0 plus 1.0fil
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+.\penalty 10000
+.\glue(\abovedisplayshortskip) 0.0 plus 3.0
+.\glue(\baselineskip) 5.55556
+.\hbox(6.44444+2.0)x135.0, shifted 65.0
+..\hbox(4.0+2.0)x90.0, display
+...\rule(4.0+2.0)x90.0
+..\kern39.99998
+..\hbox(6.44444+0.0)x5.00002, display
+...\tenrm 1
+.\penalty 0
+.\glue(\belowdisplayshortskip) 7.0 plus 3.0 minus 4.0
+.\penalty 10000
+.\glue(\abovedisplayshortskip) 0.0 plus 3.0
+.\glue(\baselineskip) 6.0
+.\hbox(4.0+2.0)x50.0, shifted 85.0, display
+..\rule(4.0+2.0)x50.0
+.\penalty 0
+.\glue(\belowdisplayshortskip) 7.0 plus 3.0 minus 4.0
+.\glue(\baselineskip) 10.0
+.\hbox(0.0+0.0)x180.0, glue set 176.66667fil, shifted 20.0
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x35.55563, shifted 20.0, display
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x10.00003
+...\tenrm a
+...\tenrm b
+..\glue(\tabskip) 0.0
+..\hbox(0.0+0.0)x16.66672
+..\glue(\tabskip) 0.0
+..\hbox(0.0+0.0)x8.88889
+..\glue(\tabskip) 0.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x35.55563, shifted 20.0, display
+..\glue(\tabskip) 0.0
+..\hbox(4.30554+0.0)x10.00003
+...\tenrm c
+..\glue(\tabskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x35.55563, shifted 20.0, display
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x10.00003
+...\tenrm a
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x16.66672
+...\tenrm b
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x8.88889
+...\tenrm c
+..\glue(\tabskip) 0.0
+.\hbox(0.4+0.0)x35.55563, shifted 20.0
+..\rule(0.4+0.0)x35.55563
+.\hbox(4.30554+0.0)x5.2778
+..\tenrm x
+.\glue(\parskip) 0.0 plus 1.0
+.\glue(\baselineskip) 11.0
+.\hbox(1.0+0.0)x200.0, glue set 179.6fil
+..\hbox(0.0+0.0)x20.0
+..\rule(1.0+*)x0.4
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x35.55563, shifted 20.0, display
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x10.00003
+...\tenrm a
+...\tenrm a
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x16.66672
+...\tenrm b
+...\tenrm b
+...\tenrm b
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x8.88889
+...\tenrm c
+...\tenrm c
+..\glue(\tabskip) 0.0
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x35.55563, shifted 20.0, display
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x10.00003
+...\tenrm a
+...\tenrm b
+..\glue(\tabskip) 0.0
+..\hbox(0.0+0.0)x16.66672
+..\glue(\tabskip) 0.0
+..\hbox(0.0+0.0)x8.88889
+..\glue(\tabskip) 0.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x35.55563, shifted 20.0, display
+..\glue(\tabskip) 0.0
+..\hbox(4.30554+0.0)x10.00003
+...\tenrm c
+..\glue(\tabskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x35.55563, shifted 20.0, display
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x10.00003
+...\tenrm a
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x16.66672
+...\tenrm b
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x8.88889
+...\tenrm c
+..\glue(\tabskip) 0.0
+.\hbox(0.4+0.0)x35.55563, shifted 20.0
+..\rule(0.4+0.0)x35.55563
+.\hbox(4.30554+0.0)x5.2778
+..\tenrm x
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x35.55563, shifted 20.0, display
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x10.00003
+...\tenrm a
+...\tenrm a
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x16.66672
+...\tenrm b
+...\tenrm b
+...\tenrm b
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x8.88889
+...\tenrm c
+...\tenrm c
+..\glue(\tabskip) 0.0
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+.\penalty 10000
+.\glue(\abovedisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue(\baselineskip) 12.0
+.\hbox(0.0+0.0)x200.0, glue set 180.0fil
+..\hbox(0.0+0.0)x20.0
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\penalty 10000
+.\glue(\abovedisplayshortskip) 0.0 plus 3.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x5.71527, shifted 97.14236, display
+..\teni x
+.\penalty 0
+.\glue(\belowdisplayshortskip) 7.0 plus 3.0 minus 4.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x5.00002
+..\glue(\tabskip) 0.0
+..\hbox(4.30554+0.0)x5.00002
+...\tenrm a
+..\glue(\tabskip) 0.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x5.00002, shifted 20.0, display
+..\glue(\tabskip) 0.0
+..\hbox(4.30554+0.0)x5.00002
+...\vbox(4.30554+0.0)x5.00002
+....\hbox(4.30554+0.0)x5.00002
+.....\glue(\tabskip) 0.0
+.....\hbox(4.30554+0.0)x5.00002
+......\tenrm a
+.....\glue(\tabskip) 0.0
+..\glue(\tabskip) 0.0
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0 plus 3.0 minus 9.0
+.\glue 0.0 plus 1.0fill
+! OK.
+<output> {\showbox 255
+                       \setbox 0=\box 255 \deadcycles =0 }
+l.47 \vfill\penalty-10000
+ )
+No pages of output.
+MD5 of the DVI file: none

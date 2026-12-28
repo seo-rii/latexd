@@ -2,6 +2,7 @@
 //! of a formula in text or of a display.
 
 use crate::constants::*;
+use crate::extcodes::*;
 use crate::state::*;
 
 /// A math code of this size stands for an active character (1151, 1155).
@@ -26,7 +27,7 @@ impl Engine {
                 self.pop_nest();
                 w = -MAX_DIMEN;
             } else {
-                self.line_break(self.display_widow_penalty())?;
+                self.line_break(true)?;
                 w = self.natural_width_of_last_line();
             }
             let (l, s) = self.display_line_dimensions();
@@ -377,11 +378,13 @@ impl Engine {
                 q = noad;
             } else {
                 q = self.info(self.numerator(noad));
-                if self.type_(q) != LEFT_NOAD {
+                let delimiter = self.cur_list.delim_ptr;
+                if self.type_(q) != LEFT_NOAD || delimiter == NULL {
                     return self.confusion("right");
                 }
-                self.set_info(self.numerator(noad), self.link(q));
-                self.set_link(q, noad);
+                // Only what follows the last delimiter belongs to the numerator.
+                self.set_info(self.numerator(noad), self.link(delimiter));
+                self.set_link(delimiter, noad);
                 self.set_link(noad, p);
             }
         } else {
@@ -492,36 +495,56 @@ impl Engine {
     // 1191
     pub fn math_left_right(&mut self) -> R {
         let t = self.cur_chr;
-        if t == RIGHT_NOAD && self.cur_group != MATH_LEFT_GROUP {
+        if t != LEFT_NOAD && self.cur_group != MATH_LEFT_GROUP {
             // 1192
             if self.cur_group == MATH_SHIFT_GROUP {
                 self.scan_delimiter(GARBAGE, false)?;
                 self.print_err("Extra ");
-                self.print_esc("right");
-                self.help(&["I'm ignoring a \\right that had no matching \\left."]);
+                if t == MIDDLE_NOAD {
+                    self.print_esc("middle");
+                    self.help(&["I'm ignoring a \\middle that had no matching \\left."]);
+                } else {
+                    self.print_esc("right");
+                    self.help(&["I'm ignoring a \\right that had no matching \\left."]);
+                }
                 self.error()?;
             } else {
                 self.off_save()?;
             }
             return Ok(());
         }
-        let mut p = self.new_noad();
-        self.set_type(p, t);
+        let p = self.new_noad();
+        if t == MIDDLE_NOAD {
+            self.set_type(p, RIGHT_NOAD);
+            self.set_subtype(p, MIDDLE_NOAD);
+        } else {
+            self.set_type(p, t);
+        }
         // `delimiter(p)` is the same word as `nucleus(p)`.
         self.scan_delimiter(self.nucleus(p), false)?;
         if t == LEFT_NOAD {
-            self.push_math(MATH_LEFT_GROUP)?;
-            self.set_link(self.cur_list.head, p);
-            self.cur_list.tail = p;
-        } else {
-            p = self.fin_mlist(p)?;
-            self.unsave()?;
-            let noad = self.new_noad();
-            self.tail_append(noad);
-            self.set_type(noad, INNER_NOAD);
-            self.set_math_type(self.nucleus(noad), SUB_MLIST);
-            self.set_info(self.nucleus(noad), p);
+            return self.start_math_segment(p, p);
         }
+        let list = self.fin_mlist(p)?;
+        self.unsave()?;
+        if t == MIDDLE_NOAD {
+            return self.start_math_segment(list, p);
+        }
+        let noad = self.new_noad();
+        self.tail_append(noad);
+        self.set_type(noad, INNER_NOAD);
+        self.set_math_type(self.nucleus(noad), SUB_MLIST);
+        self.set_info(self.nucleus(noad), list);
+        Ok(())
+    }
+
+    /// Starts the group after `\left` or `\middle`. Its list begins with `list`,
+    /// everything since `\left`, whose last node is the new delimiter.
+    fn start_math_segment(&mut self, list: Ptr, delimiter: Ptr) -> R {
+        self.push_math(MATH_LEFT_GROUP)?;
+        self.set_link(self.cur_list.head, list);
+        self.cur_list.tail = delimiter;
+        self.cur_list.delim_ptr = delimiter;
         Ok(())
     }
 
@@ -658,6 +681,10 @@ impl Engine {
                 }
             }
             w = self.width(b);
+        }
+        self.set_subtype(b, DISPLAY_BOX);
+        if a != NULL {
+            self.set_subtype(a, DISPLAY_BOX);
         }
         // 1202
         let mut d = self.half(z - w);

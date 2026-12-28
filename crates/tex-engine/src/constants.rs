@@ -29,6 +29,9 @@ pub const INF_BAD: i32 = 10000;
 pub const MIN_QUARTERWORD: i32 = 0;
 pub const HLIST_NODE: i32 = 0;
 pub const BOX_NODE_SIZE: i32 = 7;
+/// Subtype of a horizontal box that is a formula or an alignment row of a
+/// display (e-TeX); other boxes have the subtype 0.
+pub const DISPLAY_BOX: i32 = 2;
 pub const WIDTH_OFFSET: i32 = 1;
 pub const DEPTH_OFFSET: i32 = 2;
 pub const HEIGHT_OFFSET: i32 = 3;

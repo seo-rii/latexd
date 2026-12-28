@@ -2,6 +2,7 @@
 //! insertions, marks, discretionaries and accents.
 
 use crate::constants::*;
+use crate::extcodes::*;
 use crate::state::*;
 
 /// The context codes below this one stand for `\setbox`, the codes from here to
@@ -194,6 +195,9 @@ impl Engine {
         }
         if self.par_shape_ptr() != NULL {
             self.eq_define(PAR_SHAPE_LOC, SHAPE_REF, NULL)?;
+        }
+        if self.inter_line_penalties_ptr() != NULL {
+            self.eq_define(INTER_LINE_PENALTIES_LOC, SHAPE_REF, NULL)?;
         }
         Ok(())
     }
@@ -528,7 +532,7 @@ impl Engine {
             if self.cur_list.head == self.cur_list.tail {
                 self.pop_nest(); // null paragraphs are ignored
             } else {
-                self.line_break(self.widow_penalty())?;
+                self.line_break(false)?;
             }
             self.normal_paragraph()?;
             self.error_count = 0;
@@ -602,12 +606,17 @@ impl Engine {
 
     // 1101
     pub fn make_mark(&mut self) -> R {
+        let mut class = 0;
+        if self.cur_chr == MARKS_CODE {
+            self.scan_register_num()?;
+            class = self.cur_val;
+        }
         self.scan_toks(false, true)?;
         let p = self.get_node(SMALL_NODE_SIZE);
         self.set_type(p, MARK_NODE);
         self.set_subtype(p, 0);
         self.set_mark_ptr(p, self.def_ref);
-        self.set_mark_class(p, 0);
+        self.set_mark_class(p, class);
         self.tail_append(p);
         Ok(())
     }
@@ -657,6 +666,11 @@ impl Engine {
     // 1110
     pub fn unpackage(&mut self) -> R {
         let c = self.cur_chr;
+        if c > COPY_CODE {
+            let list = self.take_discards(c);
+            self.append_node_list(list);
+            return Ok(());
+        }
         self.scan_register_num()?;
         let p = self.box_(self.cur_val);
         if p == NULL {
@@ -683,11 +697,16 @@ impl Engine {
             self.set_box(self.cur_val, NULL);
             self.free_node(p, BOX_NODE_SIZE);
         }
+        self.append_node_list(list);
+        Ok(())
+    }
+
+    /// 1110: appends a whole list to the current one.
+    fn append_node_list(&mut self, list: Ptr) {
         self.set_link(self.cur_list.tail, list);
         while self.link(self.cur_list.tail) != NULL {
             self.cur_list.tail = self.link(self.cur_list.tail);
         }
-        Ok(())
     }
 
     // 1113

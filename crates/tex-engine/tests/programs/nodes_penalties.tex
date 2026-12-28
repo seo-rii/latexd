@@ -1,0 +1,50 @@
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\^=7 \catcode`\_=8 \catcode`\&=4
+\font\tenrm=cmr10 \font\sevenrm=cmr7 \font\fiverm=cmr5 \font\teni=cmmi10 \font\seveni=cmmi7 \font\fivei=cmmi5
+\font\tensy=cmsy10 \font\sevensy=cmsy7 \font\fivesy=cmsy5 \font\tenex=cmex10
+\textfont0=\tenrm \scriptfont0=\sevenrm \scriptscriptfont0=\fiverm
+\textfont1=\teni \scriptfont1=\seveni \scriptscriptfont1=\fivei
+\textfont2=\tensy \scriptfont2=\sevensy \scriptscriptfont2=\fivesy
+\textfont3=\tenex \scriptfont3=\tenex \scriptscriptfont3=\tenex
+\delcode`\(="028300 \delcode`\)="029301 \delcode`\|="26A30C \delcode`\.=0
+\mathcode`\+="202B \mathcode`\-="2200 \mathcode`\=="303D \mathcode`\(="4028 \mathcode`\)="5029 \mathcode`\,="613B
+\mathcode`\|="026A
+\tracingonline=0 \showboxbreadth=10000 \showboxdepth=1000 \hbadness=10000 \hfuzz=1000pt \vbadness=10000 \vfuzz=1000pt
+\delimitershortfall=5pt \delimiterfactor=901 \thinmuskip=3mu \medmuskip=4mu plus 2mu minus 4mu \thickmuskip=5mu plus 5mu \nulldelimiterspace=1.2pt
+\scriptspace=0.5pt \maxdepth=4pt \topskip=10pt \baselineskip=12pt \lineskip=1pt \parskip=0pt plus 1pt \vsize=8.9in \hsize=6.5in
+\parindent=20pt \parfillskip=0pt plus 1fil \abovedisplayskip=12pt plus 3pt minus 9pt \abovedisplayshortskip=0pt plus 3pt
+\belowdisplayskip=12pt plus 3pt minus 9pt \belowdisplayshortskip=7pt plus 3pt minus 4pt \predisplaypenalty=10000
+\relpenalty=500 \binoppenalty=700 \tolerance=200 \pretolerance=100 \linepenalty=10 \hyphenpenalty=50 \exhyphenpenalty=50
+\clubpenalty=150 \widowpenalty=151 \displaywidowpenalty=50 \brokenpenalty=100 \doublehyphendemerits=10000 \finalhyphendemerits=5000 \adjdemerits=10000
+\def\t#1{\setbox0\hbox{$#1$}\showbox0}
+\tenrm
+% \interlinepenalties, \clubpenalties, \widowpenalties, \displaywidowpenalties.
+\hsize=60pt \pretolerance=10000 \parindent=0pt \interlinepenalty=3
+\output={\setbox0=\box255 \deadcycles=0 }
+\def\x{aaa bbb ccc ddd eee fff ggg hhh iii jjj }
+\def\try{\setbox1=\vbox{\x\x\x\par}\showbox1 }
+\showboxdepth=1
+\try
+\interlinepenalties 3 10 20 30
+\try \the\parshape
+\setbox1=\vbox{\x\x\par \x\par}\showbox1
+\hbox{}\setbox1=\vbox{\interlinepenalties=1 7 \parshape 1 0pt 70pt \x\x\par \x\par}\showbox1
+\clubpenalties=3 100 200 300
+\try
+\widowpenalties=2 1000 2000
+\try
+\displaywidowpenalties 4 5000 6000 7000 8000
+\def\disp{\setbox1=\vbox{\x\x\x$$a$$\x\x$$b$$\x\x\par}\showbox1 }
+\disp
+\interlinepenalties=4 1 2 3 4
+\setbox1=\vbox{\interlinepenalties=4 1 2 3 4 \x\x\x$$a$$\x\x$$b$$\x\x\par}\showbox1
+{\clubpenalties=0 \disp\widowpenalties=-1 \disp\displaywidowpenalties0\disp}
+\disp
+\setbox1=\vbox{\clubpenalties1 0 \widowpenalties 1 0 \displaywidowpenalties 1 0 
+  \interlinepenalties 1 0 \x\x$$a$$\x\x\par}\showbox1
+\setbox1=\vbox{\clubpenalties1 10000 \widowpenalties 1 10000 
+  \interlinepenalties 1 -10000 \x a\break\x}\showbox1
+{\globaldefs=1 \clubpenalties1 17 }\try
+{\global\clubpenalties0 }\try
+\clubpenalties 2 5 \undefined
+\try
+\end

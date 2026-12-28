@@ -1,0 +1,48 @@
+% Displays: the attribute of their boxes, equation numbers, alignments.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\^=7 \catcode`\_=8 \catcode`\&=4
+\font\tenrm=cmr10 \font\sevenrm=cmr7 \font\fiverm=cmr5 \font\teni=cmmi10 \font\seveni=cmmi7 \font\fivei=cmmi5
+\font\tensy=cmsy10 \font\sevensy=cmsy7 \font\fivesy=cmsy5 \font\tenex=cmex10
+\textfont0=\tenrm \scriptfont0=\sevenrm \scriptscriptfont0=\fiverm
+\textfont1=\teni \scriptfont1=\seveni \scriptscriptfont1=\fivei
+\textfont2=\tensy \scriptfont2=\sevensy \scriptscriptfont2=\fivesy
+\textfont3=\tenex \scriptfont3=\tenex \scriptscriptfont3=\tenex
+\delcode`\(="028300 \delcode`\)="029301 \delcode`\|="26A30C \delcode`\.=0
+\mathcode`\+="202B \mathcode`\-="2200 \mathcode`\=="303D \mathcode`\(="4028 \mathcode`\)="5029 \mathcode`\,="613B
+\mathcode`\|="026A
+\tracingonline=0 \showboxbreadth=10000 \showboxdepth=1000 \hbadness=10000 \hfuzz=1000pt \vbadness=10000 \vfuzz=1000pt
+\delimitershortfall=5pt \delimiterfactor=901 \thinmuskip=3mu \medmuskip=4mu plus 2mu minus 4mu \thickmuskip=5mu plus 5mu \nulldelimiterspace=1.2pt
+\scriptspace=0.5pt \maxdepth=4pt \topskip=10pt \baselineskip=12pt \lineskip=1pt \parskip=0pt plus 1pt \vsize=8.9in \hsize=6.5in
+\parindent=20pt \parfillskip=0pt plus 1fil \abovedisplayskip=12pt plus 3pt minus 9pt \abovedisplayshortskip=0pt plus 3pt
+\belowdisplayskip=12pt plus 3pt minus 9pt \belowdisplayshortskip=7pt plus 3pt minus 4pt \predisplaypenalty=10000
+\relpenalty=500 \binoppenalty=700 \tolerance=200 \pretolerance=100 \linepenalty=10 \hyphenpenalty=50 \exhyphenpenalty=50
+\clubpenalty=150 \widowpenalty=151 \displaywidowpenalty=50 \brokenpenalty=100 \doublehyphendemerits=10000 \finalhyphendemerits=5000 \adjdemerits=10000
+\def\t#1{\setbox0\hbox{$#1$}\showbox0}
+\tenrm
+\output={\showbox255 \setbox0=\box255 \deadcycles=0 }
+\hsize=200pt
+\def\ruler#1{\vrule height4pt depth2pt width#1pt\relax}
+$$a$$
+$$a\eqno b$$
+$$a\leqno b$$
+$$\ruler{190}\eqno \ruler{30}$$
+$$\ruler{190}\leqno \ruler{30}$$
+$$\ruler{230}$$
+$$\hbox{a}$$
+$$\left(a\right)$$
+$$\halign{#\cr a\cr\noalign{\penalty5 \hrule}bbb\cr \noalign{\vskip 3pt}c\cr}$$
+$$\hangindent=20pt \halign to 50pt{#\tabskip=0pt plus 1fil\cr a\cr bbb\cr}$$
+\hangindent=20pt
+$$\ruler{90}\eqno 1$$
+$$\ruler{50}$$
+\setbox1=\vbox{x$$\ruler{50}\eqno 1$$ y}
+\setbox1=\vbox{\unvbox1 \setbox2\lastbox \unskip\unpenalty\unskip\unpenalty \global\setbox3\lastbox}
+\showbox3
+\setbox4=\copy3 \showbox4 
+\setbox5=\hbox to 100pt{\unhcopy3\hfil}\showbox5
+$$\hangindent=20pt \halign{#&#&#\cr a\span\span b&c\cr a&b&c\cr\noalign{\hrule\hbox{x}\vrule height1pt}aa&bbb&cc\cr}$$
+\hangindent=20pt \hangafter=0
+$$\halign{#&#&#\cr a\span\span b&c\cr a&b&c\cr\noalign{\hrule\hbox{x}}aa&bbb&cc\cr}$$
+$$\halign{#\cr \noalign{$$x$$\halign{#\cr a\cr}}\vbox{\halign{#\cr a\cr}}\cr}$$
+\setbox1\vbox{\halign{#&#&#\cr a&b&c\cr a\span\span b&c\cr }}\showbox1
+\vfill\penalty-10000
+\end

@@ -1,0 +1,232 @@
+(./nodes_marks.tex
+> \box1=
+\vbox(0.79999+0.0)x0.0
+.\mark{A0}
+.\mark{B0}
+.\marks1{A1}
+.\marks32767{Z}
+.\rule(0.4+0.0)x*
+.\penalty 0
+.\marks1{B1}
+.\marks7{A7}
+.\rule(0.4+0.0)x*
+.\marks255{\x }
+.\marks15{}
+! OK.
+l.8 \showbox1
+! Bad register code (32768).
+<to be read again>
+                   {
+l.9 \marks32768{
+                bad}
+A register number must be between 0 and 32767.
+I changed this one to zero.
+! Bad register code (-1).
+<to be read again>
+                   {
+l.10 \marks-1{
+              bad}
+A register number must be between 0 and 32767.
+I changed this one to zero.
+! Undefined control sequence.
+l.11 \marks\undefined
+                     {x}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Missing number, treated as zero.
+<to be read again>
+                   {
+l.11 \marks\undefined{
+                      x}
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+Underfull \vbox (badness 10000) detected at line 16
+\vbox(1.0+0.0)x0.0
+.\mark{A0}
+.\mark{B0}
+.\marks1{A1}
+.\marks32767{Z}
+.\rule(0.4+0.0)x*
+.\penalty 0
+.\marks1{B1}
+.\marks7{A7}
+.\rule(0.4+0.0)x*
+.\marks255{\x }
+.\marks15{}
+> \box4=
+\vbox(1.0+0.0)x0.0
+.\mark{A0}
+.\mark{B0}
+.\marks1{A1}
+.\marks32767{Z}
+.\rule(0.4+0.0)x*
+.\penalty 0
+.\marks1{B1}
+.\marks7{A7}
+.\rule(0.4+0.0)x*
+.\marks255{\x }
+.\marks15{}
+! OK.
+l.17 \showbox4
+               \showbox1
+> \box1=void
+! OK.
+l.17 \showbox4 \showbox1
+(A0|A0|B0|B0)(A1|B1)(Z|Z)(A7|A7)(|)
+> \box4=
+\vbox(0.4+0.0)x0.0
+.\mark{A0}
+.\mark{B0}
+.\marks1{A1}
+.\marks32767{Z}
+.\rule(0.4+0.0)x*
+! OK.
+l.21 \showbox4
+               \showbox2
+> \box2=
+\vbox(0.4+0.0)x0.0
+.\marks1{B1}
+.\marks7{A7}
+.\glue(\splittopskip) 0.0
+.\rule(0.4+0.0)x*
+.\marks255{\x }
+.\marks15{}
+! OK.
+l.21 \showbox4 \showbox2
+(A0|A0|B0|B0)(A1|A1)(Z|Z)(|)(|) (|||)(B1|B1)(|)(A7|A7)(|)
+(A0|A0|B0|B0)(A1|A1)(Z|Z)(|)(|) (|||)(B1|B1)(|)(A7|A7)(|)
+! \vsplit needs a \vbox.
+l.29 \setbox4=\hbox{}\setbox5=\vsplit4 to 0pt
+The box you are trying to split is an \hbox.
+I can't split such a box, so I'll leave it alone.
+(|||)(|)(|)(|)(|)
+> \marks=\marks.
+l.33 \show\marks
+                 \show\topmarks \show\topmark \show\firstmarks \show\botmarks
+> \topmarks=\topmarks.
+l.33 \show\marks \show\topmarks
+                                \show\topmark \show\firstmarks \show\botmarks
+> \topmark=\topmark:
+.
+l.33 \show\marks \show\topmarks \show\topmark
+                                              \show\firstmarks \show\botmarks
+> \firstmarks=\firstmarks.
+l.33 ...ow\topmarks \show\topmark \show\firstmarks
+                                                   \show\botmarks
+> \botmarks=\botmarks.
+l.33 ...ow\topmark \show\firstmarks \show\botmarks
+> \splitfirstmarks=\splitfirstmarks.
+l.34 \show\splitfirstmarks
+                           \show\splitbotmarks
+> \splitbotmarks=\splitbotmarks.
+l.34 \show\splitfirstmarks \show\splitbotmarks
+\marks,\splitbotmarks,\topmark:
+! Bad register code (32768).
+l.36 \message{\topmarks32768
+                             .}
+A register number must be between 0 and 32767.
+I changed this one to zero.
+.
+! Bad register code (-5).
+l.37 \message{\botmarks-5
+                          .}
+A register number must be between 0 and 32767.
+I changed this one to zero.
+.
+! Undefined control sequence.
+l.41 \marks1\bgroup
+                    y}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Missing { inserted.
+<to be read again>
+                   y
+l.41 \marks1\bgroup y
+                     }
+A left brace was mandatory here, so I've put one in.
+You might want to delete and/or insert some corrections
+so that I will find a matching right brace soon.
+(If you're confused by all this, try typing `I}' now.)
+> \box1=
+\hbox(0.0+0.0)x0.0
+.\marks3{h}
+.\vadjust
+..\marks4{v}
+! OK.
+l.43 ...x{\marks3{h}\vadjust{\marks4{v}}}\showbox1
+Underfull \hbox (badness 10000) in paragraph at lines 44--44
+\hbox(0.0+0.0)x10.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(0.0+0.0)x10.0
+.\hbox(0.0+0.0)x10.0
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+.\marks3{h}
+.\marks4{v}
+! OK.
+l.44 ...nt\marks3{h}\vadjust{\marks4{v}}}\showbox1
+### vertical mode entered at line 0
+### current page:
+\mark{bad}
+\mark{bad}
+\mark{x}
+\marks1{x}
+\marks1{5}
+\marks1{y}
+\glue(\topskip) 0.0
+\hbox(0.0+0.0)x0.0
+.\hbox(0.0+0.0)x0.0
+..\marks3{h}
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+\marks4{v}
+total height 0.0
+ goal height 0.0
+prevdepth 0.0, prevgraf 1 line
+! OK.
+l.45 \showlists
+page 0: (|bad|x) (|x|y) (||) (||) (|bad|x)
+page 1: (x|0a|0a) (y|1a|1b) (||) (||) (x|0a|0a)
+page 2: (0a|0a|0a) (1b|1b|1b) (||) (||) (0a|0a|0a)
+page 3: (0a|0b|0c) (1b|1c|1c) (||) (||) (0a|0b|0c)
+page 4: (0c|0c|0c) (1c||) (||) (|Q|Q) (0c|0c|0c)
+page 5: (0c|0c|0c) (||) (|2a|2a) (Q|Q|Q) (0c|0c|0c)
+page 6: (0c||) (|1d|1d) (2a|2a|2a) (Q|Q|Q) (0c||)
+page 7: (||) (1d|1d|1d) (2a|2a|2a) (Q|Q|Q) (||)
+page 8: (||) (1d|1d|1d) (2a|x|y) (Q|Q|Q) (||)
+page 9: (||) (1d|1d|1d) (y|z|z) (Q|Q|Q) (||)
+page 10: (||) (1d|1d|1d) (z|z|z) (Q|Q|Q) (||)
+after: (z|z|z)
+> \botmark=\botmark:
+.
+l.65 \show\botmark
+page 11: (||) (1d|in a group|in a group) (z|z|z) (Q|Q|Q) (||)
+after: (1d|in a group|in a group)
+[12]
+after: (|shipped|shipped)
+> \x=macro:
+->shippedin a group0Q..
+l.72 ...\firstmarks 1 0\firstmarks 32767 .}\show\x
+{vertical mode: \message}
+{\botmarks}
+\mark->shipped
+shipped
+{blank space  }
+{\end}
+ [12]
+{\end}
+ )
+Output written on nodes_marks.dvi (2 pages, 176 bytes).
+MD5 of the DVI file: c668f7d344cba576451d938d66f0196c

@@ -1,0 +1,71 @@
+% \savingvdiscards, \pagediscards and \splitdiscards.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3
+\tracingonline=0 \showboxbreadth=1000 \showboxdepth=100 \maxdeadcycles=100
+\vsize=20pt \maxdepth=2pt \topskip=3pt \splitmaxdepth=100pt \splittopskip=2pt
+\vbadness=10000 \vfuzz=100pt \dimen100=5pt \count100=1000
+\savingvdiscards=1
+
+\pagediscards \splitdiscards
+\vskip1pt\penalty10\kern3pt\mark{a}\vskip4pt\showlists
+\def\pageshow{\setbox1\vbox{\pagediscards\showlists}\showbox1 }
+\output={\immediate\write-1{page \the\count0}\global\advance\count0 by1
+  \setbox0=\box255 \global\deadcycles=0
+  \pageshow \pageshow \setbox1\vbox{\splitdiscards}\showbox1 \showbox100 }
+\hrule height 18pt \vskip5pt\penalty6\kern7pt\hrule
+\showlists
+\setbox2\vbox{\pagediscards\showlists}
+
+% \vsplit.
+\setbox3=\vbox{\hrule height 5pt\penalty0 \kern6pt \mark{b}\vskip7pt
+  \penalty8\hrule\kern9pt\hrule\penalty0\vskip2pt\kern1pt}
+\setbox4=\copy3
+\setbox5=\vsplit3 to 5pt
+\setbox6\vbox{\splitdiscards\showlists}
+\showbox3
+\setbox5=\vsplit3 to 9pt
+\setbox5=\vsplit3 to 1pt
+\showbox3 \showbox5
+\splitdiscards\showlists
+\savingvdiscards=0
+\setbox5=\vsplit4 to 5pt
+\splitdiscards\showlists
+{\savingvdiscards=1 \setbox7=\vbox{\hrule\penalty0\kern1pt}\setbox7\vsplit7 to 0pt}
+\setbox0\vbox{\splitdiscards}\showbox0
+\savingvdiscards=1
+\def\mk{\setbox7=\vbox{\hrule\penalty5\kern1pt\hrule}\setbox8\vsplit7 to 0pt }
+\def\see{\setbox0\vbox{\splitdiscards}\showbox0 }
+\mk \setbox0\vsplit20 to 2pt \see
+\mk \setbox0\vsplit8 to 2pt \see
+\mk \mk \see
+\mk \setbox0\vbox{\savingvdiscards=0 \setbox7\vsplit7 to 3pt }\see
+\mk \setbox7=\hbox{}\setbox0=\vsplit7 to 0pt \see
+\mk \setbox0\vbox{\splitdiscards\unskip\unkern\unpenalty\showlists}\see
+
+% The commands in other modes.
+\show\pagediscards\show\splitdiscards
+\hbox{\pagediscards}
+\hbox{$\pagediscards$}
+\hsize=100pt \noindent\splitdiscards \showlists
+
+% Insertions that are split save nothing; items after the page break do.
+\mk
+\hrule height 5pt \insert100{\hrule height 4pt \penalty0\kern3pt\hrule height 5pt
+  \penalty1\kern3pt\hrule height 7pt}
+\hrule height5pt \penalty0 \vskip3pt\kern5pt\penalty-10000\kern3pt\penalty-10000
+\showlists
+\setbox1\vbox{\pagediscards}\showbox1
+\see
+\vskip3pt \savingvdiscards=0 \vskip4pt
+\hrule \global\setbox100=\box200
+\savingvdiscards=1
+\vskip5pt \penalty-10000
+\setbox1\vbox{\pagediscards}\showbox1
+\kern 3pt\vskip 5pt \pagediscards \showlists
+\pagediscards \showlists
+\output={}
+\hrule height 18pt \vskip5pt\penalty6\kern7pt
+\hrule height 18pt \vskip4pt\penalty5\kern6pt
+\hrule height 18pt \vskip3pt\penalty4\kern5pt
+\setbox1\vbox{\pagediscards}\showbox1
+\hrule height 18pt \vskip3pt\penalty4\kern5pt
+\end

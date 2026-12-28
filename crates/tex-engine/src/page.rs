@@ -9,10 +9,6 @@ const TOTAL: usize = 1;
 const SHRINK: usize = 6;
 const DEPTH: usize = 7;
 
-const TOP_MARK: usize = TOP_MARK_CODE as usize;
-const FIRST_MARK: usize = FIRST_MARK_CODE as usize;
-const BOT_MARK: usize = BOT_MARK_CODE as usize;
-
 /// What `build_page` does with a node of the contribution list (997, 1000).
 enum Step {
     /// A legal breakpoint with this penalty.
@@ -75,6 +71,7 @@ impl Engine {
         self.last_glue = MAX_HALFWORD;
         self.last_penalty = 0;
         self.last_kern = 0;
+        self.last_node_type = -1;
         self.page_so_far[DEPTH] = 0;
         self.page_max_depth = 0;
     }
@@ -127,6 +124,7 @@ impl Engine {
             }
             self.last_penalty = 0;
             self.last_kern = 0;
+            self.last_node_type = self.type_(p) + 1;
             if self.type_(p) == GLUE_NODE {
                 self.last_glue = self.glue_ptr(p);
                 self.add_glue_ref(self.last_glue);
@@ -210,7 +208,11 @@ impl Engine {
                 // 999
                 self.set_link(CONTRIB_HEAD, self.link(p));
                 self.set_link(p, NULL);
-                self.flush_node_list(p);
+                if self.saving_vdiscards() > 0 {
+                    self.save_page_discard(p);
+                } else {
+                    self.flush_node_list(p);
+                }
             } else if let Step::Break(pi) = step
                 && self.break_page_at(p, pi)?
             {
@@ -490,20 +492,9 @@ impl Engine {
         } else {
             self.geq_word_define(INT_BASE + OUTPUT_PENALTY_CODE, INF_PENALTY);
         }
-        if self.cur_mark[BOT_MARK] != NULL {
-            if self.cur_mark[TOP_MARK] != NULL {
-                self.delete_token_ref(self.cur_mark[TOP_MARK]);
-            }
-            self.cur_mark[TOP_MARK] = self.cur_mark[BOT_MARK];
-            self.add_token_ref(self.cur_mark[TOP_MARK]);
-            self.delete_token_ref(self.cur_mark[FIRST_MARK]);
-            self.cur_mark[FIRST_MARK] = NULL;
-        }
+        self.start_page_marks();
         self.pack_page(c)?;
-        if self.cur_mark[TOP_MARK] != NULL && self.cur_mark[FIRST_MARK] == NULL {
-            self.cur_mark[FIRST_MARK] = self.cur_mark[TOP_MARK];
-            self.add_token_ref(self.cur_mark[TOP_MARK]);
-        }
+        self.finish_page_marks();
         if self.output_routine() != NULL {
             if self.ship.dead_cycles >= self.max_dead_cycles() {
                 // 1024
@@ -541,6 +532,7 @@ impl Engine {
             self.set_link(PAGE_HEAD, NULL);
             self.page_tail = PAGE_HEAD;
         }
+        self.flush_page_discards();
         self.ship_out(self.box_(255))?;
         self.set_box(255, NULL);
         Ok(())
@@ -608,17 +600,7 @@ impl Engine {
                     p = prev_p;
                 }
             } else if self.type_(p) == MARK_NODE {
-                // 1016
-                let mark = self.mark_ptr(p);
-                if self.cur_mark[FIRST_MARK] == NULL {
-                    self.cur_mark[FIRST_MARK] = mark;
-                    self.add_token_ref(mark);
-                }
-                if self.cur_mark[BOT_MARK] != NULL {
-                    self.delete_token_ref(self.cur_mark[BOT_MARK]);
-                }
-                self.cur_mark[BOT_MARK] = mark;
-                self.add_token_ref(mark);
+                self.record_page_mark(p);
             }
             prev_p = p;
             p = self.link(prev_p);
@@ -686,7 +668,7 @@ impl Engine {
                 }
                 self.set_link(s, NULL);
                 self.set_equiv(GLUE_BASE + SPLIT_TOP_SKIP_CODE, self.split_top_ptr(p));
-                let rest = self.prune_page_top(self.broken_ptr(r))?;
+                let rest = self.prune_page_top(self.broken_ptr(r), false)?;
                 self.set_ins_ptr(p, rest);
                 if rest != NULL {
                     let b = self.vpack(rest, 0, ADDITIONAL)?;
@@ -763,6 +745,7 @@ impl Engine {
             self.set_link(PAGE_HEAD, NULL);
             self.page_tail = PAGE_HEAD;
         }
+        self.flush_page_discards();
         self.pop_nest();
         self.build_page()
     }

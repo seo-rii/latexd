@@ -44,6 +44,7 @@ mod display;
 mod dump;
 mod eqtb;
 mod error;
+pub mod etexnodes;
 mod expand;
 mod ext;
 mod files;

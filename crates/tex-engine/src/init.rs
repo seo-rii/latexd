@@ -548,19 +548,9 @@ impl Engine {
                 self.print_nl("(\\dump is performed only by INITEX)");
                 return Ok(());
             }
-            let classes = std::mem::take(&mut self.class_marks);
-            for p in self
-                .cur_mark
-                .into_iter()
-                .chain(classes.into_values().flatten())
-            {
-                if p != NULL {
-                    self.delete_token_ref(p);
-                }
-            }
-            for p in std::mem::take(&mut self.disc_ptr) {
-                self.flush_node_list(p);
-            }
+            self.forget_marks();
+            self.flush_page_discards();
+            self.flush_split_discards();
             if self.last_glue != MAX_HALFWORD {
                 self.delete_glue_ref(self.last_glue);
             }

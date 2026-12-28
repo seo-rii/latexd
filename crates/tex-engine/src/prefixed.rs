@@ -692,6 +692,11 @@ impl Engine {
 
     // 1248
     fn assign_paragraph_shape(&mut self, a: i32) -> R {
+        if self.cur_chr >= INTER_LINE_PENALTIES_LOC {
+            let loc = self.cur_chr;
+            let p = self.scan_penalties()?;
+            return self.define(a, loc, SHAPE_REF, p);
+        }
         self.scan_optional_equals()?;
         self.scan_int()?;
         let n = self.cur_val;

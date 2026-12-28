@@ -1,0 +1,75 @@
+% Mark classes of e-TeX: lists, \vsplit, the page builder, error messages.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\tracingonline=0 \showboxbreadth=1000 \showboxdepth=100 \maxdeadcycles=100
+
+% Nodes and \vsplit.
+\setbox1=\vbox{\mark{A0}\marks0{B0}\marks1{A1}\marks 32767 {Z\topmarks1}\hrule
+  \penalty0 \marks1{B1}\marks7{A7}\hrule\marks"FF{\noexpand\x}\marks'17{}}
+\showbox1
+\marks32768{bad}
+\marks-1{bad}
+\marks\undefined{x}
+\setbox2=\copy1 \setbox3=\copy1
+\def\splits{(\splitfirstmark|\splitfirstmarks0|\splitbotmark|\splitbotmarks0)%
+  (\splitfirstmarks1|\splitbotmarks1)(\splitfirstmarks32767|\splitbotmarks32767)%
+  (\splitfirstmarks7|\splitbotmarks7)(\splitfirstmarks15|\splitbotmarks15)}
+\setbox4=\vsplit1 to 1pt
+\showbox4 \showbox1
+\message{\splits}
+\splitmaxdepth=100pt \vbadness=10000 \vfuzz=100pt
+\setbox4=\vsplit2 to 0.4pt
+\showbox4 \showbox2
+\message{\splits}
+\setbox4=\vsplit2 to 0.4pt
+\message{\splits}
+{\setbox4=\vsplit3 to 0.4pt \global\setbox3\box3 }
+\message{\splits}
+\setbox4=\vsplit4 to 0.4pt
+\message{\splits}
+\setbox4=\hbox{}\setbox5=\vsplit4 to 0pt
+\message{\splits}
+
+% The commands themselves.
+\show\marks \show\topmarks \show\topmark \show\firstmarks \show\botmarks
+\show\splitfirstmarks \show\splitbotmarks
+\immediate\write-1{\meaning\marks,\meaning\splitbotmarks,\meaning\topmark}
+\message{\topmarks32768 .}
+\message{\botmarks-5 .}
+\let\m=\marks \m1{x}
+\toks1={5}\def\class{1}
+\marks\class{\the\toks1}
+\marks1\bgroup y}
+\noindent\hbox{\marks3{h}}\marks4{v}\par
+\setbox1=\hbox{\marks3{h}\vadjust{\marks4{v}}}\showbox1
+\setbox1=\vbox{\hsize=10pt\noindent\marks3{h}\vadjust{\marks4{v}}}\showbox1
+\showlists
+
+% The page builder.
+\vsize=20pt \maxdepth=2pt \topskip=0pt
+\def\all#1{(\topmarks#1|\firstmarks#1|\botmarks#1)}
+\output={\immediate\write-1{page \the\count0: \all0 \all1 \all2 \all{32767}
+  (\topmark|\firstmark|\botmark)}\global\advance\count0 by1
+  \setbox0=\box255 \global\deadcycles=0 }
+\def\pg#1{\hrule height 18pt #1\penalty-10000}
+\pg{\marks0{0a}\marks1{1a}\marks1{1b}}
+\pg{}
+\pg{\marks1{1c}\mark{0b}\mark{0c}}
+\pg{\marks2{}\marks1{}\marks32767{Q}}
+\pg{\marks2{2a}}
+\pg{\marks1{1d}\mark{}}
+\pg{\insert100{\hrule height1pt \marks1{ins}\hrule}}
+\hrule height 9pt\marks2{x}\hrule height 9pt\marks2{y}\penalty0
+\hrule height 9pt \marks2{z}\hrule height 9pt\penalty0
+\hrule height 9pt \vfill\penalty-10000
+\immediate\write-1{after: \all2}
+\show\botmark
+{\marks1{in a group}\hrule height 9pt}\penalty-10000
+\immediate\write-1{after: \all1}
+\output={}
+\pg{\marks5{shipped}}
+\hrule
+\immediate\write-1{after: \all5}
+\edef\x{\botmarks5 \firstmarks 1 0\firstmarks 32767 .}\show\x
+\tracingmacros=2 \tracingcommands=2
+\message{\botmarks5}
+\end

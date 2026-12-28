@@ -1,0 +1,1041 @@
+(./nodes_middle.tex
+### math mode entered at line 21
+\mathord
+.\fam1 x
+\mathinner
+.\left"28300
+.\fraction, thickness = default
+.\\mathord
+.\.\fam1 a
+./\mathord
+./.\fam1 b
+.\middle"26A30C
+.\mathord
+..\fam1 b
+.^\fam0 2
+.\middle"0
+.\mathord
+..\fam1 c
+.\right"29301
+\mathord
+.\fam1 y
+### restricted horizontal mode entered at line 21
+spacefactor 1000
+### vertical mode entered at line 0
+prevdepth ignored
+! OK.
+<argument> ... | b^2\middle .c\right )y\showlists
+...
+l.21 ... b\middle| b^2\middle.c\right)y\showlists}
+> \box0=
+\hbox(8.50006+3.50006)x47.85315
+.\mathon
+.\teni x
+.\glue(\thinmuskip) 1.66663
+.\hbox(8.50006+3.50006)x33.54303
+..\hbox(0.39998+11.60013)x4.58336, shifted -8.10007
+...\tenex
+..\hbox(6.9512+3.44841)x6.73764
+...\hbox(0.0+0.0)x1.2, shifted -2.5
+...\vbox(6.9512+3.44841)x4.33765
+....\hbox(3.01389+0.0)x4.33765
+.....\seveni a
+....\kern1.23732
+....\rule(0.39998+0.0)x*
+....\kern0.88731
+....\hbox(4.8611+0.0)x4.33765, glue set 0.41049fil
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+.....\seveni b
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+...\hbox(0.0+0.0)x1.2, shifted -2.5
+..\vbox(0.0+12.00012)x3.33333, shifted -8.50006
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+..\teni b
+..\hbox(4.51111+0.0)x4.48613, shifted -3.62892
+...\sevenrm 2
+..\hbox(0.0+0.0)x1.2, shifted -2.5
+..\teni c
+..\hbox(0.39998+11.60013)x4.58336, shifted -8.10007
+...\tenex ^^A
+.\glue(\thinmuskip) 1.66663
+.\teni y
+.\kern0.35878
+.\mathoff
+! OK.
+l.21 ... b\middle| b^2\middle.c\right)y\showlists}
+### math mode entered at line 22
+\left"28300
+\mathord
+.\fam1 a
+\middle"26A30C
+\mathord
+.\fam1 b
+\middle"0
+\mathord
+.\fam1 c
+### math mode entered at line 22
+### restricted horizontal mode entered at line 22
+spacefactor 1000
+### vertical mode entered at line 0
+prevdepth ignored
+! OK.
+<argument> \left (a\middle |b\middle .c\showlists
+                                                  \right )
+...
+l.22 ...left(a\middle|b\middle.c\showlists\right)}
+> \box0=
+\hbox(7.5+2.5)x25.66069
+.\mathon
+.\hbox(7.5+2.5)x25.66069
+..\hbox(7.5+2.5)x3.8889
+...\tenrm (
+..\teni a
+..\hbox(7.5+2.5)x2.77779
+...\tensy j
+..\teni b
+..\hbox(0.0+0.0)x1.2, shifted -2.5
+..\teni c
+..\hbox(7.5+2.5)x3.8889
+...\tenrm )
+.\mathoff
+! OK.
+l.22 ...left(a\middle|b\middle.c\showlists\right)}
+! Missing } inserted.
+<inserted text>
+                }
+...
+l.23 \t{\left({a\middle| b}\right)}
+I've inserted something that you may have forgotten.
+(See the <inserted text> above.)
+With luck, this will get me unwedged. But if you
+really didn't forget anything, try typing `2' now; then
+my insertion and my current dilemma will both disappear.
+! Extra }, or forgotten \right.
+<argument> \left ({a\middle | b}
+                                \right )
+...
+l.23 \t{\left({a\middle| b}\right)}
+I've deleted a group-closing symbol because it seems to be
+spurious, as in `$x}$'. But perhaps the } is legitimate and
+you forgot something else, as in `\hbox{$x}'. In such cases
+the way to recover is to insert both the forgotten and the
+deleted material, e.g., by typing `I$}'.
+> \box0=
+\hbox(7.5+2.5)x20.13313
+.\mathon
+.\hbox(7.5+2.5)x20.13313
+..\hbox(7.5+2.5)x3.8889
+...\tenrm (
+..\teni a
+..\hbox(7.5+2.5)x2.77779
+...\tensy j
+..\teni b
+..\hbox(7.5+2.5)x3.8889
+...\tenrm )
+.\mathoff
+! OK.
+l.23 \t{\left({a\middle| b}\right)}
+! Extra \middle.
+<argument> a\middle |
+                     b
+...
+l.24 \t{a\middle|b}
+I'm ignoring a \middle that had no matching \left.
+> \box0=
+\hbox(6.94444+0.0)x9.57755
+.\mathon
+.\teni a
+.\teni b
+.\mathoff
+! OK.
+l.24 \t{a\middle|b}
+! Missing } inserted.
+<inserted text>
+                }
+...
+l.25 \t{{a\middle|b}}
+I've inserted something that you may have forgotten.
+(See the <inserted text> above.)
+With luck, this will get me unwedged. But if you
+really didn't forget anything, try typing `2' now; then
+my insertion and my current dilemma will both disappear.
+! Extra \middle.
+<argument> {a\middle |
+                      b}
+...
+l.25 \t{{a\middle|b}}
+I'm ignoring a \middle that had no matching \left.
+! Extra }, or forgotten $.
+<argument> {a\middle |b}
+...
+l.25 \t{{a\middle|b}}
+I've deleted a group-closing symbol because it seems to be
+spurious, as in `$x}$'. But perhaps the } is legitimate and
+you forgot something else, as in `\hbox{$x}'. In such cases
+the way to recover is to insert both the forgotten and the
+deleted material, e.g., by typing `I$}'.
+> \box0=
+\hbox(6.94444+0.0)x9.57755
+.\mathon
+.\teni a
+.\teni b
+.\mathoff
+! OK.
+l.25 \t{{a\middle|b}}
+! Missing delimiter (. inserted).
+<to be read again>
+                   c
+...
+l.26 \t{\left(a\atop b\middle c\showlists\right)}
+I was expecting to see something like `(' or `\{' or
+`\}' here. If you typed, e.g., `{' instead of `\{', you
+should probably delete the `{' by typing `1' now, so that
+braces don't get unbalanced. Otherwise just proceed.
+Acceptable delimiters are characters whose \delcode is
+nonnegative, or you can use `\delimiter <delimiter code>'.
+### math mode entered at line 26
+\left"28300
+\fraction, thickness 0.0
+\\mathord
+\.\fam1 a
+/\mathord
+/.\fam1 b
+\middle"0
+\mathord
+.\fam1 c
+### math mode entered at line 26
+### restricted horizontal mode entered at line 26
+spacefactor 1000
+### vertical mode entered at line 0
+prevdepth ignored
+! OK.
+<argument> \left (a\atop b\middle c\showlists
+                                              \right )
+...
+l.26 \t{\left(a\atop b\middle c\showlists\right)}
+> \box0=
+\hbox(8.50005+3.50006)x21.43192
+.\mathon
+.\hbox(8.50005+3.50006)x21.43192
+..\hbox(0.39998+11.60013)x4.58336, shifted -8.10007
+...\tenex
+..\hbox(7.45119+3.44841)x6.73764
+...\hbox(0.0+0.0)x1.2, shifted -2.5
+...\vbox(7.45119+3.44841)x4.33765
+....\hbox(3.01389+0.0)x4.33765
+.....\seveni a
+....\kern3.02461
+....\hbox(4.8611+0.0)x4.33765, glue set 0.41049fil
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+.....\seveni b
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+...\hbox(0.0+0.0)x1.2, shifted -2.5
+..\hbox(0.0+0.0)x1.2, shifted -2.5
+..\teni c
+..\hbox(0.39998+11.60013)x4.58336, shifted -8.10007
+...\tenex ^^A
+.\mathoff
+! OK.
+l.26 \t{\left(a\atop b\middle c\showlists\right)}
+> \box0=
+\hbox(11.50009+6.50009)x38.9957
+.\mathon
+.\hbox(11.50009+6.50009)x38.9957
+..\hbox(0.39998+17.60019)x5.97223, shifted -11.1001
+...\tenex ^^P
+..\hbox(6.9512+3.44841)x6.73764
+...\hbox(0.0+0.0)x1.2, shifted -2.5
+...\vbox(6.9512+3.44841)x4.33765
+....\hbox(3.01389+0.0)x4.33765
+.....\seveni a
+....\kern1.23732
+....\rule(0.39998+0.0)x*
+....\kern0.88731
+....\hbox(4.8611+0.0)x4.33765, glue set 0.41049fil
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+.....\seveni b
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+...\hbox(0.0+0.0)x1.2, shifted -2.5
+..\vbox(0.0+18.00018)x3.33333, shifted -11.50009
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+..\hbox(6.9512+3.44841)x6.56287
+...\hbox(0.0+0.0)x1.2, shifted -2.5
+...\vbox(6.9512+3.44841)x4.16287
+....\hbox(3.01389+0.0)x4.16287, glue set 0.29457fil
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+.....\seveni c
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+....\kern1.23732
+....\rule(0.39998+0.0)x*
+....\kern0.88731
+....\hbox(4.8611+0.0)x4.16287
+.....\seveni d
+...\hbox(0.0+0.0)x1.2, shifted -2.5
+..\vbox(0.0+18.00018)x3.33333, shifted -11.50009
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+..\hbox(6.9512+4.80951)x7.08408
+...\hbox(0.0+0.0)x1.2, shifted -2.5
+...\vbox(6.9512+4.80951)x4.68408
+....\hbox(3.01389+0.0)x4.68408, glue set 0.44499fil
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+.....\seveni e
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+....\kern1.23732
+....\rule(0.39998+0.0)x*
+....\kern0.88731
+....\hbox(4.8611+1.3611)x4.68408
+.....\seveni f
+...\hbox(0.0+0.0)x1.2, shifted -2.5
+..\hbox(0.39998+17.60019)x5.97223, shifted -11.1001
+...\tenex ^^Q
+.\mathoff
+! OK.
+l.27 ... b\middle|c\over d\middle|e\over f\right)}
+> \box0=
+\hbox(8.50006+3.50006)x35.9006
+.\mathon
+.\hbox(8.50006+3.50006)x35.9006
+..\hbox(0.39998+11.60013)x4.58336, shifted -8.10007
+...\tenex
+..\hbox(6.9512+3.44841)x6.73764
+...\hbox(0.0+0.0)x1.2, shifted -2.5
+...\vbox(6.9512+3.44841)x4.33765
+....\hbox(3.01389+0.0)x4.33765
+.....\seveni a
+....\kern1.23732
+....\rule(0.39998+0.0)x*
+....\kern0.88731
+....\hbox(4.8611+0.0)x4.33765, glue set 0.41049fil
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+.....\seveni b
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+...\hbox(0.0+0.0)x1.2, shifted -2.5
+..\vbox(0.0+12.00012)x3.33333, shifted -8.50006
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+..\hbox(8.50005+3.50006)x13.32959
+...\hbox(0.39998+11.60013)x4.58336, shifted -8.10007
+....\tenex
+...\vbox(7.45119+3.44841)x4.16287
+....\hbox(3.01389+0.0)x4.16287, glue set 0.29457fil
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+.....\seveni c
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+....\kern3.02461
+....\hbox(4.8611+0.0)x4.16287
+.....\seveni d
+...\hbox(0.39998+11.60013)x4.58336, shifted -8.10007
+....\tenex ^^A
+..\vbox(0.0+12.00012)x3.33333, shifted -8.50006
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+..\hbox(0.39998+11.60013)x4.58336, shifted -8.10007
+...\tenex ^^A
+.\mathoff
+! OK.
+l.28 ...iddle|c\atopwithdelims() d\middle|\right)}
+### math mode entered at line 29
+this will begin denominator of:
+\fraction, thickness = default
+\\left"28300
+\\fraction, thickness = default
+\\\mathord
+\\.\fam1 a
+\/{}
+\\middle"26A30C
+\\fraction, thickness = default
+\\{}
+\/\mathord
+\/.\fam1 d
+\\middle"26A30C
+\\mathord
+\.\fam1 e
+### math mode entered at line 29
+### restricted horizontal mode entered at line 29
+spacefactor 1000
+### vertical mode entered at line 0
+prevdepth ignored
+! OK.
+<argument> ... |\over d\middle |e\over \showlists
+                                                  \right )
+...
+l.29 ...le|\over d\middle|e\over\showlists\right)}
+> \box0=
+\hbox(8.50006+3.50006)x35.32799
+.\mathon
+.\hbox(8.50006+3.50006)x35.32799
+..\hbox(0.39998+11.60013)x4.58336, shifted -8.10007
+...\tenex
+..\hbox(6.9512+3.44841)x6.73764
+...\hbox(0.0+0.0)x1.2, shifted -2.5
+...\vbox(6.9512+3.44841)x4.33765
+....\hbox(3.01389+0.0)x4.33765
+.....\seveni a
+....\kern1.23732
+....\rule(0.39998+0.0)x*
+....\kern5.74841
+....\hbox(0.0+0.0)x4.33765
+...\hbox(0.0+0.0)x1.2, shifted -2.5
+..\vbox(0.0+12.00012)x3.33333, shifted -8.50006
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+..\hbox(3.93732+3.44841)x6.56287
+...\hbox(0.0+0.0)x1.2, shifted -2.5
+...\vbox(3.93732+3.44841)x4.16287
+....\hbox(0.0+0.0)x4.16287
+....\kern1.23732
+....\rule(0.39998+0.0)x*
+....\kern0.88731
+....\hbox(4.8611+0.0)x4.16287
+.....\seveni d
+...\hbox(0.0+0.0)x1.2, shifted -2.5
+..\vbox(0.0+12.00012)x3.33333, shifted -8.50006
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+..\hbox(6.9512+3.44841)x6.1941
+...\hbox(0.0+0.0)x1.2, shifted -2.5
+...\vbox(6.9512+3.44841)x3.79411
+....\hbox(3.01389+0.0)x3.79411
+.....\seveni e
+....\kern1.23732
+....\rule(0.39998+0.0)x*
+....\kern5.74841
+....\hbox(0.0+0.0)x3.79411
+...\hbox(0.0+0.0)x1.2, shifted -2.5
+..\hbox(0.39998+11.60013)x4.58336, shifted -8.10007
+...\tenex ^^A
+.\mathoff
+! OK.
+l.29 ...le|\over d\middle|e\over\showlists\right)}
+! Ambiguous; you need another { and }.
+<argument> \left (a\over b\over
+                                c\middle |\over d\right )
+...
+l.30 ...eft(a\over b\over c\middle|\over d\right)}
+I'm ignoring this fraction specification, since I don't
+know whether a construction like `x \over y \over z'
+means `{x \over y} \over z' or `x \over {y \over z}'.
+> \box0=
+\hbox(8.50006+3.50006)x28.55331
+.\mathon
+.\hbox(8.50006+3.50006)x28.55331
+..\hbox(0.39998+11.60013)x4.58336, shifted -8.10007
+...\tenex
+..\hbox(6.9512+3.44841)x9.4904
+...\hbox(0.0+0.0)x1.2, shifted -2.5
+...\vbox(6.9512+3.44841)x7.09041
+....\hbox(3.01389+0.0)x7.09041, glue set 1.37639fil
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+.....\seveni a
+.....\glue 0.0 plus 1.0fil minus 1.0fil
+....\kern1.23732
+....\rule(0.39998+0.0)x*
+....\kern0.88731
+....\hbox(4.8611+0.0)x7.09041
+.....\seveni b
+.....\seveni c
+...\hbox(0.0+0.0)x1.2, shifted -2.5
+..\vbox(0.0+12.00012)x3.33333, shifted -8.50006
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+..\hbox(3.93732+3.44841)x6.56287
+...\hbox(0.0+0.0)x1.2, shifted -2.5
+...\vbox(3.93732+3.44841)x4.16287
+....\hbox(0.0+0.0)x4.16287
+....\kern1.23732
+....\rule(0.39998+0.0)x*
+....\kern0.88731
+....\hbox(4.8611+0.0)x4.16287
+.....\seveni d
+...\hbox(0.0+0.0)x1.2, shifted -2.5
+..\hbox(0.39998+11.60013)x4.58336, shifted -8.10007
+...\tenex ^^A
+.\mathoff
+! OK.
+l.30 ...eft(a\over b\over c\middle|\over d\right)}
+> \box0=
+\hbox(32.5003+30.0)x59.1769
+.\mathon
+.\hbox(32.5003+30.0)x59.1769
+..\vbox(0.39998+59.6006)x8.75002, shifted -32.10031
+...\hbox(0.39998+17.60019)x8.75002
+....\tenex 0
+...\hbox(0.0+6.00006)x8.75002
+....\tenex B
+...\hbox(0.0+6.00006)x8.75002
+....\tenex B
+...\hbox(0.0+6.00006)x8.75002
+....\tenex B
+...\hbox(0.0+6.00006)x8.75002
+....\tenex B
+...\hbox(0.39998+17.60019)x8.75002
+....\tenex @
+..\hbox(20.50018+15.50018)x19.3986
+...\hbox(0.0+0.0)x1.2, shifted -2.5
+...\rule(20.0+*)x0.4
+...\vbox(0.0+36.00037)x3.33333, shifted -20.50018
+....\hbox(0.0+6.00006)x3.33333
+.....\tenex ^^L
+....\hbox(0.0+6.00006)x3.33333
+.....\tenex ^^L
+....\hbox(0.0+6.00006)x3.33333
+.....\tenex ^^L
+....\hbox(0.0+6.00006)x3.33333
+.....\tenex ^^L
+....\hbox(0.0+6.00006)x3.33333
+.....\tenex ^^L
+....\hbox(0.0+6.00006)x3.33333
+.....\tenex ^^L
+...\teni x
+...\vbox(0.39998+35.60036)x8.75002, shifted -20.10019
+....\hbox(0.39998+17.60019)x8.75002
+.....\tenex 1
+....\hbox(0.39998+17.60019)x8.75002
+.....\tenex A
+..\vbox(0.0+60.00061)x3.33333, shifted -32.5003
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+...\hbox(0.0+6.00006)x3.33333
+....\tenex ^^L
+..\hbox(32.5003+30.0)x18.94493
+...\vbox(0.39998+59.6006)x8.75002, shifted -32.10031
+....\hbox(0.39998+17.60019)x8.75002
+.....\tenex 0
+....\hbox(0.0+6.00006)x8.75002
+.....\tenex B
+....\hbox(0.0+6.00006)x8.75002
+.....\tenex B
+....\hbox(0.0+6.00006)x8.75002
+.....\tenex B
+....\hbox(0.0+6.00006)x8.75002
+.....\tenex B
+....\hbox(0.39998+17.60019)x8.75002
+.....\tenex @
+...\teni y
+...\kern0.35878
+...\vbox(0.0+60.00061)x3.33333, shifted -32.5003
+....\hbox(0.0+6.00006)x3.33333
+.....\tenex ^^L
+....\hbox(0.0+6.00006)x3.33333
+.....\tenex ^^L
+....\hbox(0.0+6.00006)x3.33333
+.....\tenex ^^L
+....\hbox(0.0+6.00006)x3.33333
+.....\tenex ^^L
+....\hbox(0.0+6.00006)x3.33333
+.....\tenex ^^L
+....\hbox(0.0+6.00006)x3.33333
+.....\tenex ^^L
+....\hbox(0.0+6.00006)x3.33333
+.....\tenex ^^L
+....\hbox(0.0+6.00006)x3.33333
+.....\tenex ^^L
+....\hbox(0.0+6.00006)x3.33333
+.....\tenex ^^L
+....\hbox(0.0+6.00006)x3.33333
+.....\tenex ^^L
+...\rule(*+30.0)x0.4
+...\hbox(0.0+0.0)x1.2, shifted -2.5
+..\vbox(0.39998+59.6006)x8.75002, shifted -32.10031
+...\hbox(0.39998+17.60019)x8.75002
+....\tenex 1
+...\hbox(0.0+6.00006)x8.75002
+....\tenex C
+...\hbox(0.0+6.00006)x8.75002
+....\tenex C
+...\hbox(0.0+6.00006)x8.75002
+....\tenex C
+...\hbox(0.0+6.00006)x8.75002
+....\tenex C
+...\hbox(0.39998+17.60019)x8.75002
+....\tenex A
+.\mathoff
+! OK.
+l.31 ...(y\middle|\vrule depth 30pt\right.\right)}
+> \box0=
+\hbox(7.5+2.5)x86.1273
+.\mathon
+.\hbox(7.5+2.5)x86.1273
+..\hbox(7.5+2.5)x3.8889
+...\tenrm (
+..\teni a
+..\tenrm +
+..\hbox(7.5+2.5)x2.77779
+...\tensy j
+..\tensy
+..\teni b
+..\glue(\thickmuskip) 2.77771 plus 2.77771
+..\tenrm =
+..\hbox(7.5+2.5)x2.77779
+...\tensy j
+..\tenrm =
+..\glue(\thickmuskip) 2.77771 plus 2.77771
+..\teni c
+..\teni ;
+..\glue(\thinmuskip) 1.66663
+..\hbox(7.5+2.5)x2.77779
+...\tensy j
+..\teni ;
+..\glue(\thinmuskip) 1.66663
+..\tenrm (
+..\hbox(7.5+2.5)x2.77779
+...\tensy j
+..\tenrm )
+..\hbox(7.5+2.5)x3.8889
+...\tenrm )
+.\mathoff
+! OK.
+l.32 ...|-b=\middle|=c,\middle|,(\middle|)\right)}
+> \box0=
+\hbox(7.5+2.5)x50.76254
+.\mathon
+.\hbox(7.5+2.5)x50.76254
+..\hbox(7.5+2.5)x3.8889
+...\tenrm (
+..\seveni a
+..\sevenrm +
+..\hbox(7.5+2.5)x2.77779
+...\tensy j
+..\tensy
+..\teni b
+..\tenrm +
+..\hbox(7.5+2.5)x2.77779
+...\tensy j
+..\teni c
+..\hbox(7.5+2.5)x2.77779
+...\tensy j
+..\hbox(7.5+2.5)x3.8889
+...\tenrm )
+.\mathoff
+! OK.
+l.33 ...yle a+\middle|-b+\middle|c\middle|\right)}
+> \box0=
+\hbox(7.5+2.5)x16.15707
+.\mathon
+.\hbox(7.5+2.5)x16.15707
+..\hbox(7.5+2.5)x3.8889
+...\tenrm (
+..\seveni a
+..\seveni ;
+..\glue(\thinmuskip) 1.66663
+..\hbox(7.5+2.5)x3.8889
+...\tenrm )
+.\mathoff
+! OK.
+l.34 \t{\left(\scriptstyle a,\right)}
+> \box0=
+\hbox(7.5+2.5)x18.93486
+.\mathon
+.\hbox(7.5+2.5)x18.93486
+..\hbox(7.5+2.5)x3.8889
+...\tenrm (
+..\seveni a
+..\seveni ;
+..\glue(\thinmuskip) 1.66663
+..\hbox(7.5+2.5)x2.77779
+...\tensy j
+..\hbox(7.5+2.5)x3.8889
+...\tenrm )
+.\mathoff
+! OK.
+l.35 \t{\left(\scriptstyle a,\middle|\right)}
+> \box0=
+\hbox(7.5+2.5)x12.26817
+.\mathon
+.\seveni a
+.\seveni ;
+.\glue(\thinmuskip) 1.66663
+.\tenrm )
+.\mathoff
+! OK.
+l.36 \t{\scriptstyle a,\textstyle)}
+> \box0=
+\hbox(5.25+1.75)x45.19159
+.\mathon
+.\hbox(5.25+1.75)x40.65686
+..\hbox(5.25+1.75)x3.12502
+...\sevenrm (
+..\seveni a
+..\seveni ;
+..\hbox(5.25+1.75)x2.375
+...\sevensy j
+..\seveni ;
+..\glue 9.99976
+..\hbox(5.25+1.75)x2.375
+...\sevensy j
+..\glue 8.19443
+..\seveni ;
+..\hbox(5.25+1.75)x3.12502
+...\sevenrm )
+.\seveni x
+.\mathoff
+! OK.
+l.37 ...tyle\mskip18mu\middle|\mskip18mu,\right)x}
+> \box0=
+\hbox(7.5+2.5)x42.55356
+.\mathon
+.\hbox(7.5+2.5)x12.11545
+..\hbox(7.5+2.5)x3.8889
+...\tenrm (
+..\seveni a
+..\hbox(7.5+2.5)x3.8889
+...\tenrm )
+.\glue 9.99976
+.\glue(\thinmuskip) 1.66663
+.\teni ;
+.\glue(\thinmuskip) 1.66663
+.\teni c
+.\glue(\nonscript)
+.\glue 9.99976
+.\mathoff
+! OK.
+l.38 ... a\right)\mskip18mu,c\nonscript\mskip18mu}
+> \box0=
+\hbox(5.25+1.75)x25.6791
+.\mathon
+.\hbox(5.25+1.75)x11.53592
+..\hbox(5.25+1.75)x3.12502
+...\sevenrm (
+..\teni a
+..\hbox(5.25+1.75)x3.12502
+...\sevenrm )
+.\glue 8.19443
+.\seveni ;
+.\seveni c
+.\glue(\nonscript)
+.\mathoff
+! OK.
+l.39 ... a\right)\mskip18mu,c\nonscript\mskip18mu}
+! Missing delimiter (. inserted).
+<to be read again>
+                   <
+...
+l.40 ...ddle|b\right>}{\left(a\middle|b\right)}{}}
+I was expecting to see something like `(' or `\{' or
+`\}' here. If you typed, e.g., `{' instead of `\{', you
+should probably delete the `{' by typing `1' now, so that
+braces don't get unbalanced. Otherwise just proceed.
+Acceptable delimiters are characters whose \delcode is
+nonnegative, or you can use `\delimiter <delimiter code>'.
+! Missing delimiter (. inserted).
+<to be read again>
+                   >
+...
+l.40 ...ddle|b\right>}{\left(a\middle|b\right)}{}}
+I was expecting to see something like `(' or `\{' or
+`\}' here. If you typed, e.g., `{' instead of `\{', you
+should probably delete the `{' by typing `1' now, so that
+braces don't get unbalanced. Otherwise just proceed.
+Acceptable delimiters are characters whose \delcode is
+nonnegative, or you can use `\delimiter <delimiter code>'.
+> \box0=
+\hbox(8.87892+2.5)x48.2832
+.\mathon
+.\teni x
+.\hbox(5.25+1.75)x16.97934, shifted -3.62892
+..\hbox(5.25+1.75)x3.12502
+...\sevenrm (
+..\seveni a
+..\hbox(5.25+1.75)x2.375
+...\sevensy j
+..\seveni b
+..\hbox(5.25+1.75)x3.12502
+...\sevenrm )
+.\glue(\thinmuskip) 1.66663
+.\hbox(7.5+2.5)x17.53311
+..\hbox(0.0+0.0)x1.2, shifted -2.5
+..\tenrm <
+..\teni a
+..\hbox(7.5+2.5)x2.77779
+...\tensy j
+..\teni b
+..\hbox(0.0+0.0)x1.2, shifted -2.5
+.\glue(\thinmuskip) 1.66663
+.\tenrm >
+.\mathoff
+! OK.
+l.40 ...ddle|b\right>}{\left(a\middle|b\right)}{}}
+> \box0=
+\hbox(9.53891+4.74998)x37.11247
+.\mathon
+.\hbox(7.5+2.5)x20.13313
+..\hbox(7.5+2.5)x3.8889
+...\tenrm (
+..\teni a
+..\hbox(7.5+2.5)x2.77779
+...\tensy j
+..\teni b
+..\hbox(7.5+2.5)x3.8889
+...\tenrm )
+.\vbox(12.5389+1.75)x16.97934, shifted 2.99998
+..\hbox(4.51111+0.0)x4.48613
+...\sevenrm 2
+..\kern2.77779
+..\hbox(5.25+1.75)x16.97934
+...\hbox(5.25+1.75)x3.12502
+....\sevenrm (
+...\seveni a
+...\hbox(5.25+1.75)x2.375
+....\sevensy j
+...\seveni b
+...\hbox(5.25+1.75)x3.12502
+....\sevenrm )
+.\mathoff
+! OK.
+l.41 ...ddle|b\right)^2_{\left(a\middle|b\right)}}
+> \middle=\middle.
+l.42 \show\middle
+\middle
+{horizontal mode: \showboxbreadth}
+{math shift character $}
+{math mode: \left}
+{blank space  }
+{the letter a}
+{\middle}
+{blank space  }
+{the letter b}
+{\right}
+{math shift character $}
+{horizontal mode: blank space  }
+{\tracingcommands}
+! Missing } inserted.
+<inserted text>
+                }
+...
+l.49 \setbox1=\hbox{$\left(\mathop{a\middle
+                                           |\nolimits b}\middle|\mathop{x}\l...
+I've inserted something that you may have forgotten.
+(See the <inserted text> above.)
+With luck, this will get me unwedged. But if you
+really didn't forget anything, try typing `2' now; then
+my insertion and my current dilemma will both disappear.
+! Limit controls must follow a math operator.
+l.49 ...x1=\hbox{$\left(\mathop{a\middle|\nolimits
+                                                   b}\middle|\mathop{x}\limi...
+I'm ignoring this misplaced \limits or \nolimits command.
+! Extra }, or forgotten \right.
+l.49 ...\hbox{$\left(\mathop{a\middle|\nolimits b}
+                                                  \middle|\mathop{x}\limits^...
+I've deleted a group-closing symbol because it seems to be
+spurious, as in `$x}$'. But perhaps the } is legitimate and
+you forgot something else, as in `\hbox{$x}'. In such cases
+the way to recover is to insert both the forgotten and the
+deleted material, e.g., by typing `I$}'.
+Overfull \hbox (19.13313pt too wide) detected at line 50
+$[]$
+\hbox(7.5+2.5)x1.0
+.\mathon
+.\hbox(7.5+2.5)x20.13313
+..\hbox(7.5+2.5)x3.8889
+...\tenrm (
+..\teni a
+..\hbox(7.5+2.5)x2.77779
+...\tensy j
+..\teni b
+..\hbox(7.5+2.5)x3.8889
+...\tenrm )
+.\mathoff
+! Missing delimiter (. inserted).
+<to be read again>
+                   }
+l.51 \setbox0\hbox{$\left. a\middle}
+I was expecting to see something like `(' or `\{' or
+`\}' here. If you typed, e.g., `{' instead of `\{', you
+should probably delete the `{' by typing `1' now, so that
+braces don't get unbalanced. Otherwise just proceed.
+Acceptable delimiters are characters whose \delcode is
+nonnegative, or you can use `\delimiter <delimiter code>'.
+! Extra }, or forgotten \right.
+<recently read> }
+l.51 \setbox0\hbox{$\left. a\middle}
+I've deleted a group-closing symbol because it seems to be
+spurious, as in `$x}$'. But perhaps the } is legitimate and
+you forgot something else, as in `\hbox{$x}'. In such cases
+the way to recover is to insert both the forgotten and the
+deleted material, e.g., by typing `I$}'.
+! Extra }, or forgotten \right.
+l.52 \setbox0\hbox{$\left. a\middle| }
+I've deleted a group-closing symbol because it seems to be
+spurious, as in `$x}$'. But perhaps the } is legitimate and
+you forgot something else, as in `\hbox{$x}'. In such cases
+the way to recover is to insert both the forgotten and the
+deleted material, e.g., by typing `I$}'.
+! Missing \right. inserted.
+<inserted text>
+                \right .
+...
+l.53 \setbox0\hbox{$\left. a\middle| $
+                                      }
+I've inserted something that you may have forgotten.
+(See the <inserted text> above.)
+With luck, this will get me unwedged. But if you
+really didn't forget anything, try typing `2' now; then
+my insertion and my current dilemma will both disappear.
+! Missing } inserted.
+<inserted text>
+                }
+...
+l.54 \setbox0\hbox{$\left. \mathchoice{\middle
+                                              |}{}{}{} \right.$}
+I've inserted something that you may have forgotten.
+(See the <inserted text> above.)
+With luck, this will get me unwedged. But if you
+really didn't forget anything, try typing `2' now; then
+my insertion and my current dilemma will both disappear.
+! Missing { inserted.
+<to be read again>
+                   \middle
+l.54 \setbox0\hbox{$\left. \mathchoice{\middle
+                                              |}{}{}{} \right.$}
+A left brace was mandatory here, so I've put one in.
+You might want to delete and/or insert some corrections
+so that I will find a matching right brace soon.
+(If you're confused by all this, try typing `I}' now.)
+! Missing } inserted.
+<inserted text>
+                }
+...
+l.54 \setbox0\hbox{$\left. \mathchoice{\middle
+                                              |}{}{}{} \right.$}
+I've inserted something that you may have forgotten.
+(See the <inserted text> above.)
+With luck, this will get me unwedged. But if you
+really didn't forget anything, try typing `2' now; then
+my insertion and my current dilemma will both disappear.
+! Missing { inserted.
+<to be read again>
+                   \middle
+l.54 \setbox0\hbox{$\left. \mathchoice{\middle
+                                              |}{}{}{} \right.$}
+A left brace was mandatory here, so I've put one in.
+You might want to delete and/or insert some corrections
+so that I will find a matching right brace soon.
+(If you're confused by all this, try typing `I}' now.)
+! Missing } inserted.
+<inserted text>
+                }
+...
+l.54 \setbox0\hbox{$\left. \mathchoice{\middle
+                                              |}{}{}{} \right.$}
+I've inserted something that you may have forgotten.
+(See the <inserted text> above.)
+With luck, this will get me unwedged. But if you
+really didn't forget anything, try typing `2' now; then
+my insertion and my current dilemma will both disappear.
+! Missing { inserted.
+<to be read again>
+                   \middle
+l.54 \setbox0\hbox{$\left. \mathchoice{\middle
+                                              |}{}{}{} \right.$}
+A left brace was mandatory here, so I've put one in.
+You might want to delete and/or insert some corrections
+so that I will find a matching right brace soon.
+(If you're confused by all this, try typing `I}' now.)
+! Missing } inserted.
+<inserted text>
+                }
+...
+l.54 \setbox0\hbox{$\left. \mathchoice{\middle
+                                              |}{}{}{} \right.$}
+I've inserted something that you may have forgotten.
+(See the <inserted text> above.)
+With luck, this will get me unwedged. But if you
+really didn't forget anything, try typing `2' now; then
+my insertion and my current dilemma will both disappear.
+! Extra }, or forgotten \right.
+l.54 \setbox0\hbox{$\left. \mathchoice{\middle|}
+                                                {}{}{} \right.$}
+I've deleted a group-closing symbol because it seems to be
+spurious, as in `$x}$'. But perhaps the } is legitimate and
+you forgot something else, as in `\hbox{$x}'. In such cases
+the way to recover is to insert both the forgotten and the
+deleted material, e.g., by typing `I$}'.
+! Missing \right. inserted.
+<inserted text>
+                \right .
+...
+l.56 $
+I've inserted something that you may have forgotten.
+(See the <inserted text> above.)
+With luck, this will get me unwedged. But if you
+really didn't forget anything, try typing `2' now; then
+my insertion and my current dilemma will both disappear.
+! Missing } inserted.
+<inserted text>
+                }
+...
+l.57 \end
+I've inserted something that you may have forgotten.
+(See the <inserted text> above.)
+With luck, this will get me unwedged. But if you
+really didn't forget anything, try typing `2' now; then
+my insertion and my current dilemma will both disappear.
+! Missing $ inserted.
+<inserted text>
+                $
+...
+l.57 \end
+I've inserted a begin-math/end-math symbol since I think
+you left one out. Proceed, with fingers crossed.
+! Missing \right. inserted.
+<inserted text>
+                \right .
+...
+l.57 \end
+I've inserted something that you may have forgotten.
+(See the <inserted text> above.)
+With luck, this will get me unwedged. But if you
+really didn't forget anything, try typing `2' now; then
+my insertion and my current dilemma will both disappear.
+! Missing } inserted.
+<inserted text>
+                }
+...
+l.57 \end
+I've inserted something that you may have forgotten.
+(See the <inserted text> above.)
+With luck, this will get me unwedged. But if you
+really didn't forget anything, try typing `2' now; then
+my insertion and my current dilemma will both disappear.
+[0] )
+Output written on nodes_middle.dvi (1 page, 700 bytes).
+MD5 of the DVI file: 96a0ddfc21941720431fdce029674301

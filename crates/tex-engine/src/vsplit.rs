@@ -13,9 +13,10 @@ enum Step {
 }
 
 impl Engine {
-    /// 968
-    pub fn prune_page_top(&mut self, mut p: i32) -> R<i32> {
+    /// 968. With `save` true, the discarded items go to `\splitdiscards`.
+    pub fn prune_page_top(&mut self, mut p: i32, save: bool) -> R<i32> {
         let mut prev_p = TEMP_HEAD;
+        let mut last_saved = NULL;
         self.set_link(TEMP_HEAD, p);
         while p != NULL {
             match self.type_(p) {
@@ -36,7 +37,14 @@ impl Engine {
                     p = self.link(q);
                     self.set_link(q, NULL);
                     self.set_link(prev_p, p);
-                    self.flush_node_list(q);
+                    if !save {
+                        self.flush_node_list(q);
+                    } else if last_saved == NULL {
+                        self.save_split_discards(q);
+                    } else {
+                        self.set_link(last_saved, q);
+                    }
+                    last_saved = q;
                 }
                 _ => return self.confusion("pruning"),
             }
@@ -193,15 +201,9 @@ impl Engine {
 
     /// 977
     pub fn vsplit(&mut self, n: i32, h: i32) -> R<i32> {
-        const FIRST: usize = SPLIT_FIRST_MARK_CODE as usize;
-        const BOT: usize = SPLIT_BOT_MARK_CODE as usize;
         let v = self.box_(n);
-        if self.cur_mark[FIRST] != NULL {
-            self.delete_token_ref(self.cur_mark[FIRST]);
-            self.cur_mark[FIRST] = NULL;
-            self.delete_token_ref(self.cur_mark[BOT]);
-            self.cur_mark[BOT] = NULL;
-        }
+        self.flush_split_discards();
+        self.clear_split_marks();
         // 978
         if v == NULL {
             return Ok(NULL);
@@ -226,16 +228,7 @@ impl Engine {
         } else {
             loop {
                 if self.type_(p) == MARK_NODE {
-                    let mark = self.mark_ptr(p);
-                    if self.cur_mark[FIRST] == NULL {
-                        self.cur_mark[FIRST] = mark;
-                        self.cur_mark[BOT] = mark;
-                        self.set_token_ref_count(mark, self.token_ref_count(mark) + 2);
-                    } else {
-                        self.delete_token_ref(self.cur_mark[BOT]);
-                        self.cur_mark[BOT] = mark;
-                        self.add_token_ref(mark);
-                    }
+                    self.record_split_mark(p);
                 }
                 if self.link(p) == q {
                     self.set_link(p, NULL);
@@ -244,7 +237,7 @@ impl Engine {
                 p = self.link(p);
             }
         }
-        let q = self.prune_page_top(q)?;
+        let q = self.prune_page_top(q, self.saving_vdiscards() > 0)?;
         let p = self.list_ptr(v);
         self.free_node(v, BOX_NODE_SIZE);
         if q == NULL {

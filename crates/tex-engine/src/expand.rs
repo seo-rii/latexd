@@ -110,10 +110,11 @@ impl Engine {
         match self.cur_cmd {
             TOP_BOT_MARK => {
                 // 386
-                match self.cur_mark.get(self.cur_chr as usize) {
-                    Some(&mark) if mark != NULL => self.begin_token_list(mark, MARK_TEXT),
-                    _ => Ok(()),
+                let mark = self.scan_current_mark()?;
+                if mark != NULL {
+                    self.begin_token_list(mark, MARK_TEXT)?;
                 }
+                Ok(())
             }
             EXPAND_AFTER => {
                 // 368

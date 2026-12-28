@@ -626,6 +626,9 @@ impl Engine {
         if horizontal {
             self.set_type(q, HLIST_NODE);
             self.set_width(q, self.width(p));
+            if self.nest.last().is_some_and(|list| list.mode == MMODE) {
+                self.set_subtype(q, DISPLAY_BOX);
+            }
         } else {
             self.set_type(q, VLIST_NODE);
             self.set_height(q, self.height(p));
@@ -680,12 +683,14 @@ impl Engine {
                 self.set_unset_glue(r, t, self.width(r));
                 self.set_width(r, w);
                 self.set_type(r, HLIST_NODE);
+                self.set_subtype(r, 0); // it was the span count
             } else {
                 // 811
                 self.set_width(r, self.width(q));
                 self.set_unset_glue(r, t, self.height(r));
                 self.set_height(r, w);
                 self.set_type(r, VLIST_NODE);
+                self.set_subtype(r, 0);
             }
             self.set_shift_amount(r, 0);
             if u != HOLD_HEAD {

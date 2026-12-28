@@ -6,6 +6,7 @@
 //! overflow, as they do in the original program.
 
 use crate::constants::*;
+use crate::etexnodes::LastLineFit;
 use crate::state::*;
 
 /// Natural width (1), stretch per order of infinity (2 to 5) and shrink (6) of
@@ -59,6 +60,8 @@ pub struct ParState {
     pub best_line: i32,
     pub actual_looseness: i32,
     pub line_diff: i32,
+    /// `\lastlinefit` in this paragraph.
+    pub fit: LastLineFit,
 }
 
 impl Engine {
@@ -221,6 +224,7 @@ impl Engine {
         self.set_total_demerits(q, self.par.minimal_demerits[fit]);
         self.set_link(q, r);
         self.set_link(prev_r, q);
+        self.par.fit.keep_line(fit);
         if self.tracing_paragraphs() > 0 {
             // 846
             let passive = self.par.passive;
@@ -235,6 +239,7 @@ impl Engine {
             }
             self.print_s(" t=");
             self.print_int(self.total_demerits(q));
+            self.print_line_fit();
             self.print_s(" -> @@");
             if self.prev_break(passive) == NULL {
                 self.print_char(i32::from(b'0'));
@@ -347,8 +352,8 @@ impl Engine {
             let mut feasible = true;
             let node_r_stays_active;
             let shortfall = line_width.wrapping_sub(cur_active_width[1]);
-            let b;
-            let fit_class;
+            let mut b;
+            let mut fit_class;
             if shortfall > 0 {
                 // 852
                 if cur_active_width[3] != 0 || cur_active_width[4] != 0 || cur_active_width[5] != 0
@@ -377,6 +382,9 @@ impl Engine {
                     self.badness(excess, cur_active_width[6])
                 };
                 fit_class = if b > 12 { TIGHT_FIT } else { DECENT_FIT };
+            }
+            if self.par.fit.active {
+                (b, fit_class) = self.fit_line(r, shortfall, &cur_active_width, b, fit_class);
             }
             if b > INF_BAD || pi == EJECT_PENALTY {
                 // 854
@@ -434,6 +442,7 @@ impl Engine {
                     self.par.minimal_demerits[fit] = d;
                     self.par.best_place[fit] = self.break_node(r);
                     self.par.best_pl_line[fit] = l;
+                    self.par.fit.set_best(fit);
                     if d < self.par.minimum_demerits {
                         self.par.minimum_demerits = d;
                     }
@@ -548,12 +557,12 @@ impl Engine {
     // --- finding the breakpoints ------------------------------------------------
 
     /// 815
-    pub fn line_break(&mut self, final_widow_penalty: i32) -> R {
+    pub fn line_break(&mut self, before_display: bool) -> R {
         self.pack_begin_line = self.cur_list.mode_line;
         self.start_line_breaking()?;
         self.find_breakpoints()?;
         // 876
-        self.post_line_break(final_widow_penalty)?;
+        self.post_line_break(before_display)?;
         self.free_break_nodes();
         self.pack_begin_line = 0;
         Ok(())
@@ -575,6 +584,7 @@ impl Engine {
         }
         let p = self.new_param_glue(PAR_FILL_SKIP_CODE);
         self.set_link(self.cur_list.tail, p);
+        self.par.fit.fill_node = p;
         let prev_graf = self.cur_list.prev_graf;
         self.hyphen.init_cur_lang = prev_graf % 0o200000;
         self.hyphen.init_l_hyf = prev_graf / 0o20000000;
@@ -593,6 +603,7 @@ impl Engine {
         background[order] = background[order].wrapping_add(self.stretch(r));
         background[6] = self.shrink(q).wrapping_add(self.shrink(r));
         self.par.background = background;
+        self.start_last_line_fit();
         // 834
         self.par.minimum_demerits = AWFUL_BAD;
         self.par.minimal_demerits = [AWFUL_BAD; 4];
@@ -679,6 +690,7 @@ impl Engine {
             self.par.passive = NULL;
             self.par.printed_node = TEMP_HEAD;
             self.par.pass_number = 0;
+            self.par.fit.start_pass();
             self.font_in_short_display = NULL_FONT;
 
             self.par.cur_p = self.link(TEMP_HEAD);
@@ -707,6 +719,7 @@ impl Engine {
             self.end_diagnostic(true);
             self.normalize_selector()?;
         }
+        self.adjust_last_line();
         Ok(())
     }
 
@@ -916,7 +929,7 @@ impl Engine {
     // --- making the lines ---------------------------------------------------------
 
     /// 877
-    pub fn post_line_break(&mut self, final_widow_penalty: i32) -> R {
+    pub fn post_line_break(&mut self, before_display: bool) -> R {
         // 878: `prev_break` becomes `next_break`
         let mut q = self.break_node(self.par.best_bet);
         let mut cur_p = NULL;
@@ -932,7 +945,7 @@ impl Engine {
         self.par.cur_p = cur_p;
         let mut cur_line = self.cur_list.prev_graf.wrapping_add(1);
         loop {
-            let post_disc_break = self.justify_line(cur_line, final_widow_penalty)?;
+            let post_disc_break = self.justify_line(cur_line, before_display)?;
             cur_line = cur_line.wrapping_add(1);
             self.par.cur_p = self.prev_break(self.par.cur_p);
             if self.par.cur_p == NULL {
@@ -970,7 +983,7 @@ impl Engine {
     /// 880: justifies the line that ends at breakpoint `cur_p` and appends it to the
     /// vertical list. Returns `post_disc_break`: the line ends at a discretionary
     /// whose post-break text is not empty.
-    fn justify_line(&mut self, cur_line: i32, final_widow_penalty: i32) -> R<bool> {
+    fn justify_line(&mut self, cur_line: i32, before_display: bool) -> R<bool> {
         // 881
         let mut q = self.cur_break(self.par.cur_p);
         let mut disc_break = false;
@@ -1074,15 +1087,8 @@ impl Engine {
         }
         self.adjust_tail = NULL;
         // 890
-        let best_line = self.par.best_line;
-        if cur_line.wrapping_add(1) != best_line {
-            let mut pen = self.inter_line_penalty();
-            if cur_line == self.cur_list.prev_graf.wrapping_add(1) {
-                pen = pen.wrapping_add(self.club_penalty());
-            }
-            if cur_line.wrapping_add(2) == best_line {
-                pen = pen.wrapping_add(final_widow_penalty);
-            }
+        if cur_line.wrapping_add(1) != self.par.best_line {
+            let mut pen = self.penalty_after_line(cur_line, before_display);
             if disc_break {
                 pen = pen.wrapping_add(self.broken_penalty());
             }

@@ -174,7 +174,8 @@ pub struct ListState {
     pub clang: i32,
     /// `incompleat_noad` in math mode.
     pub incompleat_noad: Ptr,
-    /// Node after which `\middle` material of the current group starts.
+    /// The `\left` or `\middle` noad after which the current segment of a
+    /// `\left`...`\right` group starts.
     pub delim_ptr: Ptr,
 }
 
@@ -592,7 +593,8 @@ pub struct Engine {
     pub last_node_type: i32,
     pub insert_penalties: i32,
     pub output_active: bool,
-    /// Items saved by `\savingvdiscards`: page discards, split discards.
+    /// Items saved by `\savingvdiscards`: page discards, split discards, and the
+    /// last node of the page discards.
     pub disc_ptr: [Ptr; 3],
 
     // --- main control (1032 to 1345) ---
