@@ -149,6 +149,16 @@ fn formulas_without_a_readable_form_do_not_turn_into_accents() {
 }
 
 #[test]
+fn letter_commands_do_not_join_table_cells() {
+    // TeX drops the space after a command such as `\AA`, but the space here
+    // belongs to the separator between two cells.
+    assert_eq!(
+        body(r"\begin{tabular}{ll}\AA & b\\ \'\i & \ss \\ x\o{} & \v \i \\ c & d\end{tabular}"),
+        "|Å | b ; í | ß ; xø | i\u{30c} ; c | d|"
+    );
+}
+
+#[test]
 fn redefined_accent_names_are_not_accents() {
     for definition in [r"\def\d{D}", r"\renewcommand{\d}{D}", r"\let\d\D"] {
         let outcome = capture(&format!(

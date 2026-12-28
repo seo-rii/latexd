@@ -256,6 +256,15 @@ pub(super) fn compose_source_text_letters(source: &str) -> Option<String> {
             && let Some((text, after)) = read_source_text_accent(source, index)
                 .or_else(|| read_source_text_letter(source, index))
         {
+            // A table row has ` | ` between cells and ` ; ` after them. The space
+            // before these marks is not the one that ends a command.
+            let after = if source[..after].ends_with(' ')
+                && (source[after..].starts_with("| ") || source[after..].starts_with("; "))
+            {
+                after - 1
+            } else {
+                after
+            };
             composed.push_str(&source[copied..index]);
             composed.extend(text.chars().map(protect_verbatim_character));
             copied = after;
