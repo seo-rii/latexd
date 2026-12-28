@@ -564,6 +564,30 @@ mod tests {
     }
 
     #[test]
+    fn the_end_is_not_kept_before_a_second_change() {
+        with_stack(|| {
+            let host = Shared::default();
+            host.set("part.tex", "");
+            let mut paragraphs = vec![40; 60];
+            host.set("main.tex", &document(&paragraphs));
+            let mut session = session(&host);
+            session.run(&mut |_| {});
+            // The snapshots before the first change have still the older contents of the
+            // file, which come back with the second one.
+            for changes in [&[(50, 60)][..], &[(10, 45), (50, 40)]] {
+                for &(at, bars) in changes {
+                    paragraphs[at] = bars;
+                }
+                host.set("main.tex", &document(&paragraphs));
+                session.run(&mut |_| {});
+                let mut clean = super::tests::session(&host);
+                clean.run(&mut |_| {});
+                assert_same(&session, &clean, &format!("{changes:?}"));
+            }
+        });
+    }
+
+    #[test]
     fn a_new_file_ends_the_reuse_where_it_was_missing() {
         with_stack(|| {
             let host = Shared::default();

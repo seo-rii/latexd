@@ -31,14 +31,42 @@ struct Change {
     new_end: u32,
 }
 
+/// The changes that turn `old` into `new`, one after the other.
+fn changes(old: &[u8], new: &[u8]) -> Vec<Change> {
+    let whole = Change::between(old, new, 0);
+    // Several places can change at once. If the number of lines is the same, compare
+    // them one by one.
+    let lines = |data: &[u8]| data.split_inclusive(|&c| c == b'\n').count();
+    if lines(old) != lines(new) {
+        return vec![whole];
+    }
+    let mut changes = Vec::new();
+    let mut start = 0;
+    let pairs = std::iter::zip(
+        old.split_inclusive(|&c| c == b'\n'),
+        new.split_inclusive(|&c| c == b'\n'),
+    );
+    for (one, two) in pairs {
+        if one != two {
+            changes.push(Change::between(one, two, start));
+        }
+        start += two.len();
+    }
+    match changes.len() {
+        ..=100 => changes,
+        _ => vec![whole],
+    }
+}
+
 impl Change {
-    fn between(old: &[u8], new: &[u8]) -> Self {
+    /// The change between two pieces that start at `offset`.
+    fn between(old: &[u8], new: &[u8], offset: usize) -> Self {
         let start = std::iter::zip(old, new).take_while(|(a, b)| a == b).count();
         let (old_rest, new_rest) = (&old[start..], &new[start..]);
         let same = std::iter::zip(old_rest.iter().rev(), new_rest.iter().rev())
             .take_while(|(a, b)| a == b)
             .count();
-        let place = |at: usize| u32::try_from(at).unwrap_or(u32::MAX);
+        let place = |at: usize| u32::try_from(offset + at).unwrap_or(u32::MAX);
         Self {
             start: place(start),
             end: place(old.len() - same),
@@ -91,7 +119,7 @@ impl OriginTable {
             }
             Some(latest) => {
                 if !Arc::ptr_eq(&latest.data, data) && latest.data != *data {
-                    latest.changes.push(Change::between(&latest.data, data));
+                    latest.changes.extend(changes(&latest.data, data));
                 }
                 latest.data = data.clone();
                 latest.changes.len()
@@ -201,7 +229,12 @@ mod tests {
             [22; 3]
         );
         assert_eq!(open(&mut table, "one three four"), third + 28);
-        // Something in the text that has gone is now where its replacement is.
+        // Something in text that has gone is now where its replacement is.
         assert_eq!([9, 20].map(|at| place(&table, third + at)), [9; 2]);
+
+        let before = open(&mut table, "first\nmiddle\nlast\n");
+        open(&mut table, "the first\nmiddle\nthe last\n");
+        let after = [0, 6, 13].map(|at| place(&table, before + at));
+        assert_eq!(after, [4, 10, 21]);
     }
 }

@@ -42,6 +42,9 @@ fn same_arc<T: PartialEq + ?Sized>(a: &Arc<T>, b: &Arc<T>) -> bool {
 struct Pair<'a> {
     a: &'a Snapshot,
     b: &'a Snapshot,
+    /// The files as the earlier run read them. A snapshot may be older than the run it
+    /// belongs to, and then it has older contents.
+    files: &'a [ReadRecord],
     /// String numbers below this one mean the same in both.
     strings: i32,
     /// Control sequences below this position have the same names in both.
@@ -59,7 +62,7 @@ fn string(snapshot: &Snapshot, s: i32) -> impl Iterator<Item = u8> + '_ {
 }
 
 impl<'a> Pair<'a> {
-    fn new(a: &'a Snapshot, b: &'a Snapshot) -> Self {
+    fn new(a: &'a Snapshot, b: &'a Snapshot, files: &'a [ReadRecord]) -> Self {
         let last = a.rest.str_ptr.min(b.rest.str_ptr);
         let starts = a.str_start.first_difference(&b.str_start, last + 1);
         let characters = a.str_start.get((starts - 1).max(0));
@@ -77,6 +80,7 @@ impl<'a> Pair<'a> {
         let mut pair = Self {
             a,
             b,
+            files,
             strings: low,
             names: HASH_BASE,
             by_name: Default::default(),
@@ -413,10 +417,12 @@ impl<'a> Pair<'a> {
                         }
                         _ => false,
                     };
+                    let file = y.record.and_then(|index| self.files.get(index));
+                    let data = file.and_then(|file| file.data.as_ref()).unwrap_or(&y.data);
                     scanned
                         && x.path == y.path
                         && (x.record, x.eof_seen) == (y.record, y.eof_seen)
-                        && x.data.get(x.pos..) == y.data.get(y.pos..)
+                        && x.data.get(x.pos..) == data.get(y.pos..)
                 }
                 _ => false,
             };
@@ -1124,6 +1130,8 @@ pub(crate) struct Junction {
     before: Snapshot,
     /// PDF objects that only the file shows and that differ.
     objects: Vec<usize>,
+    /// The lengths of the files that the earlier run had read.
+    lengths: Vec<usize>,
 }
 
 /// Decides whether `now` goes on like `before`. `last` is the end of the earlier run,
@@ -1139,7 +1147,7 @@ pub(crate) fn compare(
     for ((x, y), end) in reads.iter().zip(earlier).zip(all) {
         let same = x.name == y.name && x.kind == y.kind && x.data.is_some() == y.data.is_some();
         check(same, "names of files read")?;
-        let (Some(new), Some(old)) = (&x.data, &y.data) else {
+        let (Some(new), Some(old)) = (&x.data, &end.data) else {
             continue;
         };
         if end.consumed != y.consumed {
@@ -1150,7 +1158,7 @@ pub(crate) fn compare(
             check(rest, "rest of a file")?;
         }
     }
-    let pair = Pair::new(now, before);
+    let pair = Pair::new(now, before, all);
     pair.state()?;
     let objects = pair.objects()?;
     for &index in &objects {
@@ -1166,6 +1174,11 @@ pub(crate) fn compare(
         now: now.clone(),
         before: before.clone(),
         objects,
+        lengths: earlier
+            .iter()
+            .zip(all)
+            .map(|(_, end)| length(end))
+            .collect(),
     })
 }
 
@@ -1234,8 +1247,7 @@ impl Junction {
                 record.consumed = record.consumed - y.consumed + x.consumed;
             }
             record.data.clone_from(&x.data);
-            let length = |record: &ReadRecord| record.data.as_ref().map_or(0, |data| data.len());
-            moved.insert(index, (length(y), length(x)));
+            moved.insert(index, (self.lengths[index], length(x)));
         }
         for file in later
             .input_file
@@ -1264,6 +1276,10 @@ impl Junction {
             file.data = data;
         }
     }
+}
+
+fn length(file: &ReadRecord) -> usize {
+    file.data.as_ref().map_or(0, |data| data.len())
 }
 
 /// Replaces the first `count` elements.
