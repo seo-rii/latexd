@@ -1,0 +1,423 @@
+(./nodes_texxet.tex
+{vertical mode: \setbox}
+{restricted horizontal mode: \beginL}
+! Improper \beginL.
+l.10 \setbox1\hbox{\beginL
+                           a\endR}
+Sorry, this optional e-TeX feature has been disabled.
+{the letter a}
+{\endR}
+! Improper \endR.
+l.10 \setbox1\hbox{\beginL a\endR
+                                 }
+Sorry, this optional e-TeX feature has been disabled.
+{end-group character }}
+{vertical mode: blank space  }
+{\TeXXeTstate}
+{\setbox}
+{internal vertical mode: \beginR}
+{horizontal mode: \beginR}
+! Improper \beginR.
+<recently read> \beginR
+l.12 \setbox1\vbox{\beginR
+                          }
+Sorry, this optional e-TeX feature has been disabled.
+{end-group character }}
+{vertical mode: blank space  }
+{\setbox}
+{restricted horizontal mode: math shift character $}
+{math mode: \endL}
+! Missing $ inserted.
+<inserted text>
+                $
+...
+l.13 \setbox1\hbox{$\endL
+                         $}
+I've inserted a begin-math/end-math symbol since I think
+you left one out. Proceed, with fingers crossed.
+{math shift character $}
+{restricted horizontal mode: \endL}
+! Improper \endL.
+<recently read> \endL
+l.13 \setbox1\hbox{$\endL
+                         $}
+Sorry, this optional e-TeX feature has been disabled.
+{math shift character $}
+{math mode: end-group character }}
+! Extra }, or forgotten $.
+<recently read> }
+l.13 \setbox1\hbox{$\endL$}
+I've deleted a group-closing symbol because it seems to be
+spurious, as in `$x}$'. But perhaps the } is legitimate and
+you forgot something else, as in `\hbox{$x}'. In such cases
+the way to recover is to insert both the forgotten and the
+deleted material, e.g., by typing `I$}'.
+{blank space  }
+{\tracingcommands}
+> \beginL=\beginL.
+l.15 \show\beginL
+                  \show\endL \show\beginR \show\endR
+> \endL=\endL.
+l.15 \show\beginL \show\endL
+                             \show\beginR \show\endR
+> \beginR=\beginR.
+l.15 \show\beginL \show\endL \show\beginR
+                                          \show\endR
+> \endR=\endR.
+l.15 ...\beginL \show\endL \show\beginR \show\endR
+\beginL, \endR, -1
+### horizontal mode entered at line 18 (language0:hyphenmin1,1)
+\hbox(0.0+0.0)x0.0
+\beginR
+\tenrm a
+spacefactor 1000
+### internal vertical mode entered at line 18
+prevdepth ignored
+### math mode entered at line 13
+### restricted horizontal mode entered at line 13
+\mathon
+\mathoff
+spacefactor 1000
+### vertical mode entered at line 0
+prevdepth ignored
+! OK.
+l.18 \setbox1\vbox{\beginR a\showlists
+                                       \endR}
+! Missing $ inserted.
+<inserted text>
+                $
+...
+l.19 \setbox1\hbox{$a\beginL
+                             b$}
+I've inserted a begin-math/end-math symbol since I think
+you left one out. Proceed, with fingers crossed.
+! Extra }, or forgotten $.
+<recently read> }
+l.19 \setbox1\hbox{$a\beginL b$}
+I've deleted a group-closing symbol because it seems to be
+spurious, as in `$x}$'. But perhaps the } is legitimate and
+you forgot something else, as in `\hbox{$x}'. In such cases
+the way to recover is to insert both the forgotten and the
+deleted material, e.g., by typing `I$}'.
+### restricted horizontal mode entered at line 20
+\beginL
+\tenrm a
+\beginR
+\tenrm b
+\mathon
+\teni c
+\mathoff
+\endR
+\tenrm d
+\endL
+\beginL
+\endL
+spacefactor 1000
+### math mode entered at line 19
+### restricted horizontal mode entered at line 19
+\mathon
+\teni a
+\mathoff
+\beginL
+\tenrm b
+spacefactor 1000
+### math mode entered at line 13
+### restricted horizontal mode entered at line 13
+\mathon
+\mathoff
+spacefactor 1000
+### vertical mode entered at line 0
+prevdepth ignored
+! OK.
+l.20 ...inR b$c$\endR d\endL\beginL\endL\showlists
+                                                  }\showbox1
+> \box1=
+\hbox(6.94444+0.0)x20.43872
+.\beginL
+.\tenrm a
+.\beginR
+.\tenrm b
+.\mathon
+.\teni c
+.\mathoff
+.\endR
+.\tenrm d
+.\endL
+.\beginL
+.\endL
+! OK.
+l.20 ...ndR d\endL\beginL\endL\showlists}\showbox1
+\endL or \endR problem (1 missing, 1 extra) detected at line 21
+[]\tenrm a$\teni b$\tenrm c[]
+\hbox(6.94444+0.0)x17.73611
+.\beginR
+.\tenrm a
+.\mathon, surrounded 2.0
+.\teni b
+.\mathoff, surrounded 2.0
+.\kern 0.0
+.\tenrm c
+.\endR
+> \box1=
+\hbox(6.94444+0.0)x17.73611
+.\beginR
+.\tenrm a
+.\mathon, surrounded 2.0
+.\teni b
+.\mathoff, surrounded 2.0
+.\kern 0.0
+.\tenrm c
+.\endR
+! OK.
+l.21 ...surround=2pt \beginR a$b$\endL c}\showbox1
+\endL or \endR problem (2 missing, 2 extra) detected at line 22
+[]\tenrm a[]b[][]
+\hbox(6.94444+0.0)x30.0
+.\beginL
+.\tenrm a
+.\kern 0.0
+.\beginR
+.\tenrm b
+.\kern 0.0
+.\endR
+.\endL
+Overfull \hbox (12.27782pt too wide) detected at line 23
+[]\tenrm abc
+\hbox(6.94444+0.0)x3.0
+.\beginR
+.\tenrm a
+.\tenrm b
+.\kern0.27779
+.\tenrm c
+\endL or \endR problem (1 missing, 0 extra) detected at line 23
+[]\tenrm abc[]
+\hbox(6.94444+0.0)x3.0
+.\beginR
+.\tenrm a
+.\tenrm b
+.\kern0.27779
+.\tenrm c
+.\endR
+> \box1=
+\hbox(6.94444+0.0)x3.0
+.\beginR
+.\tenrm a
+.\tenrm b
+.\kern0.27779
+.\tenrm c
+.\endR
+! OK.
+l.23 ...pt \overfullrule=5pt \beginR abc}\showbox1
+\endL or \endR problem (0 missing, 2 extra) detected at line 24
+[]\tenrm abc[]
+\hbox(6.94444+0.0)x15.27782
+.\beginR
+.\tenrm a
+.\tenrm b
+.\kern0.27779
+.\tenrm c
+.\endR
+.\kern 0.0
+.\kern 0.0
+\endL or \endR problem (1 missing, 0 extra) detected at line 25
+[]\tenrm a[]
+\hbox(4.30554+0.0)x5.00002
+.\beginR
+.\tenrm a
+.\endR
+\endL or \endR problem (0 missing, 1 extra) detected at line 25
+\tenrm b
+\hbox(6.94444+0.0)x5.55557
+.\tenrm b
+.\kern 0.0
+! Improper \beginR.
+l.29 ...box1\hbox{\TeXXeTstate=0 \unhcopy2 \beginR
+                                                  }
+Sorry, this optional e-TeX feature has been disabled.
+\endL or \endR problem (2 missing, 0 extra) detected at line 30
+[][]\tenrm a[][]
+\hbox(4.30554+0.0)x5.00002
+.\beginL
+.\beginR
+.\tenrm a
+.\endR
+.\endL
+> \box3=
+\hbox(6.94444+0.0)x9.29167
+.\beginL
+.\beginR
+.\tenrm a
+.\mathon
+.\teni b
+.\mathoff
+! OK.
+l.31 ...eginR a$b$\global\TeXXeTstate=0 }\showbox3
+\endL or \endR problem (3 missing, 0 extra) detected at line 33
+[][][]\tenrm a$\teni b$[][][]
+\hbox(6.94444+0.0)x9.29167
+.\beginR
+.\beginL
+.\beginR
+.\tenrm a
+.\mathon
+.\teni b
+.\mathoff
+.\endR
+.\endL
+.\endR
+> \box4=
+\hbox(6.94444+0.0)x9.29167
+.\beginR
+.\beginL
+.\beginR
+.\tenrm a
+.\mathon
+.\teni b
+.\mathoff
+.\endR
+.\endL
+.\endR
+! OK.
+l.33 \setbox4\hbox{\beginR\unhcopy3}\showbox4
+0 1
+> \box1=
+\vbox(18.94444+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0
+..\tenrm a
+..\mathon
+..\teni b
+..\penalty -10000
+..\endM
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 12.0
+! OK.
+l.39 \showbox1
+! Incompatible list can't be unboxed.
+l.41 \setbox2\hbox{c\kern1pt\unhcopy1
+                                      \unskip\see\unpenalty\see\showlists \u...
+Sorry, Pandora. (You sneaky devil.)
+I refuse to unbox an \hbox in vertical mode or vice versa.
+And I can't open any boxes in math mode.
+0, 1.0pt, 0.0pt 0, 1.0pt, 0.0pt
+### restricted horizontal mode entered at line 41
+\tenrm c
+\kern 1.0
+spacefactor 1000
+### math mode entered at line 19
+\mathord
+.\hbox(4.30554+0.0)x5.2778
+..\tenrm x
+\penalty -10000
+### restricted horizontal mode entered at line 19
+\mathon
+\teni a
+\mathoff
+\beginL
+\tenrm b
+spacefactor 1000
+### math mode entered at line 13
+### restricted horizontal mode entered at line 13
+\mathon
+\mathoff
+spacefactor 1000
+### vertical mode entered at line 0
+prevdepth ignored
+! OK.
+l.41 ...hcopy1 \unskip\see\unpenalty\see\showlists
+                                                   \unskip\see\unkern\see
+0, 1.0pt, 0.0pt 0, 0.0pt, 0.0pt 0, 0.0pt, 0.0pt
+> \box0=void
+! OK.
+l.42   \setbox0\lastbox\see\showbox0
+                                     \showlists \setbox0\lastbox}
+### restricted horizontal mode entered at line 41
+\tenrm c
+spacefactor 1000
+### math mode entered at line 19
+\mathord
+.\hbox(4.30554+0.0)x5.2778
+..\tenrm x
+\penalty -10000
+### restricted horizontal mode entered at line 19
+\mathon
+\teni a
+\mathoff
+\beginL
+\tenrm b
+spacefactor 1000
+### math mode entered at line 13
+### restricted horizontal mode entered at line 13
+\mathon
+\mathoff
+spacefactor 1000
+### vertical mode entered at line 0
+prevdepth ignored
+! OK.
+l.42   \setbox0\lastbox\see\showbox0 \showlists
+                                                \setbox0\lastbox}
+! Incompatible list can't be unboxed.
+l.43 \setbox2\hbox{\TeXXeTstate=0 c\unhcopy1
+                                             \unskip\setbox0\lastbox\see
+Sorry, Pandora. (You sneaky devil.)
+I refuse to unbox an \hbox in vertical mode or vice versa.
+And I can't open any boxes in math mode.
+0, 0.0pt, 0.0pt
+> \box0=void
+! OK.
+<to be read again>
+                   }
+l.44 ...ty\unskip\unkern\setbox0\lastbox\showbox0}
+                                                  \showbox2
+> \box2=
+\hbox(4.30554+0.0)x4.44444
+.\tenrm c
+! OK.
+l.44 ...\unkern\setbox0\lastbox\showbox0}\showbox2
+0, 0.0pt, 0.0pt 0, 0.0pt, 0.0pt
+> \box2=
+\hbox(0.0+0.0)x1.0
+.\kern 1.0
+.\beginL
+.\endL
+! OK.
+l.45 ...rn1pt\beginL\see\endL\see\unkern}\showbox2
+! Missing $ inserted.
+<inserted text>
+                $
+...
+l.46 \end
+I've inserted a begin-math/end-math symbol since I think
+you left one out. Proceed, with fingers crossed.
+! Missing } inserted.
+<inserted text>
+                }
+...
+l.46 \end
+I've inserted something that you may have forgotten.
+(See the <inserted text> above.)
+With luck, this will get me unwedged. But if you
+really didn't forget anything, try typing `2' now; then
+my insertion and my current dilemma will both disappear.
+! Missing $ inserted.
+<inserted text>
+                $
+...
+l.46 \end
+I've inserted a begin-math/end-math symbol since I think
+you left one out. Proceed, with fingers crossed.
+{restricted horizontal mode: \end}
+! Missing } inserted.
+<inserted text>
+                }
+...
+l.46 \end
+I've inserted something that you may have forgotten.
+(See the <inserted text> above.)
+With luck, this will get me unwedged. But if you
+really didn't forget anything, try typing `2' now; then
+my insertion and my current dilemma will both disappear.
+{end-group character }}
+{vertical mode: \end}
+ )
+No pages of output.
+MD5 of the DVI file: none

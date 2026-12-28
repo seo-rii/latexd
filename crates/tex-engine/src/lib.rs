@@ -72,6 +72,7 @@ pub mod ship;
 pub mod sourcemap;
 pub mod texxet;
 mod strings;
+pub mod texxet;
 mod toklist;
 mod tokshow;
 mod vsplit;

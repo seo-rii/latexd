@@ -1,0 +1,33 @@
+% Right-to-left text on the page: the DVI file must be the same.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\&=4 \catcode`\^=7
+\font\tenrm=cmr10 \font\teni=cmmi10 \font\tensy=cmsy10 \font\tenex=cmex10 \tenrm
+\textfont0=\tenrm \textfont1=\teni \textfont2=\tensy \textfont3=\tenex
+\scriptfont0=\tenrm \scriptfont1=\teni \scriptfont2=\tensy \scriptscriptfont2=\tensy \scriptfont3=\tenex \scriptscriptfont3=\tenex
+\showboxbreadth=1000 \showboxdepth=100 \hbadness=10000 \vbadness=10000 \tolerance=10000
+\baselineskip=12pt \lineskip=1pt \parfillskip=0pt plus 1fil \hsize=100pt \errorcontextlines=0
+\def\break{\penalty-10000 }
+\TeXXeTstate=1 \parskip=0pt \vsize=1000pt \maxdepth=10pt
+\def\t#1{\shipout\hbox{#1}\shipout\hbox{\beginR#1\endR}\shipout\hbox{a\beginR#1\beginL#1\endL b\endR c}}
+\t{a\beginR b c\beginL d e\endL f\beginR g h\endR\endR i}
+\t{\hbox to 30pt{a\hfil\beginR b\hskip1pt minus 1pt\endR}\hbox to 3pt{ab}\raise3pt\hbox{cd}}
+\t{\vrule width 2pt\kern3pt a\special{x}b\write-1{y}\special{z}\hbox{\special{u}v}}
+\t{\beginR\mathsurround=1pt $a\over\hbox{bc$x$}\mathsurround=3pt $\endR d}
+\def\u#1{\hbox to 71.3pt{a\kern1pt\beginR b#1\hbox to 7pt{\hfil\special{l}c}\hfil c\beginL
+  #1\hbox{ab}\hskip40pt minus 1fil d\endL#1\hrule\hskip3pt\endR}}
+\t{\u\leaders}
+\t{\u\cleaders}
+\t{\u\xleaders}
+\t{\hbox{\cleaders\hbox to 7sp{\special{l}}\hskip101sp\relax\leaders\hbox to 7sp{\special{l}}\hskip101sp}}
+\t{\vbox{\hbox{a}\moveright3pt\hbox{bcd}\moveleft3pt\hbox{e\beginL fg\endL}\hrule\hrule width 2pt
+  \special{v}\leaders\hbox{a}\vskip25pt\leaders\hrule width 4pt\vskip2pt \hbox{}}}
+\t{\vtop{\noindent \hfuzz=100pt ab c\hfil\break\beginR d ef $gh$ i\hfil\break j\hbox to 120pt{}k\endR l}}
+\t{\vbox{\noindent$$abc\eqno(123)$$ \beginR abc$$abc\eqno(123)$$ d$$\halign{#&#\cr a&bc\cr de&f\cr}$$}}
+\t{\vbox{\halign{#\hfil&\beginR#\endR&&#\cr a&bc&d\cr\noalign{\hrule}\leaders\hrule\hfill\span e&f\cr}}}
+% Segments that are not closed, and pages without TeX--XeT.
+\setbox1\hbox{\beginR ab\beginL c\TeXXeTstate=0 }
+\shipout\copy1
+\setbox2\hbox{\global\TeXXeTstate=1 \beginR ab\endL\endL\global\TeXXeTstate=0 }
+\shipout\vbox{\copy1\copy2\leaders\copy1\vskip30pt}
+\TeXXeTstate=1 \tracingoutput=1
+\shipout\hbox{\beginR a\copy1 b\endR}
+\end

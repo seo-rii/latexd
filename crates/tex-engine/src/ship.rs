@@ -338,7 +338,13 @@ impl Engine {
     // 625, 634: updates the glue seen so far (`cur_glue`) and its rounded product
     // with the glue ratio (`cur_g`) for the glue specification `g`.
     #[inline]
-    pub(crate) fn advance_glue(&self, this_box: Ptr, g: Ptr, cur_glue: &mut f64, cur_g: &mut Scaled) {
+    pub(crate) fn advance_glue(
+        &self,
+        this_box: Ptr,
+        g: Ptr,
+        cur_glue: &mut f64,
+        cur_g: &mut Scaled,
+    ) {
         let g_order = self.glue_order(this_box);
         match self.glue_sign(this_box) {
             NORMAL => return,

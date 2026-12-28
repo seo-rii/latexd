@@ -1,0 +1,907 @@
+(./nodes_texxet_lines.tex
+> \box1=
+\vbox(78.94444+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 89.44441fil
+..\tenrm a
+..\beginR
+..\tenrm b
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\endR
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x100.0, glue set 95.55556fil
+..\beginR
+..\beginL
+..\tenrm c
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\endL
+..\endR
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 12.0
+.\hbox(0.0+0.0)x100.0
+..\beginR
+..\beginL
+..\endL
+..\endR
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 12.0
+.\hbox(0.0+0.0)x100.0
+..\beginR
+..\penalty -10000
+..\endR
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 12.0
+.\hbox(0.0+0.0)x100.0
+..\beginR
+..\endR
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 12.0
+.\hbox(0.0+0.0)x100.0
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x100.0, glue set 94.44443fil
+..\tenrm d
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\t ...setbox 1\vbox {\noindent #1\par }\showbox 1
+l.12 ...l\break\endL\hfil\break\endR\hfil\break d}
+> \box1=
+\vbox(18.94444+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 1.99997fil
+..\tenrm a
+..\beginR
+..\tenrm b
+..\glue 3.0 plus 1.0fil
+..\penalty 0
+..\glue 80.0
+..\penalty 0
+..\endR
+..\tenrm c
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 12.0
+.\hbox(0.0+0.0)x100.0, glue set 60.0fil
+..\hbox(0.0+0.0)x40.0
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\t ...setbox 1\vbox {\noindent #1\par }\showbox 1
+l.13 ...skip80pt\penalty0 \endR c \hbox to 40pt{}}
+> \box1=
+\vbox(28.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 83.71411
+..\glue(\leftskip) 5.0
+..\mathon, surrounded 1.0
+..\teni a
+..\penalty -10000
+..\endM
+..\glue(\rightskip) 5.0 plus 1.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x100.0, glue set 30.51575
+..\glue(\leftskip) 5.0
+..\beginM
+..\teni b
+..\mathoff, surrounded 1.0
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\mathon
+..\penalty -10000
+..\endM
+..\glue(\rightskip) 5.0 plus 1.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x100.0, glue set 85.55556fil
+..\glue(\leftskip) 5.0
+..\beginR
+..\tenrm c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\endR
+..\glue(\rightskip) 5.0 plus 1.0
+! OK.
+\t ...setbox 1\vbox {\noindent #1\par }\showbox 1
+l.14 ...ak b\mathsurround=1pt $ $\break$\beginR c}
+\endL or \endR problem (0 missing, 1 extra) in paragraph at lines 15--15
+[]\tenrm b []
+\hbox(6.94444+0.0)x100.0, glue set 94.44443fil
+.\beginR
+.\tenrm b
+.\kern 0.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 1.0fil
+.\endR
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(16.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 94.99998fil
+..\beginR
+..\tenrm a
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\endR
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x100.0, glue set 94.44443fil
+..\beginR
+..\tenrm b
+..\kern 0.0
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\endR
+..\glue(\rightskip) 0.0
+! OK.
+\t ...setbox 1\vbox {\noindent #1\par }\showbox 1
+l.15 \t{\beginR a\hfil\break b\endL}
+> \box1=
+\vbox(28.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0
+..\mathon
+..\teni a
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x100.0, glue set 49.42531
+..\teni b
+..\mathoff
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm c
+..\beginR
+..\tenrm d
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x100.0, glue set 95.55556fil
+..\tenrm e
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\t ...setbox 1\vbox {\noindent #1\par }\showbox 1
+l.16 ...Tstate=1 \beginR d\break e\TeXXeTstate=0 }
+\tenrm a
+@ via @@0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @@0
+[]a-
+@\discretionary via @@0 b=10000 p=0 d=100000000
+@\discretionary via @@1 b=10000 p=0 d=100000000
+@@2: line 1.0- t=100000000 -> @@0
+b[]
+@\math via @@0 b=10000 p=0 d=100000000
+@\math via @@1 b=10000 p=0 d=100000000
+@\math via @@2 b=10000 p=0 d=100000000
+@@3: line 1.0 t=100000000 -> @@0
+ a-
+@\discretionary via @@0 b=10000 p=0 d=100000000
+@\discretionary via @@1 b=10000 p=0 d=100000000
+@\discretionary via @@2 b=10000 p=0 d=100000000
+@\discretionary via @@3 b=10000 p=0 d=100000000
+@@4: line 1.0- t=100000000 -> @@0
+b[]ab[]
+@\math via @@0 b=10000 p=0 d=100000000
+@\math via @@1 b=10000 p=0 d=100000000
+@\math via @@2 b=10000 p=0 d=100000000
+@\math via @@3 b=10000 p=0 d=100000000
+@\math via @@4 b=10000 p=0 d=100000000
+@@5: line 1.0 t=100000000 -> @@0
+ $\teni ab$
+@\math via @@0 b=10000 p=0 d=100000000
+@\math via @@1 b=10000 p=0 d=100000000
+@\math via @@2 b=10000 p=0 d=100000000
+@\math via @@3 b=10000 p=0 d=100000000
+@\math via @@4 b=10000 p=0 d=100000000
+@\math via @@5 b=10000 p=0 d=100000000
+@@6: line 1.0 t=100000000 -> @@0
+ $a$\tenrm ab
+@\par via @@0 b=0 p=-10000 d=0
+@\par via @@1 b=0 p=-10000 d=0
+@\par via @@2 b=0 p=-10000 d=0
+@\par via @@3 b=0 p=-10000 d=0
+@\par via @@4 b=0 p=-10000 d=0
+@\par via @@5 b=0 p=-10000 d=0
+@\par via @@6 b=0 p=-10000 d=0
+@@7: line 1.2- t=0 -> @@0
+> \box1=
+\vbox(6.94444+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 24.58089fil
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\beginL
+..\tenrm a
+..\discretionary
+...\tenrm -
+..\tenrm b
+..\endL
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\discretionary
+...\tenrm -
+..\tenrm b
+..\beginR
+..\tenrm a
+..\tenrm b
+..\endR
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\mathon
+..\teni a
+..\teni b
+..\mathoff
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\mathon
+..\teni a
+..\mathoff
+..\tenrm a
+..\tenrm b
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\t ...setbox 1\vbox {\noindent #1\par }\showbox 1
+l.18 ...nL ab\endL\ ab\beginR ab\endR\ $ab$ $a$ab}
+\tenrm a[]
+@\math via @@0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @@0
+ b[]
+@\math via @@0 b=10000 p=0 d=100000000
+@\math via @@1 b=10000 p=0 d=100000000
+@@2: line 1.0 t=100000000 -> @@0
+ [][]
+@\math via @@0 b=10000 p=0 d=100000000
+@\math via @@1 b=10000 p=0 d=100000000
+@\math via @@2 b=10000 p=0 d=100000000
+@@3: line 1.0 t=100000000 -> @@0
+ $ \teni a
+@\penalty via @@0 b=10000 p=-10000 d=100000000
+@\penalty via @@1 b=10000 p=-10000 d=100000000
+@\penalty via @@2 b=10000 p=-10000 d=100000000
+@\penalty via @@3 b=10000 p=-10000 d=100000000
+@@4: line 1.0 t=100000000 -> @@0
+ $
+@\math via @@4 b=10000 p=0 d=100000000
+@@5: line 2.0 t=200000000 -> @@4
+ \tenrm b
+@\par via @@4 b=0 p=-10000 d=0
+@\par via @@5 b=0 p=-10000 d=0
+@@6: line 2.2- t=100000000 -> @@4
+> \box1=
+\vbox(18.94444+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0
+..\tenrm a
+..\beginL
+..\glue 1.0
+..\tenrm b
+..\endL
+..\glue 1.0
+..\beginR
+..\beginL
+..\glue 1.0
+..\mathon
+..\glue 1.0
+..\teni a
+..\penalty -10000
+..\endM
+..\endL
+..\endR
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x100.0, glue set 94.44443fil
+..\beginR
+..\beginL
+..\tenrm b
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\endL
+..\endR
+..\glue(\rightskip) 0.0
+! OK.
+\t ...setbox 1\vbox {\noindent #1\par }\showbox 1
+l.19 ...t $\hskip1pt a\break\hskip1pt$\hskip1pt b}
+                                                  }
+35.27785pt, 0
+-64.72215pt, -1
+35.27785pt, 1
+25.00005pt, 0
+> \box1=
+\vbox(104.94444+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 84.72218fil
+..\tenrm a
+..\tenrm b
+..\kern0.27779
+..\tenrm c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\penalty 0
+.\glue(\abovedisplayshortskip) 1.0
+.\glue(\baselineskip) 8.0
+.\hbox(4.0+2.0)x10.0, shifted 45.0, display
+..\rule(4.0+2.0)x10.0
+.\penalty 0
+.\glue(\belowdisplayshortskip) 2.0
+.\glue(\baselineskip) 3.05556
+.\hbox(6.94444+0.0)x100.0, glue set 84.72218fil
+..\beginR
+..\tenrm a
+..\tenrm b
+..\kern0.27779
+..\tenrm c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\endR
+..\glue(\rightskip) 0.0
+.\penalty 0
+.\glue(\abovedisplayshortskip) 1.0
+.\glue(\baselineskip) 8.0
+.\hbox(4.0+2.0)x100.0, glue set 84.72218fil
+..\beginM
+..\kern45.0
+..\hbox(4.0+2.0)x10.0, display
+...\rule(4.0+2.0)x10.0
+..\kern45.0
+..\endM
+.\penalty 0
+.\glue(\belowdisplayshortskip) 2.0
+.\glue(\baselineskip) 3.05556
+.\hbox(6.94444+0.0)x100.0, glue set 84.72218fil
+..\beginR
+..\beginL
+..\tenrm a
+..\tenrm b
+..\kern0.27779
+..\tenrm c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\endL
+..\endR
+..\glue(\rightskip) 0.0
+.\penalty 0
+.\glue(\abovedisplayshortskip) 1.0
+.\glue(\baselineskip) 8.0
+.\hbox(4.0+2.0)x100.0, glue set 84.72218fil
+..\beginM
+..\kern45.0
+..\hbox(4.0+2.0)x10.0, display
+...\rule(4.0+2.0)x10.0
+..\kern45.0
+..\endM
+.\penalty 0
+.\glue(\belowdisplayshortskip) 2.0
+.\glue(\baselineskip) 5.69446
+.\hbox(4.30554+0.0)x100.0, glue set 94.99998fil
+..\beginR
+..\beginL
+..\endL
+..\endR
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\penalty 0
+.\glue(\abovedisplayshortskip) 1.0
+.\glue(\baselineskip) 8.0
+.\hbox(4.0+2.0)x10.0, shifted 45.0, display
+..\rule(4.0+2.0)x10.0
+.\penalty 0
+.\glue(\belowdisplayshortskip) 2.0
+! OK.
+\t ...setbox 1\vbox {\noindent #1\par }\showbox 1
+l.24 ...eginL abc$$\r{10}$$\endL\endR a$$\r{10}$$}
+-66.44438pt, -1
+-66.44438pt, -1
+-66.44438pt, -1
+-66.44438pt, -1
+-66.44438pt, -1
+Overfull \hbox (30.0pt too wide) detected at line 27
+|
+\hbox(4.0+2.0)x90.0
+.\rule(4.0+2.0)x120.0
+-16383.99998pt, -1
+-16383.99998pt, -1
+> \box1=
+\vbox(282.94444+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 85.44441fil
+..\glue(\leftskip) 1.0 plus 2.0
+..\beginR
+..\tenrm a
+..\tenrm b
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\endR
+..\glue(\rightskip) 3.0 minus 4.0
+.\penalty 0
+.\glue(\abovedisplayshortskip) 1.0
+.\glue(\baselineskip) 8.0
+.\hbox(4.0+2.0)x100.0, glue set 85.44441fil
+..\glue(\leftskip) 1.0 plus 2.0
+..\beginM
+..\glue(\leftskip) 9.0 plus -2.0
+..\hbox(4.0+2.0)x2.0, display
+...\rule(4.0+2.0)x2.0
+..\kern38.0
+..\hbox(4.0+2.0)x10.0, display
+...\rule(4.0+2.0)x10.0
+..\glue(\rightskip) 37.0 minus -4.0
+..\endM
+..\glue(\rightskip) 3.0 minus 4.0
+.\penalty 0
+.\glue(\belowdisplayshortskip) 2.0
+.\glue(\baselineskip) 3.05556
+.\hbox(6.94444+0.0)x90.0, glue set 75.44441fil, shifted 10.0
+..\glue(\leftskip) 1.0 plus 2.0
+..\beginR
+..\tenrm a
+..\tenrm b
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\endR
+..\glue(\rightskip) 3.0 minus 4.0
+.\penalty 0
+.\glue(\abovedisplayskip) 11.0
+.\glue(\baselineskip) 8.0
+.\hbox(4.0+2.0)x90.0, glue set 75.44441fil, shifted 10.0
+..\glue(\leftskip) 1.0 plus 2.0
+..\beginM
+..\glue(\leftskip) 39.0 plus -2.0
+..\hbox(4.0+2.0)x10.0, display
+...\rule(4.0+2.0)x10.0
+..\kern38.0
+..\hbox(4.0+2.0)x2.0, display
+...\rule(4.0+2.0)x2.0
+..\glue(\rightskip) -3.0 minus -4.0
+..\endM
+..\glue(\rightskip) 3.0 minus 4.0
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0
+.\glue(\baselineskip) 3.05556
+.\hbox(6.94444+0.0)x90.0, glue set 75.44441fil, shifted 10.0
+..\glue(\leftskip) 1.0 plus 2.0
+..\beginR
+..\tenrm a
+..\tenrm b
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\endR
+..\glue(\rightskip) 3.0 minus 4.0
+.\penalty 0
+.\glue(\abovedisplayskip) 11.0
+.\glue(\baselineskip) 8.0
+.\hbox(4.0+2.0)x90.0, glue set 75.44441fil, shifted 10.0
+..\glue(\leftskip) 1.0 plus 2.0
+..\beginM
+..\glue(\leftskip) 4.0 plus -2.0
+..\hbox(4.0+2.0)x80.0, display
+...\rule(4.0+2.0)x80.0
+..\glue(\rightskip) 2.0 minus -4.0
+..\endM
+..\glue(\rightskip) 3.0 minus 4.0
+.\penalty 10000
+.\glue(\baselineskip) 6.0
+.\hbox(4.0+2.0)x90.0, glue set 75.44441fil, shifted 10.0
+..\glue(\leftskip) 1.0 plus 2.0
+..\beginM
+..\glue(\leftskip) -1.0 plus -2.0
+..\hbox(4.0+2.0)x20.0, display
+...\rule(4.0+2.0)x20.0
+..\glue(\rightskip) 67.0 minus -4.0
+..\endM
+..\glue(\rightskip) 3.0 minus 4.0
+.\penalty 0
+.\glue(\baselineskip) 3.05556
+.\hbox(6.94444+0.0)x90.0, glue set 75.44441fil, shifted 10.0
+..\glue(\leftskip) 1.0 plus 2.0
+..\beginR
+..\tenrm a
+..\tenrm b
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\endR
+..\glue(\rightskip) 3.0 minus 4.0
+.\penalty 0
+.\glue(\baselineskip) 8.0
+.\hbox(4.0+2.0)x90.0, glue set 75.44441fil, shifted 10.0
+..\glue(\leftskip) 1.0 plus 2.0
+..\beginM
+..\glue(\leftskip) 69.0 plus -2.0
+..\hbox(4.0+2.0)x20.0, display
+...\rule(4.0+2.0)x20.0
+..\glue(\rightskip) -3.0 minus -4.0
+..\endM
+..\glue(\rightskip) 3.0 minus 4.0
+.\penalty 10000
+.\glue(\baselineskip) 6.0
+.\hbox(4.0+2.0)x90.0, glue set 75.44441fil, shifted 10.0
+..\glue(\leftskip) 1.0 plus 2.0
+..\beginM
+..\glue(\leftskip) 4.0 plus -2.0
+..\hbox(4.0+2.0)x80.0, display
+...\rule(4.0+2.0)x80.0
+..\glue(\rightskip) 2.0 minus -4.0
+..\endM
+..\glue(\rightskip) 3.0 minus 4.0
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0
+.\glue(\baselineskip) 3.05556
+.\hbox(6.94444+0.0)x90.0, glue set 75.44441fil, shifted 10.0
+..\glue(\leftskip) 1.0 plus 2.0
+..\beginR
+..\tenrm a
+..\tenrm b
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\endR
+..\glue(\rightskip) 3.0 minus 4.0
+.\penalty 0
+.\glue(\abovedisplayskip) 11.0
+.\glue(\baselineskip) 8.0
+.\hbox(4.0+2.0)x90.0, glue set 75.44441fil, shifted 10.0
+..\glue(\leftskip) 1.0 plus 2.0
+..\beginM
+..\glue(\leftskip) -1.0 plus -2.0
+..\hbox(4.0+2.0)x90.0, display
+...\rule(4.0+2.0)x120.0
+..\glue(\rightskip) -3.0 minus -4.0
+..\endM
+..\glue(\rightskip) 3.0 minus 4.0
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0
+.\penalty 0
+.\glue(\abovedisplayshortskip) 1.0
+.\glue(\baselineskip) 6.0
+.\hbox(4.0+2.0)x90.0, shifted 10.0
+..\beginM
+..\kern15.0
+..\hbox(4.0+2.0)x60.0, display
+...\rule(4.0+2.0)x60.0
+..\kern15.0
+..\endM
+.\penalty 10000
+.\glue(\baselineskip) 6.0
+.\hbox(4.0+2.0)x90.0, shifted 10.0
+..\beginM
+..\kern0.0
+..\hbox(4.0+2.0)x20.0, display
+...\rule(4.0+2.0)x20.0
+..\kern70.0
+..\endM
+.\penalty 0
+.\penalty 0
+.\glue(\abovedisplayskip) 11.0
+.\glue(\baselineskip) 5.69446
+.\hbox(4.30554+0.0)x10.2778, shifted 10.0, display
+..\glue(\tabskip) 0.0
+..\hbox(4.30554+0.0)x10.2778, glue set 5.27779fil
+...\tenrm a
+...\glue 0.0 plus 1.0fil
+..\glue(\tabskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x10.2778, shifted 10.0, display
+..\glue(\tabskip) 0.0
+..\hbox(6.94444+0.0)x10.2778
+...\tenrm b
+...\kern0.27779
+...\tenrm c
+...\glue 0.0 plus 1.0fil
+..\glue(\tabskip) 0.0
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0
+! OK.
+\t ...setbox 1\vbox {\noindent #1\par }\showbox 1
+l.27 ...r{20}$$ $$\halign{#\hfil\cr a\cr bc\cr}$$}
+16383.99998pt, 1
+-16383.99998pt, 1
+25.00005pt, 1
+> \box1=
+\vbox(114.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 47.5fil
+..\beginL
+..\glue 0.0 plus 1.0fil
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\endL
+..\glue(\rightskip) 0.0
+.\penalty 0
+.\glue(\abovedisplayskip) 11.0
+.\glue(\baselineskip) 8.0
+.\hbox(4.0+2.0)x100.0, glue set 47.5fil
+..\beginM
+..\kern45.0
+..\hbox(4.0+2.0)x10.0, display
+...\rule(4.0+2.0)x10.0
+..\kern43.0
+..\hbox(4.0+2.0)x2.0, display
+...\rule(4.0+2.0)x2.0
+..\kern0.0
+..\endM
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0
+.\penalty 0
+.\glue(\abovedisplayshortskip) 1.0
+.\glue(\baselineskip) 6.0
+.\hbox(4.0+2.0)x100.0
+..\beginM
+..\kern15.0
+..\hbox(4.0+2.0)x70.0, display
+...\rule(4.0+2.0)x70.0
+..\kern15.0
+..\endM
+.\penalty 10000
+.\glue(\baselineskip) 6.0
+.\hbox(4.0+2.0)x100.0
+..\beginM
+..\kern80.0
+..\hbox(4.0+2.0)x20.0, display
+...\rule(4.0+2.0)x20.0
+..\kern0.0
+..\endM
+.\penalty 0
+.\glue(\baselineskip) 5.69446
+.\hbox(4.30554+0.0)x100.0, glue set 94.99998fil
+..\beginL
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\endL
+..\glue(\rightskip) 0.0
+.\penalty 0
+.\glue(\baselineskip) 8.0
+.\hbox(4.0+2.0)x100.0, glue set 94.99998fil
+..\beginM
+..\kern0.0
+..\hbox(4.0+2.0)x20.0, display
+...\rule(4.0+2.0)x20.0
+..\kern80.0
+..\endM
+.\penalty 10000
+.\glue(\baselineskip) 6.0
+.\hbox(4.0+2.0)x100.0, glue set 94.99998fil
+..\beginM
+..\kern15.0
+..\hbox(4.0+2.0)x70.0, display
+...\rule(4.0+2.0)x70.0
+..\kern15.0
+..\endM
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0
+! OK.
+\t ...setbox 1\vbox {\noindent #1\par }\showbox 1
+l.28 ...{70}\eqno\r{20}$$ a$$\r{70}\leqno\r{20}$$}
+-74.99995pt, -1
+-74.99995pt, -1
+-74.99995pt, -1
+-74.99995pt, -1
+> \box1=
+\vbox(122.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 94.99998fil
+..\beginR
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\endR
+..\glue(\rightskip) 0.0
+.\penalty 0
+.\glue(\abovedisplayshortskip) 1.0
+.\glue(\baselineskip) 8.0
+.\hbox(4.0+2.0)x100.0, glue set 94.99998fil
+..\beginM
+..\kern34.0
+..\hbox(4.0+2.0)x10.0, display
+...\rule(4.0+2.0)x10.0
+..\kern56.0
+..\endM
+.\penalty 0
+.\glue(\belowdisplayshortskip) 2.0
+.\glue(\baselineskip) 5.69446
+.\hbox(4.30554+0.0)x100.0, glue set 94.99998fil
+..\beginR
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\endR
+..\glue(\rightskip) 0.0
+.\penalty 0
+.\glue(\abovedisplayshortskip) 1.0
+.\glue(\baselineskip) 8.0
+.\hbox(4.0+2.0)x10.0, shifted 45.0, display
+..\rule(4.0+2.0)x10.0
+.\penalty 0
+.\glue(\belowdisplayshortskip) 2.0
+.\glue(\baselineskip) 5.69446
+.\hbox(4.30554+0.0)x100.0, glue set 94.99998fil
+..\beginR
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\endR
+..\glue(\rightskip) 0.0
+.\penalty 0
+.\glue(\abovedisplayshortskip) 1.0
+.\glue(\baselineskip) 8.0
+.\hbox(4.0+2.0)x100.0, glue set 94.99998fil
+..\beginM
+..\kern45.0
+..\hbox(4.0+2.0)x10.0, display
+...\rule(4.0+2.0)x10.0
+..\kern42.0
+..\hbox(4.0+2.0)x3.0, display
+...\rule(4.0+2.0)x3.0
+..\kern0.0
+..\endM
+.\penalty 0
+.\glue(\belowdisplayshortskip) 2.0
+.\glue(\baselineskip) 5.69446
+.\hbox(4.30554+0.0)x100.0, glue set 94.99998fil
+..\beginR
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\endR
+..\glue(\rightskip) 0.0
+.\penalty 0
+.\glue(\abovedisplayskip) 11.0
+.\glue(\baselineskip) 8.0
+.\hbox(4.0+2.0)x100.0, glue set 94.99998fil
+..\beginM
+..\kern45.0
+..\hbox(4.0+2.0)x10.0, display
+...\rule(4.0+2.0)x10.0
+..\kern45.0
+..\endM
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0
+! OK.
+\t ...setbox 1\vbox {\noindent #1\par }\showbox 1
+l.30 ...\r{3}$$ a$$\predisplaysize=-10pt \r{10}$$}
+25.00005pt, 0
+> 5.
+<argument> ... {3}$$\showthe \predisplaydirection
+...
+l.31 ...}\eqno\r{3}$$\showthe\predisplaydirection}
+> \box1=
+\vbox(41.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 94.99998fil
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\penalty 0
+.\glue(\abovedisplayskip) 11.0
+.\glue(\baselineskip) 8.0
+.\hbox(4.0+2.0)x100.0, glue set 94.99998fil
+..\beginM
+..\kern0.0
+..\hbox(4.0+2.0)x3.0, display
+...\rule(4.0+2.0)x3.0
+..\kern42.0
+..\hbox(4.0+2.0)x10.0, display
+...\rule(4.0+2.0)x10.0
+..\kern45.0
+..\endM
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0
+! OK.
+\t ...setbox 1\vbox {\noindent #1\par }\showbox 1
+l.31 ...}\eqno\r{3}$$\showthe\predisplaydirection}
+-74.99995pt, -1
+16383.99998pt, -1
+-74.99995pt, -1
+-16383.99998pt, -1
+25.00005pt, 1
+> \box1=
+\vbox(120.61108+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 94.99998fil
+..\beginR
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\endR
+..\glue(\rightskip) 0.0
+.\penalty 0
+.\glue(\abovedisplayshortskip) 1.0
+.\glue(\baselineskip) 8.0
+.\hbox(4.0+2.0)x100.0, glue set 94.99998fil
+..\beginM
+..\kern45.0
+..\hbox(4.0+2.0)x10.0, display
+...\rule(4.0+2.0)x10.0
+..\kern45.0
+..\endM
+.\penalty 0
+.\glue(\belowdisplayshortskip) 2.0
+.\glue(\baselineskip) 5.69446
+.\hbox(4.30554+0.0)x100.0, glue set 94.99998fil
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\penalty 0
+.\glue(\abovedisplayskip) 11.0
+.\glue(\baselineskip) 8.0
+.\hbox(4.0+2.0)x100.0, glue set 94.99998fil
+..\beginM
+..\kern45.0
+..\hbox(4.0+2.0)x10.0, display
+...\rule(4.0+2.0)x10.0
+..\kern45.0
+..\endM
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0
+.\glue(\baselineskip) 5.69446
+.\hbox(4.30554+0.0)x100.0, glue set 94.99998fil
+..\beginR
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\endR
+..\glue(\rightskip) 0.0
+.\penalty 0
+.\glue(\abovedisplayshortskip) 1.0
+.\glue(\baselineskip) 8.0
+.\hbox(4.0+2.0)x100.0, glue set 94.99998fil
+..\beginM
+..\kern45.0
+..\hbox(4.0+2.0)x10.0, display
+...\rule(4.0+2.0)x10.0
+..\kern45.0
+..\endM
+.\penalty 0
+.\glue(\belowdisplayshortskip) 2.0
+.\penalty 0
+.\glue(\abovedisplayshortskip) 1.0
+.\glue(\lineskip) 1.0
+.\hbox(21.30554+0.0)x100.0
+..\beginM
+..\kern0.0
+..\hbox(21.30554+0.0)x100.0, display
+...\hbox(21.30554+0.0)x100.0
+....\vbox(21.30554+0.0)x100.0
+.....\hbox(4.30554+0.0)x100.0, glue set 94.99998fil
+......\beginL
+......\tenrm a
+......\penalty 10000
+......\glue(\parfillskip) 0.0 plus 1.0fil
+......\endL
+......\glue(\rightskip) 0.0
+.....\penalty 0
+.....\glue(\abovedisplayshortskip) 1.0
+.....\glue(\baselineskip) 8.0
+.....\hbox(4.0+2.0)x100.0, glue set 94.99998fil
+......\beginM
+......\kern47.5
+......\hbox(4.0+2.0)x5.0, display
+.......\rule(4.0+2.0)x5.0
+......\kern47.5
+......\endM
+.....\penalty 0
+.....\glue(\belowdisplayshortskip) 2.0
+..\kern0.0
+..\endM
+.\penalty 0
+.\glue(\belowdisplayshortskip) 2.0
+! OK.
+\t ...setbox 1\vbox {\noindent #1\par }\showbox 1
+l.33   \beginL a$$\r{5}$$}}$$}
+16383.99998pt, 0
+> \box1=
+\vbox(41.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 94.99998fil
+..\beginL
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\penalty 0
+.\glue(\abovedisplayskip) 11.0
+.\glue(\baselineskip) 8.0
+.\hbox(4.0+2.0)x10.0, shifted 45.0, display
+..\rule(4.0+2.0)x10.0
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0
+! OK.
+\t ...setbox 1\vbox {\noindent #1\par }\showbox 1
+l.34 \t{\beginL\TeXXeTstate=0 a$$\r{10}$$}
+ )
+No pages of output.
+MD5 of the DVI file: none

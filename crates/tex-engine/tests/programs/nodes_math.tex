@@ -1,0 +1,51 @@
+% Mathematics: fractions, radicals, accents, limits, spacing, \vcenter and displays.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\^=7 \catcode`\_=8 \catcode`\&=4
+\font\tenrm=cmr10 \font\sevenrm=cmr7 \font\fiverm=cmr5 \font\teni=cmmi10 \font\seveni=cmmi7 \font\fivei=cmmi5
+\font\tensy=cmsy10 \font\sevensy=cmsy7 \font\fivesy=cmsy5 \font\tenex=cmex10
+\textfont0=\tenrm \scriptfont0=\sevenrm \scriptscriptfont0=\fiverm
+\textfont1=\teni \scriptfont1=\seveni \scriptscriptfont1=\fivei
+\textfont2=\tensy \scriptfont2=\sevensy \scriptscriptfont2=\fivesy
+\textfont3=\tenex \scriptfont3=\tenex \scriptscriptfont3=\tenex
+\delcode`\(="028300 \delcode`\)="029301 \delcode`\|="26A30C \delcode`\.=0
+\mathcode`\+="202B \mathcode`\-="2200 \mathcode`\=="303D \mathcode`\(="4028 \mathcode`\)="5029 \mathcode`\,="613B
+\mathcode`\|="026A
+\tracingonline=0 \showboxbreadth=10000 \showboxdepth=1000 \hbadness=10000 \hfuzz=1000pt \vbadness=10000 \vfuzz=1000pt
+\delimitershortfall=5pt \delimiterfactor=901 \thinmuskip=3mu \medmuskip=4mu plus 2mu minus 4mu \thickmuskip=5mu plus 5mu \nulldelimiterspace=1.2pt
+\scriptspace=0.5pt \maxdepth=4pt \topskip=10pt \baselineskip=12pt \lineskip=1pt \parskip=0pt plus 1pt \vsize=8.9in \hsize=6.5in
+\parindent=20pt \parfillskip=0pt plus 1fil \abovedisplayskip=12pt plus 3pt minus 9pt \abovedisplayshortskip=0pt plus 3pt
+\belowdisplayskip=12pt plus 3pt minus 9pt \belowdisplayshortskip=7pt plus 3pt minus 4pt \predisplaypenalty=10000
+\relpenalty=500 \binoppenalty=700 \tolerance=200 \pretolerance=100 \linepenalty=10 \hyphenpenalty=50 \exhyphenpenalty=50
+\clubpenalty=150 \widowpenalty=151 \displaywidowpenalty=50 \brokenpenalty=100 \doublehyphendemerits=10000 \finalhyphendemerits=5000 \adjdemerits=10000
+\def\t#1{\setbox0\hbox{$#1$}\showbox0}
+\tenrm
+\errorcontextlines=0
+\mathchardef\sum="1350 \mathchardef\int="1352 \mathchardef\alpha="710B
+\def\hat{\mathaccent"705E }\def\wtilde{\mathaccent"0365 }\def\vec{\mathaccent"017E }\def\sqrt{\radical"270370 }
+\t{a\over b}
+\t{{a\atop b}\above2pt c^2}
+\t{x\overwithdelims() y+\left.{1\atopwithdelims[) 2}\right)}
+\t{\displaystyle{\alpha^2+1\over{b\over c}_i}\abovewithdelims.|3pt d}
+\t{\sqrt{x}+\sqrt{\displaystyle{a\over b}}^2_{\sqrt a}}
+\t{\hat a\hat f^2\vec{V}_i\wtilde{abc}\hat{\hat x}\hat{}}
+\t{\sum_{i=1}^n\displaystyle\sum_{i=1}^n\int_0^1\int\limits_0^1\mathop{ab}^c\sum\nolimits^{abcdef}}
+\t{\mathop{f}\limits^2\mathop{\hbox{lim}}\limits_{x}\mathop{}\nolimits_i\scriptstyle\sum\displaylimits_1^2}
+\t{a+b=c,d(e)-1\mathbin{\hbox{x}}\mathrel=\mathinner{..}\mathpunct{;}\mathopen<x\mathclose>-}
+\t{a\nonscript\mskip5mu b^{a\nonscript\mskip5mu+b\nonscript\kern3pt c\nonscript d}\mkern18mu plus}
+\t{\vcenter{\hbox{x}\vskip5pt\hbox{y}}^2+\vcenter to 20pt{\vss}}
+\t{\underline{a_b}\overline{\overline x}{}^{\prime}\mathchoice{D}{T^2}{S}{Q}^{\mathchoice{D}{T}{S^2}{Q}}}
+\t{\left({\left[\hbox to 3pt{}\vrule height20pt\right]\over 2}\right|^{a_{b_c}}_{{a}{\over}}}
+\t{a^{b^c}_{d_e}{a^b}_cg_j'V_i^i\alpha^{\alpha^\alpha}}
+\t{x^2^3_1_2}
+\t{\mathcode`a="8000 \fam0 xyz\mathchar"1234\char`x\delimiter"4028300 \discretionary{-}{}{}\raise2pt\hbox{r}}
+\output={\showbox255 \setbox0\box255 \deadcycles=0 }
+\hsize=150pt
+abc$$x$$
+\hbox to 130pt{}$$x$$ $$\predisplaysize=-1000pt x$$
+$$\predisplaysize=1000pt x\eqno(1)$$
+\noindent\hbox{}$$\hbox to 100pt{}\eqno(1)$$\noindent\hbox{}$$\hbox to 100pt{}\leqno(1)$$
+$$\hbox to 135pt{}\eqno(1)$$$$\hbox to 135pt{}\leqno(1)$$
+$$\hskip0pt plus 1fil a\hskip3pt minus 1fil\hbox to 200pt{}b\eqno a^2$$
+$$\displaywidth=80pt \displayindent=20pt \sum_{i=1}^n{a\over b}\eqno\sum_1$$
+\parshape 3 0pt 100pt 10pt 90pt 20pt 80pt a$$b\over c$$d
+\vfill\penalty-10000
+\end

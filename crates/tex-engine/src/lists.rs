@@ -1044,7 +1044,11 @@ mod tests {
 
         for (replaced, before) in [(0, Some(kern)), (1, Some(kern)), (2, None)] {
             e.set_replace_count(disc, replaced);
-            assert_eq!(e.node_before(e.cur_list.tail), before, "{replaced} nodes replaced");
+            assert_eq!(
+                e.node_before(e.cur_list.tail),
+                before,
+                "{replaced} nodes replaced"
+            );
         }
         e.cur_list.tail = disc;
         assert_eq!(e.node_before(e.cur_list.tail), Some(head));

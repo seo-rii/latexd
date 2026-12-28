@@ -1,0 +1,62 @@
+(./nodes_texxet_pages.tex [0] [0] [0]
+Overfull \hbox (7.55559pt too wide) detected at line 12
+\tenrm ab
+\hbox(6.94444+0.0)x3.0
+.\tenrm a
+.\tenrm b
+[0]
+Overfull \hbox (7.55559pt too wide) detected at line 12
+\tenrm ab
+\hbox(6.94444+0.0)x3.0
+.\tenrm a
+.\tenrm b
+[0]
+Overfull \hbox (7.55559pt too wide) detected at line 12
+\tenrm ab
+\hbox(6.94444+0.0)x3.0
+.\tenrm a
+.\tenrm b
+Overfull \hbox (7.55559pt too wide) detected at line 12
+\tenrm ab
+\hbox(6.94444+0.0)x3.0
+.\tenrm a
+.\tenrm b
+[0] [0
+y
+] [0
+y
+] [0
+y
+y
+] [0] [0] [0] [0] [0] [0] [0] [0] [0] [0] [0] [0] [0] [0]
+[0] [0] [0] [0] [0] [0] [0] [0] [0] [0] [0] [0] [0]
+\endL or \endR problem (2 missing, 0 extra) detected at line 27
+[]\tenrm ab[]c[][]
+\hbox(6.94444+0.0)x15.00003
+.\beginR
+.\tenrm a
+.\tenrm b
+.\beginL
+.\tenrm c
+.\endL
+.\endR
+[0] [0
+\endL or \endR problem (1 missing, 2 extra)
+]
+Completed box being shipped out [0]
+\hbox(6.94444+0.0)x25.55562
+.\beginR
+.\tenrm a
+.\hbox(6.94444+0.0)x15.00003
+..\beginR
+..\tenrm a
+..\tenrm b
+..\beginL
+..\tenrm c
+..\endL
+..\endR
+.\tenrm b
+.\endR
+ )
+Output written on nodes_texxet_pages.dvi (39 pages, 5552 bytes).
+MD5 of the DVI file: 4c8e466d0988fbc35c7a20c3bdf4b6f5

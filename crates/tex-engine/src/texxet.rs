@@ -67,6 +67,8 @@ pub(crate) struct Segments {
 struct Run {
     kind: i32,
     right_to_left: bool,
+    /// This run or one around it is right-to-left text.
+    turned: bool,
     /// The nodes in the direction of the segment.
     nodes: Vec<Ptr>,
 }
@@ -281,22 +283,27 @@ impl Engine {
     /// Adds node `p` to the innermost run, and starts or ends a run at a math node.
     /// False if the node ends a segment that is not open.
     ///
-    /// Formulas run from left to right, so they matter only in right-to-left text.
+    /// Formulas run from left to right, so they matter only within right-to-left
+    /// text.
     fn add_to_runs(&self, runs: &mut Vec<Run>, p: Ptr) -> bool {
         let mut proper = true;
         let mut opened = None;
-        if !self.is_char_node(p) && self.type_(p) == MATH_NODE {
+        if !self.is_char_node(p)
+            && self.type_(p) == MATH_NODE
+            && let Some(top) = runs.last()
+        {
             let kind = kind_of(self.subtype(p));
-            let in_segment = runs.len() > 1;
-            let relevant = |run: &&Run| kind != MATH_SEGMENT || run.right_to_left;
-            if is_end(self.subtype(p)) {
-                if in_segment && runs.last().is_some_and(|run| run.kind == kind) {
-                    close_run(runs);
-                } else {
-                    proper = runs.last().filter(relevant).is_none();
-                }
-            } else if runs.last().filter(relevant).is_some() {
-                opened = Some(Run::new(kind, kind == RIGHT_TO_LEFT));
+            if kind == MATH_SEGMENT && !top.turned {
+                // A formula in ordinary text.
+            } else if !is_end(self.subtype(p)) {
+                opened = Some(Run {
+                    turned: top.turned || kind == RIGHT_TO_LEFT,
+                    ..Run::new(kind, kind == RIGHT_TO_LEFT)
+                });
+            } else if runs.len() > 1 && top.kind == kind {
+                close_run(runs);
+            } else {
+                proper = false;
             }
         }
         if let Some(run) = runs.last_mut() {
@@ -700,6 +707,7 @@ impl Run {
         Run {
             kind,
             right_to_left,
+            turned: right_to_left,
             nodes: Vec::new(),
         }
     }

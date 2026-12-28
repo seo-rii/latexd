@@ -1,0 +1,35 @@
+% TeX--XeT in paragraphs: segments that continue in the next line or behind a display.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\&=4 \catcode`\^=7
+\font\tenrm=cmr10 \font\teni=cmmi10 \font\tensy=cmsy10 \font\tenex=cmex10 \tenrm
+\textfont0=\tenrm \textfont1=\teni \textfont2=\tensy \textfont3=\tenex
+\scriptfont2=\tensy \scriptscriptfont2=\tensy \scriptfont3=\tenex \scriptscriptfont3=\tenex
+\showboxbreadth=1000 \showboxdepth=100 \hbadness=10000 \vbadness=10000 \tolerance=10000
+\baselineskip=12pt \lineskip=1pt \parfillskip=0pt plus 1fil \hsize=100pt \errorcontextlines=0
+\def\break{\penalty-10000 }
+\patterns{a1b}\lccode`a=`a \lccode`b=`b \hyphenchar\tenrm=`- \lefthyphenmin=1 \righthyphenmin=1
+\TeXXeTstate=1
+\def\t#1{\immediate\write-1{ }\setbox1\vbox{\noindent #1\par}\showbox1 }
+\t{a\beginR b\hfil\break\beginL c\hfil\break\endL\hfil\break\endR\hfil\break d}
+\t{a\beginR b\hskip3pt plus 1fil\penalty0 \hskip80pt\penalty0 \endR c \hbox to 40pt{}}
+\t{\leftskip=5pt \rightskip=5pt plus 1pt $a\break b\mathsurround=1pt $ $\break$\beginR c}
+\t{\beginR a\hfil\break b\endL}
+\t{\TeXXeTstate=0 $a\break b$ c\TeXXeTstate=1 \beginR d\break e\TeXXeTstate=0 }
+% Hyphenation: the commands do not belong to a word, but a formula does.
+{\tracingparagraphs=1 \pretolerance=-1 \t{a \beginL ab\endL\ ab\beginR ab\endR\ $ab$ $a$ab}
+ \t{a\beginL\hskip1pt b\endL\hskip1pt \beginR\beginL\hskip1pt $\hskip1pt a\break\hskip1pt$\hskip1pt b}}
+% Displays.
+\everydisplay{\immediate\write-1{\the\predisplaysize, \the\predisplaydirection}}
+\def\r#1{\vrule height4pt depth2pt width#1pt\relax}
+\abovedisplayskip=11pt \belowdisplayskip=12pt \abovedisplayshortskip=1pt \belowdisplayshortskip=2pt
+\t{abc$$\r{10}$$\beginR abc$$\r{10}$$\beginL abc$$\r{10}$$\endL\endR a$$\r{10}$$}
+\t{\leftskip=1pt plus 2pt \rightskip=3pt minus 4pt \hangindent=10pt
+  \beginR ab$$\r{10}\eqno\r{2}$$ ab$$\r{10}\leqno\r{2}$$ ab$$\r{80}\eqno\r{20}$$
+  ab$$\r{80}\leqno\r{20}$$ ab$$\r{120}$$$$\r{60}\eqno\r{20}$$ $$\halign{#\hfil\cr a\cr bc\cr}$$}
+\t{\beginL\hskip0pt plus 1fil a$$\r{10}\eqno\r{2}$$ $$\r{70}\eqno\r{20}$$ a$$\r{70}\leqno\r{20}$$}
+\t{\beginR a$$\displaywidth=70pt \displayindent=4pt \r{10}$$ a$$\predisplaydirection=0 \r{10}$$
+  a$$\predisplaydirection=2 \r{10}\eqno\r{3}$$ a$$\predisplaysize=-10pt \r{10}$$}
+\t{\predisplaydirection=5 a$$\predisplaydirection=-1 \r{10}\eqno\r{3}$$\showthe\predisplaydirection}
+\t{\beginR a$$\r{10}$$\TeXXeTstate=0 a$$\r{10}$$\TeXXeTstate=1 a$$\r{10}$$$$\hbox{\vbox{\noindent
+  \beginL a$$\r{5}$$}}$$}
+\t{\beginL\TeXXeTstate=0 a$$\r{10}$$}
+\end
