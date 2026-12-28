@@ -64,7 +64,7 @@ pub struct ImageInfo {
     pub version: (i32, i32),
     /// The page group that an image brings to the page which uses it first.
     pub group: Option<GroupKind>,
-    /// A PNG file whose data can be used as it is.
+    /// A PNG file whose data pdfTeX uses as it is. It decodes some that need no change.
     pub copied: bool,
     document: Option<Arc<lopdf::Document>>,
 }
@@ -129,8 +129,71 @@ struct JpegHeader {
     adobe: bool,
 }
 
+/// The resolution in the first segment of a JPEG file. pdfTeX looks at no other one.
+fn jpeg_resolution(data: &[u8]) -> (i32, i32) {
+    let segment = be16(data, 4).and_then(|length| data.get(6..4 + length as usize));
+    let Some(body) = segment else {
+        return (0, 0);
+    };
+    match data[3] {
+        0xE0 if body.starts_with(b"JFIF\0") && body.len() >= 12 => {
+            let read = |at: usize| be16(body, at).map_or(0, |value| value as i32);
+            let (x, y) = match (read(8), read(10)) {
+                (0, y) => (y, y),
+                (x, 0) => (x, x),
+                both => both,
+            };
+            match body[7] {
+                1 => (x, y),
+                2 => (x * 254 / 100, y * 254 / 100),
+                _ => (0, 0),
+            }
+        }
+        0xE1 if body.starts_with(b"Exif\0\0") => exif_resolution(&body[6..]),
+        _ => (0, 0),
+    }
+}
+
+/// The resolution in Exif data, 72 where there is none.
+fn exif_resolution(data: &[u8]) -> (i32, i32) {
+    let little = data.starts_with(b"II");
+    let read = |at: usize, length: usize| {
+        let bytes = data.get(at..at.checked_add(length)?)?;
+        let push = |value: u32, byte: &u8| value << 8 | u32::from(*byte);
+        Some(if little {
+            bytes.iter().rev().fold(0, push)
+        } else {
+            bytes.iter().fold(0, push)
+        })
+    };
+    let (mut sizes, mut centimeters) = ([None, None], false);
+    let mut entries = || {
+        let start = read(4, 4)? as usize;
+        for entry in (0..read(start, 2)? as usize).map(|index| start + 2 + 12 * index) {
+            let tag = read(entry, 2)?;
+            match (tag, read(entry + 2, 2)?) {
+                (282 | 283, 5) => {
+                    let value = read(entry + 8, 4)? as usize;
+                    let (above, below) = (read(value, 4)?, read(value + 4, 4)?);
+                    if below != 0 {
+                        sizes[tag as usize - 282] = Some(f64::from(above) / f64::from(below));
+                    }
+                }
+                (296, 3) => centimeters = read(entry + 8, 2)? == 3,
+                _ => {}
+            }
+        }
+        Some(())
+    };
+    entries();
+    let unit = if centimeters { 2.54 } else { 1.0 };
+    let [x, y] = sizes.map(|size| size.map_or(72, |size| (size * unit) as i32));
+    (x, y)
+}
+
 fn jpeg_header(data: &[u8]) -> Option<JpegHeader> {
-    let (mut at, mut x_res, mut y_res, mut adobe) = (2, 0, 0, false);
+    let (x_res, y_res) = jpeg_resolution(data);
+    let (mut at, mut adobe) = (2, false);
     loop {
         while *data.get(at)? != 0xFF {
             at += 1;
@@ -157,17 +220,6 @@ fn jpeg_header(data: &[u8]) -> Option<JpegHeader> {
                     adobe,
                 });
             }
-            0xE0 if body.starts_with(b"JFIF\0") && body.len() >= 12 => {
-                let (x, y) = (be16(body, 8)? as i32, be16(body, 10)? as i32);
-                match body[7] {
-                    1 => (x_res, y_res) = (x, y),
-                    2 => {
-                        let inch = |value: i32| (f64::from(value) * 2.54).round() as i32;
-                        (x_res, y_res) = (inch(x), inch(y));
-                    }
-                    _ => {}
-                }
-            }
             0xEE if body.starts_with(b"Adobe") => adobe = true,
             0xD9 | 0xDA => return None,
             _ => {}
@@ -176,60 +228,110 @@ fn jpeg_header(data: &[u8]) -> Option<JpegHeader> {
     }
 }
 
-/// Reads a file, also one with wrong offsets in its table of objects.
+/// Reads a file, also one with wrong offsets in its table of objects or with wrong
+/// lengths of its streams.
 fn load_document(data: &[u8]) -> Result<lopdf::Document, lopdf::Error> {
-    lopdf::Document::load_mem(data).or_else(|error| {
-        with_new_table(data)
-            .and_then(|repaired| lopdf::Document::load_mem(&repaired).ok())
-            .ok_or(error)
-    })
+    let complete = |document: &lopdf::Document| {
+        let mut contents = document
+            .get_pages()
+            .into_values()
+            .flat_map(|page| document.get_page_contents(page));
+        contents.all(|stream| document.objects.contains_key(&stream))
+    };
+    let first = lopdf::Document::load_mem(data);
+    if first.as_ref().is_ok_and(complete) {
+        return first;
+    }
+    match written_again(data).map(|data| lopdf::Document::load_mem(&data)) {
+        Some(Ok(document)) if complete(&document) => Ok(document),
+        _ => first,
+    }
 }
 
-/// Finds the objects of a file by their text `N G obj` and writes a new table of them
-/// at its end. The last object with a number counts.
-fn with_new_table(data: &[u8]) -> Option<Vec<u8>> {
-    let digits_before = |end: usize| {
-        let start = data[..end]
-            .iter()
-            .rposition(|byte| !byte.is_ascii_digit())
-            .map_or(0, |at| at + 1);
+fn find(data: &[u8], text: &[u8], from: usize) -> Option<usize> {
+    let rest = data.get(from..)?;
+    let at = rest.windows(text.len()).position(|window| window == text)?;
+    Some(from + at)
+}
+
+/// Collects the objects of a file by their text `N G obj`, corrects the lengths of
+/// the streams and writes a new table. The last object with a number counts.
+fn written_again(data: &[u8]) -> Option<Vec<u8>> {
+    let number_before = |end: usize| {
+        let digits = data[..end].iter().rev();
+        let start = end - digits.take_while(|byte| byte.is_ascii_digit()).count();
         let number = std::str::from_utf8(&data[start..end]).ok()?.parse::<u32>();
         Some((start, number.ok()?))
     };
-    let mut offsets = BTreeMap::new();
-    for at in 0..data.len().saturating_sub(4) {
-        if data[at..].starts_with(b" obj")
-            && let Some((middle, generation)) = digits_before(at)
-            && let Some(before) = middle.checked_sub(1)
-            && data[before] == b' '
-            && let Some((start, number)) = digits_before(before)
-        {
-            offsets.insert(number, (start, generation));
-        }
+    let mut objects = BTreeMap::new();
+    let mut at = 0;
+    while let Some(word) = find(data, b" obj", at) {
+        at = word + 4;
+        let Some((space, generation)) = number_before(word) else {
+            continue;
+        };
+        let Some((_, number)) = space.checked_sub(1).and_then(number_before) else {
+            continue;
+        };
+        let end = find(data, b"endobj", at).unwrap_or(data.len());
+        let body = match find(data, b"stream", at).filter(|&stream| stream < end) {
+            None => data[at..end].to_vec(),
+            Some(stream) => {
+                let mut start = stream + 6;
+                start += usize::from(data.get(start) == Some(&b'\r'));
+                start += usize::from(data.get(start) == Some(&b'\n'));
+                let end = find(data, b"endstream", start)?;
+                let contents = &data[start..end];
+                let body = with_length(&data[at..stream], contents.len())?;
+                at = end;
+                [&body, &b"stream\n"[..], contents, b"endstream\n"].concat()
+            }
+        };
+        objects.insert(number, (generation, body));
     }
-    let text = |from: usize| data[from..].windows(5).position(|text| text == b"/Root");
-    let trailer = data.windows(7).rposition(|text| text == b"trailer")?;
-    let root = trailer + text(trailer)?;
-    let root: Vec<&str> = std::str::from_utf8(data.get(root + 5..data.len().min(root + 40))?)
+    let root = data.windows(5).rposition(|text| text == b"/Root")? + 5;
+    let root: String = std::str::from_utf8(data.get(root..data.len().min(root + 40))?)
         .ok()?
         .split_ascii_whitespace()
         .take(2)
+        .flat_map(|word| [word, " "])
         .collect();
-    let mut repaired = data.to_vec();
-    repaired.push(b'\n');
-    let table = repaired.len();
-    repaired.extend_from_slice(b"xref\n0 1\n0000000000 65535 f \n");
-    for (number, (start, generation)) in &offsets {
-        let entry = format!("{number} 1\n{start:010} {generation:05} n \n");
-        repaired.extend_from_slice(entry.as_bytes());
+    let version = pdf_version(data);
+    let mut out = format!("%PDF-{}.{}\n", version.0.max(1), version.1).into_bytes();
+    let mut table = String::from("xref\n0 1\n0000000000 65535 f \n");
+    for (number, (generation, body)) in &objects {
+        let _ = write!(table, "{number} 1\n{:010} {generation:05} n \n", out.len());
+        out.extend_from_slice(format!("{number} {generation} obj").as_bytes());
+        out.extend_from_slice(body);
+        out.extend_from_slice(b"endobj\n");
     }
-    let size = offsets.keys().last()? + 1;
-    let end = format!(
-        "trailer\n<< /Size {size} /Root {} R >>\nstartxref\n{table}\n%%EOF\n",
-        root.join(" ")
+    let (start, size) = (out.len(), objects.keys().last()? + 1);
+    let _ = write!(
+        table,
+        "trailer\n<< /Size {size} /Root {root}R >>\nstartxref\n{start}\n%%EOF\n"
     );
-    repaired.extend_from_slice(end.as_bytes());
-    Some(repaired)
+    out.extend_from_slice(table.as_bytes());
+    Some(out)
+}
+
+/// The dictionary of a stream with another `/Length`.
+fn with_length(dictionary: &[u8], length: usize) -> Option<Vec<u8>> {
+    let mut at = 0;
+    loop {
+        let start = find(dictionary, b"/Length", at)? + 7;
+        let value: &[u8] = &dictionary[start..];
+        let blank = |byte: &u8| byte.is_ascii_whitespace();
+        if value.first().is_some_and(blank) {
+            // A number, or a reference such as `8 0 R`.
+            let digits = |byte: &u8| byte.is_ascii_digit() || byte.is_ascii_whitespace();
+            let mut end = start + value.iter().take_while(|byte| digits(byte)).count();
+            end += usize::from(dictionary.get(end) == Some(&b'R'));
+            let length = format!(" {length} ");
+            let parts = [&dictionary[..start], length.as_bytes(), &dictionary[end..]];
+            return Some(parts.concat());
+        }
+        at = start;
+    }
 }
 
 fn number_of(document: &lopdf::Document, object: &lopdf::Object) -> Option<f64> {
@@ -412,7 +514,13 @@ impl ImageInfo {
         self.copied = matches!(color, 0 | 2)
             && interlace == 0
             && bits <= 16
-            && !png_chunks(&data).any(|(kind, _)| kind == b"tRNS" || kind == b"gAMA");
+            && !png_chunks(&data)
+                .take_while(|(kind, _)| *kind != b"IDAT")
+                .any(|(kind, body)| match kind {
+                    b"gAMA" => be32(body, 0) != Some(100_000),
+                    b"tRNS" | b"sBIT" | b"cHRM" | b"sRGB" | b"bKGD" | b"sPLT" => true,
+                    _ => false,
+                });
         (self.width > 0.0).then_some(())
     }
 
@@ -823,6 +931,85 @@ mod tests {
         let pages = writer.add("<< /Type /Pages /Kids [] /Count 0 >>");
         let catalog = writer.add(format!("<< /Type /Catalog /Pages {pages} 0 R >>"));
         lopdf::Document::load_mem(&writer.finish(&format!("/Root {catalog} 0 R"))).unwrap()
+    }
+
+    #[test]
+    fn the_first_segment_of_a_jpeg_file_gives_its_resolution() {
+        let segment = |kind: u8, body: &[u8]| {
+            let length = (body.len() as u16 + 2).to_be_bytes();
+            [&[0xFF, kind], &length[..], body].concat()
+        };
+        let jfif = |unit: u8, x: u8, y: u8| {
+            let body = [b"JFIF\0\x01\x01", &[unit, 0, x, 0, y, 0, 0][..]].concat();
+            segment(0xE0, &body)
+        };
+        // The unit and both resolutions, 1/2 behind them: `size` / 2.
+        let exif = |unit: u8, size: u8| {
+            let mut body = b"Exif\0\0MM\0*\0\0\0\x08\0\x03".to_vec();
+            for tag in [0x1A, 0x1B] {
+                body.extend_from_slice(&[1, tag, 0, 5, 0, 0, 0, 1, 0, 0, 0, 50]);
+            }
+            body.extend_from_slice(&[1, 0x28, 0, 3, 0, 0, 0, 1, 0, unit, 0, 0]);
+            body.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, size, 0, 0, 0, 2]);
+            segment(0xE1, &body)
+        };
+        let resolution = |segments: &[Vec<u8>]| {
+            let data = [&[0xFF, 0xD8][..], &segments.concat()].concat();
+            jpeg_resolution(&data)
+        };
+        assert_eq!(resolution(&[jfif(1, 100, 120)]), (100, 120));
+        assert_eq!(resolution(&[jfif(1, 100, 0)]), (100, 100));
+        assert_eq!(resolution(&[jfif(2, 37, 38)]), (93, 96));
+        assert_eq!(resolution(&[jfif(0, 1, 1)]), (0, 0));
+        assert_eq!(resolution(&[exif(2, 201)]), (100, 100));
+        assert_eq!(resolution(&[exif(3, 80)]), (101, 101));
+        assert_eq!(resolution(&[exif(2, 200), jfif(1, 10, 10)]), (100, 100));
+        assert_eq!(resolution(&[jfif(0, 1, 1), exif(2, 200)]), (0, 0));
+        assert_eq!(
+            resolution(&[segment(0xEE, b"Adobe"), jfif(1, 10, 10)]),
+            (0, 0)
+        );
+        assert_eq!(resolution(&[segment(0xE1, b"Exif\0\0II*\0")]), (72, 72));
+    }
+
+    #[test]
+    fn some_chunks_of_png_files_prevent_a_copy() {
+        let plain = png(image::DynamicImage::new_rgb8(2, 2));
+        // The header ends after 8 + 25 bytes.
+        let copied = |kind: &[u8; 4], body: &[u8]| {
+            let length = (body.len() as u32).to_be_bytes();
+            let chunk = [&length[..], kind, body, &[0; 4]].concat();
+            let data = [&plain[..33], &chunk, &plain[33..]].concat();
+            let info = ImageInfo::read("a.png".into(), data.into(), 1, PageBox::Crop);
+            info.unwrap().copied
+        };
+        assert!(copied(b"tEXt", b"a\0b"));
+        assert!(copied(b"gAMA", &100_000u32.to_be_bytes()));
+        assert!(!copied(b"gAMA", &45_455u32.to_be_bytes()));
+        assert!(!copied(b"sBIT", &[8, 8, 8]));
+        assert!(!copied(b"sRGB", &[0]));
+    }
+
+    #[test]
+    fn damaged_files_are_written_again() {
+        let file = |length: &str, table: &str| {
+            format!(
+                "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n\
+                 2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n\
+                 3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /Contents 4 0 R >>\n\
+                 endobj\n4 0 obj\n<< /Length1 7 /Length {length}/X 1 >>\nstream\n\
+                 0 0 5 obj 5 re f\nendstream\nendobj\n5 0 obj\n3\nendobj\n{table}\
+                 trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n0\n%%EOF"
+            )
+        };
+        let table = "xref\n0 1\n0000000000 65535 f\n";
+        for length in ["5 0 R", "17", "300"] {
+            let document = load_document(file(length, table).as_bytes()).unwrap();
+            let page = document.get_pages()[&1];
+            let contents = document.get_page_content(page);
+            assert_eq!(contents.trim_ascii(), b"0 0 5 obj 5 re f", "{length}");
+        }
+        assert!(load_document(b"%PDF-1.4 1 0 obj 2 endobj").is_err());
     }
 
     #[test]

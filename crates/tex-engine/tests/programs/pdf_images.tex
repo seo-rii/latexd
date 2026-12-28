@@ -15,12 +15,15 @@ startxref|0|\percent\percent EOF}\immediate\closeout1 }
 \file{pdf_a}{1.4}{100.123456 50}{\group /Resources << /ProcSets [/PDF] /Foo 7 >>}
 \file{pdf_b}{1.7}{200 50.5}{\group /Resources << >>}
 \file{pdf_c}{1.5}{30 40}{/Resources << >>}
+\file{pdf_d}{1.5}{30 40}{\group /Rotate -90 /Resources << /Bar 3 >>}
 \def\use#1{\pdfximage{#1.pdf}\setbox0\hbox{\pdfrefximage\pdflastximage}\showbox0 }
 \showboxdepth9 \showboxbreadth99 \hbadness10000
 \use{pdf_a}\count1=\pdflastximage \shipout\copy0
 \use{pdf_b}\shipout\hbox{\pdfrefximage\count1 \unhcopy0 }
 \use{pdf_a}\setbox1\box0 \use{pdf_b}\shipout\hbox{\unhbox1 \unhbox0 }
 \use{pdf_c}\setbox1\box0 \use{pdf_b}\shipout\hbox{\unhbox1 \unhbox0 }
+\use{pdf_c}\setbox1\box0 \use{pdf_a}\setbox2\box0 \use{pdf_d}
+\shipout\hbox{\unhbox1 \unhbox2 \unhbox0 }
 \pdfsuppresswarningpagegroup=1
 \use{pdf_a}\setbox1\box0 \pdfinclusionerrorlevel=-1 \use{pdf_b}\shipout\hbox{\unhbox1 \unhbox0 }
 \pdfsuppresswarningpagegroup=0

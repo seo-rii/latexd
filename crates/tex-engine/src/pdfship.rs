@@ -11,7 +11,7 @@ use crate::host::FileKind;
 use crate::micro::per_mille;
 use crate::pdf::fontmap::FontMap;
 use crate::pdf::identity::PageDigests;
-use crate::pdf::image::{GroupKind, ImageInfo};
+use crate::pdf::image::{GroupKind, ImageInfo, ImageKind};
 use crate::pdf::output::{Document, EngineFont, OutputParams, write_pdf, write_single_pages};
 use crate::pdf::page::{
     Bytes, DestId, DestKind, LiteralMode, Page, PageOp, PageRect, PlacedAnnotation, PlacedDest,
@@ -234,23 +234,22 @@ impl Engine {
         for &object in &page.objects {
             self.write_raw(object);
         }
-        let mut group = None;
+        let (mut group, mut pages_with_group) = (None, 0);
         for op in &page.ops {
             let PageOp::Object { object, .. } = *op else {
                 continue;
             };
             if let Some(Object::Image(image)) = self.pdf.object(object) {
                 let info = image.info.clone();
-                let taken = group.is_some_and(|(_, kind)| kind == GroupKind::Page);
-                if self.write_image(object, &info, taken)
-                    && group.is_none()
+                if self.write_image(object, &info, pages_with_group > 0)
                     && let Some(kind) = info.group
                 {
-                    group = Some((object, kind));
+                    group = group.or(Some(object));
+                    pages_with_group += i32::from(kind == GroupKind::Page);
                 }
             }
         }
-        group.map(|(object, _)| object)
+        group
     }
 
     /// Reports the file of a raw object that is written now.
@@ -271,8 +270,14 @@ impl Engine {
         }
         self.print_s(" <");
         self.print_s(&info.path);
-        if info.copied {
+        // Samples of 16 bits need PDF 1.5.
+        let deep = info.kind == ImageKind::Png && info.color_depth > 8;
+        let version = (self.pdf_major_version(), self.pdf_minor_version());
+        if info.copied && !(deep && version < (1, 5)) {
             self.print_s(" (PNG copy)");
+        }
+        if info.rotate != 0 {
+            self.print_s(&format!(", page is rotated {} degrees", info.rotate));
         }
         if has_group
             && info.group == Some(GroupKind::Page)

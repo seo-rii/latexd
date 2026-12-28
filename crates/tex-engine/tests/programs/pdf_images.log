@@ -2,12 +2,13 @@
 \openout1 = `pdf_a.pdf'.
 \openout1 = `pdf_b.pdf'.
 \openout1 = `pdf_c.pdf'.
+\openout1 = `pdf_d.pdf'.
 > \box0=
 \hbox(50.1875+0.0)x100.49892
 .\pdfrefximage(50.1875+0.0)x100.49892
 ! OK.
 \use ...{\pdfrefximage \pdflastximage }\showbox 0
-l.20 \use{pdf_a}
+l.21 \use{pdf_a}
                 \count1=\pdflastximage \shipout\copy0
 [0.1 <./pdf_a.pdf
 pdfTeX warning: pdftex (file ./pdf_a.pdf): PDF inclusion: invalid other resourc
@@ -22,7 +23,7 @@ pdfTeX warning: pdftex (file ./pdf_b.pdf): PDF inclusion: found PDF version <1.
 .\pdfrefximage(50.68938+0.0)x200.75
 ! OK.
 \use ...{\pdfrefximage \pdflastximage }\showbox 0
-l.21 \use{pdf_b}
+l.22 \use{pdf_b}
                 \shipout\hbox{\pdfrefximage\count1 \unhcopy0 }
 [0.1 <./pdf_b.pdf>]
 > \box0=
@@ -30,7 +31,7 @@ l.21 \use{pdf_b}
 .\pdfrefximage(50.1875+0.0)x100.49892
 ! OK.
 \use ...{\pdfrefximage \pdflastximage }\showbox 0
-l.22 \use{pdf_a}
+l.23 \use{pdf_a}
                 \setbox1\box0 \use{pdf_b}\shipout\hbox{\unhbox1 \unhbox0 }
 pdfTeX warning: pdftex (file ./pdf_b.pdf): PDF inclusion: found PDF version <1.
 7>, but at most version <1.5> allowed
@@ -39,7 +40,7 @@ pdfTeX warning: pdftex (file ./pdf_b.pdf): PDF inclusion: found PDF version <1.
 .\pdfrefximage(50.68938+0.0)x200.75
 ! OK.
 \use ...{\pdfrefximage \pdflastximage }\showbox 0
-l.22 \use{pdf_a}\setbox1\box0 \use{pdf_b}
+l.23 \use{pdf_a}\setbox1\box0 \use{pdf_b}
                                          \shipout\hbox{\unhbox1 \unhbox0 }
 [0.1 <./pdf_a.pdf
 pdfTeX warning: pdftex (file ./pdf_a.pdf): PDF inclusion: invalid other resourc
@@ -55,7 +56,7 @@ ge group included in a single page
 .\pdfrefximage(40.15+0.0)x30.1125
 ! OK.
 \use ...{\pdfrefximage \pdflastximage }\showbox 0
-l.23 \use{pdf_c}
+l.24 \use{pdf_c}
                 \setbox1\box0 \use{pdf_b}\shipout\hbox{\unhbox1 \unhbox0 }
 pdfTeX warning: pdftex (file ./pdf_b.pdf): PDF inclusion: found PDF version <1.
 7>, but at most version <1.5> allowed
@@ -64,22 +65,53 @@ pdfTeX warning: pdftex (file ./pdf_b.pdf): PDF inclusion: found PDF version <1.
 .\pdfrefximage(50.68938+0.0)x200.75
 ! OK.
 \use ...{\pdfrefximage \pdflastximage }\showbox 0
-l.23 \use{pdf_c}\setbox1\box0 \use{pdf_b}
+l.24 \use{pdf_c}\setbox1\box0 \use{pdf_b}
                                          \shipout\hbox{\unhbox1 \unhbox0 }
 [0.1 <./pdf_c.pdf> <./pdf_b.pdf>]
+> \box0=
+\hbox(40.15+0.0)x30.1125
+.\pdfrefximage(40.15+0.0)x30.1125
+! OK.
+\use ...{\pdfrefximage \pdflastximage }\showbox 0
+l.25 \use{pdf_c}
+                \setbox1\box0 \use{pdf_a}\setbox2\box0 \use{pdf_d}
 > \box0=
 \hbox(50.1875+0.0)x100.49892
 .\pdfrefximage(50.1875+0.0)x100.49892
 ! OK.
 \use ...{\pdfrefximage \pdflastximage }\showbox 0
-l.25 \use{pdf_a}
+l.25 \use{pdf_c}\setbox1\box0 \use{pdf_a}
+                                         \setbox2\box0 \use{pdf_d}
+> \box0=
+\hbox(30.1125+0.0)x40.15
+.\pdfrefximage(30.1125+0.0)x40.15
+! OK.
+\use ...{\pdfrefximage \pdflastximage }\showbox 0
+l.25 ...\box0 \use{pdf_a}\setbox2\box0 \use{pdf_d}
+[0.1 <./pdf_c.pdf> <./pdf_a.pdf
+pdfTeX warning: pdftex (file ./pdf_a.pdf): PDF inclusion: invalid other resourc
+e which is no dict (key 'ProcSets', type <array>); ignored.
+pdfTeX warning: pdftex (file ./pdf_a.pdf): PDF inclusion: invalid other resourc
+e which is no dict (key 'Foo', type <integer>); ignored.
+> <./pdf_d.pdf, page is rotated 270 degrees
+pdfTeX warning: pdftex (file ./pdf_d.pdf): PDF inclusion: multiple pdfs with pa
+ge group included in a single page
+pdfTeX warning: pdftex (file ./pdf_d.pdf): PDF inclusion: invalid other resourc
+e which is no dict (key 'Bar', type <integer>); ignored.
+>]
+> \box0=
+\hbox(50.1875+0.0)x100.49892
+.\pdfrefximage(50.1875+0.0)x100.49892
+! OK.
+\use ...{\pdfrefximage \pdflastximage }\showbox 0
+l.28 \use{pdf_a}
                 \setbox1\box0 \pdfinclusionerrorlevel=-1 \use{pdf_b}\shipout...
 > \box0=
 \hbox(50.68938+0.0)x200.75
 .\pdfrefximage(50.68938+0.0)x200.75
 ! OK.
 \use ...{\pdfrefximage \pdflastximage }\showbox 0
-l.25 ...ox0 \pdfinclusionerrorlevel=-1 \use{pdf_b}
+l.28 ...ox0 \pdfinclusionerrorlevel=-1 \use{pdf_b}
                                                   \shipout\hbox{\unhbox1 \un...
 [0.1 <./pdf_a.pdf
 pdfTeX warning: pdftex (file ./pdf_a.pdf): PDF inclusion: invalid other resourc
@@ -94,5 +126,5 @@ e which is no dict (key 'ProcSets', type <array>); ignored.
 pdfTeX warning: pdftex (file ./pdf_a.pdf): PDF inclusion: invalid other resourc
 e which is no dict (key 'Foo', type <integer>); ignored.
 > )
-Output written on pdf_images.pdf (5 pages
+Output written on pdf_images.pdf (6 pages
 MD5 of the DVI file: none

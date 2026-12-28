@@ -676,7 +676,12 @@ impl Engine {
             return Ok(info.clone());
         }
         let path = Self::shown_path(&file.path).into();
-        let info = Arc::new(ImageInfo::read(path, file.data, page, page_box)?);
+        let mut info = ImageInfo::read(path, file.data, page, page_box)?;
+        if info.x_res.max(info.y_res) > 65535 {
+            self.print_pdf_warning("(ext1): too large image resolution ignored");
+            (info.x_res, info.y_res) = (0, 0);
+        }
+        let info = Arc::new(info);
         self.pdf.images.insert(key, info.clone());
         Ok(info)
     }
