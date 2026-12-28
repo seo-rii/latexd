@@ -21,9 +21,9 @@ use tex_vm::{
 mod segments;
 
 pub const CHECKPOINT_UNSAFE_STATE: &str = "CHECKPOINT_UNSAFE_STATE";
-// Older page checkpoints can hold body events in which a commented dollar
-// sign ended a formula and hid the text after it.
-pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 20;
+// Preambles captured before \verb and \lstinline became commands lack their
+// bindings, and page checkpoints hold literal text that was read as TeX.
+pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 21;
 
 const CHECKPOINT_DISK_SCHEMA_VERSION: u32 = 2;
 const SEGMENTED_DISK_SCHEMA_VERSION: u32 = 3;

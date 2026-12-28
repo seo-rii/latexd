@@ -15,6 +15,7 @@ use crate::{
     semantic_reconciliation::{call_invocation_primary_anchor, source_locations_overlap},
     semantic_text::event_origin_for_executed_producer,
     semantic_transaction::ExecutedSemanticEventMark,
+    semantic_verbatim::restore_verbatim_text,
     snapshot::{VmActiveHeadingCaptureSnapshot, VmSemanticHeadingSnapshot},
 };
 
@@ -56,11 +57,7 @@ impl Vm<'_> {
             .iter()
             .map(|(name, capture)| {
                 let mut visible_output_prefix = capture.text_prefix.clone();
-                visible_output_prefix.push_str(
-                    self.output
-                        .get(capture.output_start..)
-                        .expect("active heading output cursor must be valid"),
-                );
+                visible_output_prefix.push_str(&self.captured_output_since(capture.output_start));
                 VmActiveHeadingCaptureSnapshot {
                     control_sequence: self.interner.resolve(*name).unwrap_or("").to_string(),
                     marker_id: capture.marker_id,
@@ -229,10 +226,11 @@ impl Vm<'_> {
         };
         self.flush_executed_text_capture();
         let mut raw_text = capture.text_prefix.clone();
-        raw_text.push_str(self.output.get(capture.output_start..).unwrap_or_default());
+        raw_text.push_str(&self.captured_output_since(capture.output_start));
         let raw_text = raw_text.replace("[?]", "\u{e000}");
         let text = crate::normalize_latex_text_with_inline_placeholders(&raw_text)
             .replace('\u{e000}', "[?]");
+        let text = restore_verbatim_text(text);
         self.rollback_executed_semantic_events(capture.event_mark);
         self.semantic_heading
             .executed_events

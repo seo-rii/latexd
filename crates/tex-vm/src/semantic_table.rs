@@ -208,6 +208,10 @@ impl Vm<'_> {
         });
     }
 
+    pub(super) fn is_inside_executed_table(&self) -> bool {
+        !self.semantic_table.open_tables.is_empty()
+    }
+
     pub(super) fn capture_executed_table_character(
         &mut self,
         ch: char,

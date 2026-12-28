@@ -485,6 +485,79 @@ impl Vm<'_> {
             });
     }
 
+    /// Lets the executed text of an inline command replace the scanner text
+    /// at its source.
+    pub(super) fn record_executed_inline_text_range(&mut self, start_utf8: u32, end_utf8: u32) {
+        if self.is_inside_executed_table() {
+            // The cell text already belongs to the table.
+            return;
+        }
+        self.record_suppressed_source_range(start_utf8, end_utf8);
+        self.record_executed_text_authority_range(
+            self.current_execution_source_path(),
+            start_utf8,
+            end_utf8,
+            self.current_execution_anchor(),
+        );
+    }
+
+    /// Releases the executed ranges inside an environment that has only a
+    /// fallback. The fallback holds all the text of the environment, which the
+    /// text of one inline command cannot replace.
+    pub(super) fn keep_fallback_environments_with_inline_text(&mut self) {
+        if self.semantic_text.forced_execution_ranges.is_empty() {
+            return;
+        }
+        let mut environments = HashMap::<&Utf8Path, Vec<(u32, u32)>>::new();
+        for event in self.render_events.iter() {
+            if let RenderEvent::RawFallback(fallback) = &event.event
+                && fallback.environment.is_some()
+                && let Some((path, start_utf8, end_utf8)) = event_anchor(event)
+            {
+                environments
+                    .entry(path)
+                    .or_default()
+                    .push((start_utf8, end_utf8));
+            }
+        }
+        for spans in environments.values_mut() {
+            spans.sort_unstable();
+            // The end of the longest environment that starts no later.
+            let mut last_end = 0;
+            for (_, end_utf8) in spans {
+                last_end = last_end.max(*end_utf8);
+                *end_utf8 = last_end;
+            }
+        }
+        let mut released = HashSet::new();
+        self.semantic_text.forced_execution_ranges.retain(|range| {
+            let is_inside = environments.get(range.path.as_path()).is_some_and(|spans| {
+                let before =
+                    spans.partition_point(|(start_utf8, _)| *start_utf8 < range.start_utf8);
+                before > 0 && range.end_utf8 < spans[before - 1].1
+            });
+            if is_inside {
+                released.insert((
+                    range.path.clone(),
+                    range.start_utf8,
+                    range.end_utf8,
+                    range.execution_anchor.clone(),
+                ));
+            }
+            !is_inside
+        });
+        if !released.is_empty() {
+            self.semantic_text.suppressed_ranges.retain(|range| {
+                !released.contains(&(
+                    range.path.clone(),
+                    range.start_utf8,
+                    range.end_utf8,
+                    range.execution_anchor.clone(),
+                ))
+            });
+        }
+    }
+
     pub(super) fn close_executed_text_authority(&mut self, end_utf8: u32) {
         if !self.render_event_capture {
             return;

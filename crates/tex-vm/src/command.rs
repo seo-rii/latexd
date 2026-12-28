@@ -151,6 +151,12 @@ pub(crate) struct PhantomWrapperCommand {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum InlineVerbatimCommand {
+    Verb,
+    ListingsInline,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BoxWrapperCommand {
     FrameBox,
     MakeBox,
@@ -228,6 +234,7 @@ pub(crate) enum Primitive {
     BibliographyText(BibliographyTextCommand),
     TextSymbol(TextSymbolCommand),
     TextScript(TextScriptCommand),
+    InlineVerbatim(InlineVerbatimCommand),
     BibliographyWrapper(BibliographyWrapperCommand),
     NatbibSplitSuffix(NatbibSplitSuffixCommand),
     PhantomWrapper(PhantomWrapperCommand),

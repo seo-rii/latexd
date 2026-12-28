@@ -48,13 +48,14 @@ mod semantic_sink;
 mod semantic_table;
 mod semantic_text;
 mod semantic_transaction;
+mod semantic_verbatim;
 mod snapshot;
 
 use command::{
     BibliographyFieldCommand, BibliographyMetadataCommand, BibliographyTextCommand,
     BibliographyWrapperCommand, BoxWrapperCommand, CaptionCommand, EpsfDimension, GraphicCommand,
-    HeadingCommand, IntegerParameterCommand, LegacyGraphicCommand, LegacyGraphicSyntax,
-    LinkCommand, MacroDefinition, MacroFlags, MathDelimiterCommand, Meaning,
+    HeadingCommand, InlineVerbatimCommand, IntegerParameterCommand, LegacyGraphicCommand,
+    LegacyGraphicSyntax, LinkCommand, MacroDefinition, MacroFlags, MathDelimiterCommand, Meaning,
     NatbibSplitSuffixCommand, PhantomWrapperCommand, Primitive, ReferenceCommand,
     TextScriptCommand, TextSymbolCommand,
 };
@@ -89,6 +90,7 @@ use semantic_math::ExecutedMathCapture;
 use semantic_sink::SemanticEventBuffer;
 use semantic_table::SemanticTableState;
 use semantic_text::SemanticTextState;
+use semantic_verbatim::{ProtectedVerbatim, read_inline_verbatim_source, restore_verbatim_text};
 pub use snapshot::{
     IntegerParameterId, LayoutIntegerParameterId, LegacyVmSnapshotV1, SnapshotCapability,
     SnapshotMeaning, SnapshotToken, SnapshotTokenKind, VM_CONTINUATION_SAFETY_SCHEMA_VERSION,
@@ -1616,6 +1618,8 @@ pub struct Vm<'i> {
     remaining_checkpoint_entries: usize,
     token_execution_active: bool,
     output: String,
+    /// Literal text of `\verb` and `\lstinline` in `output`.
+    verbatim_output_ranges: Vec<std::ops::Range<usize>>,
     render_event_capture: bool,
     render_events: SemanticEventBuffer,
     scanner_event_anchors: HashMap<EventSequence, VmExecutionAnchor>,
@@ -1708,6 +1712,7 @@ impl<'i> Vm<'i> {
             remaining_checkpoint_entries: MAX_MODULE_CHECKPOINT_ENTRIES,
             token_execution_active: false,
             output: String::new(),
+            verbatim_output_ranges: Vec::new(),
             render_event_capture: false,
             render_events: SemanticEventBuffer::default(),
             scanner_event_anchors: HashMap::new(),
@@ -11391,6 +11396,27 @@ impl<'i> Vm<'i> {
                         index = after;
                     }
                 }
+                "verb" | "lstinline" if in_document => {
+                    if let Some(verbatim) = read_inline_verbatim_source(source, command, index) {
+                        if verbatim.content_start < verbatim.content_end {
+                            self.emit_owned_scanner_text_event(
+                                ScannerOwnedTextEvent::Text(TextEvent {
+                                    text: source[verbatim.content_start..verbatim.content_end]
+                                        .replace('\t', " "),
+                                }),
+                                SourceProvenance::file(
+                                    source_path.to_owned(),
+                                    verbatim.content_start as u32,
+                                    verbatim.content_end as u32,
+                                ),
+                                source_path,
+                                command_start as u32,
+                                verbatim.after as u32,
+                            );
+                        }
+                        index = verbatim.after;
+                    }
+                }
                 "(" if in_document => {
                     if let Some(math_end) = find_command_math_end(source, index, source.len(), b')')
                     {
@@ -12682,6 +12708,15 @@ impl<'i> Vm<'i> {
         environment: &str,
         wrapper_width_spec: Option<&str>,
     ) -> Option<usize> {
+        let protected_body = ProtectedVerbatim::new(body_source);
+        let body_source = protected_body
+            .as_ref()
+            .map_or(body_source, |protected| &protected.text);
+        let source_body_offset = |offset: usize| {
+            protected_body
+                .as_ref()
+                .map_or(offset, |protected| protected.source_offset(offset))
+        };
         let mut table_body_start = skip_ascii_whitespace(body_source, 0);
         let mut table_width_spec = None;
         if matches!(environment, "tabular*" | "tabularx") {
@@ -14341,8 +14376,14 @@ impl<'i> Vm<'i> {
                                         self.capture_label_definitions_in_source_range(
                                             source_path,
                                             source,
-                                            body_start + table_body_start + after_environment,
-                                            body_start + table_body_start + nested_body_end,
+                                            body_start
+                                                + source_body_offset(
+                                                    table_body_start + after_environment,
+                                                ),
+                                            body_start
+                                                + source_body_offset(
+                                                    table_body_start + nested_body_end,
+                                                ),
                                         );
                                         table_index = nested_raw_end;
                                         parsed = true;
@@ -15331,6 +15372,7 @@ impl<'i> Vm<'i> {
             .trim_end_matches(';')
             .trim_end()
             .replace(TABLE_CELL_LINE_BREAK_MARKER, "\n");
+        let normalized_visible_text = restore_verbatim_text(normalized_visible_text);
         let raw_fallback_source = &source[command_start..raw_end];
         let mut source_excerpt_end = raw_fallback_source.len().min(2048);
         while !raw_fallback_source.is_char_boundary(source_excerpt_end) {
@@ -16603,6 +16645,7 @@ impl<'i> Vm<'i> {
         if self.render_event_capture {
             self.finish_executed_bibliography_item();
             self.discard_unexecuted_bibliography_recovery_events();
+            self.keep_fallback_environments_with_inline_text();
             self.reconcile_executed_bibliography_events();
             self.reconcile_executed_math_events();
             self.reconcile_executed_heading_events();
@@ -16627,6 +16670,7 @@ impl<'i> Vm<'i> {
 
         work_metrics::record_execution(executed_tokens);
         self.remaining_checkpoint_entries = MAX_MODULE_CHECKPOINT_ENTRIES;
+        self.verbatim_output_ranges.clear();
         VmOutcome {
             output: mem::take(&mut self.output),
             render_events: self.render_events.finish_batch(),
@@ -17832,6 +17876,7 @@ impl<'i> Vm<'i> {
                             primitive,
                             Primitive::MathDelimiter(_)
                                 | Primitive::EnsureMath
+                                | Primitive::InlineVerbatim(_)
                                 | Primitive::BeginEnvironment
                                 | Primitive::EndEnvironment
                         ) {
@@ -19644,18 +19689,15 @@ impl<'i> Vm<'i> {
             }
             Primitive::TextSymbol(command) => {
                 self.flush_executed_text_capture();
-                self.record_suppressed_source_range(source_offset_utf8, source_end_utf8);
-                self.record_executed_text_authority_range(
-                    self.current_execution_source_path(),
-                    source_offset_utf8,
-                    source_end_utf8,
-                    self.current_execution_anchor(),
-                );
+                self.record_executed_inline_text_range(source_offset_utf8, source_end_utf8);
                 for ch in command.visible_text.chars() {
                     self.capture_executed_text_character(ch, source_offset_utf8, source_end_utf8);
                     self.push_legacy_output_char(ch);
                 }
                 self.flush_executed_text_capture();
+            }
+            Primitive::InlineVerbatim(command) => {
+                self.execute_inline_verbatim(command, source_offset_utf8, source_end_utf8, queue);
             }
             Primitive::TextScript(_) => {
                 let Some(body) = self.read_macro_argument(queue) else {
@@ -27937,6 +27979,7 @@ fn preview_primitive(name: &str) -> Option<Primitive> {
     builtin_primitive(match name {
         "printAffiliationsAndNotice" => "latexdicmlflushtitle",
         "subref" => "latexdsubref",
+        "lstinline" => "latexdlstinline",
         "pacs" => "latexdsetpacs",
         _ => name,
     })
@@ -28048,6 +28091,10 @@ fn builtin_primitive(name: &str) -> Option<Primitive> {
         | "textmd" | "textnormal" | "underline" | "mbox" | "hbox" => Some(Primitive::TextWrapper),
         "textsuperscript" => Some(Primitive::TextScript(TextScriptCommand::Superscript)),
         "textsubscript" => Some(Primitive::TextScript(TextScriptCommand::Subscript)),
+        "verb" => Some(Primitive::InlineVerbatim(InlineVerbatimCommand::Verb)),
+        "latexdlstinline" => Some(Primitive::InlineVerbatim(
+            InlineVerbatimCommand::ListingsInline,
+        )),
         "uppercase" => Some(Primitive::Uppercase),
         "lowercase" => Some(Primitive::Lowercase),
         "long" => Some(Primitive::Long),
@@ -28699,6 +28746,8 @@ fn primitive_name(primitive: Primitive) -> &'static str {
         Primitive::TextSymbol(command) => command.canonical_name,
         Primitive::TextScript(TextScriptCommand::Superscript) => "textsuperscript",
         Primitive::TextScript(TextScriptCommand::Subscript) => "textsubscript",
+        Primitive::InlineVerbatim(InlineVerbatimCommand::Verb) => "verb",
+        Primitive::InlineVerbatim(InlineVerbatimCommand::ListingsInline) => "latexdlstinline",
         Primitive::BibliographyWrapper(command) => command.canonical_name,
         Primitive::NatbibSplitSuffix(command) => command.canonical_name,
         Primitive::PhantomWrapper(command) => command.canonical_name,
@@ -30108,6 +30157,9 @@ fn read_siunitx_visible_text(
 }
 
 fn normalize_latex_text(source: &str) -> String {
+    if let Some(protected) = ProtectedVerbatim::new(source) {
+        return restore_verbatim_text(normalize_latex_text(&protected.text));
+    }
     let mut text = String::new();
     let mut in_command = false;
     let mut pending_accent = None;
@@ -30687,6 +30739,11 @@ fn caption_inline_placeholders(source: &str) -> Vec<CaptionInlinePlaceholderEven
 }
 
 fn normalize_latex_text_with_inline_placeholders(source: &str) -> String {
+    if let Some(protected) = ProtectedVerbatim::new(source) {
+        return restore_verbatim_text(normalize_latex_text_with_inline_placeholders(
+            &protected.text,
+        ));
+    }
     let stripped_comments;
     let source = if source.as_bytes().contains(&b'%') {
         stripped_comments = strip_latex_line_comments(source);
@@ -33362,6 +33419,11 @@ fn normalize_latex_math_text(source: &str) -> Option<String> {
                             .unwrap_or_else(|| normalize_latex_math_source(argument));
                         push_command_token!(&argument);
                         index = after_argument;
+                    }
+                    "verb" | "lstinline" => {
+                        let verbatim = read_inline_verbatim_source(source, command, command_index)?;
+                        push_command_token!(&source[verbatim.content_start..verbatim.content_end]);
+                        index = verbatim.after;
                     }
                     "cancel" | "bcancel" | "xcancel" => {
                         let argument_index = skip_ascii_whitespace(source, command_index);

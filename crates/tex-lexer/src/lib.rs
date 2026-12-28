@@ -196,6 +196,25 @@ impl Mouth {
         })
     }
 
+    /// Returns the next character without applying category codes, with its
+    /// source offsets. Every end of line is reported as `'\n'`.
+    pub fn peek_raw_char(&self) -> Option<(char, usize, usize)> {
+        self.peek_normalized(self.position)
+            .map(|next| (next.ch, next.start, next.end))
+    }
+
+    /// Consumes the character that [`Mouth::peek_raw_char`] returns.
+    pub fn next_raw_char(&mut self) -> Option<(char, usize, usize)> {
+        let next = self.peek_normalized(self.position)?;
+        self.position = next.end;
+        self.state = if next.ch == '\n' {
+            ScannerState::NewLine
+        } else {
+            ScannerState::MidLine
+        };
+        Some((next.ch, next.start, next.end))
+    }
+
     pub fn next_token(
         &mut self,
         catcodes: &CatCodeTable,
@@ -394,6 +413,27 @@ mod tests {
             render(&tokens, &interner),
             vec!["cs:alpha", "char:Other:+", "cs:$", "char:Letter:x",]
         );
+    }
+
+    #[test]
+    fn raw_characters_ignore_category_codes_between_tokens() {
+        let mut interner = ControlSequenceInterner::new();
+        let catcodes = CatCodeTable::plain_tex();
+        let mut mouth = Mouth::new("\\verb|%\\a é|\r\n  b");
+
+        mouth.next_token(&catcodes, &mut interner).unwrap();
+        assert_eq!(mouth.peek_raw_char(), Some(('|', 5, 6)));
+        let raw = std::iter::from_fn(|| mouth.next_raw_char())
+            .take(8)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            raw.iter().map(|(ch, _, _)| ch).collect::<String>(),
+            "|%\\a é|\n"
+        );
+        assert_eq!(raw.last(), Some(&('\n', 13, 15)));
+        let token = mouth.next_token(&catcodes, &mut interner).unwrap();
+        assert_eq!(token, Token::character('b', CatCode::Letter, 17, 18));
+        assert_eq!(mouth.next_raw_char(), None);
     }
 
     #[test]

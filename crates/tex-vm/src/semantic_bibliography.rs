@@ -14,6 +14,7 @@ use crate::{
     semantic_reconciliation::source_locations_overlap,
     semantic_text::event_origin_for_executed_producer,
     semantic_transaction::ExecutedSemanticEventMark,
+    semantic_verbatim::restore_verbatim_text,
     snapshot::{
         VmActiveBibliographyCaptureSnapshot, VmBibliographyNestedSemanticSnapshot,
         VmEventExecutionAnchorSnapshot, VmExecutionAnchor, VmSemanticBibliographySnapshot,
@@ -134,11 +135,7 @@ impl Vm<'_> {
             .as_ref()
             .map(|capture| {
                 let mut visible_output_prefix = capture.visible_output_prefix.clone();
-                visible_output_prefix.push_str(
-                    self.output
-                        .get(capture.output_start..)
-                        .expect("active bibliography output cursor must be valid"),
-                );
+                visible_output_prefix.push_str(&self.captured_output_since(capture.output_start));
                 VmActiveBibliographyCaptureSnapshot {
                     key: capture.key.clone(),
                     label_hint: capture.label_hint.clone(),
@@ -429,7 +426,7 @@ impl Vm<'_> {
 
         self.flush_executed_text_capture();
         let mut raw_text = capture.visible_output_prefix;
-        raw_text.push_str(self.output.get(capture.output_start..).unwrap_or_default());
+        raw_text.push_str(&self.captured_output_since(capture.output_start));
         let raw_text = raw_text
             .replace('[', "\u{e000}")
             .replace(']', "\u{e001}")
@@ -438,6 +435,7 @@ impl Vm<'_> {
         let text = normalize_protected_item(&raw_text)
             .replace('\u{e000}', "[")
             .replace('\u{e001}', "]");
+        let text = restore_verbatim_text(text);
 
         let nested_projection_loss =
             self.capture_bibliography_nested_semantics() != capture.nested_semantics;
