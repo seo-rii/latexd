@@ -85,7 +85,11 @@ impl Engine {
         let question = lines.next().unwrap_or_default().trim();
         let message = lines.take(5).find_map(|line| line.strip_prefix("! "));
         match message {
-            Some(message) => self.add_error_record(message, ""),
+            // The period is no part of the messages of TeX either.
+            Some(message) => {
+                let message = message.trim_end();
+                self.add_error_record(message.strip_suffix('.').unwrap_or(message), "");
+            }
             None => self.add_error_record(&format!("No answer to: {question}"), ""),
         }
         self.history = self.history.max(ERROR_MESSAGE_ISSUED);
