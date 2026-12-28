@@ -15907,6 +15907,9 @@ impl<'i> Vm<'i> {
                 }
             }
         }
+        // Asset references are portable document keys, including in the browser.
+        #[cfg(windows)]
+        let resolved_path = resolved_path.replace('\\', "/");
         resolved_path
     }
 
@@ -26961,15 +26964,21 @@ impl<'i> Vm<'i> {
 
     fn resolve_existing_project_path(&self, path: &Utf8Path) -> Option<Utf8PathBuf> {
         self.observe_project_read(path);
-        if self.mounted_files.contains_key(path)
-            || self
-                .file_root
-                .as_ref()
-                .is_some_and(|root| root.join(path).exists())
-        {
+        if self.mounted_files.contains_key(path) {
             return Some(path.to_path_buf());
         }
         let root = self.file_root.as_ref()?;
+        // A successful Windows lookup need not preserve the spelling on disk.
+        // Recover it without replacing symlinks with their targets. Keep
+        // readable paths even if listing a directory fails.
+        let exists = root.join(path).exists();
+        if exists && (!cfg!(windows) || path.is_absolute()) {
+            return Some(path.to_path_buf());
+        }
+        Self::project_path_spelling(root, path).or_else(|| exists.then(|| path.to_path_buf()))
+    }
+
+    fn project_path_spelling(root: &Utf8Path, path: &Utf8Path) -> Option<Utf8PathBuf> {
         let mut resolved = Utf8PathBuf::new();
         let mut directory = root.to_path_buf();
         for component in path.components() {
