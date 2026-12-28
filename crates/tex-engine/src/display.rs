@@ -5,8 +5,8 @@
 //! sublists still to do instead of calling themselves.
 
 use crate::constants::*;
-use crate::pdfext::{PDF_NODE_SIZE, is_pdf_node};
 use crate::extcodes::*;
+use crate::pdfext::{PDF_NODE_SIZE, is_pdf_node};
 use crate::state::*;
 use crate::texxet::{BEGIN_M_CODE, END_M_CODE, formula_boundary};
 

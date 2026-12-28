@@ -22,6 +22,9 @@ pub struct EngineFont {
     pub tfm: String,
     pub size: i32,
     pub expand: i32,
+    /// Distance of the glyphs from the left edges of their characters, which is
+    /// half of the space that letterspacing adds.
+    pub shift: i32,
 }
 
 /// Values of the parameters that matter at the end of the job.
@@ -250,6 +253,7 @@ struct Content {
 
 struct TextState {
     font: usize,
+    size: f64,
     /// Start of the current line, relative to the origin.
     line: (f64, f64),
     /// Where the next glyph would go without an adjustment.
@@ -321,7 +325,10 @@ impl Content {
         }
         let scale = font.size * font.matrix.0;
         let same_font = self.text.as_ref().is_some_and(|state| {
-            state.font == font.index && state.matrix == font.matrix && state.v == v
+            state.font == font.index
+                && state.size == font.size
+                && state.matrix == font.matrix
+                && state.v == v
         });
         let shift = match &self.text {
             Some(state) if same_font => (state.pen - x) / scale * 1000.0,
@@ -331,7 +338,10 @@ impl Content {
             self.close_array();
             let (px, py) = (self.rounded(x), self.rounded(y));
             let old = self.text.take();
-            if old.as_ref().is_none_or(|state| state.font != font.index) {
+            if old
+                .as_ref()
+                .is_none_or(|state| state.font != font.index || state.size != font.size)
+            {
                 let _ = writeln!(
                     self.out,
                     "/F{} {} Tf",
@@ -356,6 +366,7 @@ impl Content {
             }
             self.text = Some(TextState {
                 font: font.index,
+                size: font.size,
                 line: (px, py),
                 pen: px,
                 v,
@@ -398,13 +409,35 @@ impl Content {
         self.end_text();
         let (x, y) = self.point(h, v);
         let digits = self.digits.max(3);
+        let text = |value: f64| number(value, digits);
+        let (width, height) = (bp(width), bp(height));
+        // Viewers draw a stroke with at least one pixel, so a thin rule cannot
+        // disappear in a small picture.
+        let (from, to, thickness) = if height <= 1.0 {
+            let y = y + height / 2.0;
+            ((x, y), (x + width, y), height)
+        } else if width <= 1.0 {
+            let x = x + width / 2.0;
+            ((x, y), (x, y + height), width)
+        } else {
+            let _ = writeln!(
+                self.out,
+                "{} {} {} {} re f",
+                text(x),
+                text(y),
+                text(width),
+                text(height)
+            );
+            return;
+        };
         let _ = writeln!(
             self.out,
-            "{} {} {} {} re f",
-            number(x, digits),
-            number(y, digits),
-            number(bp(width), digits),
-            number(bp(height), digits)
+            "q\n[]0 d 0 J {} w {} {} m {} {} l S\nQ",
+            text(thickness),
+            text(from.0),
+            text(from.1),
+            text(to.0),
+            text(to.1)
         );
     }
 
@@ -579,7 +612,7 @@ impl<'a> Output<'a> {
                             Glyph {
                                 font: real,
                                 code: char.code,
-                                h: char.h,
+                                h: char.h + engine.shift,
                                 v: *v,
                             },
                             &mut drawn,
@@ -1435,6 +1468,7 @@ mod tests {
                 tfm: "cmr10".into(),
                 size: 10 << 16,
                 expand: 0,
+                shift: 0,
             },
         ];
         let document = Document {
@@ -1491,6 +1525,92 @@ mod tests {
         assert!(file.extract_text(&[1]).unwrap().contains("AV"));
     }
 
+    /// The contents of a page, with fonts 1 and 2 for `cmr10` at 10pt and 5pt and font
+    /// 3 for the first one with 1pt more space around each glyph.
+    fn drawing(page: &Page) -> String {
+        let mut state = PdfState::default();
+        state.pages.push(Arc::new(page.clone()));
+        let font = |size: i32, shift: i32| EngineFont {
+            tfm: "cmr10".into(),
+            size: size << 16,
+            expand: 0,
+            shift,
+        };
+        let fonts = [
+            EngineFont::default(),
+            font(10, 0),
+            font(5, 0),
+            font(10, 65536),
+        ];
+        let document = Document {
+            state: &state,
+            fonts: &fonts,
+            params: OutputParams {
+                compress_level: 0,
+                object_streams: false,
+                version: (1, 5),
+                decimal_digits: 3,
+                to_unicode: false,
+                pages_attr: Vec::new(),
+                omit_info: false,
+                creation_date: None,
+            },
+        };
+        let map = FontMap::new(b"cmr10 CMR10 <cmr10.pfb");
+        let output = write_pdf(&document, map, Some(&mut Files));
+        let file = lopdf::Document::load_mem(&output.data).unwrap();
+        let contents = file.get_page_content(file.get_pages()[&1]);
+        text(&contents)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    #[test]
+    fn a_font_at_another_size_is_selected_again() {
+        let mut page = Page::default();
+        for (font, h) in [(1, 0), (2, 10 << 16), (1, 15 << 16)] {
+            page.push_char(font, b'A', h, 0, 0);
+        }
+        let drawn = drawing(&page);
+        let before = drawn.split(" Tf").map(|text| text.rsplit(' ').next());
+        let mut sizes: Vec<&str> = before.flatten().collect();
+        sizes.pop();
+        assert_eq!(sizes, ["9.9626", "4.9813", "9.9626"], "{drawn}");
+    }
+
+    #[test]
+    fn letterspaced_glyphs_stand_in_the_middle_of_their_space() {
+        let start = |font: i32| {
+            let mut page = Page::default();
+            page.push_char(font, b'A', 72 << 16, 0, 0);
+            let drawn = drawing(&page);
+            let words: Vec<&str> = drawn.split(" Td").next().unwrap().split(' ').collect();
+            words[words.len() - 2].parse::<f64>().unwrap()
+        };
+        assert!((start(3) - start(1) - bp(65536)).abs() < 0.001);
+    }
+
+    #[test]
+    fn thin_rules_are_strokes() {
+        let rule = |width: i32, height: i32| {
+            let mut page = Page::default();
+            page.ops.push(PageOp::Rule {
+                h: 0,
+                v: 0,
+                width,
+                height,
+                origin: 0,
+            });
+            drawing(&page)
+        };
+        let wide = "q []0 d 0 J 0.398 w 0 0.199 m 29.888 0.199 l S Q";
+        assert_eq!(rule(65536 * 30, 26214), wide);
+        let high = "q []0 d 0 J 0.398 w 0.199 0 m 0.199 29.888 l S Q";
+        assert_eq!(rule(26214, 65536 * 30), high);
+        assert_eq!(rule(65536 * 30, 65536 * 2), "0 0 29.888 1.993 re f");
+    }
+
     #[test]
     fn single_pages_point_to_the_whole_document() {
         let mut state = PdfState::default();
@@ -1533,6 +1653,7 @@ mod tests {
                 tfm: "cmr10".into(),
                 size: 10 << 16,
                 expand: 0,
+                shift: 0,
             },
         ];
         let document = Document {

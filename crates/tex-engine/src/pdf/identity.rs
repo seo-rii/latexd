@@ -210,7 +210,7 @@ impl<'a> PageDigests<'a> {
         let state = self.document.state;
         if let Some(engine) = self.document.fonts.get(font as usize) {
             out.plain(engine.tfm.as_bytes());
-            out.numbers([engine.size, engine.expand]);
+            out.numbers([engine.size, engine.expand, engine.shift]);
         }
         out.optional_code(state.font_attrs.get(&font).map(|attr| &**attr));
         out.data

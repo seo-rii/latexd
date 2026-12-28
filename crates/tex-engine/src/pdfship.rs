@@ -8,6 +8,7 @@ use std::sync::Arc;
 use crate::constants::*;
 use crate::extcodes::*;
 use crate::host::FileKind;
+use crate::micro::per_mille;
 use crate::pdf::fontmap::FontMap;
 use crate::pdf::identity::PageDigests;
 use crate::pdf::output::{Document, EngineFont, OutputParams, write_pdf, write_single_pages};
@@ -643,17 +644,30 @@ impl Engine {
     }
 
     fn output_fonts(&self) -> Vec<EngineFont> {
-        (0..=self.font_ptr)
-            .map(|f| {
-                let font = self.fnt(f);
-                let (area, name, size) = (font.area, font.name, font.size);
-                EngineFont {
-                    tfm: format!("{}{}", self.str_text(area), self.str_text(name)),
-                    size,
-                    expand: 0,
-                }
-            })
-            .collect()
+        (0..=self.font_ptr).map(|f| self.output_font(f)).collect()
+    }
+
+    /// A font whose metrics were made from those of another one has the glyphs of
+    /// the font at the start of the chain.
+    fn output_font(&self, f: i32) -> EngineFont {
+        let (mut base, mut expand, mut shift) = (f, 0, 0);
+        while let Some(micro) = &self.fnt(base).micro
+            && micro.base_font != NULL_FONT
+        {
+            match micro.letter_space {
+                Some(amount) => shift += per_mille(self.quad(base), amount) / 2,
+                None => expand += micro.expand_ratio,
+            }
+            base = micro.base_font;
+        }
+        let font = self.fnt(base);
+        let (area, name) = (self.str_text(font.area), self.str_text(font.name));
+        EngineFont {
+            tfm: format!("{area}{name}"),
+            size: self.fnt(f).size,
+            expand,
+            shift,
+        }
     }
 
     fn output_params(&mut self) -> OutputParams {
