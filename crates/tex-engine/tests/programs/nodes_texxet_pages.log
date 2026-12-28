@@ -44,6 +44,24 @@ y
 \endL or \endR problem (1 missing, 2 extra)
 ] [0] [0
 \endL or \endR problem (1 missing, 2 extra)
+] [0
+! Huge page cannot be shipped out.
+<recently read> }
+l.34 \shipout\vbox{\copy1\kern16000pt\kern16000pt}
+The page just created is more than 18 feet tall or
+more than 18 feet wide, so I suspect something went wrong.
+The following box has been deleted:
+\vbox(32006.94444+0.0)x15.00003
+.\hbox(6.94444+0.0)x15.00003
+..\beginR
+..\tenrm a
+..\tenrm b
+..\beginL
+..\tenrm c
+..\endL
+..\endR
+.\kern 16000.0
+.\kern 16000.0
 ]
 Completed box being shipped out [0]
 \hbox(6.94444+0.0)x25.55562

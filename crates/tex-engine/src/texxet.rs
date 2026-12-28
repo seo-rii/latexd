@@ -8,7 +8,7 @@
 //! - `hpack` repairs lists whose segments are not nested properly.
 //! - The line breaker closes the open segments at the end of a line and opens
 //!   them again in the next line, also behind a display.
-//! - Before a page is shipped out, `turn_page` puts right-to-left text into the
+//! - Before a page is shipped out, `page_out` puts right-to-left text into the
 //!   order in which it appears on the page. The code that writes pages then
 //!   works from left to right as always.
 
@@ -463,17 +463,16 @@ impl Engine {
 // --- pages ------------------------------------------------------------------------
 
 impl Engine {
-    /// Prepares the page `p` for shipping: puts the lists in it into the order in
-    /// which they appear from left to right.
-    pub(crate) fn turn_page(&mut self, p: Ptr) {
-        if self.config.extended {
-            self.ship.leader_problems.clear();
-            self.ship.problems = self.turn_box(p, false);
+    /// Writes the box `p`, which is a whole page: puts the lists in it into the order
+    /// in which they appear from left to right, and reports segments that were not
+    /// closed or not opened at the end.
+    pub(crate) fn page_out(&mut self, p: Ptr) -> R {
+        if !self.config.extended {
+            return self.box_out(p);
         }
-    }
-
-    /// Reports the segments of the page that were not closed or not opened.
-    pub(crate) fn report_page_segments(&mut self) {
+        self.ship.leader_problems.clear();
+        self.ship.problems = self.turn_box(p, false);
+        self.box_out(p)?;
         let problems = std::mem::take(&mut self.ship.problems);
         if problems != SegmentProblems::default() {
             self.print_ln();
@@ -481,6 +480,7 @@ impl Engine {
             self.print_char(i32::from(b')'));
             self.print_ln();
         }
+        Ok(())
     }
 
     /// The first copy of a leader box is on the page. Its problems count now, and only

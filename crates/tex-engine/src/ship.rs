@@ -803,9 +803,7 @@ impl Engine {
             self.show_box(p);
             self.end_diagnostic(true);
         }
-        self.turn_page(p);
         self.ship_box(p)?;
-        self.report_page_segments();
         if self.tracing_output() <= 0 {
             self.print_char(i32::from(b']'));
         }
@@ -886,7 +884,7 @@ impl Engine {
         self.dvi_four(self.ship.last_bop);
         self.ship.last_bop = page_loc;
         self.ship.cur_v = self.height(p).wrapping_add(self.v_offset());
-        self.box_out(p)?;
+        self.page_out(p)?;
         self.dvi_out(EOP);
         self.ship.total_pages += 1;
         self.ship.cur_s = -1;
