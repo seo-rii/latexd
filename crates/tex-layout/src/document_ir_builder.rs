@@ -23,6 +23,179 @@ fn trim_trailing_spaces(content: &mut Vec<InlineNode>) {
     }
 }
 
+/// The text of a block that is still open.
+#[derive(Default)]
+struct OpenText {
+    content: Vec<InlineNode>,
+    paragraph_break: Option<SourceProvenance>,
+}
+
+impl OpenText {
+    fn push(&mut self, node: InlineNode) {
+        if matches!(node, InlineNode::Space { .. })
+            && (self.paragraph_break.is_some()
+                || matches!(
+                    self.content.last(),
+                    None | Some(InlineNode::Space { .. } | InlineNode::LineBreak { .. })
+                ))
+        {
+            return;
+        }
+        // Only a paragraph that follows another one starts a new line.
+        if let Some(source) = self.paragraph_break.take() {
+            trim_trailing_spaces(&mut self.content);
+            if !matches!(
+                self.content.last(),
+                None | Some(InlineNode::LineBreak { .. })
+            ) {
+                self.content.push(InlineNode::LineBreak { source });
+            }
+        }
+        self.content.push(node);
+    }
+
+    fn take(&mut self) -> Vec<InlineNode> {
+        self.paragraph_break = None;
+        trim_trailing_spaces(&mut self.content);
+        std::mem::take(&mut self.content)
+    }
+}
+
+/// A block that collects text until it ends.
+///
+/// Another block inside of it, such as an equation or a nested list, must keep
+/// its place in the text. The part before it is then written as a block of its
+/// own, and the open block goes on with an empty text.
+struct OpenBlock {
+    kind: OpenBlockKind,
+    source: SourceProvenance,
+    /// The containers and floats that were open when the block began.
+    scope: (usize, usize),
+    /// Whether a part of the block is written already.
+    is_split: bool,
+}
+
+enum OpenBlockKind {
+    Abstract(OpenText),
+    Environment {
+        name: String,
+        text: OpenText,
+        /// An environment such as `appendices` is around a part of the
+        /// document, and its text is made of paragraphs.
+        has_headings: bool,
+    },
+    List {
+        kind: ListKind,
+        items: Vec<ListItemIr>,
+        item: Option<OpenListItem>,
+        numbered_items: usize,
+    },
+}
+
+struct OpenListItem {
+    marker: String,
+    text: OpenText,
+    source: SourceProvenance,
+    /// The item goes on after a block inside of it, and has no marker.
+    is_continuation: bool,
+}
+
+impl OpenBlock {
+    fn text_mut(&mut self) -> Option<&mut OpenText> {
+        match &mut self.kind {
+            OpenBlockKind::Abstract(text) | OpenBlockKind::Environment { text, .. } => Some(text),
+            OpenBlockKind::List { item, .. } => item.as_mut().map(|item| &mut item.text),
+        }
+    }
+
+    fn finish_item(&mut self) {
+        let OpenBlockKind::List { items, item, .. } = &mut self.kind else {
+            return;
+        };
+        let Some(mut item) = item.take() else {
+            return;
+        };
+        let content = item.text.take();
+        if !item.is_continuation || !content.is_empty() {
+            items.push(ListItemIr {
+                marker: item.marker,
+                content,
+                source: item.source,
+            });
+        }
+    }
+
+    /// The part of the block that is not written yet, unless it is empty.
+    fn take_part(&mut self) -> Option<IrBlock> {
+        let continued_item_source = match &self.kind {
+            OpenBlockKind::List { item, .. } => item.as_ref().map(|item| item.source.clone()),
+            _ => None,
+        };
+        self.finish_item();
+        let source = self.source.clone();
+        let block = match &mut self.kind {
+            OpenBlockKind::Abstract(text) => IrBlock::Abstract(AbstractBlock {
+                content: Some(text.take()).filter(|content| !content.is_empty())?,
+                source,
+            }),
+            OpenBlockKind::Environment { name, text, .. } => {
+                IrBlock::Environment(EnvironmentBlock {
+                    name: name.clone(),
+                    content: Some(text.take()).filter(|content| !content.is_empty())?,
+                    source,
+                })
+            }
+            OpenBlockKind::List {
+                kind, items, item, ..
+            } => {
+                *item = continued_item_source.map(|source| OpenListItem {
+                    marker: String::new(),
+                    text: OpenText::default(),
+                    source,
+                    is_continuation: true,
+                });
+                if items.is_empty() {
+                    return None;
+                }
+                IrBlock::List(ListBlock {
+                    kind: *kind,
+                    items: std::mem::take(items),
+                    source,
+                })
+            }
+        };
+        self.is_split = true;
+        Some(block)
+    }
+
+    /// The last part of the block. A block without any text is still one, but
+    /// not when its text was written before a block inside of it.
+    fn into_last_part(mut self) -> Option<IrBlock> {
+        self.take_part().or_else(|| {
+            if self.is_split {
+                return None;
+            }
+            let source = self.source;
+            Some(match self.kind {
+                OpenBlockKind::Abstract(_) => IrBlock::Abstract(AbstractBlock {
+                    content: Vec::new(),
+                    source,
+                }),
+                OpenBlockKind::Environment { name, .. } => IrBlock::Environment(EnvironmentBlock {
+                    name,
+                    content: Vec::new(),
+                    source,
+                }),
+                OpenBlockKind::List { kind, .. } => IrBlock::List(ListBlock {
+                    kind,
+                    items: Vec::new(),
+                    source,
+                }),
+            })
+        })
+    }
+}
+
 struct ActiveFootnote {
     note_id: FootnoteId,
     marker: String,
@@ -146,11 +319,8 @@ pub struct DocumentIrBuilder<'a, A: AuxView> {
     next_footnote_number: u32,
     paragraph: Vec<InlineNode>,
     paragraph_source: Option<SourceProvenance>,
-    abstract_content: Option<(Vec<InlineNode>, SourceProvenance)>,
-    environment_content: Option<(String, Vec<InlineNode>, SourceProvenance)>,
+    open_blocks: Vec<OpenBlock>,
     bibliography_items: Option<(Vec<BibliographyItemIr>, SourceProvenance)>,
-    list: Option<(ListKind, Vec<ListItemIr>, SourceProvenance)>,
-    list_item: Option<(Vec<InlineNode>, SourceProvenance, Option<String>)>,
     float_stack: Vec<ActiveFloat>,
     document_class: Option<DocumentClassIr>,
     layout: Option<DocumentLayoutIntent>,
@@ -179,11 +349,8 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
             next_footnote_number: 1,
             paragraph: Vec::new(),
             paragraph_source: None,
-            abstract_content: None,
-            environment_content: None,
+            open_blocks: Vec::new(),
             bibliography_items: None,
-            list: None,
-            list_item: None,
             float_stack: Vec::new(),
             document_class: None,
             layout: None,
@@ -213,7 +380,7 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                 }
                 RenderEvent::SetDocumentLayout(event) => {
                     if content_started && let Some(kind) = event.column_break() {
-                        self.flush_paragraph();
+                        self.flush_open_text();
                         self.push_block(IrBlock::PageBreak(PageBreakBlock {
                             kind,
                             source: envelope.meta.source.clone(),
@@ -276,7 +443,7 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                     }
                 }
                 RenderEvent::PageBreak(event) => {
-                    self.flush_paragraph();
+                    self.flush_open_text();
                     self.push_block(IrBlock::PageBreak(PageBreakBlock {
                         kind: event.kind,
                         source: envelope.meta.source.clone(),
@@ -323,7 +490,7 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                     }
                 },
                 RenderEvent::FlushTitleBlock(_) => {
-                    self.flush_paragraph();
+                    self.flush_open_text();
                     let mut source = envelope.meta.source.clone();
                     let emit_span = source.primary.clone();
                     for metadata_source in std::mem::take(&mut self.metadata_sources) {
@@ -422,20 +589,28 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                     }));
                 }
                 RenderEvent::BeginBlock(event) => {
-                    self.flush_paragraph();
+                    self.flush_open_text();
                     match &event.block {
                         tex_render_model::BlockKind::Abstract => {
-                            self.abstract_content =
-                                Some((Vec::new(), envelope.meta.source.clone()));
+                            self.open_block(
+                                OpenBlockKind::Abstract(OpenText::default()),
+                                &envelope.meta.source,
+                            );
                         }
                         tex_render_model::BlockKind::Bibliography => {
                             self.bibliography_items =
                                 Some((Vec::new(), envelope.meta.source.clone()));
                         }
                         tex_render_model::BlockKind::List { list_kind } => {
-                            self.list =
-                                Some((*list_kind, Vec::new(), envelope.meta.source.clone()));
-                            self.list_item = None;
+                            self.open_block(
+                                OpenBlockKind::List {
+                                    kind: *list_kind,
+                                    items: Vec::new(),
+                                    item: None,
+                                    numbered_items: 0,
+                                },
+                                &envelope.meta.source,
+                            );
                         }
                         tex_render_model::BlockKind::Figure
                         | tex_render_model::BlockKind::FullWidthFigure
@@ -452,13 +627,6 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                             });
                         }
                         tex_render_model::BlockKind::Environment { name } => {
-                            if let Some((name, content, source)) = self.environment_content.take() {
-                                self.push_block(IrBlock::Environment(EnvironmentBlock {
-                                    name,
-                                    content,
-                                    source,
-                                }));
-                            }
                             if matches!(name.as_str(), "algorithm" | "algorithm*") {
                                 self.layout_container_stack.push(LayoutContainerBlock {
                                     name: name.clone(),
@@ -470,18 +638,27 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                                     source: envelope.meta.source.clone(),
                                 });
                             } else {
-                                self.environment_content =
-                                    Some((name.clone(), Vec::new(), envelope.meta.source.clone()));
+                                // The text after the inner environment is set as
+                                // paragraphs, whichever environment it is in.
+                                if self.open_environment_is_innermost() {
+                                    self.close_innermost_block();
+                                }
+                                self.open_block(
+                                    OpenBlockKind::Environment {
+                                        name: name.clone(),
+                                        text: OpenText::default(),
+                                        has_headings: false,
+                                    },
+                                    &envelope.meta.source,
+                                );
                             }
                         }
                     }
                 }
                 RenderEvent::EndBlock(event) => match &event.block {
                     tex_render_model::BlockKind::Abstract => {
-                        if let Some((mut content, source)) = self.abstract_content.take() {
-                            trim_trailing_spaces(&mut content);
-                            self.push_block(IrBlock::Abstract(AbstractBlock { content, source }));
-                        }
+                        self.flush_paragraph();
+                        self.close_open_block(|kind| matches!(kind, OpenBlockKind::Abstract(_)));
                     }
                     tex_render_model::BlockKind::Bibliography => {
                         if let Some((items, source)) = self.bibliography_items.take() {
@@ -492,23 +669,18 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                         }
                     }
                     tex_render_model::BlockKind::List { .. } => {
-                        self.flush_list_item();
-                        if let Some((kind, items, source)) = self.list.take() {
-                            self.push_block(IrBlock::List(ListBlock {
-                                kind,
-                                items,
-                                source,
-                            }));
-                        }
+                        self.flush_paragraph();
+                        self.close_open_block(|kind| matches!(kind, OpenBlockKind::List { .. }));
                     }
                     tex_render_model::BlockKind::Environment { name } => {
                         if matches!(name.as_str(), "algorithm" | "algorithm*") {
-                            self.flush_paragraph();
+                            self.flush_open_text();
                             if let Some(position) = self
                                 .layout_container_stack
                                 .iter()
                                 .rposition(|container| container.name == *name)
                             {
+                                self.close_blocks_inside(position, usize::MAX);
                                 while self.layout_container_stack.len() > position + 1 {
                                     let child = self
                                         .layout_container_stack
@@ -526,26 +698,35 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                                     .expect("matching algorithm container");
                                 self.push_block(IrBlock::LayoutContainer(container));
                             }
-                        } else if let Some((open_name, mut content, source)) =
-                            self.environment_content.take()
-                        {
-                            trim_trailing_spaces(&mut content);
-                            self.push_block(IrBlock::Environment(EnvironmentBlock {
-                                name: if open_name == *name {
-                                    open_name
-                                } else {
-                                    name.clone()
-                                },
-                                content,
-                                source,
-                            }));
+                        } else {
+                            self.flush_paragraph();
+                            let closed = self.close_open_block(|kind| {
+                                matches!(
+                                    kind,
+                                    OpenBlockKind::Environment { name: open_name, .. }
+                                        if open_name == name
+                                )
+                            });
+                            if !closed && self.open_environment_is_innermost() {
+                                if let Some(OpenBlock {
+                                    kind:
+                                        OpenBlockKind::Environment {
+                                            name: open_name, ..
+                                        },
+                                    ..
+                                }) = self.open_blocks.last_mut()
+                                {
+                                    open_name.clone_from(name);
+                                }
+                                self.close_innermost_block();
+                            }
                         }
                     }
                     tex_render_model::BlockKind::Figure
                     | tex_render_model::BlockKind::FullWidthFigure
                     | tex_render_model::BlockKind::Table
                     | tex_render_model::BlockKind::FullWidthTable => {
-                        self.flush_paragraph();
+                        self.flush_open_text();
                         let Some((kind, full_width)) = float_kind_and_width(&event.block) else {
                             unreachable!("matched float block kind");
                         };
@@ -554,6 +735,7 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                         }) else {
                             continue;
                         };
+                        self.close_blocks_inside(usize::MAX, position);
                         while self.float_stack.len() > position + 1 {
                             let nested = self.float_stack.pop().expect("nested float");
                             self.float_stack
@@ -567,7 +749,7 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                     }
                 },
                 RenderEvent::BeginLayoutContainer(event) => {
-                    self.flush_paragraph();
+                    self.flush_open_text();
                     self.layout_container_stack.push(LayoutContainerBlock {
                         name: event.name.clone(),
                         width_spec: event.width_spec.clone(),
@@ -579,12 +761,13 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                     });
                 }
                 RenderEvent::EndLayoutContainer(event) => {
-                    self.flush_paragraph();
+                    self.flush_open_text();
                     if let Some(position) = self
                         .layout_container_stack
                         .iter()
                         .rposition(|container| container.name == event.name)
                     {
+                        self.close_blocks_inside(position, usize::MAX);
                         while self.layout_container_stack.len() > position + 1 {
                             let child = self
                                 .layout_container_stack
@@ -604,7 +787,15 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                     }
                 }
                 RenderEvent::Heading(event) => {
-                    self.flush_paragraph();
+                    self.flush_open_text();
+                    if self.open_text().is_some()
+                        && let Some(OpenBlock {
+                            kind: OpenBlockKind::Environment { has_headings, .. },
+                            ..
+                        }) = self.open_blocks.last_mut()
+                    {
+                        *has_headings = true;
+                    }
                     self.push_block(IrBlock::Heading(HeadingBlock {
                         level: event.level,
                         number: event.number.clone(),
@@ -792,13 +983,38 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                     });
                 }
                 RenderEvent::ListItem(event) => {
-                    self.flush_list_item();
-                    if self.list.is_some() {
-                        self.list_item = Some((
-                            Vec::new(),
-                            envelope.meta.source.clone(),
-                            event.marker.clone(),
-                        ));
+                    self.flush_paragraph();
+                    let scope = self.scope();
+                    let Some(position) = self.open_blocks.iter().rposition(|block| {
+                        block.scope == scope && matches!(block.kind, OpenBlockKind::List { .. })
+                    }) else {
+                        continue;
+                    };
+                    self.close_blocks_above(position + 1);
+                    let list = &mut self.open_blocks[position];
+                    list.finish_item();
+                    if let OpenBlockKind::List {
+                        kind,
+                        item,
+                        numbered_items,
+                        ..
+                    } = &mut list.kind
+                    {
+                        // An item with its own label does not step the counter.
+                        let marker = event.marker.clone().unwrap_or_else(|| match kind {
+                            ListKind::Unordered => "-".to_string(),
+                            ListKind::Ordered => {
+                                *numbered_items += 1;
+                                format!("{numbered_items}.")
+                            }
+                            ListKind::Description => String::new(),
+                        });
+                        *item = Some(OpenListItem {
+                            marker,
+                            text: OpenText::default(),
+                            source: envelope.meta.source.clone(),
+                            is_continuation: false,
+                        });
                     }
                 }
                 RenderEvent::InlineMath(event) => {
@@ -812,20 +1028,7 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                     );
                 }
                 RenderEvent::DisplayMath(event) => {
-                    if !self.layout_container_stack.is_empty()
-                        && let Some((name, mut content, source)) = self.environment_content.take()
-                    {
-                        trim_trailing_spaces(&mut content);
-                        if !content.is_empty() {
-                            self.push_block(IrBlock::Environment(EnvironmentBlock {
-                                name: name.clone(),
-                                content,
-                                source: source.clone(),
-                            }));
-                        }
-                        self.environment_content = Some((name, Vec::new(), source));
-                    }
-                    self.flush_paragraph();
+                    self.flush_open_text();
                     self.push_block(IrBlock::DisplayMath(tex_render_model::DisplayMathBlock {
                         raw_source: event.raw_source.clone(),
                         normalized_text: event.normalized_text.clone(),
@@ -852,7 +1055,7 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                     if let Some((items, _)) = &mut self.bibliography_items {
                         items.push(item);
                     } else {
-                        self.flush_paragraph();
+                        self.flush_open_text();
                         self.push_block(IrBlock::Bibliography(BibliographyBlock {
                             items: vec![item],
                             source: envelope.meta.source.clone(),
@@ -867,12 +1070,30 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                         envelope,
                     );
                 }
-                RenderEvent::ParagraphBreak(_) if self.list_item.is_none() => {
-                    self.flush_paragraph();
+                RenderEvent::ParagraphBreak(_) => {
+                    let Some(text) = self.open_text() else {
+                        self.flush_paragraph();
+                        continue;
+                    };
+                    let has_text = !text.content.is_empty();
+                    text.paragraph_break = Some(envelope.meta.source.clone());
+                    if has_text
+                        && matches!(
+                            self.open_blocks.last(),
+                            Some(OpenBlock {
+                                kind: OpenBlockKind::Environment {
+                                    has_headings: true,
+                                    ..
+                                },
+                                ..
+                            })
+                        )
+                    {
+                        self.close_innermost_block();
+                    }
                 }
-                RenderEvent::ParagraphBreak(_) => {}
                 RenderEvent::Table(event) => {
-                    self.flush_paragraph();
+                    self.flush_open_text();
                     let rows = event
                         .rows
                         .iter()
@@ -913,7 +1134,7 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                     }));
                 }
                 RenderEvent::RawFallback(event) => {
-                    self.flush_paragraph();
+                    self.flush_open_text();
                     if matches!(
                         event.environment.as_deref(),
                         Some(
@@ -1156,7 +1377,7 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                     }
                 }
                 RenderEvent::GraphicRef(event) => {
-                    self.flush_paragraph();
+                    self.flush_open_text();
                     let option_requests_full_width =
                         event.options.as_deref().is_some_and(|options| {
                             options.split(',').any(|part| {
@@ -1184,7 +1405,7 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                     });
                 }
                 RenderEvent::IncludePdf(event) => {
-                    self.flush_paragraph();
+                    self.flush_open_text();
                     self.push_block(IrBlock::IncludedPdfPage(GraphicBlock {
                         path: event.path.clone(),
                         options: event.options.clone(),
@@ -1322,7 +1543,7 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                         block.caption = Some(caption_text);
                         block.caption_source = Some(envelope.meta.source.clone());
                     } else {
-                        self.flush_paragraph();
+                        self.flush_open_text();
                         self.push_block(IrBlock::Paragraph(ParagraphBlock {
                             content: vec![InlineNode::Text {
                                 text: caption_text,
@@ -1336,29 +1557,10 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
             }
         }
         self.finish_active_footnote(None);
-        self.flush_paragraph();
-        if let Some((mut content, source)) = self.abstract_content.take() {
-            trim_trailing_spaces(&mut content);
-            self.push_block(IrBlock::Abstract(AbstractBlock { content, source }));
-        }
-        if let Some((name, mut content, source)) = self.environment_content.take() {
-            trim_trailing_spaces(&mut content);
-            self.push_block(IrBlock::Environment(EnvironmentBlock {
-                name,
-                content,
-                source,
-            }));
-        }
+        self.flush_open_text();
+        self.close_blocks_above(0);
         if let Some((items, source)) = self.bibliography_items.take() {
             self.push_block(IrBlock::Bibliography(BibliographyBlock { items, source }));
-        }
-        self.flush_list_item();
-        if let Some((kind, items, source)) = self.list.take() {
-            self.push_block(IrBlock::List(ListBlock {
-                kind,
-                items,
-                source,
-            }));
         }
         while let Some(container) = self.layout_container_stack.pop() {
             self.push_block(IrBlock::LayoutContainer(container));
@@ -1397,43 +1599,8 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
             footnote.content.push(node);
             return;
         }
-        if let Some((content, _)) = &mut self.abstract_content {
-            if matches!(node, InlineNode::Space { .. })
-                && (content.is_empty()
-                    || matches!(
-                        content.last(),
-                        Some(InlineNode::Space { .. } | InlineNode::LineBreak { .. })
-                    ))
-            {
-                return;
-            }
-            content.push(node);
-            return;
-        }
-        if let Some((content, _, _)) = &mut self.list_item {
-            if matches!(node, InlineNode::Space { .. })
-                && (content.is_empty()
-                    || matches!(
-                        content.last(),
-                        Some(InlineNode::Space { .. } | InlineNode::LineBreak { .. })
-                    ))
-            {
-                return;
-            }
-            content.push(node);
-            return;
-        }
-        if let Some((_, content, _)) = &mut self.environment_content {
-            if matches!(node, InlineNode::Space { .. })
-                && (content.is_empty()
-                    || matches!(
-                        content.last(),
-                        Some(InlineNode::Space { .. } | InlineNode::LineBreak { .. })
-                    ))
-            {
-                return;
-            }
-            content.push(node);
+        if let Some(text) = self.open_text() {
+            text.push(node);
             return;
         }
         if matches!(node, InlineNode::Space { .. })
@@ -1486,22 +1653,77 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
         });
     }
 
-    fn flush_list_item(&mut self) {
-        let Some((mut content, source, marker_hint)) = self.list_item.take() else {
-            return;
-        };
-        trim_trailing_spaces(&mut content);
-        if let Some((kind, items, _)) = &mut self.list {
-            let marker = marker_hint.unwrap_or_else(|| match kind {
-                ListKind::Unordered => "-".to_string(),
-                ListKind::Ordered => format!("{}.", items.len() + 1),
-                ListKind::Description => String::new(),
-            });
-            items.push(ListItemIr {
-                marker,
-                content,
-                source,
-            });
+    fn scope(&self) -> (usize, usize) {
+        (self.layout_container_stack.len(), self.float_stack.len())
+    }
+
+    /// The block that takes the text at this point, or `None` for a paragraph.
+    fn open_text(&mut self) -> Option<&mut OpenText> {
+        let scope = self.scope();
+        self.open_blocks
+            .last_mut()
+            .filter(|block| block.scope == scope)?
+            .text_mut()
+    }
+
+    fn open_block(&mut self, kind: OpenBlockKind, source: &SourceProvenance) {
+        self.open_blocks.push(OpenBlock {
+            kind,
+            source: source.clone(),
+            scope: self.scope(),
+            is_split: false,
+        });
+    }
+
+    /// Writes the text that comes before the next block.
+    fn flush_open_text(&mut self) {
+        self.flush_paragraph();
+        if self.open_text().is_some()
+            && let Some(part) = self.open_blocks.last_mut().and_then(OpenBlock::take_part)
+        {
+            self.push_block(part);
+        }
+    }
+
+    fn open_environment_is_innermost(&self) -> bool {
+        self.open_blocks.last().is_some_and(|block| {
+            block.scope == self.scope() && matches!(block.kind, OpenBlockKind::Environment { .. })
+        })
+    }
+
+    fn close_innermost_block(&mut self) {
+        if let Some(last_part) = self.open_blocks.pop().and_then(OpenBlock::into_last_part) {
+            self.push_block(last_part);
+        }
+    }
+
+    fn close_blocks_above(&mut self, count: usize) {
+        while self.open_blocks.len() > count {
+            self.close_innermost_block();
+        }
+    }
+
+    /// Closes the innermost matching block and what is still open inside of it.
+    fn close_open_block(&mut self, matches: impl Fn(&OpenBlockKind) -> bool) -> bool {
+        let scope = self.scope();
+        let position = self
+            .open_blocks
+            .iter()
+            .rposition(|block| block.scope == scope && matches(&block.kind));
+        if let Some(position) = position {
+            self.close_blocks_above(position);
+        }
+        position.is_some()
+    }
+
+    /// Closes the blocks that began inside the container or float at an index.
+    fn close_blocks_inside(&mut self, container_index: usize, float_index: usize) {
+        let position = self
+            .open_blocks
+            .iter()
+            .position(|block| block.scope.0 > container_index || block.scope.1 > float_index);
+        if let Some(position) = position {
+            self.close_blocks_above(position);
         }
     }
 
@@ -1527,18 +1749,19 @@ mod tests {
     use std::collections::BTreeMap;
 
     use tex_render_model::{
-        BeginBlockEvent, BeginFootnoteEvent, BibliographyBlock, BibliographyItemEvent, BlockKind,
-        CaptionEvent, CaptionInlinePlaceholderEvent, CitationLabel, CitationLabelForm,
-        CitationStyleHint, DocumentClassEvent, DocumentLayoutIntent, EndBlockEvent,
-        EndFootnoteEvent, EventBuildContext, EventOrigin, EventProducer, FloatCaptionView,
-        FloatKind, FloatPlacement, FlushTitleBlockEvent, FootnoteCommandKind,
-        GraphicAssetDimensions, GraphicRefEvent, HeadingEvent, InlineCitationEvent,
-        InlineLinkEvent, InlineNode, InlineReferenceEvent, IrBlock, LabelDefinitionEvent,
-        LabelTargetView, MathSourceEvent, MetadataField, PageBreakEvent, PageBreakKind,
-        ParagraphBreakEvent, ParagraphBreakReason, ProvenanceSpan, RawFallbackEvent, RenderEvent,
-        RenderEventEnvelope, RenderEventStream, SemanticConfidence, SetDocumentMetadataEvent,
-        SourceProvenance, SourceSpan, SourceSpanRole, SpaceEvent, SpaceKind, TableCellEvent,
-        TableColumnAlignment, TableColumnSpec, TableEvent, TableRowEvent, TableRuleSpan, TextEvent,
+        BeginBlockEvent, BeginFootnoteEvent, BeginLayoutContainerEvent, BibliographyBlock,
+        BibliographyItemEvent, BlockKind, CaptionEvent, CaptionInlinePlaceholderEvent,
+        CitationLabel, CitationLabelForm, CitationStyleHint, DocumentClassEvent,
+        DocumentLayoutIntent, EndBlockEvent, EndFootnoteEvent, EndLayoutContainerEvent,
+        EventBuildContext, EventOrigin, EventProducer, FloatCaptionView, FloatKind, FloatPlacement,
+        FlushTitleBlockEvent, FootnoteCommandKind, GraphicAssetDimensions, GraphicRefEvent,
+        HeadingEvent, InlineCitationEvent, InlineLinkEvent, InlineNode, InlineReferenceEvent,
+        IrBlock, LabelDefinitionEvent, LabelTargetView, ListItemEvent, ListKind, MathSourceEvent,
+        MetadataField, PageBreakEvent, PageBreakKind, ParagraphBreakEvent, ParagraphBreakReason,
+        ProvenanceSpan, RawFallbackEvent, RenderEvent, RenderEventEnvelope, RenderEventStream,
+        SemanticConfidence, SetDocumentMetadataEvent, SourceProvenance, SourceSpan, SourceSpanRole,
+        SpaceEvent, SpaceKind, TableCellEvent, TableColumnAlignment, TableColumnSpec, TableEvent,
+        TableRowEvent, TableRuleSpan, TextEvent,
     };
 
     use super::build_document_ir;
@@ -2967,5 +3190,231 @@ mod tests {
                     && page_break.kind == PageBreakKind::NewPage
                     && after.content.len() == 1
         ));
+    }
+
+    /// Builds a document from a short notation: `+name` and `-name` begin and
+    /// end a block, `*` is a list item, `*[x]` one with a label, `$x` an
+    /// equation, `#x` a heading, `/` a blank line, and the rest is text.
+    fn outline(script: &str) -> String {
+        let block = |name: &str| match name {
+            "itemize" => BlockKind::List {
+                list_kind: ListKind::Unordered,
+            },
+            "enumerate" => BlockKind::List {
+                list_kind: ListKind::Ordered,
+            },
+            "abstract" => BlockKind::Abstract,
+            "figure" => BlockKind::Figure,
+            name => BlockKind::Environment {
+                name: name.to_string(),
+            },
+        };
+        let mut events = Vec::new();
+        for (index, word) in script.split_whitespace().enumerate() {
+            let source =
+                SourceProvenance::file("main.tex", index as u32 * 10, index as u32 * 10 + 5);
+            let event = match (word.chars().next().expect("word"), &word[1..]) {
+                ('+', "minipage") => RenderEvent::BeginLayoutContainer(BeginLayoutContainerEvent {
+                    name: "minipage".to_string(),
+                    width_spec: r"0.5\textwidth".to_string(),
+                    alignment: None,
+                    height_spec: None,
+                    inner_alignment: None,
+                }),
+                ('-', "minipage") => RenderEvent::EndLayoutContainer(EndLayoutContainerEvent {
+                    name: "minipage".to_string(),
+                }),
+                ('+', name) => RenderEvent::BeginBlock(BeginBlockEvent { block: block(name) }),
+                ('-', name) => RenderEvent::EndBlock(EndBlockEvent { block: block(name) }),
+                ('*', label) => RenderEvent::ListItem(ListItemEvent {
+                    marker: label
+                        .strip_prefix('[')
+                        .and_then(|label| label.strip_suffix(']'))
+                        .map(ToOwned::to_owned),
+                }),
+                ('$', formula) => RenderEvent::DisplayMath(MathSourceEvent {
+                    raw_source: formula.to_string(),
+                    normalized_text: None,
+                }),
+                ('#', text) => RenderEvent::Heading(HeadingEvent {
+                    level: 1,
+                    number: None,
+                    text: text.to_string(),
+                }),
+                ('/', "") => RenderEvent::ParagraphBreak(ParagraphBreakEvent {
+                    reason: ParagraphBreakReason::BlankLine,
+                }),
+                _ => RenderEvent::Text(TextEvent {
+                    text: word.to_string(),
+                }),
+            };
+            let is_text = matches!(event, RenderEvent::Text(_));
+            events.push(synthetic_envelope(
+                events.len() as u64,
+                event,
+                source.clone(),
+            ));
+            if is_text {
+                events.push(synthetic_envelope(
+                    events.len() as u64,
+                    RenderEvent::Space(SpaceEvent {
+                        kind: SpaceKind::Interword,
+                    }),
+                    source,
+                ));
+            }
+        }
+        let document = build_document_ir(
+            &RenderEventStream::new(Some("outline".to_string()), events),
+            &Labels {
+                labels: BTreeMap::new(),
+                targets: BTreeMap::new(),
+            },
+        );
+        describe_blocks(&document.blocks)
+    }
+
+    fn describe_blocks(blocks: &[IrBlock]) -> String {
+        let text = |content: &[InlineNode]| {
+            content
+                .iter()
+                .map(|node| match node {
+                    InlineNode::Text { text, .. } => text.as_str(),
+                    InlineNode::Space { .. } => " ",
+                    InlineNode::LineBreak { .. } => "/",
+                    _ => "?",
+                })
+                .collect::<String>()
+        };
+        blocks
+            .iter()
+            .map(|block| match block {
+                IrBlock::Paragraph(block) => format!("p({})", text(&block.content)),
+                IrBlock::Abstract(block) => format!("abstract({})", text(&block.content)),
+                IrBlock::Heading(block) => format!("#({})", text(&block.content)),
+                IrBlock::Environment(block) => {
+                    format!("{}({})", block.name, text(&block.content))
+                }
+                IrBlock::DisplayMath(block) => format!("${}", block.raw_source),
+                IrBlock::List(block) => format!(
+                    "list({})",
+                    block
+                        .items
+                        .iter()
+                        .map(|item| format!("[{}]{}", item.marker, text(&item.content)))
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                ),
+                IrBlock::LayoutContainer(block) => {
+                    format!("{}{{{}}}", block.name, describe_blocks(&block.children))
+                }
+                IrBlock::Float(block) => {
+                    format!("float{{{}}}", describe_blocks(&block.children))
+                }
+                _ => "?".to_string(),
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    #[test]
+    fn nested_lists_keep_the_items_around_them() {
+        assert_eq!(
+            outline("+itemize * a +itemize * b * c -itemize * d -itemize after"),
+            "list([-]a) list([-]b [-]c) list([-]d) p(after)"
+        );
+        assert_eq!(
+            outline(
+                "+enumerate * a * b +itemize * c +enumerate * d -enumerate tail * e -itemize b2 * f -enumerate"
+            ),
+            "list([1.]a [2.]b) list([-]c) list([1.]d) list([]tail [-]e) list([]b2 [3.]f)"
+        );
+        // Without any text of its own an item is still a line with a label.
+        assert_eq!(
+            outline("+enumerate * +enumerate * a -enumerate * b -enumerate"),
+            "list([1.]) list([1.]a) list([2.]b)"
+        );
+    }
+
+    #[test]
+    fn a_label_of_its_own_does_not_step_the_counter_of_a_list() {
+        assert_eq!(
+            outline("+enumerate * a *[x] b * c -enumerate"),
+            "list([1.]a [x]b [2.]c)"
+        );
+    }
+
+    #[test]
+    fn equations_stay_in_the_text_that_they_interrupt() {
+        assert_eq!(
+            outline("+enumerate * a $x b * c $y -enumerate"),
+            "list([1.]a) $x list([]b [2.]c) $y"
+        );
+        assert_eq!(
+            outline("+theorem a $x b -theorem c"),
+            "theorem(a) $x theorem(b) p(c)"
+        );
+        assert_eq!(outline("+theorem a $x -theorem"), "theorem(a) $x");
+        assert_eq!(
+            outline("+abstract a $x b / c -abstract"),
+            "abstract(a) $x abstract(b/c)"
+        );
+    }
+
+    #[test]
+    fn blocks_inside_of_blocks_keep_the_source_order() {
+        assert_eq!(
+            outline("+quote a +itemize * b -itemize c -quote"),
+            "quote(a) list([-]b) quote(c)"
+        );
+        assert_eq!(
+            outline("+itemize * a +quote b -quote c -itemize"),
+            "list([-]a) quote(b) list([]c)"
+        );
+        assert_eq!(
+            outline("+abstract a +itemize * b -itemize c -abstract"),
+            "abstract(a) list([-]b) abstract(c)"
+        );
+        assert_eq!(
+            outline("+itemize * a +figure +center b -center -figure c -itemize"),
+            "list([-]a) float{center(b)} list([]c)"
+        );
+        assert_eq!(
+            outline("+center a +minipage b +itemize * c -minipage d -center"),
+            "center(a) minipage{p(b) list([-]c)} center(d)"
+        );
+        // An environment around the items is not a list.
+        assert_eq!(
+            outline("+itemize +small * a * b -small -itemize"),
+            "small() list([-]a [-]b)"
+        );
+        // Nothing is lost when the ends are missing.
+        assert_eq!(
+            outline("+quote a +enumerate * b +itemize * c"),
+            "quote(a) list([1.]b) list([-]c)"
+        );
+    }
+
+    #[test]
+    fn paragraph_breaks_separate_the_words_of_open_blocks() {
+        assert_eq!(
+            outline("+itemize * / a / / b / * c / -itemize"),
+            "list([-]a/b [-]c)"
+        );
+        assert_eq!(outline("+quote a / b / -quote"), "quote(a/b)");
+        assert_eq!(outline("+abstract a / b -abstract"), "abstract(a/b)");
+        assert_eq!(outline("+quote a / $x / b -quote"), "quote(a) $x quote(b)");
+    }
+
+    #[test]
+    fn environments_around_sections_hold_paragraphs() {
+        assert_eq!(
+            outline("+appendices #A / a / b / #B c -appendices d"),
+            "#(A) appendices(a) p(b) #(B) p(c) p(d)"
+        );
+        assert_eq!(
+            outline("+appendices a #A b -appendices"),
+            "appendices(a) #(A) appendices(b)"
+        );
     }
 }

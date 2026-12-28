@@ -538,6 +538,60 @@ fn display_math_relations_use_bundled_glyphs_and_stay_extractable() {
 }
 
 #[test]
+fn nested_blocks_reach_the_pages_in_source_order() {
+    let source = r"\documentclass{article}
+\newtheorem{theorem}{Theorem}
+\begin{document}
+\begin{theorem}
+Wa holds, then \[ x = 1 \] and also Wb.
+\end{theorem}
+\begin{enumerate}
+\item Wc with
+\begin{itemize}
+\item Wd
+\item We
+\end{itemize}
+Wf goes on.
+
+Wg is a second paragraph.
+\item Wh with \begin{equation} y = 2 \end{equation} and Wi.
+\end{enumerate}
+\begin{quote}
+Wj.
+
+Wk.
+\end{quote}
+\end{document}
+";
+    let capture = capture_internal_render_ir("main.tex", source, &SemanticAux::default());
+    let words = [
+        "Wa", "x", "1", "Wb", "1.", "Wc", "Wd", "We", "Wf", "Wg", "2.", "Wh", "y", "2", "Wi", "Wj",
+        "Wk",
+    ];
+    for text in [
+        capture.document_ir.extracted_text(),
+        all_display_list_text(&capture),
+    ] {
+        let mut position = 0;
+        for word in words {
+            let found = text[position..]
+                .find(word)
+                .unwrap_or_else(|| panic!("no {word} after byte {position} of {text:?}"));
+            position += found + word.len();
+        }
+        for word in words.iter().filter(|word| word.starts_with('W')) {
+            assert_eq!(text.matches(word).count(), 1, "{word} in {text:?}");
+        }
+        for glued in ["on.Wg", "Wj.Wk"] {
+            assert!(
+                !capture.document_ir.extracted_text().contains(glued),
+                "{glued}"
+            );
+        }
+    }
+}
+
+#[test]
 fn compact_title_ir_preserves_emit_and_metadata_provenance() {
     let capture = capture_internal_render_ir("main.tex", COMPACT_SOURCE, &SemanticAux::default());
     let title = capture

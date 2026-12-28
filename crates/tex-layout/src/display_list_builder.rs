@@ -1752,7 +1752,14 @@ fn layout_column_run(
                 } else {
                     0.0
                 };
-                logical_items.push(LogicalItem::Text(LogicalTextRun {
+                // The text after an equation in the abstract has no new heading.
+                let is_continuation = blocks[..block_index].iter().any(|previous| {
+                    matches!(
+                        previous,
+                        IrBlock::Abstract(previous) if previous.source == block.source
+                    )
+                });
+                let abstract_heading = LogicalItem::Text(LogicalTextRun {
                     segments: vec![LogicalTextSegment {
                         text: "Abstract".to_string(),
                         source: block.source.clone(),
@@ -1772,7 +1779,10 @@ fn layout_column_run(
                     right_indent_pt: 0.0,
                     preserve_leading_whitespace: false,
                     full_width: false,
-                }));
+                });
+                if !is_continuation {
+                    logical_items.push(abstract_heading);
+                }
                 logical_items.push(LogicalItem::Text(LogicalTextRun {
                     segments: inline_segments(&block.content),
                     source: block.source.clone(),
@@ -1782,8 +1792,11 @@ fn layout_column_run(
                     gap_after_pt: options
                         .abstract_gap_after_pt
                         .unwrap_or(options.block_gap_pt),
-                    first_line_indent_pt: options.abstract_indent_pt
-                        + options.abstract_first_line_indent_pt,
+                    first_line_indent_pt: if is_continuation {
+                        options.abstract_indent_pt
+                    } else {
+                        options.abstract_indent_pt + options.abstract_first_line_indent_pt
+                    },
                     continuation_indent_pt: options.abstract_indent_pt,
                     right_indent_pt: options.abstract_indent_pt,
                     preserve_leading_whitespace: false,
@@ -2029,10 +2042,17 @@ fn layout_column_run(
                     } else {
                         (0.0, 0.0, " ")
                     };
-                if list_gap_before_pt > 0.0 {
+                // The first item can be the rest of one that has another block,
+                // such as an equation, inside of it.
+                let continues_item = block
+                    .items
+                    .first()
+                    .is_some_and(|item| item.marker.is_empty());
+                if list_gap_before_pt > 0.0 && !continues_item {
                     logical_items.push(LogicalItem::VerticalGap(list_gap_before_pt));
                 }
                 for (index, item) in block.items.iter().enumerate() {
+                    let is_continuation = continues_item && index == 0;
                     let marker_text = if uses_standard_list_metrics {
                         item.marker.clone()
                     } else {
@@ -2043,16 +2063,19 @@ fn layout_column_run(
                         &body_font,
                         options.body_font_size_pt,
                     );
-                    let mut segments = vec![LogicalTextSegment {
-                        text: marker_text,
-                        source: item.source.clone(),
-                        link_target: None,
-                        table_rule: false,
-                        table_rule_trim_start_pt: None,
-                        table_rule_trim_end_pt: None,
-                        table_vertical_rule_offsets: Vec::new(),
-                    }];
-                    if uses_standard_list_metrics {
+                    let mut segments = Vec::new();
+                    if !is_continuation {
+                        segments.push(LogicalTextSegment {
+                            text: marker_text,
+                            source: item.source.clone(),
+                            link_target: None,
+                            table_rule: false,
+                            table_rule_trim_start_pt: None,
+                            table_rule_trim_end_pt: None,
+                            table_vertical_rule_offsets: Vec::new(),
+                        });
+                    }
+                    if uses_standard_list_metrics && !is_continuation {
                         segments.push(LogicalTextSegment {
                             text: label_separator.to_string(),
                             source: item.source.clone(),
@@ -2077,7 +2100,9 @@ fn layout_column_run(
                         } else {
                             0.0
                         },
-                        first_line_indent_pt: if uses_standard_list_metrics {
+                        first_line_indent_pt: if is_continuation {
+                            options.list_continuation_indent_pt
+                        } else if uses_standard_list_metrics {
                             (options.list_continuation_indent_pt - marker_advance_pt).max(0.0)
                         } else {
                             0.0
@@ -13215,6 +13240,75 @@ mod tests {
             continuation.map(|run| run.origin.x),
             Some(options.margin_left_pt + options.list_continuation_indent_pt)
         );
+    }
+
+    #[test]
+    fn text_after_a_block_in_an_item_or_abstract_goes_on_without_a_label() {
+        let source = SourceProvenance::file("main.tex", 0, 16);
+        let text = |text: &str| {
+            vec![InlineNode::Text {
+                text: text.to_string(),
+                source: source.clone(),
+            }]
+        };
+        let abstract_block = |content: &str| {
+            IrBlock::Abstract(AbstractBlock {
+                content: text(content),
+                source: source.clone(),
+            })
+        };
+        let list = |marker: &str, content: &str| {
+            IrBlock::List(ListBlock {
+                kind: ListKind::Ordered,
+                items: vec![ListItemIr {
+                    marker: marker.to_string(),
+                    content: text(content),
+                    source: source.clone(),
+                }],
+                source: source.clone(),
+            })
+        };
+        for class in ["article", "unknown"] {
+            let document = DocumentIr::with_document_class_and_labels(
+                vec![
+                    abstract_block("alpha"),
+                    list("1.", "beta"),
+                    list("", "gamma"),
+                    abstract_block("delta"),
+                ],
+                Some(DocumentClassIr {
+                    name: class.to_string(),
+                    options: vec!["10pt".to_string(), "letterpaper".to_string()],
+                    source: source.clone(),
+                }),
+                Vec::new(),
+            );
+            let options = PageDisplayListOptions::for_document_ir(&document);
+            let display_lists = build_page_display_lists(&document, options.clone());
+            let runs = display_lists[0]
+                .ops
+                .iter()
+                .filter_map(|op| match op {
+                    DrawOp::TextRun(run) => Some(run),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(
+                runs.iter().filter(|run| run.text == "Abstract").count(),
+                1,
+                "{class}"
+            );
+            let x = |text: &str| {
+                runs.iter()
+                    .find(|run| run.text == text)
+                    .unwrap_or_else(|| panic!("no {text} for {class}"))
+                    .origin
+                    .x
+                    - options.margin_left_pt
+            };
+            assert!((x("gamma") - options.list_continuation_indent_pt).abs() < 0.05);
+            assert!((x("delta") - options.abstract_indent_pt).abs() < 0.05);
+        }
     }
 
     #[test]
