@@ -314,6 +314,12 @@ pub struct Config {
     pub eight_bit: bool,
     /// Stop after this many `\shipout`s without an end (0: no limit).
     pub max_pages: i32,
+    /// Set `stop_requested` after each page, so that the caller can take a snapshot.
+    pub stop_after_pages: bool,
+    /// Set `stop_requested` after this many commands (0: never).
+    pub stop_after_commands: u32,
+    /// Do not write the PDF file at the end; `Engine::write_pdf_file` does it.
+    pub defer_pdf: bool,
 }
 
 impl Default for Config {
@@ -331,6 +337,9 @@ impl Default for Config {
             shell_escape: 0,
             eight_bit: true,
             max_pages: 0,
+            stop_after_pages: false,
+            stop_after_commands: 0,
+            defer_pdf: false,
         }
     }
 }

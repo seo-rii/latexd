@@ -59,6 +59,8 @@ pub struct InFile {
     pub pos: usize,
     /// Origin of the first byte, 0 when the position is not tracked.
     pub org_base: u32,
+    /// Index in `Engine::reads`, `None` for a file that this job wrote.
+    pub record: Option<usize>,
 }
 
 /// A file opened by `\openout`.
@@ -76,4 +78,23 @@ pub struct ReadRecord {
     pub kind: FileKind,
     /// The contents, or `None` when the file was not found.
     pub data: Option<Arc<[u8]>>,
+    /// Bytes that had an influence on the job; `usize::MAX` if its end had one.
+    pub consumed: usize,
+}
+
+impl ReadRecord {
+    /// True if a job that got `now` instead would have done the same so far.
+    pub fn is_still_valid(&self, now: Option<&Arc<[u8]>>) -> bool {
+        match (&self.data, now) {
+            (None, None) => true,
+            (Some(old), Some(new)) => {
+                Arc::ptr_eq(old, new)
+                    || match old.get(..self.consumed) {
+                        Some(seen) => new.starts_with(seen),
+                        None => old == new,
+                    }
+            }
+            _ => false,
+        }
+    }
 }

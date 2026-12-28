@@ -64,6 +64,7 @@ mod prefixed;
 mod primitives;
 mod print;
 mod scan;
+pub mod session;
 pub mod ship;
 mod strings;
 mod toklist;

@@ -109,6 +109,10 @@ impl Engine {
     pub(crate) fn poll(&mut self) -> R {
         self.check_memory()?;
         self.poll_count = self.poll_count.wrapping_add(1);
+        let interval = self.config.stop_after_commands;
+        if interval > 0 && self.poll_count % interval == 0 {
+            self.stop_requested = true;
+        }
         if self.poll_count & 0xFF == 0
             && let Some(host) = &mut self.host.0
             && host.cancelled()

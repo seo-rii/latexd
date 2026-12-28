@@ -3,6 +3,7 @@
 //! A snapshot may be taken between two commands of the main control loop. It
 //! shares every unchanged table page with the previous one.
 
+use crate::host::ReadRecord;
 use crate::paged::{Paged, PagedImage};
 use crate::state::*;
 
@@ -30,6 +31,13 @@ struct Tables {
     str_pool: Paged<u8>,
     str_start: Paged<i32>,
     font_info: Paged<Word>,
+}
+
+impl Snapshot {
+    /// What the job had read at that time.
+    pub fn reads(&self) -> &[ReadRecord] {
+        &self.rest.reads
+    }
 }
 
 impl Engine {

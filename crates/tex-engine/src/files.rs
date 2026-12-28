@@ -40,7 +40,19 @@ impl Engine {
     /// the host. Every request to the host is recorded in `reads`.
     pub fn open_in(&mut self, kind: FileKind) -> Option<InFile> {
         let name = self.name_of_file.clone();
+        let own = self.own_file(&name).is_some();
         let HostFile { path, data } = self.host_file(&name, kind)?;
+        let record = if own {
+            None
+        } else {
+            self.reads.len().checked_sub(1)
+        };
+        if let Some(record) = record
+            && matches!(kind, FileKind::Tex)
+        {
+            // `input_ln` counts from here on.
+            self.reads[record].consumed = 0;
+        }
         let org_base = if kind == FileKind::Tex {
             self.origins.open(&path, data.len())
         } else {
@@ -51,6 +63,7 @@ impl Engine {
             data,
             pos: 0,
             org_base,
+            record,
         })
     }
 
@@ -65,6 +78,7 @@ impl Engine {
             name: name.to_owned(),
             kind,
             data: file.as_ref().map(|file| file.data.clone()),
+            consumed: usize::MAX,
         });
         file
     }
@@ -104,7 +118,11 @@ impl Engine {
         }
         let data = file.data.clone();
         let rest = &data[start..];
+        let record = file.record.and_then(|record| self.reads.get_mut(record));
         if rest.is_empty() {
+            if let Some(record) = record {
+                record.consumed = usize::MAX;
+            }
             return false;
         }
         let length = rest
@@ -117,6 +135,13 @@ impl Engine {
             [] => 0,
         };
         file.pos = start + length + line_end;
+        if let Some(record) = record {
+            // Text after the last line would become a part of it. A line that ends
+            // with a carriage return could get a line feed.
+            let open_end = line_end == 0 || (rest[length..] == *b"\r");
+            let seen = if open_end { usize::MAX } else { file.pos };
+            record.consumed = record.consumed.max(seen);
+        }
         self.put_line(&rest[..length]);
         true
     }

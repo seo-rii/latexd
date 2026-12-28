@@ -143,6 +143,9 @@ impl Engine {
         let number = self.ship.total_pages;
         self.pdf.page_object(number);
         self.pdf.pages.push(Arc::new(page));
+        if self.config.stop_after_pages {
+            self.stop_requested = true;
+        }
 
         let mut next = 0;
         while let Some(&object) = self.pdf.waiting_forms.get(next) {
@@ -587,8 +590,8 @@ impl Engine {
 
     // --- the end of the job -------------------------------------------------------
 
-    /// Writes the PDF file and returns its length.
-    fn finish_pdf(&mut self) -> usize {
+    /// Writes the PDF file with all pages so far and returns its length.
+    pub fn write_pdf_file(&mut self) -> usize {
         let fonts: Vec<EngineFont> = (0..=self.font_ptr)
             .map(|f| {
                 let font = self.fnt(f);
@@ -665,7 +668,11 @@ impl Engine {
             self.print_nl("No pages of output.");
             return;
         }
-        let length = self.finish_pdf();
+        let length = if self.config.defer_pdf {
+            0
+        } else {
+            self.write_pdf_file()
+        };
         self.print_nl("Output written on ");
         self.slow_print(self.output_file_name);
         self.print_s(" (");
