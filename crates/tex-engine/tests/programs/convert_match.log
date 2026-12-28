@@ -1,0 +1,67 @@
+(./convert_match.tex
+[-1->|-1->|-1->|-1->|-1->|-1->|-1->]
+! You can't use `macro parameter character #' in horizontal mode.
+l.9 {\catcode`\\=12 \catcode`\#
+                               =12
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+[a, bab: 1 1->a|-1->|-1->|-1->|-1->|-1->|-1->]
+[a|ab|abc, xabcd: 1 1->abc|-1->|-1->|-1->|-1->|-1->|-1->]
+[(a|ab)(c|bcd)(d*), abcd: 1 0->abcd|0->a|1->bcd|4->|-1->|-1->|-1->]
+[^(.*)[.]([a-z]*)$, file.name.tex: 1 0->file.name.tex|0->file.name|10->tex|-1->
+|-1->|-1->|-1->]
+[([0-9]+)([[:alpha:]]*), ab 12pt: 1 3->12pt|3->12|5->pt|-1->|-1->|-1->|-1->]
+[(a)|(b), b: 1 0->b|-1->|0->b|-1->|-1->|-1->|-1->]
+[((a)|b)*, ab: 1 0->ab|1->b|0->a|-1->|-1->|-1->|-1->]
+[(x)(x)(x)(x)(x)(x)(x)(x)(x)(x)(x), xxxxxxxxxxx: 1 0->xxxxxxxxxxx|0->x|1->x|2->
+x|8->x|-1->|-1->]
+[, : 1 0->|-1->|-1->|-1->|-1->|-1->|-1->]
+[, abc: 1 0->|-1->|-1->|-1->|-1->|-1->|-1->]
+[x, abc: 0 -1->|-1->|-1->|-1->|-1->|-1->|-1->]
+[a{2,3}, caaaab: 1 1->aaa|-1->|-1->|-1->|-1->|-1->|-1->]
+[\.\*\\, a.*\: 1 1->.*\|-1->|-1->|-1->|-1->|-1->|-1->]
+[(.)\1, hello: 1 2->ll|2->l|-1->|-1->|-1->|-1->|-1->]
+[[]-]+, a]-]b: 1 1->]-]|-1->|-1->|-1->|-1->|-1->|-1->]
+[[^a-c]+, abcdefabc: 1 3->def|-1->|-1->|-1->|-1->|-1->|-1->]
+[[[:space:][:digit:]]+, ab 1 2 cd: 1 2-> 1 2 |-1->|-1->|-1->|-1->|-1->|-1->]
+[\<[[:upper:]]\w*\>, the Name of: 1 4->Name|-1->|-1->|-1->|-1->|-1->|-1->]
+[a+?, baaa: 1 0->|-1->|-1->|-1->|-1->|-1->|-1->]
+pdfTeX warning: pdftex: \pdfmatch: Unmatched ( or \(
+[(, a: -1 0->|-1->|-1->|-1->|-1->|-1->|-1->]
+[0->|-1->|-1->|-1->|-1->|-1->|-1->]
+[a**, a: 1 0->a|-1->|-1->|-1->|-1->|-1->|-1->]
+pdfTeX warning: pdftex: \pdfmatch: Invalid preceding regular expression
+[*a, a: -1 0->a|-1->|-1->|-1->|-1->|-1->|-1->]
+pdfTeX warning: pdftex: \pdfmatch: Invalid content of \{\}
+[a{3,2}, a: -1 0->a|-1->|-1->|-1->|-1->|-1->|-1->]
+pdfTeX warning: pdftex: \pdfmatch: Invalid character class name
+pdfTeX warning: pdftex: \pdfmatch: Invalid range end
+pdfTeX warning: pdftex: \pdfmatch: Unmatched [, [^, [:, [., or [=
+pdfTeX warning: pdftex: \pdfmatch: Trailing backslash
+pdfTeX warning: pdftex: \pdfmatch: Invalid back reference
+pdfTeX warning: pdftex: \pdfmatch: Invalid collation character
+pdfTeX warning: pdftex: \pdfmatch: Regular expression too big
+pdfTeX warning: pdftex: \pdfmatch: Invalid character class name
+pdfTeX warning: pdftex: \pdfmatch: Invalid range end
+pdfTeX warning: pdftex: \pdfmatch: Unmatched [, [^, [:, [., or [=
+pdfTeX warning: pdftex: \pdfmatch: Trailing backslash
+pdfTeX warning: pdftex: \pdfmatch: Invalid back reference
+pdfTeX warning: pdftex: \pdfmatch: Invalid collation character
+pdfTeX warning: pdftex: \pdfmatch: Regular expression too big
+pdfTeX warning: pdftex: \pdfmatch: Invalid content of \{\}
+[a{1}{a} \immediate \write -1{[[[:foo:]], a: -1 0->a|-1->|-1->|-1->|-1->|-1->|-
+1->]} \immediate \write -1{[[b-a], a: -1 0->a|-1->|-1->|-1->|-1->|-1->|-1->]} \
+immediate \write -1{[[a, a: -1 0->a|-1->|-1->|-1->|-1->|-1->|-1->]} \immediate
+\write -1{[a\, a: -1 0->a|-1->|-1->|-1->|-1->|-1->|-1->]} \immediate \write -1{
+[(a)\2, a: -1 0->a|-1->|-1->|-1->|-1->|-1->|-1->]} \immediate \write -1{[[[.ab.
+]], a: -1 0->a|-1->|-1->|-1->|-1->|-1->|-1->]} \immediate \write -1{[a{40000},
+a: -1 0->a|-1->|-1->|-1->|-1->|-1->|-1->]} \immediate \write -1{[0->a|-1->|-1->
+|-1->|-1->|-1->|-1->]} , \: -1 0->a|-1->|-1->|-1->|-1->|-1->|-1->]
+)
+! Emergency stop.
+<*> convert_match.tex
+*** (job aborted, no legal \end found)
+No pages of output.
+MD5 of the DVI file: none

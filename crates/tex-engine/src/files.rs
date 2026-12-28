@@ -85,7 +85,7 @@ impl Engine {
 
     /// The contents of a file of this job. For a file that is still open, these
     /// are the bytes written so far.
-    fn own_file(&self, name: &str) -> Option<Arc<[u8]>> {
+    pub(crate) fn own_file(&self, name: &str) -> Option<Arc<[u8]>> {
         self.write_file
             .iter()
             .flatten()

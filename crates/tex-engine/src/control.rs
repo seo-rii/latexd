@@ -3,6 +3,7 @@
 //! character, ligature and kern nodes is here as well.
 
 use crate::constants::*;
+use crate::extcodes::QUIT_VMODE_CODE;
 use crate::state::*;
 
 /// Where `main_control` continues after a command.
@@ -577,6 +578,7 @@ impl Engine {
                 self.new_graf(true)?;
             }
             // 1092
+            (HMODE | MMODE, START_PAR) if self.cur_chr == QUIT_VMODE_CODE => {}
             (HMODE | MMODE, START_PAR) => self.indent_in_hmode(),
             // 1094
             (VMODE, PAR_END) => {

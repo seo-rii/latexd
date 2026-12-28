@@ -180,6 +180,7 @@ pub const PDF_INTERWORD_SPACE_OFF_NODE: i32 = 44;
 pub const PDF_FAKE_SPACE_NODE: i32 = 45;
 pub const PDF_RUNNING_LINK_OFF_NODE: i32 = 46;
 pub const PDF_RUNNING_LINK_ON_NODE: i32 = 47;
+pub const PDF_SPACE_FONT_CODE: i32 = 48;
 
 /// Name, command code, modifier.
 pub type Primitive = (&'static str, i32, i32);
@@ -645,6 +646,7 @@ pub static EXT_PRIMITIVES: &[Primitive] = &[
         PDF_INTERWORD_SPACE_OFF_NODE,
     ),
     ("pdffakespace", EXTENSION, PDF_FAKE_SPACE_NODE),
+    ("pdfspacefont", EXTENSION, PDF_SPACE_FONT_CODE),
 ];
 
 /// The name of an extension with these codes.

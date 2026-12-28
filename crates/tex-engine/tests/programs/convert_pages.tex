@@ -1,0 +1,39 @@
+% Fonts, boxes, insertions, pages and color stacks as pdfTeX tells about them.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7
+\def\w#1{\immediate\write-1{[#1]}}
+\font\tenrm=cmr10 \font\big=cmr10 at 12pt \font\bigger=cmr10 scaled 2000 \font\seven=cmr7 \font\sy=cmsy10
+\textfont2=\sy \scriptfont2=\seven
+\w{\pdffontsize\tenrm|\pdffontsize\big|\pdffontsize\bigger|\pdffontsize\seven|\pdffontsize\textfont2|\pdffontsize\scriptfont2}
+\tenrm\w{\pdffontsize\font|\pdffontsize\font}
+\count1=4 \w{\pdfpageref1|\pdfpageref3|\pdfpageref1|\pdfpageref\count1 9|\pdfpageref3}
+\w{\pdfcolorstackinit{}|\pdfcolorstackinit page{0 g}|\pdfcolorstackinit direct{1 g}|\pdfcolorstackinit page direct{\relax#}}
+\w{\pdfcolorstackinit direct page{}{}}
+{\edef\a{\pdfcolorstackinit{}}\show\a}\w{\pdfcolorstackinit{}}
+\hsize=100pt \vsize=80pt \topskip=10pt \maxdepth=2pt \parindent=0pt \hbadness=10000 \vbadness=10000
+\leftskip=1pt \rightskip=2pt \parfillskip=0pt plus1fil \baselineskip=12pt
+\setbox1\vbox{a b c d e f g h i j k l m n o p q r s t u v w x y z\par
+  \setbox3\lastbox \unskip \unpenalty \setbox2\lastbox \global\setbox2\box2 \global\setbox3\box3 }
+\w{\leftmarginkern2|\rightmarginkern2|\leftmarginkern3|\rightmarginkern3}
+\setbox1\hbox{}\w{\leftmarginkern1|\rightmarginkern1}
+\setbox1\hbox{\kern1pt}\w{\leftmarginkern1|\rightmarginkern1}
+\setbox1\hbox{a\hskip2pt}\w{\leftmarginkern1|\rightmarginkern1}
+\setbox0\hbox{}\w{\leftmarginkern-1|\rightmarginkern32768}
+\count253=1000 \dimen253=30pt \skip253=3pt \count252=500 \dimen252=100pt \skip252=0pt
+\def\b#1#2{\hbox{\vrule height#1 depth#2 width1pt}}
+\def\i#1{\w{#1 \pdfinsertht253|\pdfinsertht252|\pdfinsertht0|\pdfinsertht254}}
+\output={\i{output}\w{\the\ht253|\the\ht252|\the\insertpenalties}\shipout\box255
+  \shipout\box252 \shipout\box253 \i{shipped}}
+\i a \b{10pt}{0pt}\insert253{\b{5pt}{3pt}}\penalty0
+\i b \insert252{\b{5pt}{3pt}\b{6pt}{1pt}}\penalty0
+\i c \insert253{\b{5pt}{3pt}\b{6pt}{1pt}\b{9pt}{2pt}\b{9pt}{1.5pt}}\penalty0
+\i d \insert253{\b{5pt}{3pt}}\insert252{\b{50pt}{3pt}\b{6pt}{1pt}\b{50pt}{1pt}\b{7pt}{0pt}}\penalty0
+\i e \b{50pt}{0pt}\penalty0\b{50pt}{0pt}\i f \penalty-10000
+\i g \setbox2\vbox{\insert253{\b{4pt}{1pt}}\i h}
+\setbox253\vbox{\b{11pt}{1pt}}\i i \insert253{\b{4pt}{1pt}}\penalty0
+\i j \dimen1=\pdfinsertht253 \showthe\dimen1
+\w{\pdfinsertht-1|\pdfinsertht32768 }
+\show\pdffontsize \show\pdfinsertht \show\leftmarginkern \show\rightmarginkern
+\show\pdfpageref \show\pdfcolorstackinit \show\pdffontname \show\pdffontobjnum
+\show\pdfxformname \show\pdfximagebbox
+\pdfcolorstackinit {no end
+\end

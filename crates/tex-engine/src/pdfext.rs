@@ -10,6 +10,7 @@ use crate::extcodes::*;
 use crate::host::FileKind;
 use crate::pdf::image::{ImageInfo, ImageKind, PageBox};
 use crate::pdf::page::{Bytes, DestId, DestKind, LiteralMode};
+use crate::pdfconv::big_points;
 use crate::pdfstate::*;
 use crate::state::*;
 
@@ -18,8 +19,7 @@ use crate::state::*;
 pub const PDF_NODE_SIZE: i32 = 5;
 const SPEC_OFFSET: i32 = 4;
 
-/// 1 bp * 100 and 1 inch * 100 in scaled points.
-const HUNDRED_BP: f64 = 6_578_176.0;
+/// 1 inch * 100 in scaled points.
 const HUNDRED_INCHES: f64 = 473_628_672.0;
 
 /// True for the whatsit subtypes that are laid out by this module.
@@ -454,6 +454,9 @@ impl Engine {
     }
 
     pub(crate) fn finish_immediate_object(&mut self, code: i32) -> R {
+        self.begin_pdf_file()?;
+        self.check_draft_mode()?;
+        self.check_pdf_version()?;
         let object = match code {
             PDF_OBJ_CODE => self.pdf.last_obj,
             PDF_XFORM_CODE => self.pdf.last_xform,
@@ -536,6 +539,7 @@ impl Engine {
     }
 
     fn scan_image(&mut self) -> R {
+        self.begin_pdf_file()?;
         let rule = self.scan_rule_size()?;
         let attr = self.scan_text_after("attr")?;
         let mut page = 1;
@@ -616,8 +620,7 @@ impl Engine {
     /// The size of an image without a rule specification.
     fn natural_size(&self, info: &ImageInfo) -> (Scaled, Scaled) {
         if info.kind == ImageKind::Pdf {
-            let scale = |value: f64| to_scaled(value * HUNDRED_BP / 100.0);
-            return (scale(info.width), scale(info.height));
+            return (big_points(info.width), big_points(info.height));
         }
         let default = match self.int_par(PDF_IMAGE_RESOLUTION_CODE).clamp(0, 65535) {
             0 => 72,

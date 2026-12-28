@@ -217,6 +217,9 @@ impl Engine {
         for k in DIMEN_BASE..=EQTB_SIZE {
             self.set_equiv(k, 0);
         }
+        if self.config.extended {
+            self.set_initial_pdf_parameters();
+        }
         // 258: the hash table is empty already.
         self.set_eq_type(FROZEN_DONT_EXPAND, DONT_EXPAND);
         // 552
@@ -346,6 +349,7 @@ impl Engine {
             self.cur_input.limit -= 1;
         }
         self.fix_date_and_time();
+        self.initial_random_seed();
         // 75
         self.selector = if self.interaction == BATCH_MODE {
             NO_PRINT

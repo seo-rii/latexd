@@ -182,6 +182,14 @@ pub struct RuleSize {
     pub depth: i32,
 }
 
+/// Parameters that may not change after the first bytes of a PDF file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FileSetup {
+    pub major_version: i32,
+    pub minor_version: i32,
+    pub draft_mode: i32,
+}
+
 /// Variables that only the extensions use.
 #[derive(Debug, Clone)]
 pub struct PdfState {
@@ -213,6 +221,8 @@ pub struct PdfState {
 
     /// The value of `\pdfoutput` at the first page, which then holds for all.
     pub fixed_output: Option<bool>,
+    /// Parameters that the start of the PDF file fixed.
+    pub file_setup: Option<FileSetup>,
     /// The page or form that is being shipped, if the output is not DVI.
     pub page: Page,
     pub shipping: bool,
@@ -244,6 +254,8 @@ pub struct PdfState {
     pub match_subject: Bytes,
     pub match_ranges: Vec<Option<(usize, usize)>>,
     pub random: crate::random::Random,
+    /// Name of the font that `\pdfspacefont` chose, empty for the usual one.
+    pub space_font: Bytes,
 }
 
 impl Default for PdfState {
@@ -277,6 +289,7 @@ impl Default for PdfState {
             last_y_pos: 0,
             retval: 0,
             fixed_output: None,
+            file_setup: None,
             page: Page::default(),
             shipping: false,
             place: PagePlace::default(),
@@ -300,6 +313,7 @@ impl Default for PdfState {
             match_subject: Arc::from([]),
             match_ranges: Vec::new(),
             random: crate::random::Random::default(),
+            space_font: Arc::from([]),
         }
     }
 }

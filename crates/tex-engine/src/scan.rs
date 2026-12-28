@@ -2,6 +2,7 @@
 //! rule sizes and the internal quantities behind `\the`.
 
 use crate::constants::*;
+use crate::extcodes::*;
 use crate::state::*;
 
 const PLUS_TOKEN: i32 = OTHER_TOKEN + b'+' as i32;
@@ -96,6 +97,9 @@ impl Engine {
     pub fn scan_something_internal(&mut self, level: i32, negative: bool) -> R {
         let mut m = self.cur_chr;
         match self.cur_cmd {
+            LAST_ITEM if (PDFTEX_VERSION_CODE..=PDF_LAST_LINK_CODE).contains(&m) => {
+                self.scanned_result(self.pdf_quantity(m), INT_VAL);
+            }
             DEF_CODE => {
                 // 414
                 self.scan_char_num()?;

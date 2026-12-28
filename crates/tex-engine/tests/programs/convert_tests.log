@@ -1,0 +1,253 @@
+(./convert_tests.tex
+[1=1: true]
+[-1=1: true]
+[1=-1: true]
+[-1=-1: true]
+[-5>4: true]
+[4<-5: true]
+[-5<4: false]
+[0=-0: true]
+[-2147483647>2147483646: true]
+[-2147483647=2147483647: true]
+[1pt=-1pt: true]
+[-5pt>4pt: true]
+[-5pt<4pt: false]
+[-0pt=0pt: true]
+[-16383.99999pt>1in: true]
+[-1sp<0sp: false]
+[-1truein=72.27pt: false]
+[\skip 1>2pt: true]
+[2pt<\skip 1: true]
+[\count 1sp=3sp: true]
+[\count 1=3: true]
+[\count 2>5: false]
+{vertical mode: \tracingonline}
+{\ifpdfabsnum}
+! Missing = inserted for \ifpdfabsnum.
+<to be read again>
+                   1
+l.11 \ifpdfabsnum 1 1
+                     \fi \ifpdfabsdim 1pt 1pt\else\fi
+I was expecting to see `<', `=', or `>'. Didn't.
+{\fi}
+{true}
+{\relax}
+{\fi}
+{\ifpdfabsdim}
+! Missing = inserted for \ifpdfabsdim.
+<to be read again>
+                   1
+l.11 \ifpdfabsnum 1 1\fi \ifpdfabsdim 1pt 1
+                                           pt\else\fi
+I was expecting to see `<', `=', or `>'. Didn't.
+{\else}
+{true}
+{\relax}
+{\else}
+{\ifpdfabsnum}
+! Missing number, treated as zero.
+<to be read again>
+                   x
+l.12 \ifpdfabsnum x
+                   \else\fi
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+! Missing = inserted for \ifpdfabsnum.
+<to be read again>
+                   x
+l.12 \ifpdfabsnum x
+                   \else\fi
+I was expecting to see `<', `=', or `>'. Didn't.
+! Missing number, treated as zero.
+<to be read again>
+                   x
+l.12 \ifpdfabsnum x
+                   \else\fi
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+{true}
+{the letter x}
+{horizontal mode: the letter x}
+{\else}
+{\show}
+> \ifpdfabsnum=\ifpdfabsnum.
+l.13 \show\ifpdfabsnum
+                       \show\ifpdfabsdim
+{\show}
+> \ifpdfabsdim=\ifpdfabsdim.
+l.13 \show\ifpdfabsnum \show\ifpdfabsdim
+{\ifpdfabsnum}
+{false}
+{\fi}
+{\tracingcommands}
+{\quitvmode}
+{\showlists}
+### horizontal mode entered at line 12 (language0:hyphenmin1,1)
+\hbox(0.0+0.0)x0.0
+\glue 3.33333 plus 1.66666 minus 1.11111
+spacefactor 1000
+### vertical mode entered at line 0
+prevdepth ignored
+! OK.
+l.20 \quitvmode\showlists
+                          a\quitvmode b\par
+{the letter a}
+{\quitvmode}
+{the letter b}
+{\par}
+{vertical mode: \setbox}
+{internal vertical mode: \quitvmode}
+{horizontal mode: \immediate}
+[everypar]
+{\quitvmode}
+{\indent}
+{the letter a}
+{\par}
+{internal vertical mode: \quitvmode}
+{horizontal mode: \immediate}
+[everypar]
+{end-group character }}
+{vertical mode: \showbox}
+> \box1=
+\vbox(16.30554+0.0)x40.0
+.\hbox(4.30554+0.0)x40.0, glue set 20.99998fil
+..\hbox(0.0+0.0)x7.0
+..\hbox(0.0+0.0)x7.0
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\glue(\parskip) 0.0
+.\glue(\baselineskip) 12.0
+.\hbox(0.0+0.0)x40.0, glue set 33.0fil
+..\hbox(0.0+0.0)x7.0
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+l.21 ...quitvmode\indent a\par\quitvmode}\showbox1
+{\setbox}
+{restricted horizontal mode: \quitvmode}
+{the letter a}
+{\quitvmode}
+{end-group character }}
+{vertical mode: \showbox}
+> \box1=
+\hbox(4.30554+0.0)x5.00002
+.\tenrm a
+! OK.
+l.22 ...box1\hbox{\quitvmode a\quitvmode}\showbox1
+{\setbox}
+{internal vertical mode: \noindent}
+{horizontal mode: \immediate}
+[everypar]
+{\quitvmode}
+{the letter a}
+{end-group character }}
+{vertical mode: \showbox}
+> \box1=
+\vbox(4.30554+0.0)x40.0
+.\hbox(4.30554+0.0)x40.0, glue set 34.99998fil
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+l.23 \setbox1\vbox{\noindent\quitvmode a}\showbox1
+{\show}
+> \quitvmode=\quitvmode.
+l.24 \show\quitvmode
+{\edef}
+{\show}
+> \a=macro:
+->\quitvmode .
+l.25 \edef\a{\quitvmode}\show\a
+{\par}
+{\textfont}
+{\scriptfont}
+{\scriptscriptfont}
+{\font}
+{\textfont}
+{\scriptfont}
+{\scriptscriptfont}
+{\font}
+{\textfont}
+{\scriptfont}
+{\scriptscriptfont}
+{\setbox}
+{restricted horizontal mode: math shift character $}
+{math mode: \quitvmode}
+{the letter a}
+{superscript character ^}
+{\quitvmode}
+{the letter b}
+{end-group character }}
+{math shift character $}
+! \textfont 1 is undefined (character a).
+l.30 \setbox1\hbox{$\quitvmode a^{\quitvmode b}$
+                                                }\showbox1
+Somewhere in the math formula just ended, you used the
+stated character from an undefined font family. For example,
+plain TeX doesn't allow \it or \sl in subscripts. Proceed,
+and I'll try to forget that I needed that character.
+! \scriptfont 1 is undefined (character b).
+l.30 \setbox1\hbox{$\quitvmode a^{\quitvmode b}$
+                                                }\showbox1
+Somewhere in the math formula just ended, you used the
+stated character from an undefined font family. For example,
+plain TeX doesn't allow \it or \sl in subscripts. Proceed,
+and I'll try to forget that I needed that character.
+{restricted horizontal mode: end-group character }}
+{vertical mode: \showbox}
+> \box1=
+\hbox(3.62892+0.0)x0.0
+.\mathon
+.\hbox(0.0+0.0)x0.0, shifted -3.62892
+.\mathoff
+! OK.
+l.30 ...ox{$\quitvmode a^{\quitvmode b}$}\showbox1
+{math shift character $}
+[0.-3.-2147483648]
+{horizontal mode: \immediate}
+[everypar]
+{math shift character $}
+{display math mode: \quitvmode}
+{the letter a}
+{math shift character $}
+! \textfont 1 is undefined (character a).
+l.31 $$\quitvmode a$$
+Somewhere in the math formula just ended, you used the
+stated character from an undefined font family. For example,
+plain TeX doesn't allow \it or \sl in subscripts. Proceed,
+and I'll try to forget that I needed that character.
+[0.-3.-2147483648]
+{horizontal mode: \halign}
+{\par}
+{vertical mode: \halign}
+{restricted horizontal mode: \quitvmode}
+{the letter a}
+{end of alignment template}
+{internal vertical mode: \quitvmode}
+{horizontal mode: \immediate}
+[everypar]
+{the letter b}
+{\par}
+{internal vertical mode: end-group character }}
+{restricted horizontal mode: \quitvmode}
+{\quitvmode}
+{end of alignment template}
+[0.-3.-2147483648] [0.-3.-2147483648] [0.-3.-2147483648]
+{vertical mode: blank space  }
+{\quitvmode}
+{horizontal mode: \immediate}
+[everypar]
+{\end}
+{\par}
+{vertical mode: \end}
+[0.-3.-2147483648] [0.-3.-2147483648]
+{\end}
+ )
+Output written on convert_tests.dvi (7 pages, 480 bytes).
+MD5 of the DVI file: 72516d636ce21a97273dd9621af508fe

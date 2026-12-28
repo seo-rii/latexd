@@ -1,0 +1,58 @@
+% Expandable commands of pdfTeX that change or compare texts.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\#=6 \catcode`\^=7 \catcode`\~=13
+\def\w#1{\immediate\write-1{[#1]}}
+\def~{tilde}
+\w{\number\pdftexversion|\pdftexrevision|\pdftexbanner}
+\w{\pdfcreationdate}
+% every byte
+\catcode0=12 \catcode9=12 \catcode13=12 \catcode127=12 \endlinechar=-1
+\def\each#1#2{\count1=0 \count3=128 \loop{#1}\count3=256 \loop{#2}}
+\def\loop#1{{\lccode`\*=\count1 \lowercase{\def\c{*}}
+\w{\number\count1: #1}}
+\advance\count1 1 \ifnum\count1<\count3 \expandafter\loop\else\expandafter\eat\fi{#1}}
+\def\eat#1{}
+\catcode`\*=12
+\each{\pdfescapestring{\c}|\pdfescapename{\c}|\pdfescapehex{\c}|\pdfunescapehex{\pdfescapehex{\c}}}%
+{\pdfescapestring{\c}|\pdfescapename{\c}|\pdfescapehex{\pdfunescapehex{\pdfescapehex{\c}}}}
+\endlinechar=13 \catcode13=5 \catcode0=9 \catcode127=15 \catcode9=10
+\w{\pdfescapestring{}|\pdfescapename{}|\pdfescapehex{}|\pdfunescapehex{}}
+\w{\pdfescapestring{a b  c\relax d # (\number5) \undefined}}
+\w{\pdfescapename{a b/c#d~\string~\string\%}}
+\w{\pdfescapehex{\pdfescapehex{\relax \iffalse x\else y\fi}}}
+\w{\pdfunescapehex{4A4b 4}|\pdfunescapehex{4z1-42}|\pdfunescapehex{xyz}}
+\w{\pdfstrcmp{}{}\pdfstrcmp{a}{}\pdfstrcmp{}{a}\pdfstrcmp{ab}{abc}\pdfstrcmp{b}{abc}}
+\w{\pdfstrcmp{\pdfunescapehex{ff}}{a}\pdfstrcmp{A}{a}\pdfstrcmp{\relax}{\string\relax}}
+\def\space{ }
+\w{\pdfstrcmp{\relax}{\string\relax\space}}
+\setbox0\hbox{\pdfstrcmp{##}{#}}
+% category codes, also of spaces
+\edef\a{\pdfescapestring{ab {$}}}\show\a
+\edef\a{\pdfunescapehex{20204120}}\show\a
+\def\b#1 #2!{\show\a\message{<#1|#2>}}\expandafter\b\pdfunescapehex{41204220}!
+\message{\ifcat\pdfescapehex{^^4a}4yes\else no\fi}
+% inside of other scans
+\def\c#1#2{\edef\x{#1:\pdfstrcmp{#1}{#2}:\pdfescapehex{#1{#2}}}\show\x}
+\c{a}{b}
+\toks0=\expandafter{\pdfescapename{(}}\showthe\toks0
+\count2=\pdfstrcmp{b}{a}5\showthe\count2
+\count2=1\pdfstrcmp{b}{a}\pdfstrcmp{b}{a} \showthe\count2
+\dimen2=1.\pdfunescapehex{35}pt\showthe\dimen2
+\expandafter\def\csname\pdfescapehex{x}\endcsname{y}\expandafter\show\csname78\endcsname
+\edef\a{\expandafter\noexpand\csname a\pdfescapename{#}\endcsname}\show\a
+\setbox0\hbox to\pdfstrcmp{b}{a}pt{}\showbox0
+\halign{#\cr\message{\pdfstrcmp{\cr}{}}\cr}
+% mistakes
+\setbox0\hbox{\pdfescapestring a}}
+\setbox0\hbox{\pdfstrcmp{a} \relax b}}
+\let\bgroup={
+\setbox0\hbox{\pdfescapehex\bgroup a}}
+\setbox0\hbox{\pdfescapehex {\undefined}}
+\show\pdfescapestring \show\pdftexbanner
+\pdftexversion=3
+\advance\pdftexversion by1
+\tracingcommands=2 \tracingmacros=2 \tracingonline=1
+\c{\pdfescapehex{k}}{}
+\immediate\write-1{\pdfescapehex{}}
+\setbox0\hbox{\pdfescapehex{}}
+\pdfescapestring{no end
+\end

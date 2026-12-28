@@ -1,0 +1,191 @@
+(./convert_numbers.tex
+[0]
+[2|7|4|8903|126093]
+[21044|38353|34465|-49745|11467]
+[164294256|464018000|1541980975|-95061|-61623]
+[-682|-362|-886|32356|80425]
+[0|0|0|-57523|-48101]
+[0|0|0|-4218|77960]
+[1]
+[7|1|5|16464|-11991]
+[11768|38616|21038|25018|50221]
+[1555359711|1515248079|894054296|-21165|17201]
+[-108|-758|-879|-53804|-108258]
+[0|0|0|58719|-18228]
+[0|0|0|63951|6685]
+[42]
+[8|4|4|-18408|112861]
+[50843|3017|31665|9407|-11063]
+[1152590447|1238145023|32710264|145885|55801]
+[-755|-693|-513|-119113|-145102]
+[0|0|0|-9925|-25161]
+[0|0|0|18788|-106915]
+[7]
+[5|3|7|68043|24112]
+[21649|40197|6015|-737|-63343]
+[1311817855|1380177615|1301461511|25500|134850]
+[-841|-812|-195|40548|-16297]
+[0|0|0|30510|93762]
+[0|0|0|19134|-112276]
+[268435455]
+[8|4|2|1597|41903]
+[30319|38089|47891|58923|-11705]
+[920712448|1560271567|42424008|26931|42376]
+[-748|-657|-256|-51349|45929]
+[0|0|0|93302|56970]
+[0|0|0|11096|-102212]
+[268435456]
+[7|2|4|8903|-84611]
+[53812|5585|1697|-49745|11467]
+[164294256|464018000|468239152|-5693|174368]
+[-182|-862|-386|73595|-12776]
+[0|0|0|-112645|24166]
+[0|0|0|-8861|77960]
+[2147483647]
+[8|4|2|1597|41903]
+[30319|38089|47891|58923|-11705]
+[920712448|1560271567|42424008|26931|42376]
+[-748|-657|-256|-51349|45929]
+[0|0|0|93302|56970]
+[0|0|0|11096|-102212]
+[2147483647]
+[8|4|2|1597|41903]
+[30319|38089|47891|58923|-11705]
+[920712448|1560271567|42424008|26931|42376]
+[-748|-657|-256|-51349|45929]
+[0|0|0|93302|56970]
+[0|0|0|11096|-102212]
+> \a=macro:
+->5758.
+l.8 ...mdeviate 100 \pdfuniformdeviate 100}\show\a
+[6]
+> \box0=
+\hbox(0.0+0.0)x0.0
+! OK.
+l.10 ...pdfsetrandomseed 7\pdfresettimer}\showbox0
+! Missing number, treated as zero.
+<to be read again>
+                   =
+l.12 \pdfsetrandomseed=
+                       10 \w{\the\pdfrandomseed}
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+[0]
+> \pdfsetrandomseed=\pdfsetrandomseed.
+l.13 \show\pdfsetrandomseed
+                            \show\pdfresettimer
+> \pdfresettimer=\pdfresettimer.
+l.13 \show\pdfsetrandomseed \show\pdfresettimer
+> \a=macro:
+->\pdfsetrandomseed 11 \pdfresettimer .
+l.14 ...pdfsetrandomseed 11 \pdfresettimer}\show\a
+! Missing number, treated as zero.
+<to be read again>
+                   \relax
+...
+l.15 \w{\pdfuniformdeviate\relax}
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+[0\relax ]
+! Number too big.
+<write> [\pdfuniformdeviate 2147483648
+                                       ]
+...
+l.16 \w{\pdfuniformdeviate 2147483648 }
+I can only go up to 2147483647='17777777777="7FFFFFFF,
+so I'm using that number instead of yours.
+[1554834223]
+> \pdfnormaldeviate=\pdfnormaldeviate.
+l.17 \show\pdfnormaldeviate
+[140|0|0|0|0]
+[0|0|0|0|0]
+[0|0]
+> -140.
+l.21 \count1=-\pdftexversion \showthe\count1
+> 140.0pt.
+l.22 \dimen1=\pdftexversion pt \showthe\dimen1
+> 0.00427pt.
+l.23 \skip1=2\pdftexversion \showthe\skip1
+> 140.
+l.24 \showthe\pdftexversion
+                            \show\pdftexversion
+> \pdftexversion=\pdftexversion.
+l.24 \showthe\pdftexversion \show\pdftexversion
+> 0.
+l.25 \showthe\pdflastobj
+                         \show\pdflastobj \show\pdflastxform \show\pdflastxi...
+> \pdflastobj=\pdflastobj.
+l.25 \showthe\pdflastobj \show\pdflastobj
+                                          \show\pdflastxform \show\pdflastxi...
+> \pdflastxform=\pdflastxform.
+l.25 ...astobj \show\pdflastobj \show\pdflastxform
+                                                   \show\pdflastximage
+> \pdflastximage=\pdflastximage.
+l.25 ...obj \show\pdflastxform \show\pdflastximage
+> \pdflastximagepages=\pdflastximagepages.
+l.26 \show\pdflastximagepages
+                              \show\pdflastannot \show\pdflastxpos \show\pdf...
+> \pdflastannot=\pdflastannot.
+l.26 \show\pdflastximagepages \show\pdflastannot
+                                                 \show\pdflastxpos \show\pdf...
+> \pdflastxpos=\pdflastxpos.
+l.26 ...pages \show\pdflastannot \show\pdflastxpos
+                                                   \show\pdflastypos
+> \pdflastypos=\pdflastypos.
+l.26 ...tannot \show\pdflastxpos \show\pdflastypos
+> \pdfretval=\pdfretval.
+l.27 \show\pdfretval
+                     \show\pdflastximagecolordepth \show\pdfelapsedtime
+> \pdflastximagecolordepth=\pdflastximagecolordepth.
+l.27 \show\pdfretval \show\pdflastximagecolordepth
+                                                   \show\pdfelapsedtime
+> \pdfelapsedtime=\pdfelapsedtime.
+l.27 ...flastximagecolordepth \show\pdfelapsedtime
+> \pdfshellescape=\pdfshellescape.
+l.28 \show\pdfshellescape
+                          \show\pdfrandomseed \show\pdflastlink
+> \pdfrandomseed=\pdfrandomseed.
+l.28 \show\pdfshellescape \show\pdfrandomseed
+                                              \show\pdflastlink
+> \pdflastlink=\pdflastlink.
+l.28 ...cape \show\pdfrandomseed \show\pdflastlink
+! You can't use `\pdflastobj' in horizontal mode.
+l.29 \pdflastobj
+                =3
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+! You can't use `\pdfrandomseed' after \advance.
+l.30 \advance\pdfrandomseed
+                            by 3
+I'm forgetting what you said and not changing anything.
+! You can't use `\pdftexversion' after \multiply.
+l.31 \multiply\pdftexversion
+                             by 2
+I'm forgetting what you said and not changing anything.
+new
+! You can't use `\pdflastxpos' in restricted horizontal mode.
+l.33 \hbox{\pdflastxpos
+                       }
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+{horizontal mode: \tracingonline}
+{\pdfsetrandomseed}
+{\setbox}
+{restricted horizontal mode: \pdfsetrandomseed}
+{\pdfresettimer}
+{end-group character }}
+{horizontal mode: blank space  }
+{\end}
+{\par}
+{vertical mode: \end}
+[0.-140]
+{\end}
+ )
+Output written on convert_numbers.dvi (1 page, 128 bytes).
+MD5 of the DVI file: 6939a0f681db1b45c8cef172c65da836

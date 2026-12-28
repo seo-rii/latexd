@@ -704,6 +704,8 @@ impl Engine {
             self.print_nl("No pages of output.");
             return;
         }
+        // The job ends here in any case, so a fatal error does not matter.
+        let _ = self.check_pdf_version();
         let length = if self.config.defer_pdf {
             0
         } else {

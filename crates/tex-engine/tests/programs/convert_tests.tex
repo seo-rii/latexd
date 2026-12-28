@@ -1,0 +1,33 @@
+% \ifpdfabsnum, \ifpdfabsdim and \quitvmode.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\#=6 \catcode`\&=4 \catcode`\^=7
+\catcode`\@=11 \def\w#1{\immediate\write-1{[#1]}}
+\def\n#1{\toks0={#1}\w{\the\toks0: \ifpdfabsnum#1 true\else false\fi}}
+\def\d#1{\toks0={#1}\w{\the\toks0: \ifpdfabsdim#1 true\else false\fi}}
+\n{1=1}\n{-1=1}\n{1=-1}\n{-1=-1}\n{-5>4}\n{4<-5}\n{-5<4}\n{0=-0}\n{-2147483647>2147483646}\n{-2147483647=2147483647}
+\d{1pt=-1pt}\d{-5pt>4pt}\d{-5pt<4pt}\d{-0pt=0pt}\d{-16383.99999pt>1in}\d{-1sp<0sp}\d{-1truein=72.27pt}
+\skip1=-3pt plus 1fil \d{\skip1>2pt}\d{2pt<\skip1}\count1=-3 \d{\count1sp=3sp}\n{\count1=3}
+\count2=-2147483647 \advance\count2 by-1 \n{\count2>5}
+\tracingcommands=2 \tracingonline=1
+\ifpdfabsnum 1 1\fi \ifpdfabsdim 1pt 1pt\else\fi
+\ifpdfabsnum x\else\fi
+\show\ifpdfabsnum \show\ifpdfabsdim
+\ifpdfabsnum 1=2 \ifpdfabsdim\ifpdfabsnum\fi\fi\else\fi
+\tracingcommands=0
+\font\tenrm=cmr10 \tenrm \parindent=7pt \hsize=40pt \parfillskip=0pt plus1fil \baselineskip=12pt
+\showboxbreadth=100 \showboxdepth=100 \hbadness=10000
+\everypar{\w{everypar}}
+\tracingcommands=2
+\quitvmode\showlists a\quitvmode b\par
+\setbox1\vbox{\quitvmode\quitvmode\indent a\par\quitvmode}\showbox1
+\setbox1\hbox{\quitvmode a\quitvmode}\showbox1
+\setbox1\vbox{\noindent\quitvmode a}\showbox1
+\show\quitvmode
+\edef\a{\quitvmode}\show\a
+\par
+\textfont0=\tenrm \scriptfont0=\tenrm \scriptscriptfont0=\tenrm
+\font\s=cmsy10 \textfont2=\s \scriptfont2=\s \scriptscriptfont2=\s
+\font\x=cmex10 \textfont3=\x \scriptfont3=\x \scriptscriptfont3=\x
+\setbox1\hbox{$\quitvmode a^{\quitvmode b}$}\showbox1
+$$\quitvmode a$$
+\halign{\quitvmode#&\quitvmode#\cr a\cr\noalign{\quitvmode b\par}\quitvmode\cr}
+\quitvmode\end

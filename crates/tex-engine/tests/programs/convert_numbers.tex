@@ -1,0 +1,36 @@
+% Random numbers and read-only quantities of pdfTeX.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7
+\def\w#1{\immediate\write-1{[#1]}}
+\def\some#1{\w{\pdfuniformdeviate#1 |\pdfuniformdeviate#1 |\pdfuniformdeviate#1 |\pdfnormaldeviate|\pdfnormaldeviate}}
+\def\seed#1{\pdfsetrandomseed#1 \w{\number\pdfrandomseed}\some{10}\some{65536}\some{2147483647}\some{-1000}\some{1}\some{0}}
+\seed{0}\seed{1}\seed{42}\seed{-7}\seed{268435455}\seed{268435456}\seed{2147483647}\seed{-2147483647}
+\pdfsetrandomseed 5
+\edef\a{\pdfuniformdeviate 100 \pdfuniformdeviate 100}\show\a
+{\pdfsetrandomseed 6 }\w{\the\pdfrandomseed}
+\setbox0\hbox{\pdfsetrandomseed 7\pdfresettimer}\showbox0
+\immediate\pdfsetrandomseed 8 \immediate\pdfresettimer
+\pdfsetrandomseed=10 \w{\the\pdfrandomseed}
+\show\pdfsetrandomseed \show\pdfresettimer
+\edef\a{\pdfsetrandomseed 11 \pdfresettimer}\show\a
+\w{\pdfuniformdeviate\relax}
+\w{\pdfuniformdeviate 2147483648 }
+\show\pdfnormaldeviate
+\w{\the\pdftexversion|\the\pdflastobj|\the\pdflastxform|\the\pdflastximage|\the\pdflastximagepages}
+\w{\the\pdflastannot|\the\pdflastxpos|\the\pdflastypos|\the\pdfretval|\the\pdflastximagecolordepth}
+\w{\the\pdfshellescape|\the\pdflastlink}
+\count1=-\pdftexversion \showthe\count1
+\dimen1=\pdftexversion pt \showthe\dimen1
+\skip1=2\pdftexversion \showthe\skip1
+\showthe\pdftexversion \show\pdftexversion
+\showthe\pdflastobj \show\pdflastobj \show\pdflastxform \show\pdflastximage
+\show\pdflastximagepages \show\pdflastannot \show\pdflastxpos \show\pdflastypos
+\show\pdfretval \show\pdflastximagecolordepth \show\pdfelapsedtime
+\show\pdfshellescape \show\pdfrandomseed \show\pdflastlink
+\pdflastobj=3
+\advance\pdfrandomseed by 3
+\multiply\pdftexversion by 2
+\ifnum\pdftexversion>139 \message{new}\else\message{old}\fi
+\hbox{\pdflastxpos}
+\tracingcommands=2 \tracingonline=1
+\pdfsetrandomseed 5 \setbox0\hbox{\pdfsetrandomseed 5 \pdfresettimer}
+\end

@@ -1,0 +1,136 @@
+(./convert_pages.tex
+[10.0pt|12.0pt|20.0pt|7.0pt|10.0pt|7.0pt]
+[10.0pt|10.0pt]
+[1|2|1|39|2]
+[1|2|3|4]
+! Missing { inserted.
+<to be read again>
+                   p
+...
+l.10 \w{\pdfcolorstackinit direct page{}{}}
+A left brace was mandatory here, so I've put one in.
+You might want to delete and/or insert some corrections
+so that I will find a matching right brace soon.
+(If you're confused by all this, try typing `I}' now.)
+Runaway text?
+[5
+! Forbidden control sequence found while scanning text of \write.
+<inserted text>
+                }
+...
+l.10 \w{\pdfcolorstackinit direct page{}{}}
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+[5
+> \a=macro:
+->6.
+l.11 {\edef\a{\pdfcolorstackinit{}}\show\a
+                                          }\w{\pdfcolorstackinit{}}
+[7]
+[0pt|0pt|0pt|0pt]
+[0pt|0pt]
+[0pt|0pt]
+[0pt|0pt]
+! Bad register code (-1).
+<to be read again>
+                   |
+...
+l.20 ...w{\leftmarginkern-1|\rightmarginkern32768}
+A register number must be between 0 and 32767.
+I changed this one to zero.
+! Bad register code (32768).
+<to be read again>
+                   ]
+...
+l.20 ...w{\leftmarginkern-1|\rightmarginkern32768}
+A register number must be between 0 and 32767.
+I changed this one to zero.
+[0pt|0pt]
+[a 0pt|0pt|0pt|0pt]
+[b 8.0pt|0pt|0pt|0pt]
+[c 8.0pt|18.0pt|0pt|0pt]
+[d 26.0pt|18.0pt|0pt|0pt]
+[e 26.0pt|81.0pt|0pt|0pt]
+[output 0pt|0pt|0pt|0pt]
+[25.0pt|80.0pt|3]
+[0.4] [0.4] [0.4]
+[shipped 0pt|0pt|0pt|0pt]
+[output 0pt|0pt|0pt|0pt]
+[27.5pt|62.0pt|0]
+ [0.4] [0.4] [0.4]
+[shipped 0pt|0pt|0pt|0pt]
+[f 0pt|0pt|0pt|0pt]
+[output 0pt|0pt|0pt|0pt]
+[0.0pt|0.0pt|0]
+ [0.4]
+[shipped 0pt|0pt|0pt|0pt]
+[output 0pt|0pt|0pt|0pt]
+[0.0pt|0.0pt|0]
+ [0.4]
+[shipped 0pt|0pt|0pt|0pt]
+[g 0pt|0pt|0pt|0pt]
+[h 0pt|0pt|0pt|0pt]
+[i 0pt|0pt|0pt|0pt]
+[j 17.0pt|0pt|0pt|0pt]
+> 17.0pt.
+l.33 \i j \dimen1=\pdfinsertht253 \showthe\dimen1
+! Bad register code (-1).
+<to be read again>
+                   |
+...
+l.34 \w{\pdfinsertht-1|\pdfinsertht32768 }
+A register number must be between 0 and 32767.
+I changed this one to zero.
+! Bad register code (32768).
+<write> [\pdfinsertht -1|\pdfinsertht 32768
+                                            ]
+...
+l.34 \w{\pdfinsertht-1|\pdfinsertht32768 }
+A register number must be between 0 and 32767.
+I changed this one to zero.
+[0pt|0pt]
+> \pdffontsize=\pdffontsize.
+l.35 \show\pdffontsize
+                       \show\pdfinsertht \show\leftmarginkern \show\rightmar...
+> \pdfinsertht=\pdfinsertht.
+l.35 \show\pdffontsize \show\pdfinsertht
+                                         \show\leftmarginkern \show\rightmar...
+> \leftmarginkern=\leftmarginkern.
+l.35 ...ize \show\pdfinsertht \show\leftmarginkern
+                                                   \show\rightmarginkern
+> \rightmarginkern=\rightmarginkern.
+l.35 ...\show\leftmarginkern \show\rightmarginkern
+> \pdfpageref=\pdfpageref.
+l.36 \show\pdfpageref
+                      \show\pdfcolorstackinit \show\pdffontname \show\pdffon...
+> \pdfcolorstackinit=\pdfcolorstackinit.
+l.36 \show\pdfpageref \show\pdfcolorstackinit
+                                              \show\pdffontname \show\pdffon...
+> \pdffontname=\pdffontname.
+l.36 ... \show\pdfcolorstackinit \show\pdffontname
+                                                   \show\pdffontobjnum
+> \pdffontobjnum=\pdffontobjnum.
+l.36 ...init \show\pdffontname \show\pdffontobjnum
+> \pdfxformname=\pdfxformname.
+l.37 \show\pdfxformname
+                        \show\pdfximagebbox
+> \pdfximagebbox=\pdfximagebbox.
+l.37 \show\pdfxformname \show\pdfximagebbox
+)
+Runaway text?
+no end \end
+! File ended while scanning text of \pdfcolorstackinit.
+<inserted text>
+                }
+<*> convert_pages.tex
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+! Emergency stop.
+<*> convert_pages.tex
+*** (job aborted, no legal \end found)
+Output written on convert_pages.dvi (8 pages, 716 bytes).
+MD5 of the DVI file: 3a01f738c7e78811bfe8adeea9ccce2c

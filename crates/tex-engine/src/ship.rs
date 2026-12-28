@@ -728,11 +728,14 @@ impl Engine {
 
     /// 638
     pub fn ship_out(&mut self, p: i32) -> R {
+        self.output_is_pdf()?;
+        self.check_draft_mode()?;
         if self.tracing_output() > 0 {
             self.print_nl("");
             self.print_ln();
             self.print_s("Completed box being shipped out");
         }
+        self.begin_pdf_file()?;
         if self.term_offset > self.config.max_print_line - 9 {
             self.print_ln();
         } else if self.term_offset > 0 || self.file_offset > 0 {
@@ -806,7 +809,8 @@ impl Engine {
             }
             return Ok(());
         }
-        if self.output_is_pdf()? {
+        if self.pdf.fixed_output == Some(true) {
+            self.check_pdf_version()?;
             return self.ship_page(p);
         }
         self.begin_dvi_page(p);

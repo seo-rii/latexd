@@ -1,6 +1,7 @@
 //! Conditional processing (part 28): `\if...`, `\else`, `\or`, `\fi`.
 
 use crate::constants::*;
+use crate::extcodes::*;
 use crate::state::*;
 
 impl Engine {
@@ -77,7 +78,9 @@ impl Engine {
         // 501
         let b = match this_if {
             IF_CHAR_CODE | IF_CAT_CODE => self.test_characters(this_if)?,
-            IF_INT_CODE | IF_DIM_CODE => self.test_relation(this_if)?,
+            IF_INT_CODE | IF_DIM_CODE | IF_PDF_ABS_NUM_CODE | IF_PDF_ABS_DIM_CODE => {
+                self.test_relation(this_if)?
+            }
             IF_ODD_CODE => {
                 // 504
                 self.scan_int()?;
@@ -174,11 +177,15 @@ impl Engine {
     }
 
     fn scan_int_or_dimen(&mut self, this_if: i32) -> R {
-        if this_if == IF_INT_CODE {
-            self.scan_int()
+        if matches!(this_if, IF_INT_CODE | IF_PDF_ABS_NUM_CODE) {
+            self.scan_int()?;
         } else {
-            self.scan_normal_dimen()
+            self.scan_normal_dimen()?;
         }
+        if matches!(this_if, IF_PDF_ABS_NUM_CODE | IF_PDF_ABS_DIM_CODE) {
+            self.cur_val = self.cur_val.wrapping_abs();
+        }
+        Ok(())
     }
 
     // 506

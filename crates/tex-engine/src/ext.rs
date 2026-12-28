@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use crate::constants::*;
+use crate::extcodes::*;
 use crate::host::OutFile;
 use crate::state::*;
 use crate::strings::EMPTY_STRING;
@@ -243,6 +244,10 @@ impl Engine {
                     self.set_language_fields();
                 }
             }
+            // The engine has no clock that could start again.
+            RESET_TIMER_CODE => {}
+            SET_RANDOM_SEED_CODE => self.set_random_seed()?,
+            PDF_SPACE_FONT_CODE => self.set_space_font()?,
             _ => self.do_pdf_extension()?,
         }
         Ok(())

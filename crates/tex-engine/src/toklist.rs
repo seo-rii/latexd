@@ -2,6 +2,7 @@
 //! definitions, balanced texts and `\read` (part 27 of the book).
 
 use crate::constants::*;
+use crate::extcodes::*;
 use crate::files::LineSource;
 use crate::state::*;
 
@@ -79,6 +80,9 @@ impl Engine {
     /// 470
     pub fn conv_toks(&mut self) -> R {
         let c = self.cur_chr;
+        if (PDFTEX_REVISION_CODE..EXPANDED_CODE).contains(&c) {
+            return self.convert_pdf();
+        }
         let org = self.cur_org;
         // 471
         match c {

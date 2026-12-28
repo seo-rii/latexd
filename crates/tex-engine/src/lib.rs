@@ -28,9 +28,11 @@ mod engine;
 mod nodes;
 mod params;
 pub mod pdf;
+mod pdfconv;
 mod pdfext;
 mod pdfship;
 pub mod pdfstate;
+mod posix_regex;
 pub mod snapshot;
 pub mod texmf;
 

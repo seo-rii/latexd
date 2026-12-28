@@ -115,7 +115,8 @@ def compare_pdf(want: Path, got: Path, resolution: int) -> list[str]:
 
 
 def run_reference(source: Path, out: Path, form: str, pdf: bool) -> None:
-    command = ["pdftex", "-interaction=nonstopmode"]
+    # The engine never runs a program, so \write18 is off here too.
+    command = ["pdftex", "-interaction=nonstopmode", "-no-shell-escape"]
     if not pdf:
         command.append("-output-format=dvi")
     command += ["-ini", "-etex"] if form == "none" else [f"-fmt={reference_format(form)}"]

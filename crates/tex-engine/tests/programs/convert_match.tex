@@ -1,0 +1,67 @@
+% \pdfmatch and \pdflastmatch.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7
+\def\w#1{\immediate\write-1{[#1]}}
+\def\all{\pdflastmatch0|\pdflastmatch1|\pdflastmatch2|\pdflastmatch3|\pdflastmatch9|\pdflastmatch10|\pdflastmatch11}
+\catcode`\!=0 \catcode`\/=12
+\def\m#1#2{\w{#1, #2: \pdfmatch{#1}{#2} \all}}
+\catcode`\^=12 \catcode`\_=12 \catcode`\&=12 \catcode`\$=12 \catcode`\~=12
+\w{\all}
+{\catcode`\\=12 \catcode`\#=12
+!m{a}{bab}
+!m{a|ab|abc}{xabcd}
+!m{(a|ab)(c|bcd)(d*)}{abcd}
+!m{^(.*)[.]([a-z]*)$}{file.name.tex}
+!m{([0-9]+)([[:alpha:]]*)}{ab 12pt}
+!m{(a)|(b)}{b}
+!m{((a)|b)*}{ab}
+!m{(x)(x)(x)(x)(x)(x)(x)(x)(x)(x)(x)}{xxxxxxxxxxx}
+!m{}{}
+!m{}{abc}
+!m{x}{abc}
+!m{a{2,3}}{caaaab}
+!m{\.\*\\}{a.*\}
+!m{(.)\1}{hello}
+!m{[]-]+}{a]-]b}
+!m{[^a-c]+}{abcdefabc}
+!m{[[:space:][:digit:]]+}{ab 1 2 cd}
+!m{\<[[:upper:]]\w*\>}{the Name of}
+!m{a+?}{baaa}
+!m{(}{a}
+!w{!all}
+!m{a**}{a}
+!m{*a}{a}
+!m{a{3,2}}{a}
+!m{a{1}{a}
+!m{[[:foo:]]}{a}
+!m{[b-a]}{a}
+!m{[a}{a}
+!m{a\}{a}
+!m{(a)\2}{a}
+!m{[[.ab.]]}{a}
+!m{a{40000}}{a}
+!w{!all}
+}
+\w{\pdfmatch icase{AbC}{xaBcABC} \all}
+\w{\pdfmatch{AbC}{xaBcABC} \all}
+\w{\pdfmatch icase{[A-C]+}{xaBcABC} \all}
+\w{\pdfmatch subcount 1{(a)(b)}{ab} \all}
+\w{\pdfmatch subcount 0{(a)(b)}{ab} \all}
+\w{\pdfmatch subcount 2{(a)(b)}{ab} \all}
+\w{\pdfmatch subcount 20 {(x)(x)(x)(x)(x)(x)(x)(x)(x)(x)(x)}{xxxxxxxxxxx} \all}
+\w{\pdfmatch subcount -3 {(x)(x)(x)(x)(x)(x)(x)(x)(x)(x)(x)}{xxxxxxxxxxx} \all}
+\w{\pdfmatch icase subcount 2{(A)(B)}{ab} \all}
+\w{\pdfmatch SUBCOUNT -1 {(a)(b)}{ab} \all}
+\w{\pdfmatch subcount 2 icase{(A)(B)}{ab}{ab} \all}
+\w{\pdflastmatch-1}
+\w{\pdflastmatch\pdfmatch{b(.)}{abc}}
+% Bytes, not characters
+\w{\pdfmatch{^.(.)$}{\pdfunescapehex{C3BC}} \pdfescapehex{\pdflastmatch1}}
+% The byte 0 ends both texts.
+\catcode0=12 \catcode`\^=7
+\w{\pdfmatch{b^^@x}{ab^^@c} \all}
+\w{\pdfmatch{b$}{ab^^@c} \all}
+% matches are not local to a group
+{\setbox0\hbox{\count1=\pdfmatch{b}{abc}}}\w{\all}
+\edef\a{\pdfmatch{ (.)}{a b c}\pdflastmatch0}\show\a
+\pdfmatch{no end}{x
+\end

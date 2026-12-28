@@ -1,0 +1,65 @@
+% The parameters as INITEX sets them, and assignments to those of pdfTeX.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \endlinechar=-1
+\def\w#1{\immediate\write-1{[#1]}}
+\def\i#1{\w{\string#1=\the#1}}
+\i\pretolerance\i\tolerance\i\linepenalty\i\hyphenpenalty\i\exhyphenpenalty\i\clubpenalty%
+\i\widowpenalty\i\displaywidowpenalty\i\brokenpenalty\i\binoppenalty\i\relpenalty%
+\i\predisplaypenalty\i\postdisplaypenalty\i\interlinepenalty\i\doublehyphendemerits%
+\i\finalhyphendemerits\i\adjdemerits\i\mag\i\delimiterfactor\i\looseness\i\time\i\day\i\month%
+\i\year\i\showboxbreadth\i\showboxdepth\i\hbadness\i\vbadness\i\pausing\i\tracingonline%
+\i\tracingmacros\i\tracingstats\i\tracingparagraphs\i\tracingpages\i\tracingoutput%
+\i\tracinglostchars\i\tracingcommands\i\tracingrestores\i\uchyph\i\outputpenalty%
+\i\maxdeadcycles\i\hangafter\i\floatingpenalty\i\globaldefs\i\fam\i\escapechar%
+\i\defaulthyphenchar\i\defaultskewchar\i\endlinechar\i\newlinechar\i\language\i\lefthyphenmin%
+\i\righthyphenmin\i\holdinginserts\i\errorcontextlines
+\i\parindent\i\mathsurround\i\lineskiplimit\i\hsize\i\vsize\i\maxdepth\i\splitmaxdepth%
+\i\boxmaxdepth\i\hfuzz\i\vfuzz\i\delimitershortfall\i\nulldelimiterspace\i\scriptspace%
+\i\predisplaysize\i\displaywidth\i\displayindent\i\overfullrule\i\hangindent\i\hoffset%
+\i\voffset\i\emergencystretch
+\i\lineskip\i\baselineskip\i\parskip\i\abovedisplayskip\i\belowdisplayskip%
+\i\abovedisplayshortskip\i\belowdisplayshortskip\i\leftskip\i\rightskip\i\topskip%
+\i\splittopskip\i\tabskip\i\spaceskip\i\xspaceskip\i\parfillskip\i\thinmuskip\i\medmuskip%
+\i\thickmuskip
+\i\output\i\everypar\i\everymath\i\everydisplay\i\everyhbox\i\everyvbox\i\everyjob\i\everycr%
+\i\errhelp
+\i\tracingassigns\i\tracinggroups\i\tracingifs\i\tracingscantokens\i\tracingnesting%
+\i\predisplaydirection\i\lastlinefit\i\savingvdiscards\i\savinghyphcodes\i\TeXXeTstate%
+\i\pdfoutput\i\pdfcompresslevel\i\pdfobjcompresslevel\i\pdfdecimaldigits\i\pdfmovechars%
+\i\pdfimageresolution\i\pdfpkresolution\i\pdfuniqueresname\i\pdfoptionpdfminorversion%
+\i\pdfoptionalwaysusepdfpagebox\i\pdfoptionpdfinclusionerrorlevel\i\pdfmajorversion%
+\i\pdfminorversion\i\pdfforcepagebox\i\pdfpagebox\i\pdfinclusionerrorlevel\i\pdfgamma%
+\i\pdfimagegamma\i\pdfimagehicolor\i\pdfimageapplygamma\i\pdfadjustspacing\i\pdfprotrudechars%
+\i\pdftracingfonts\i\pdfadjustinterwordglue\i\pdfprependkern\i\pdfappendkern\i\pdfgentounicode%
+\i\pdfdraftmode\i\pdfinclusioncopyfonts\i\pdfsuppresswarningdupdest\i\pdfsuppresswarningdupmap%
+\i\pdfsuppresswarningpagegroup\i\pdfinfoomitdate\i\pdfsuppressptexinfo\i\pdfomitcharset%
+\i\pdfomitinfodict\i\pdfomitprocset\i\synctex\i\showstream\i\tracingstacklevels
+\i\pdfhorigin\i\pdfvorigin\i\pdfpagewidth\i\pdfpageheight\i\pdflinkmargin\i\pdfdestmargin%
+\i\pdfthreadmargin\i\pdffirstlineheight\i\pdflastlinedepth\i\pdfeachlineheight%
+\i\pdfeachlinedepth\i\pdfignoreddimen\i\pdfpxdimen
+\i\everyeof\i\pdfpagesattr\i\pdfpageattr\i\pdfpageresources\i\pdfpkmode
+% Every value can be assigned; pdfTeX looks at it when it writes a PDF file.
+\def\t#1#2{{#1#2 \i#1{\global\advance#1by 1}\i#1}\i#1}
+\t\pdfoutput{-3}\t\pdfcompresslevel{99}\t\pdfobjcompresslevel{-1}\t\pdfdecimaldigits{77}
+\t\pdfminorversion{55}\t\pdfmajorversion{0}\t\pdfdraftmode{2}\t\pdfgamma{-1}\t\pdfpkresolution{1}
+\t\pdfadjustspacing{9}\t\pdfprotrudechars{9}\t\pdftracingfonts{-1}\t\pdfgentounicode{9}
+\pdfoutput=0 
+\pdfoptionpdfminorversion=7 \i\pdfminorversion{\pdfminorversion=3 \i\pdfoptionpdfminorversion}
+\def\d#1{{#1=-17pt\i#1\global\multiply#1by 2 }\i#1}
+\d\pdfhorigin\d\pdfvorigin\d\pdfpagewidth\d\pdfpageheight\d\pdflinkmargin\d\pdfpxdimen
+\def\k#1{{#1{a\relax ##}\i#1\global#1={b}}\i#1}
+\k\pdfpagesattr\k\pdfpageattr\k\pdfpageresources\k\pdfpkmode
+\endlinechar=13 
+\w{\number\pdfhorigin|\number\pdfpxdimen|\number\pdfignoreddimen}
+\show\pdfoutput
+\show\pdfhorigin
+\show\pdfpageattr
+\showthe\pdfpxdimen
+\showthe\pdfpageattr
+\pdfminorversion=\relax
+\pdfcompresslevel=99999999999
+\pdfhorigin=99999pt
+\pdfpxdimen=5
+\tracingcommands=2 \tracingonline=1 \tracingrestores=1
+{\pdfoutput=1 \pdfhorigin=1in \pdfpageattr={x}\global\pdfvorigin=3pt }
+\shipout\hbox{}
+\end
