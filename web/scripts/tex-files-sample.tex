@@ -1,0 +1,51 @@
+% The files that this document asks for are loaded before the first compile.
+\documentclass{article}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\newtheorem{theorem}{Theorem}
+\title{A sample}
+\author{An author}
+\begin{document}
+\maketitle
+\begin{abstract}
+Normal, \emph{emphasized}, \textbf{bold}, \texttt{typewriter}, \textsf{sans serif}
+and \textsc{small caps} text.
+\end{abstract}
+\tableofcontents
+\section{Text}\label{sec:text}
+See Section~\ref{sec:text}, Theorem~\ref{thm:a}, \cite{a} and
+\href{https://example.org/}{a link}.\footnote{A footnote with $x^2$.}
+{\large Large} and {\small small \emph{and} \textbf{other}} sizes.
+\begin{itemize}
+\item One \begin{enumerate} \item Two \end{enumerate}
+\end{itemize}
+\subsection{Formulas}
+\begin{theorem}\label{thm:a}
+For all $n \in \mathbb{N}$ and $\mathcal{A} \subset \mathfrak{B}$,
+\begin{equation}\label{eq:a}
+  \sum_{k=1}^{n} \binom{n}{k} \frac{\alpha_k^2}{\sqrt{1+\mathbf{x}^2}}
+  = \int_0^\infty \left( \prod_{i \le j} e^{-i t} \right) \, dt .
+\end{equation}
+\end{theorem}
+\begin{align}
+  a &= b + c & \left\{\begin{matrix} 1 & 2 \\ 3 & 4 \end{matrix}\right. \\
+  \mathrm{rank}\, d &\geq \lVert e \rVert
+\end{align}
+\subsubsection{A table}
+\begin{table}[h]
+\centering
+\caption{Numbers}
+\begin{tabular}{lr}
+\toprule
+Name & Value \\
+\midrule
+One & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{thebibliography}{1}
+\bibitem{a} An author. \newblock \emph{A title}. 2000.
+\end{thebibliography}
+\end{document}
