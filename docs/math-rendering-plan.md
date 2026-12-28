@@ -1101,10 +1101,14 @@ Push CI:
 
 Nightly/manual CI:
 
+- ignored long tests and a multi-revision performance and cache sweep on a
+  synthetic document (`nightly.yml`, the sweep applies no limit);
+- full licensed paper corpus (the weekly run in `latexd-tests`).
+
+No workflow yet:
+
 - generated grammar/metamorphic formulas;
-- full licensed paper corpus;
-- Unicode/OpenType profile;
-- incremental multi-revision performance and cache sweeps.
+- Unicode/OpenType profile.
 
 ## Observability Contract
 

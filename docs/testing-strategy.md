@@ -440,6 +440,46 @@ manual or nightly verification:
 cargo test -p latexd --test arxiv_smoke -- --ignored --nocapture
 ```
 
+### Nightly Workflow
+
+[`nightly.yml`](../.github/workflows/nightly.yml) runs every night and by hand.
+Each ignored long test has its own job:
+
+| Job | Test | Input |
+| --- | --- | --- |
+| `arxiv-smoke` | `arxiv_smoke` | bundled fixtures |
+| `mutations` | eager mutation oracle | 2,000 synthetic edits |
+| `live-mutations` | live preview mutation oracle | 2,000 synthetic edits |
+| `live-policy` | live preview policy | 20 synthetic build pairs |
+| `cc0-live-policy` | live preview policy | two CC0 papers |
+| `cc0-oracle` | `arxiv_oracle` | six CC0 papers, not strict |
+
+The mutation seed is the run id. The log and `result-*.json` name the seed and
+the edit count. To repeat a run, start the workflow by hand with that seed and
+count. `scripts/run_ignored_test.py` starts each test and fails when Cargo
+selects no test. The push job uses it for the native pdfLaTeX page adapter.
+
+The oracle job lists its findings in the job summary and passes. It is not
+strict because page counts still differ: `render-ir` at `8a140464` gives 45
+pages for `2602.14379`, the arXiv PDF has 37, and the tolerance is two.
+
+The last job runs the edit sweep. It starts one daemon on a synthetic document
+and applies 64 edits in four equal rounds:
+
+```bash
+cargo build --locked --release -p latexd --bin latexd
+python3 scripts/sweep_preview_edits.py --output target/preview-edit-sweep.json
+```
+
+The report holds the build and commit time, the work counters, resident memory
+and the size of `.latexd` and of the raster cache for each revision. With
+`--previous` it adds the ratio to an earlier report of the same edits. No limit
+applies. Compare the work counters first: they are equal in repeated runs of one
+binary, while times depend on the runner. The sweep fails when the daemon stops,
+an edit times out, or a build does not have its planned result.
+
+### Oracle Metrics
+
 The oracle compares build success, diagnostics, extracted text token counts, raw
 and normalized unique-token overlap, page count, and first-page raster gross
 status. Normalized overlap folds common Greek symbols, ligatures, and soft

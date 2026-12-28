@@ -2647,12 +2647,21 @@ MathList, persistent session용 항목을 현재 CI가 이미 보장한다고 �
 
 ### Nightly/Manual
 
-- 현재 scheduled workflow는 없으며 다음은 future target이다.
+`.github/workflows/nightly.yml`이 매일 밤과 수동으로 다음을 실행한다.
+
+- ignored long test: bundled arXiv smoke, eager와 live mutation test, live preview
+  policy test 두 개, CC0 oracle. test마다 job이 하나이고 mutation seed는 run마다 다르다.
+- daemon 하나에 고정된 edit 64개를 적용하는 performance/cache sweep. 합성 문서를
+  쓰고 결과를 이전 run과 비교하며, 실패로 처리하는 한도는 없다.
+
+licensed paper corpus 전체는 companion repository `latexd-tests`의 CI가 매주 월요일에
+`full` tier로 실행한다.
+
+다음은 아직 실행하는 workflow가 없는 future target이다.
+
 - randomized group/assignment/macro/math grammar
 - 모든 safe boundary checkpoint/replay stress
-- licensed paper corpus와 CC0 corpus
 - Unicode/OpenType profile
-- multi-revision performance/cache sweep
 
 ## Parallelization Lanes
 
