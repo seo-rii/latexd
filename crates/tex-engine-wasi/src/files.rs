@@ -9,37 +9,50 @@ use tex_engine::{FileKind, Host, HostFile};
 
 use crate::document::Outside;
 
-type Files = BTreeMap<String, Arc<[u8]>>;
+#[derive(Default)]
+struct Content {
+    files: BTreeMap<String, Arc<[u8]>>,
+    changes: u64,
+}
 
 /// The project directory. Clones share it.
 #[derive(Clone, Default)]
-pub struct Project(Arc<Mutex<Files>>);
+pub struct Project(Arc<Mutex<Content>>);
 
 impl Project {
-    fn files(&self) -> MutexGuard<'_, Files> {
+    fn content(&self) -> MutexGuard<'_, Content> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Grows whenever a file is set or removed.
+    pub fn changes(&self) -> u64 {
+        self.content().changes
     }
 
     /// Adds or replaces a file.
     pub fn set(&self, name: &str, data: Vec<u8>) -> Result<(), String> {
         let name = inner_name(name).ok_or_else(|| format!("not a project file name: {name}"))?;
-        self.files().insert(name, data.into());
+        let mut content = self.content();
+        content.files.insert(name, data.into());
+        content.changes += 1;
         Ok(())
     }
 
     pub fn remove(&self, name: &str) {
         if let Some(name) = inner_name(name) {
-            self.files().remove(&name);
+            let mut content = self.content();
+            content.files.remove(&name);
+            content.changes += 1;
         }
     }
 
     pub fn contains(&self, name: &str) -> bool {
-        self.files().contains_key(name)
+        self.content().files.contains_key(name)
     }
 
     fn find(&self, name: &str) -> Option<HostFile> {
         let name = inner_name(name)?;
-        let data = self.files().get(&name)?.clone();
+        let data = self.content().files.get(&name)?.clone();
         Some(HostFile {
             path: name.into(),
             data,
@@ -49,8 +62,9 @@ impl Project {
     /// Projects from systems that ignore the case of file names need this.
     fn find_in_other_case(&self, name: &str) -> Option<HostFile> {
         let name = inner_name(name)?;
-        let files = self.files();
-        let (found, data) = files
+        let content = self.content();
+        let (found, data) = content
+            .files
             .iter()
             .find(|(other, _)| other.eq_ignore_ascii_case(&name))?;
         Some(HostFile {

@@ -71,6 +71,8 @@ pub struct SourceMap {
 /// Progress of a build that may pause.
 #[derive(Default)]
 struct Progress {
+    /// [`Project::changes`] when the build began.
+    changes: u64,
     passes: usize,
     /// Set by the first run.
     resumed_pages: Option<usize>,
@@ -132,8 +134,16 @@ impl Document {
     }
 
     /// Typesets the document with the present files, or goes on with a build that has
-    /// paused. Files may change in between.
+    /// paused. After a change of the files this is a new build, which starts from the
+    /// snapshots of the old one.
     pub fn build(&mut self) -> Report {
+        let changes = self.project.changes();
+        if self.progress.changes != changes {
+            self.progress = Progress {
+                changes,
+                ..Progress::default()
+            };
+        }
         loop {
             // A pause loses the count of the runs, so the last ones do not pause.
             let may_pause = self.progress.passes < MAX_PASSES;
@@ -494,21 +504,45 @@ mod tests {
         });
     }
 
+    /// Counts its runs in a file that it reads again.
+    const UNSETTLED: &str = r"\newlinechar=-1
+\openin1=main.aux \ifeof1 \else\closein1 \input main.aux \fi
+\advance\count9 by 1 \immediate\openout1=main.aux
+\immediate\write1{\count9=\the\count9\relax}\immediate\closeout1
+\page{one}\page{two}\page{three}\end
+";
+
     /// References that never settle must not make a build that pauses endless.
     #[test]
     fn the_number_of_runs_is_limited_over_all_parts() {
         with_stack(|| {
             let project = Project::default();
-            let text = "\\newlinechar=-1 \\openin1=main.aux \\ifeof1 \\else\\closein1 \\input main.aux \\fi\n\
-                \\advance\\count9 by 1 \\immediate\\openout1=main.aux\n\
-                \\immediate\\write1{\\count9=\\the\\count9\\relax}\\immediate\\closeout1\n\
-                \\page{one}\\page{two}\\page{three}\\end\n";
-            project.set("main.tex", text.into()).unwrap();
+            project.set("main.tex", UNSETTLED.into()).unwrap();
             let outside = Fonts::default();
             outside.pauses.store(1000, Ordering::Relaxed);
             let mut document = document(&project, &outside);
             let builds = (0..100).position(|_| !document.build().paused);
             assert!(builds.is_some_and(|count| count > 3), "{builds:?}");
+        });
+    }
+
+    /// Text that changes all the time abandons many builds. The next one must still be
+    /// able to pause, or nothing could stop it.
+    #[test]
+    fn a_build_after_a_change_has_all_its_runs() {
+        with_stack(|| {
+            let project = Project::default();
+            let outside = Fonts::default();
+            outside.pauses.store(1000, Ordering::Relaxed);
+            let mut document = document(&project, &outside);
+            for edit in 0..4 {
+                let text = UNSETTLED.replace("three", &"x".repeat(edit + 1));
+                project.set("main.tex", text.into()).unwrap();
+                // The pages of three runs.
+                for part in 0..9 {
+                    assert!(document.build().paused, "edit {edit}, part {part}");
+                }
+            }
         });
     }
 
