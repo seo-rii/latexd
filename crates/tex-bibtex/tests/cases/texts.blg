@@ -1,0 +1,134 @@
+The top-level auxiliary file: texts.aux
+The style file: texts.bst
+Database file #1: texts.bib
+Warning--entry type for "one" isn't style-file defined
+--line 1 of file texts.bib
+Warning--entry type for "two" isn't style-file defined
+--line 2 of file texts.bib
+Warning--entry type for "three" isn't style-file defined
+--line 3 of file texts.bib
+Warning--entry type for "four" isn't style-file defined
+--line 4 of file texts.bib
+Warning--entry type for "five" isn't style-file defined
+--line 5 of file texts.bib
+Warning--entry type for "six" isn't style-file defined
+--line 6 of file texts.bib
+Warning--entry type for "seven" isn't style-file defined
+--line 7 of file texts.bib
+Warning--entry type for "eight" isn't style-file defined
+--line 8 of file texts.bib
+Warning--"a {b}~{" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"{b},d{" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"a},b" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Name 1 of "a},b" isn't brace balanced
+while executing---line 132 of file texts.bst
+Warning--"a}{b,c}d,e" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Name 1 of "a}{b,c}d,e" isn't brace balanced
+while executing---line 132 of file texts.bst
+Warning--"/\-} b" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Name 1 of "/\-} b" isn't brace balanced
+while executing---line 132 of file texts.bst
+Name 1 in "," has a comma at the end
+while executing---line 132 of file texts.bst
+There is no name in ""
+while executing---line 132 of file texts.bst
+Warning--"a{\a" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"{\ab}{\" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"{\L" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"{\L" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"{\L" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"{\L X" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"{\L X" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"{\L X" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"{\OE" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"{\OE" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"{\OE" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"{\'e" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"{\'e" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"{\'e" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"a}b{" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"a}b{" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"a}b{" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"a}b{" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"a}b{" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"a}b{" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"{\relax AB C" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"{\relax AB C" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"{\relax AB C" isn't a brace-balanced string
+while executing--line 132 of file texts.bst
+Warning--"{x" isn't a brace-balanced string for entry six
+while executing--line 147 of file texts.bst
+Warning--"}x" isn't a brace-balanced string for entry six
+while executing--line 147 of file texts.bst
+128 isn't valid ASCII for entry six
+while executing---line 147 of file texts.bst
+Warning--"{x" isn't a brace-balanced string for entry two
+while executing--line 147 of file texts.bst
+Warning--"}x" isn't a brace-balanced string for entry two
+while executing--line 147 of file texts.bst
+128 isn't valid ASCII for entry two
+while executing---line 147 of file texts.bst
+Warning--"{x" isn't a brace-balanced string for entry one
+while executing--line 147 of file texts.bst
+Warning--"}x" isn't a brace-balanced string for entry one
+while executing--line 147 of file texts.bst
+128 isn't valid ASCII for entry one
+while executing---line 147 of file texts.bst
+Warning--"{x" isn't a brace-balanced string for entry three
+while executing--line 147 of file texts.bst
+Warning--"}x" isn't a brace-balanced string for entry three
+while executing--line 147 of file texts.bst
+128 isn't valid ASCII for entry three
+while executing---line 147 of file texts.bst
+Warning--"{x" isn't a brace-balanced string for entry four
+while executing--line 147 of file texts.bst
+Warning--"}x" isn't a brace-balanced string for entry four
+while executing--line 147 of file texts.bst
+128 isn't valid ASCII for entry four
+while executing---line 147 of file texts.bst
+Warning--"{x" isn't a brace-balanced string for entry five
+while executing--line 147 of file texts.bst
+Warning--"}x" isn't a brace-balanced string for entry five
+while executing--line 147 of file texts.bst
+128 isn't valid ASCII for entry five
+while executing---line 147 of file texts.bst
+Warning--"{x" isn't a brace-balanced string for entry seven
+while executing--line 147 of file texts.bst
+Warning--"}x" isn't a brace-balanced string for entry seven
+while executing--line 147 of file texts.bst
+128 isn't valid ASCII for entry seven
+while executing---line 147 of file texts.bst
+Warning--"{x" isn't a brace-balanced string for entry eight
+while executing--line 147 of file texts.bst
+Warning--"}x" isn't a brace-balanced string for entry eight
+while executing--line 147 of file texts.bst
+128 isn't valid ASCII for entry eight
+while executing---line 147 of file texts.bst
+(There were 13 error messages)

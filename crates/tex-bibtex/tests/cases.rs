@@ -35,6 +35,11 @@ fn functions_of_the_style_language() {
 }
 
 #[test]
+fn strange_texts() {
+    check("texts");
+}
+
+#[test]
 fn a_style_with_sorted_labels() {
     let output = check("labels");
     assert_eq!(output.worst, Some(Severity::Warning));

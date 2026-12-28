@@ -507,7 +507,11 @@ impl Run<'_, '_> {
             Kind::EntryString(index) => {
                 self.entry()?;
                 let text = self.text(&value)?;
-                let text = self.shortened(text, MAX_ENTRY_STRING, "entry");
+                let mut text = self.shortened(text, MAX_ENTRY_STRING, "entry");
+                // For these variables, BibTeX uses the byte as the end of the text.
+                if let Some(end) = text.iter().position(|&byte| byte == 0x7f) {
+                    text = self.machine.heap.text(&text[..end]);
+                }
                 self.entry()?.strings[index] = text;
             }
             Kind::GlobalInteger(index) => {
