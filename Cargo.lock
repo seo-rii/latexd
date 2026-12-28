@@ -1671,6 +1671,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tex-engine-wasi"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tex-engine",
+]
+
+[[package]]
 name = "tex-fonts"
 version = "0.1.0"
 dependencies = [

@@ -14,6 +14,7 @@ members = [
     "crates/tex-bibtex",
     "crates/tex-bootstrap",
     "crates/tex-engine",
+    "crates/tex-engine-wasi",
     "crates/tex-layout",
     "crates/tex-fonts",
     "crates/tex-tfm-metrics",
@@ -59,4 +60,7 @@ proptest = "1.9"
 # Keep symbol names for native tooling and debug builds. The shipped WASI
 # module only needs its public exports, not the optional function name table.
 [profile.release.package.latexd-wasi]
+strip = "symbols"
+
+[profile.release.package.tex-engine-wasi]
 strip = "symbols"

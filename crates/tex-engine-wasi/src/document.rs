@@ -1,0 +1,554 @@
+//! One document that is typeset again and again while its files change.
+
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+use tex_engine::session::{Session, SessionOptions};
+use tex_engine::{Config, FileKind, HostFile};
+
+use crate::bibliography;
+use crate::diagnostics::{self, Diagnostic};
+use crate::files::{AfterPage, Project, ProjectHost, inner_name};
+
+const SP_PER_PT: f64 = 65536.0 * 72.27 / 72.0;
+/// The first run and one after each program that may write a bibliography.
+const MAX_BIBLIOGRAPHY_ROUNDS: usize = 3;
+/// Runs until the written files must have settled, over all parts of a build.
+const MAX_PASSES: usize = 5;
+
+/// What the engine needs from the program around it.
+pub trait Outside: Send {
+    /// Finds a file of the TeX trees. The name is relative and has no `..`.
+    fn tex_file(&mut self, name: &str, kind: FileKind) -> Option<HostFile>;
+
+    /// Asked after each page: should the build return, to go on later?
+    fn pause(&mut self) -> bool {
+        false
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Settings {
+    pub entry: String,
+    /// The time that the document sees, in seconds since 1970.
+    pub epoch_seconds: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PageInfo {
+    /// The digest of the contents, and a number that tells equal pages apart.
+    pub id: String,
+    /// Size in PDF points.
+    pub width: f64,
+    pub height: f64,
+    /// The previous build had no page with this id.
+    pub new: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Report {
+    /// The build has stopped at a page and goes on with the next call. Nothing else
+    /// is filled in then.
+    pub paused: bool,
+    pub pages: Vec<PageInfo>,
+    pub diagnostics: Vec<Diagnostic>,
+    /// Runs of the engine, and pages that the first one took over from a snapshot.
+    pub passes: usize,
+    pub resumed_pages: usize,
+    /// False if references still changed in the last run.
+    pub settled: bool,
+}
+
+/// What a page shows of the files of the project.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SourceMap {
+    pub files: Vec<String>,
+    /// Index in `files`, first byte, end; then left, top, right and bottom in PDF
+    /// points from the upper left corner.
+    pub runs: Vec<(usize, u32, u32, f64, f64, f64, f64)>,
+}
+
+/// Progress of a build that may pause.
+#[derive(Default)]
+struct Progress {
+    passes: usize,
+    /// Set by the first run.
+    resumed_pages: Option<usize>,
+    bibliography_rounds: usize,
+}
+
+pub struct Document {
+    session: Session,
+    project: Project,
+    after_page: AfterPage,
+    entry: String,
+    progress: Progress,
+    /// Page ids of the last finished build and their places.
+    pages: HashMap<String, usize>,
+}
+
+impl Document {
+    pub fn new(
+        settings: Settings,
+        format: &[u8],
+        project: Project,
+        outside: Box<dyn Outside>,
+    ) -> Result<Self, String> {
+        let entry = inner_name(&settings.entry)
+            .ok_or_else(|| format!("not a project file name: {}", settings.entry))?;
+        let after_page = AfterPage::default();
+        let host = ProjectHost {
+            project: project.clone(),
+            outside,
+            after_page: after_page.clone(),
+            epoch_seconds: settings.epoch_seconds,
+            known: HashMap::new(),
+        };
+        let config = Config {
+            epoch_seconds: settings.epoch_seconds,
+            // Messages are shown in a list and not on an old terminal.
+            max_print_line: 100_000,
+            ..Config::default()
+        };
+        let first_line = match entry.contains(' ') {
+            true => format!("\"{entry}\""),
+            false => entry.clone(),
+        };
+        let options = SessionOptions {
+            passes: MAX_PASSES,
+            ..SessionOptions::default()
+        };
+        let session = Session::new(config, Some(format), Box::new(host), &first_line, options)?;
+        Ok(Self {
+            session,
+            project,
+            after_page,
+            entry,
+            progress: Progress::default(),
+            pages: HashMap::new(),
+        })
+    }
+
+    /// Typesets the document with the present files, or goes on with a build that has
+    /// paused. Files may change in between.
+    pub fn build(&mut self) -> Report {
+        loop {
+            // A pause loses the count of the runs, so the last ones do not pause.
+            let may_pause = self.progress.passes < MAX_PASSES;
+            let after_page = self.after_page.clone();
+            let outcome = self.session.run(&mut |_| {
+                if may_pause {
+                    after_page.mark();
+                }
+            });
+            self.progress.passes += outcome.passes.len();
+            let reused = outcome.passes.first().map_or(0, |pass| pass.reused_pages);
+            self.progress.resumed_pages.get_or_insert(reused);
+            if outcome.cancelled {
+                self.progress.passes -= 1;
+                return Report {
+                    paused: true,
+                    pages: Vec::new(),
+                    diagnostics: Vec::new(),
+                    passes: self.progress.passes,
+                    resumed_pages: 0,
+                    settled: false,
+                };
+            }
+            if !self.make_bibliography() {
+                return self.report(outcome.settled);
+            }
+        }
+    }
+
+    /// True if there is a new bibliography, so that the document must run again.
+    fn make_bibliography(&mut self) -> bool {
+        self.progress.bibliography_rounds += 1;
+        if self.progress.bibliography_rounds >= MAX_BIBLIOGRAPHY_ROUNDS {
+            return false;
+        }
+        let engine = self.session.engine();
+        let job = engine.job_name_text();
+        let Some(data) = bibliography::make(&job, &engine.outputs, &self.project) else {
+            return false;
+        };
+        self.session.provide(&format!("{job}.bbl"), data.into());
+        true
+    }
+
+    fn report(&mut self, settled: bool) -> Report {
+        let progress = std::mem::take(&mut self.progress);
+        Report {
+            paused: false,
+            pages: self.take_pages(),
+            diagnostics: self.diagnostics(),
+            passes: progress.passes,
+            resumed_pages: progress.resumed_pages.unwrap_or(0),
+            settled,
+        }
+    }
+
+    fn take_pages(&mut self) -> Vec<PageInfo> {
+        let engine = self.session.engine_mut();
+        let all: Vec<usize> = (0..engine.pdf.pages.len()).collect();
+        let digests = engine.page_digests(&all);
+        let mut seen = HashMap::<&str, usize>::new();
+        let mut infos = Vec::new();
+        for (page, digest) in engine.pdf.pages.iter().zip(&digests) {
+            let count = seen.entry(digest).or_default();
+            let id = format!("{digest}-{count}");
+            *count += 1;
+            infos.push(PageInfo {
+                new: !self.pages.contains_key(&id),
+                id,
+                width: points(page.width),
+                height: points(page.height),
+            });
+        }
+        let ids = infos.iter().map(|page| page.id.clone());
+        self.pages = ids.zip(0..).collect();
+        infos
+    }
+
+    fn diagnostics(&self) -> Vec<Diagnostic> {
+        let engine = self.session.engine();
+        let mut found: Vec<Diagnostic> = engine
+            .errors
+            .iter()
+            .map(|error| diagnostics::from_error(error, &self.entry))
+            .collect();
+        let job = engine.job_name_text();
+        let missing = bibliography::missing_message(&job, &engine.outputs, &self.project);
+        found.extend(missing.map(|message| Diagnostic {
+            level: diagnostics::Level::Warning,
+            file: None,
+            line: None,
+            message,
+        }));
+        let log = String::from_utf8_lossy(&engine.log_file);
+        found.extend(diagnostics::warnings(&log, &self.entry));
+        found
+    }
+
+    fn page(&self, id: &str) -> Result<usize, String> {
+        let index = self.pages.get(id).copied();
+        index.ok_or_else(|| format!("the document has no page {id}"))
+    }
+
+    /// PDF files with one page each, for pages of the last finished build.
+    pub fn page_files(&mut self, ids: &[String]) -> Result<Vec<Vec<u8>>, String> {
+        let indices: Result<Vec<usize>, String> = ids.iter().map(|id| self.page(id)).collect();
+        let engine = self.session.engine_mut();
+        let whole = format!("{}.pdf", engine.job_name_text());
+        Ok(engine.single_page_files(&indices?, &whole))
+    }
+
+    /// Which part of the project files made which part of a page.
+    pub fn source_map(&self, id: &str) -> Result<SourceMap, String> {
+        let engine = self.session.engine();
+        let page = engine.pdf.pages.get(self.page(id)?);
+        let page = page.ok_or("the page is not there any more")?;
+        let mut files: Vec<String> = Vec::new();
+        let mut runs = Vec::new();
+        for run in engine.source_runs(page, &|name| self.project.contains(name)) {
+            let known = files.iter().position(|file| **file == *run.file);
+            let file = known.unwrap_or_else(|| {
+                files.push(run.file.to_string());
+                files.len() - 1
+            });
+            let rect = run.rect;
+            let [left, top, right, bottom] =
+                [rect.left, rect.top, rect.right, rect.bottom].map(|value| tenths(points(value)));
+            runs.push((file, run.start, run.end, left, top, right, bottom));
+        }
+        Ok(SourceMap { files, runs })
+    }
+
+    /// The whole document as a PDF file.
+    pub fn pdf(&mut self) -> Result<Vec<u8>, String> {
+        let engine = self.session.engine_mut();
+        if engine.pdf.pages.is_empty() {
+            return Err("the document has no pages".to_owned());
+        }
+        engine.write_pdf_file();
+        let name = format!("{}.pdf", engine.job_name_text());
+        let data = engine.outputs.remove(&name);
+        data.map(|data| data.to_vec())
+            .ok_or_else(|| "the engine did not write a PDF file".to_owned())
+    }
+
+    /// The transcript of the last run.
+    pub fn log(&self) -> &[u8] {
+        &self.session.engine().log_file
+    }
+}
+
+fn points(scaled: i32) -> f64 {
+    f64::from(scaled) / SP_PER_PT
+}
+
+fn tenths(value: f64) -> f64 {
+    (value * 10.0).round() / 10.0
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, OnceLock};
+
+    use super::*;
+    use crate::diagnostics::Level;
+    use tex_engine::{Engine, Host};
+
+    /// Enough of a format for small pages of words. The engine asks for a pause once in
+    /// 256 commands, so `\page` executes some more.
+    const FORMAT: &str = r"\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\pdfoutput=1 \pdfhorigin=0pt \pdfvorigin=0pt \hsize=100pt \vsize=50pt
+\parindent=0pt \parfillskip=0pt plus 1fil \baselineskip=12pt \topskip=10pt
+\pretolerance=10000 \hbadness=10000 \vbadness=10000 \font\f=cmr10 \f
+\output={\global\advance\count0 by 1 \shipout\box255 }
+\def\page#1{#1\par\vfill\penalty-10000 \count1=600 \spin}
+\def\spin{\advance\count1 by -1 \ifnum\count1>0 \expandafter\spin\fi}
+\dump
+";
+
+    /// Reads fonts and the format source, and may ask for pauses.
+    #[derive(Clone, Default)]
+    struct Fonts {
+        pauses: Arc<AtomicUsize>,
+    }
+
+    impl Outside for Fonts {
+        fn tex_file(&mut self, name: &str, kind: FileKind) -> Option<HostFile> {
+            let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tex-fonts/assets/classic");
+            let data = match (name, kind) {
+                ("format.tex", _) => FORMAT.as_bytes().to_vec(),
+                ("pdftex.map", _) => b"cmr10 CMR10 <cmr10.pfb\n".to_vec(),
+                (_, FileKind::Tfm) => std::fs::read(assets.join("tfm").join(name)).ok()?,
+                (_, FileKind::Type1) => std::fs::read(assets.join("type1").join(name)).ok()?,
+                _ => return None,
+            };
+            Some(HostFile {
+                path: format!("/texmf/{name}").into(),
+                data: data.into(),
+            })
+        }
+
+        fn pause(&mut self) -> bool {
+            let one_less = |left: usize| left.checked_sub(1);
+            let order = Ordering::Relaxed;
+            self.pauses.fetch_update(order, order, one_less).is_ok()
+        }
+    }
+
+    impl Host for Fonts {
+        fn read(&mut self, name: &str, kind: FileKind) -> Option<HostFile> {
+            self.tex_file(name, kind)
+        }
+    }
+
+    fn format() -> Arc<[u8]> {
+        static FORMAT: OnceLock<Arc<[u8]>> = OnceLock::new();
+        let made = FORMAT.get_or_init(|| {
+            let config = Config {
+                ini: true,
+                ..Config::default()
+            };
+            let mut engine = Engine::initex(config, Some(Box::new(Fonts::default())));
+            engine.run("format");
+            engine.outputs["format.fmt"].clone()
+        });
+        made.clone()
+    }
+
+    fn document(project: &Project, outside: &Fonts) -> Document {
+        let settings = Settings {
+            entry: "main.tex".into(),
+            epoch_seconds: 0,
+        };
+        Document::new(
+            settings,
+            &format(),
+            project.clone(),
+            Box::new(outside.clone()),
+        )
+        .unwrap()
+    }
+
+    fn with_stack(test: impl FnOnce() + Send + 'static) {
+        std::thread::Builder::new()
+            .stack_size(64 << 20)
+            .spawn(test)
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    fn pages(words: &[&str]) -> Vec<u8> {
+        let pages: String = words
+            .iter()
+            .map(|word| format!("\\page{{{word}}}\n"))
+            .collect();
+        format!("{pages}\\end\n").into_bytes()
+    }
+
+    #[test]
+    fn an_edit_makes_only_its_page_new() {
+        with_stack(|| {
+            let project = Project::default();
+            let mut document = document(&project, &Fonts::default());
+            project
+                .set("main.tex", pages(&["one", "two", "three", "two"]))
+                .unwrap();
+            let first = document.build();
+            assert!(first.settled && !first.paused);
+            assert_eq!(first.pages.len(), 4);
+            assert!(first.pages.iter().all(|page| page.new));
+            assert_ne!(
+                first.pages[1].id, first.pages[3].id,
+                "equal pages differ in their number"
+            );
+            assert!((first.pages[0].width - 100.0 / 72.27 * 72.0).abs() < 0.01);
+
+            project
+                .set("main.tex", pages(&["one", "two", "four", "two"]))
+                .unwrap();
+            let second = document.build();
+            let new: Vec<bool> = second.pages.iter().map(|page| page.new).collect();
+            assert_eq!(new, [false, false, true, false]);
+            assert_eq!(second.resumed_pages, 2);
+
+            let ids = [second.pages[2].id.clone()];
+            let files = document.page_files(&ids).unwrap();
+            assert!(files.len() == 1 && files[0].starts_with(b"%PDF-"));
+            assert!(document.page_files(&[first.pages[2].id.clone()]).is_err());
+            let whole = document.pdf().unwrap();
+            assert!(whole.starts_with(b"%PDF-") && whole.len() > files[0].len());
+        });
+    }
+
+    #[test]
+    fn a_page_knows_its_source() {
+        with_stack(|| {
+            let project = Project::default();
+            let text = "\\page{one}\n\\input part \\end\n";
+            project.set("main.tex", text.into()).unwrap();
+            project
+                .set("part.tex", b"\\page{two words}".to_vec())
+                .unwrap();
+            let mut document = document(&project, &Fonts::default());
+            let report = document.build();
+            let map = document.source_map(&report.pages[1].id).unwrap();
+            assert_eq!(map.files, ["part.tex"]);
+            let (file, start, end, left, top, right, bottom) = map.runs[0];
+            assert_eq!((file, start, end), (0, 6, 15));
+            assert!(left < right && top < bottom && bottom < 50.0);
+            assert!(document.source_map("nothing").is_err());
+        });
+    }
+
+    #[test]
+    fn a_build_that_pauses_gives_the_same_pages() {
+        with_stack(|| {
+            let words = ["one", "two", "three", "four", "five"];
+            let project = Project::default();
+            project.set("main.tex", pages(&words)).unwrap();
+            let expected = document(&project, &Fonts::default()).build();
+
+            let outside = Fonts::default();
+            outside.pauses.store(3, Ordering::Relaxed);
+            let mut document = document(&project, &outside);
+            let mut parts = 0;
+            let report = loop {
+                let report = document.build();
+                if !report.paused {
+                    break report;
+                }
+                parts += 1;
+            };
+            assert_eq!(parts, 3);
+            assert_eq!(report, expected);
+        });
+    }
+
+    #[test]
+    fn a_file_may_change_while_a_build_is_paused() {
+        with_stack(|| {
+            let project = Project::default();
+            project
+                .set("main.tex", pages(&["one", "two", "three"]))
+                .unwrap();
+            let outside = Fonts::default();
+            outside.pauses.store(1, Ordering::Relaxed);
+            let mut changed = document(&project, &outside);
+            assert!(changed.build().paused);
+            project
+                .set("main.tex", pages(&["zero", "two", "three"]))
+                .unwrap();
+            let report = changed.build();
+            let clean = document(&project, &Fonts::default()).build();
+            assert_eq!(report.pages, clean.pages);
+        });
+    }
+
+    /// References that never settle must not make a build that pauses endless.
+    #[test]
+    fn the_number_of_runs_is_limited_over_all_parts() {
+        with_stack(|| {
+            let project = Project::default();
+            let text = "\\newlinechar=-1 \\openin1=main.aux \\ifeof1 \\else\\closein1 \\input main.aux \\fi\n\
+                \\advance\\count9 by 1 \\immediate\\openout1=main.aux\n\
+                \\immediate\\write1{\\count9=\\the\\count9\\relax}\\immediate\\closeout1\n\
+                \\page{one}\\page{two}\\page{three}\\end\n";
+            project.set("main.tex", text.into()).unwrap();
+            let outside = Fonts::default();
+            outside.pauses.store(1000, Ordering::Relaxed);
+            let mut document = document(&project, &outside);
+            let builds = (0..100).position(|_| !document.build().paused);
+            assert!(builds.is_some_and(|count| count > 3), "{builds:?}");
+        });
+    }
+
+    #[test]
+    fn errors_and_missing_files_are_reported() {
+        with_stack(|| {
+            let project = Project::default();
+            project
+                .set("main.tex", b"\\page{one}\n\\wrong\n\\end\n".to_vec())
+                .unwrap();
+            let mut document = document(&project, &Fonts::default());
+            let report = document.build();
+            assert_eq!(report.pages.len(), 1);
+            let error = &report.diagnostics[0];
+            assert_eq!(error.message, "Undefined control sequence: \\wrong");
+            assert_eq!((error.level, error.line), (Level::Error, Some(2)));
+            assert_eq!(error.file.as_deref(), Some("main.tex"));
+
+            project.remove("main.tex");
+            let report = document.build();
+            assert!(report.pages.is_empty());
+            assert!(!report.diagnostics.is_empty());
+            assert!(document.pdf().is_err());
+        });
+    }
+
+    #[test]
+    fn a_wrong_entry_or_format_is_an_error() {
+        let open = |entry: &str, format: &[u8]| {
+            let settings = Settings {
+                entry: entry.into(),
+                epoch_seconds: 0,
+            };
+            Document::new(
+                settings,
+                format,
+                Project::default(),
+                Box::new(Fonts::default()),
+            )
+            .err()
+        };
+        assert!(open("../main.tex", b"").unwrap().contains("../main.tex"));
+        assert!(open("main.tex", b"not a format").is_some());
+    }
+}
