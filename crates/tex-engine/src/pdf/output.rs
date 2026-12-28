@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::sync::Arc;
 
+use super::cache::PdfCache;
 use super::fontmap::FontMap;
 use super::fonts::{BitmapFont, Drawn, FontProgram, FontSet, Glyph};
 use super::page::{DestId, DestKind, LiteralMode, Page, PageOp, PageRect, PlacedDest};
@@ -102,12 +103,18 @@ struct Used {
 pub fn write_pdf<'a>(
     document: &'a Document<'a>,
     map: FontMap,
+    cache: PdfCache,
     host: Option<&'a mut (dyn Host + Send + 'static)>,
 ) -> PdfOutput {
     let params = &document.params;
-    let mut writer = PdfWriter::new(params.compress_level, params.object_streams, params.version);
+    let mut writer = PdfWriter::new(
+        params.compress_level,
+        params.object_streams,
+        params.version,
+        cache.clone(),
+    );
     writer.reserve_through(document.state.objects.len());
-    let mut set = FontSet::new(host, map);
+    let mut set = FontSet::new(host, map, cache.clone());
     set.bitmap_resolution = params.bitmap_resolution;
     let output = Output {
         document,
@@ -131,16 +138,21 @@ pub fn write_single_pages<'a>(
     indices: &[usize],
     whole_file: &str,
     map: FontMap,
+    cache: PdfCache,
     host: Option<&'a mut (dyn Host + Send + 'static)>,
 ) -> Vec<Vec<u8>> {
     let elsewhere = destination_views(document.state);
-    let mut set = FontSet::new(host, map);
+    let mut set = FontSet::new(host, map, cache.clone());
     set.bitmap_resolution = document.params.bitmap_resolution;
     let mut files = Vec::new();
     for &index in indices {
         let params = &document.params;
-        let mut writer =
-            PdfWriter::new(params.compress_level, params.object_streams, params.version);
+        let mut writer = PdfWriter::new(
+            params.compress_level,
+            params.object_streams,
+            params.version,
+            cache.clone(),
+        );
         writer.reserve_through(document.state.objects.len());
         let output = Output {
             document,
@@ -1174,13 +1186,13 @@ impl<'a> Output<'a> {
                     tag = subset_tag(&font.font_name, glyphs);
                     used = glyphs.clone();
                 }
-                let subset = font.subset(&tag, &used);
+                let subset = self.set.cache.subset(font, &tag, &used);
                 let file = self.writer.add_stream(
                     format!(
                         "/Length1 {}\n/Length2 {}\n/Length3 {}",
                         subset.length1, subset.length2, subset.length3
                     ),
-                    subset.data,
+                    subset.data.clone(),
                 );
                 let name = if tag.is_empty() {
                     font.font_name.clone()
@@ -1588,6 +1600,7 @@ mod tests {
         let output = write_pdf(
             &document,
             FontMap::new(b"cmr10 CMR10 <cmr10.pfb"),
+            PdfCache::default(),
             Some(&mut host),
         );
         assert_eq!(output.warnings, Vec::<String>::new());
@@ -1657,7 +1670,7 @@ mod tests {
             },
         };
         let map = FontMap::new(b"cmr10 CMR10 <cmr10.pfb");
-        let output = write_pdf(&document, map, Some(&mut Files));
+        let output = write_pdf(&document, map, PdfCache::default(), Some(&mut Files));
         let file = lopdf::Document::load_mem(&output.data).unwrap();
         let contents = file.get_page_content(file.get_pages()[&1]);
         text(&contents)
@@ -1725,7 +1738,12 @@ mod tests {
                 creation_date: None,
             },
         };
-        let output = write_pdf(&document, FontMap::new(b""), Some(&mut Printer(Files)));
+        let output = write_pdf(
+            &document,
+            FontMap::new(b""),
+            PdfCache::default(),
+            Some(&mut Printer(Files)),
+        );
         assert_eq!(output.warnings, [""; 0]);
         let file = text(&output.data);
         // A pixel is 72.27/600pt wide, which is 24.09 thousandths of 5pt.
@@ -1831,7 +1849,7 @@ mod tests {
             state: &state,
             fonts: &fonts,
             params: OutputParams {
-                compress_level: 0,
+                compress_level: 9,
                 object_streams: false,
                 version: (1, 5),
                 decimal_digits: 3,
@@ -1844,8 +1862,24 @@ mod tests {
         };
         let mut host = Files;
         let map = FontMap::new(b"cmr10 CMR10 <cmr10.pfb");
-        let files = write_single_pages(&document, &[0, 1], "paper.pdf", map, Some(&mut host));
+        let files = write_single_pages(
+            &document,
+            &[0, 1],
+            "paper.pdf",
+            map.clone(),
+            PdfCache::default(),
+            Some(&mut host),
+        );
         assert_eq!(files.len(), 2);
+        // A file is the same whether its parts come from the cache or not.
+        let cache = PdfCache::default();
+        for _ in 0..3 {
+            let output = write_pdf(&document, map.clone(), cache.clone(), Some(&mut host));
+            cache.end_round();
+            let fresh = PdfCache::default();
+            let expected = write_pdf(&document, map.clone(), fresh, Some(&mut host));
+            assert!(output.data == expected.data);
+        }
         for (index, data) in files.iter().enumerate() {
             let file = lopdf::Document::load_mem(data).unwrap();
             assert_eq!(file.get_pages().len(), 1);

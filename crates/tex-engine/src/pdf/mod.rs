@@ -1,6 +1,7 @@
 //! PDF output of typeset pages.
 
 pub mod bitmap;
+pub mod cache;
 pub mod fontmap;
 pub mod fonts;
 pub mod identity;

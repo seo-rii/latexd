@@ -736,7 +736,8 @@ impl Engine {
             fonts: &fonts,
             params,
         };
-        let output = write_pdf(&document, map, host.as_deref_mut());
+        let output = write_pdf(&document, map, self.pdf_cache.clone(), host.as_deref_mut());
+        self.pdf_cache.end_round();
         self.host.0 = host;
         for warning in &output.warnings {
             self.print_pdf_warning(warning);
@@ -758,7 +759,15 @@ impl Engine {
             fonts: &fonts,
             params,
         };
-        let files = write_single_pages(&document, indices, whole_file, map, host.as_deref_mut());
+        let files = write_single_pages(
+            &document,
+            indices,
+            whole_file,
+            map,
+            self.pdf_cache.clone(),
+            host.as_deref_mut(),
+        );
+        self.pdf_cache.end_round();
         self.host.0 = host;
         files
     }
@@ -831,7 +840,7 @@ impl Engine {
         // An entry without `+`, `-` or `=` replaces the default file.
         let keep_default = changes.iter().all(|&(_, mode, _)| mode != ' ');
         let mut map = match self.host_file("pdftex.map", FileKind::FontMap) {
-            Some(file) if keep_default => FontMap::new(&file.data),
+            Some(file) if keep_default => self.pdf_cache.font_map(file.data),
             _ => FontMap::new(b""),
         };
         for (is_file, mode, text) in &changes {

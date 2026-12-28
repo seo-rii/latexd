@@ -6,6 +6,7 @@ use std::sync::Arc;
 use crate::constants::*;
 use crate::host::{Host, HostSlot};
 use crate::paged::Paged;
+use crate::pdf::cache::PdfCache;
 use crate::state::*;
 
 impl Engine {
@@ -15,6 +16,7 @@ impl Engine {
         Box::new(Self {
             config: Arc::new(config),
             host: HostSlot(host),
+            pdf_cache: PdfCache::default(),
             mem: Paged::new(Word::ZERO, MEM_END_MAX as usize),
             org: Paged::new(0, MEM_END_MAX as usize),
             eqtb: Paged::new(EqEntry::default(), EQTB_SIZE as usize + 1),

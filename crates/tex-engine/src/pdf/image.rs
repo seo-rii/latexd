@@ -680,7 +680,7 @@ impl ImageInfo {
             dictionary.push_str("\n/Decode [1 0 1 0 1 0 1 0]");
         }
         dictionary.push_str("\n/Filter /DCTDecode");
-        writer.set_stream(target, dictionary, self.data.to_vec());
+        writer.set_stream(target, dictionary, self.data.clone());
         Ok(())
     }
 
@@ -724,32 +724,29 @@ impl ImageInfo {
             writer.set_stream(target, dictionary, idat);
             return Ok(());
         }
-        let picture = image::load_from_memory_with_format(&self.data, image::ImageFormat::Png)
-            .map_err(|error| format!("reading PNG image failed: {error}"))?;
-        let gray = !picture.color().has_color();
-        let rgba = picture.to_rgba8();
-        let (mut samples, mut alpha) = (Vec::new(), Vec::new());
-        for pixel in rgba.pixels() {
-            samples.extend_from_slice(if gray { &pixel.0[..1] } else { &pixel.0[..3] });
-            alpha.push(pixel.0[3]);
-        }
-        let level = writer.compress_level.max(1);
-        if alpha.iter().any(|&value| value != 255) {
+        let picture = writer
+            .cache
+            .picture(&self.data, writer.compress_level.max(1))?;
+        if let Some(alpha) = &picture.alpha {
             let mask = writer.add_stream(
                 format!(
                     "{}\n/BitsPerComponent 8\n/ColorSpace /DeviceGray\n/Filter /FlateDecode",
                     self.header("")
                 ),
-                compress(&alpha, level),
+                alpha.clone(),
             );
             let _ = write!(dictionary, "\n/SMask {mask} 0 R");
         }
-        let space = if gray { "/DeviceGray" } else { "/DeviceRGB" };
+        let space = if picture.gray {
+            "/DeviceGray"
+        } else {
+            "/DeviceRGB"
+        };
         let _ = write!(
             dictionary,
             "\n/BitsPerComponent 8\n/ColorSpace {space}\n/Filter /FlateDecode"
         );
-        writer.set_stream(target, dictionary, compress(&samples, level));
+        writer.set_stream(target, dictionary, picture.samples.clone());
         Ok(())
     }
 
@@ -784,6 +781,35 @@ impl ImageInfo {
         contents.push(b'\n');
         writer.set_stream(target, dictionary, contents);
         Ok(())
+    }
+}
+
+/// A bitmap that the PDF file cannot take as it is, in compressed form.
+#[derive(Debug)]
+pub struct Picture {
+    pub gray: bool,
+    pub samples: Arc<[u8]>,
+    /// `None` when every pixel is opaque.
+    pub alpha: Option<Arc<[u8]>>,
+}
+
+impl Picture {
+    pub fn from_png(data: &[u8], level: u32) -> Result<Self, String> {
+        let picture = image::load_from_memory_with_format(data, image::ImageFormat::Png)
+            .map_err(|error| format!("reading PNG image failed: {error}"))?;
+        let gray = !picture.color().has_color();
+        let rgba = picture.to_rgba8();
+        let (mut samples, mut alpha) = (Vec::new(), Vec::new());
+        for pixel in rgba.pixels() {
+            samples.extend_from_slice(if gray { &pixel.0[..1] } else { &pixel.0[..3] });
+            alpha.push(pixel.0[3]);
+        }
+        let opaque = alpha.iter().all(|&value| value == 255);
+        Ok(Self {
+            gray,
+            samples: compress(&samples, level).into(),
+            alpha: (!opaque).then(|| compress(&alpha, level).into()),
+        })
     }
 }
 
@@ -899,6 +925,7 @@ fn write_name(name: &[u8], out: &mut Vec<u8>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pdf::cache::PdfCache;
 
     #[test]
     fn page_boxes_keep_all_digits() {
@@ -918,7 +945,7 @@ mod tests {
     }
 
     fn embedded(info: &ImageInfo) -> lopdf::Document {
-        let mut writer = PdfWriter::new(5, false, (1, 5));
+        let mut writer = PdfWriter::new(5, false, (1, 5), PdfCache::default());
         let target = writer.reserve();
         info.embed(
             &mut writer,
@@ -1036,7 +1063,7 @@ mod tests {
 
     #[test]
     fn a_pdf_page_becomes_a_form_with_its_resources() {
-        let mut writer = PdfWriter::new(9, true, (1, 5));
+        let mut writer = PdfWriter::new(9, true, (1, 5), PdfCache::default());
         let shared = writer.add("<< /ExtGState << /G << /ca 0.5 >> >> >>");
         let content = writer.add_stream("", b"/G gs 0 0 1 1 re f".to_vec());
         let pages = writer.reserve();

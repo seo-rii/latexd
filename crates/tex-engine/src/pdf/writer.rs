@@ -2,9 +2,12 @@
 
 use std::fmt::Write as _;
 use std::io::Write as _;
+use std::sync::Arc;
 
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
+
+use super::cache::PdfCache;
 
 /// Collects numbered objects and writes the file.
 #[derive(Debug, Default)]
@@ -15,6 +18,7 @@ pub struct PdfWriter {
     /// `\pdfobjcompresslevel`: whether objects may go into object streams.
     pub object_streams: bool,
     pub version: (u8, u8),
+    pub cache: PdfCache,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -24,9 +28,39 @@ enum Object {
     Plain(Vec<u8>),
     Stream {
         dictionary: Vec<u8>,
-        data: Vec<u8>,
+        data: Data,
         compressed: bool,
     },
+}
+
+/// Contents of a stream.
+#[derive(Debug, Clone)]
+pub enum Data {
+    Own(Vec<u8>),
+    Shared(Arc<[u8]>),
+}
+
+impl From<Vec<u8>> for Data {
+    fn from(data: Vec<u8>) -> Self {
+        Self::Own(data)
+    }
+}
+
+impl From<Arc<[u8]>> for Data {
+    fn from(data: Arc<[u8]>) -> Self {
+        Self::Shared(data)
+    }
+}
+
+impl std::ops::Deref for Data {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        match self {
+            Self::Own(data) => data,
+            Self::Shared(data) => data,
+        }
+    }
 }
 
 /// Formats a number with at most `digits` decimals and no superfluous zeros.
@@ -75,12 +109,18 @@ pub fn text_string(text: &str) -> String {
 }
 
 impl PdfWriter {
-    pub fn new(compress_level: u32, object_streams: bool, version: (u8, u8)) -> Self {
+    pub fn new(
+        compress_level: u32,
+        object_streams: bool,
+        version: (u8, u8),
+        cache: PdfCache,
+    ) -> Self {
         Self {
             objects: Vec::new(),
             compress_level,
             object_streams: object_streams && compress_level > 0 && version >= (1, 5),
             version,
+            cache,
         }
     }
 
@@ -109,15 +149,20 @@ impl PdfWriter {
 
     /// `dictionary` is the inside of the stream dictionary, without `/Length`.
     /// The data is compressed unless the dictionary names a filter.
-    pub fn set_stream(&mut self, number: usize, dictionary: impl Into<Vec<u8>>, data: Vec<u8>) {
+    pub fn set_stream(
+        &mut self,
+        number: usize,
+        dictionary: impl Into<Vec<u8>>,
+        data: impl Into<Data>,
+    ) {
         self.reserve_through(number);
-        let dictionary = dictionary.into();
+        let (dictionary, data) = (dictionary.into(), data.into());
         let has_filter = dictionary.windows(7).any(|window| window == b"/Filter");
         self.objects[number - 1] = if self.compress_level > 0 && !has_filter {
-            let data = compress(&data, self.compress_level);
+            let data = self.cache.compressed(&data, self.compress_level);
             Object::Stream {
                 dictionary,
-                data,
+                data: Data::Shared(data),
                 compressed: true,
             }
         } else {
@@ -129,7 +174,7 @@ impl PdfWriter {
         };
     }
 
-    pub fn add_stream(&mut self, dictionary: impl Into<Vec<u8>>, data: Vec<u8>) -> usize {
+    pub fn add_stream(&mut self, dictionary: impl Into<Vec<u8>>, data: impl Into<Data>) -> usize {
         let number = self.reserve();
         self.set_stream(number, dictionary, data);
         number
@@ -250,7 +295,7 @@ mod tests {
     use super::*;
 
     fn sample(object_streams: bool) -> lopdf::Document {
-        let mut writer = PdfWriter::new(9, object_streams, (1, 5));
+        let mut writer = PdfWriter::new(9, object_streams, (1, 5), PdfCache::default());
         let content = writer.add_stream("", b"0 0 10 10 re f".to_vec());
         let pages = writer.reserve();
         let page = writer.add(format!(

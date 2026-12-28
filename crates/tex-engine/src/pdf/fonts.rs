@@ -4,8 +4,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use super::bitmap::{self, Bitmap};
+use super::cache::PdfCache;
 use super::fontmap::{FontMap, FontMapEntry};
-use super::type1::{Type1Font, parse_encoding_file};
+use super::type1::Type1Font;
 use super::vf::{VfOp, VirtualFont};
 use crate::host::{FileKind, Host};
 
@@ -121,8 +122,7 @@ pub struct FontSet<'a> {
     pub fonts: Vec<RealFont>,
     index: HashMap<(String, i32, i32), usize>,
     programs: HashMap<String, Option<Arc<FontProgram>>>,
-    type1: HashMap<String, Option<Arc<Type1Font>>>,
-    encodings: HashMap<String, Option<Arc<Vec<Option<String>>>>>,
+    pub cache: PdfCache,
     /// Pixels per inch in bitmap fonts.
     pub bitmap_resolution: i32,
     /// TFM names without a font program.
@@ -130,15 +130,18 @@ pub struct FontSet<'a> {
 }
 
 impl<'a> FontSet<'a> {
-    pub fn new(host: Option<&'a mut (dyn Host + Send + 'static)>, map: FontMap) -> Self {
+    pub fn new(
+        host: Option<&'a mut (dyn Host + Send + 'static)>,
+        map: FontMap,
+        cache: PdfCache,
+    ) -> Self {
         Self {
             host,
             map,
             fonts: Vec::new(),
             index: HashMap::new(),
             programs: HashMap::new(),
-            type1: HashMap::new(),
-            encodings: HashMap::new(),
+            cache,
             bitmap_resolution: 600,
             missing: BTreeSet::new(),
         }
@@ -282,26 +285,13 @@ impl<'a> FontSet<'a> {
     }
 
     fn type1_font(&mut self, file: &str) -> Option<Arc<Type1Font>> {
-        if let Some(font) = self.type1.get(file) {
-            return font.clone();
-        }
-        let font = self
-            .read(file, FileKind::Type1)
-            .and_then(|data| Type1Font::parse(&data))
-            .map(Arc::new);
-        self.type1.insert(file.to_owned(), font.clone());
-        font
+        let data = self.read(file, FileKind::Type1)?;
+        self.cache.type1(file, data)
     }
 
     fn encoding(&mut self, file: &str) -> Option<Arc<Vec<Option<String>>>> {
-        if let Some(encoding) = self.encodings.get(file) {
-            return encoding.clone();
-        }
-        let encoding = self
-            .read(file, FileKind::Encoding)
-            .map(|data| Arc::new(parse_encoding_file(&data)));
-        self.encodings.insert(file.to_owned(), encoding.clone());
-        encoding
+        let data = self.read(file, FileKind::Encoding)?;
+        Some(self.cache.encoding(file, data))
     }
 
     /// Draws one character: directly, or by running its packet.
@@ -420,7 +410,7 @@ mod tests {
     fn virtual_characters_become_glyphs_of_real_fonts() {
         let mut host = Files;
         let map = FontMap::new(b"cmr10 CMR10 <cmr10.pfb\n");
-        let mut set = FontSet::new(Some(&mut host), map);
+        let mut set = FontSet::new(Some(&mut host), map, PdfCache::default());
         let size = 10 << 16;
         let font = set.font("virt", size, 0);
         let mut out = Vec::new();

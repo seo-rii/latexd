@@ -10,6 +10,7 @@ use std::sync::Arc;
 use crate::constants::*;
 use crate::host::{HostSlot, InFile, OutFile, ReadRecord};
 use crate::paged::Paged;
+use crate::pdf::cache::PdfCache;
 
 /// A pointer into node memory, an index of the equivalents table, a token or a
 /// character code: the program mixes them freely.
@@ -384,6 +385,8 @@ impl Default for Config {
 pub struct Engine {
     pub config: Arc<Config>,
     pub host: HostSlot,
+    /// Results of the PDF writer for its next files.
+    pub pdf_cache: PdfCache,
 
     // --- large tables ---
     /// Node memory (116).
