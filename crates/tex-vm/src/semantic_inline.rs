@@ -14,6 +14,7 @@ use tex_tokens::{ControlSequenceId, Token};
 use crate::{
     Vm, citation_style_hint_for_command,
     input::QueueItem,
+    semantic_reconciliation::SourceSpanIndex,
     semantic_text::event_origin_for_executed_producer,
     snapshot::{
         VmActiveLinkCaptureSnapshot, VmExecutedInlineEventMarkSnapshot, VmExecutionAnchor,
@@ -659,7 +660,7 @@ impl Vm<'_> {
     fn reconcile_scanner_inline_events(
         &mut self,
         scanner_ids: HashSet<EventSequence>,
-        mut executed: Vec<RenderEventEnvelope>,
+        executed: Vec<RenderEventEnvelope>,
         overridden_label_invocations: &[LabelInvocationRange],
     ) {
         if scanner_ids.is_empty() && executed.is_empty() && overridden_label_invocations.is_empty()
@@ -668,6 +669,13 @@ impl Vm<'_> {
         }
 
         let mut reconciled = Vec::with_capacity(self.render_events.len() + executed.len());
+        let executed_spans =
+            SourceSpanIndex::new(executed.iter().enumerate().flat_map(|(index, event)| {
+                provenance_spans(&event.meta.source)
+                    .map(move |span| (span.path.as_path(), span.start_utf8, span.end_utf8, index))
+            }));
+        let mut executed = executed.into_iter().map(Some).collect::<Vec<_>>();
+        let mut candidates = Vec::new();
         let scanner_events = self.render_events.take_events();
         for scanner_event in scanner_events {
             if !scanner_ids.contains(&scanner_event.meta.sequence) {
@@ -680,7 +688,21 @@ impl Vm<'_> {
                 &scanner_event.meta.source,
                 scanner_execution_anchor,
             );
-            let matching = executed.iter().position(|candidate| {
+            candidates.clear();
+            for span in provenance_spans(&scanner_event.meta.source) {
+                executed_spans.collect_overlapping(
+                    &span.path,
+                    span.start_utf8,
+                    span.end_utf8,
+                    &mut candidates,
+                );
+            }
+            // The first executed event in execution order is the match.
+            candidates.sort_unstable();
+            let matching = candidates.iter().copied().find(|&index| {
+                let Some(candidate) = &executed[index] else {
+                    return false;
+                };
                 let executed_execution_anchor =
                     self.scanner_event_anchors.get(&candidate.meta.sequence);
                 let execution_anchor_matches =
@@ -693,12 +715,9 @@ impl Vm<'_> {
                         }
                         (Some(_), None) | (None, Some(_)) | (None, None) => true,
                     };
-                execution_anchor_matches
-                    && inline_payload_matches(candidate, &scanner_event)
-                    && provenance_overlaps(&candidate.meta.source, &scanner_event.meta.source)
+                execution_anchor_matches && inline_payload_matches(candidate, &scanner_event)
             });
-            if let Some(index) = matching {
-                let mut executed_event = executed.remove(index);
+            if let Some(mut executed_event) = matching.and_then(|index| executed[index].take()) {
                 executed_event.meta.sequence = scanner_event.meta.sequence;
                 let executed_source = executed_event.meta.source;
                 let mut source = scanner_event.meta.source;
@@ -747,6 +766,7 @@ impl Vm<'_> {
             }
         }
 
+        let mut executed = executed.into_iter().flatten().collect::<Vec<_>>();
         executed.retain(|event| !self.semantic_source_is_suppressed(&event.meta.source));
         insert_unmatched_inline_events(&mut reconciled, executed);
         self.render_events.replace_events(reconciled);
@@ -783,7 +803,8 @@ impl Vm<'_> {
             }
         }
         self.replace_embedded_inline_placeholders(&mut events, &mut executed);
-        executed.retain(|event| !recovery_container_represents(&events, event));
+        let containers = RecoveryContainers::new(&events, &executed);
+        executed.retain(|event| !containers.represent(event));
         insert_unmatched_inline_events(&mut events, executed);
         let first_event_id = self.render_events.batch_start_event_sequence();
         let mut next_batch_event_id = first_event_id;
@@ -809,6 +830,13 @@ impl Vm<'_> {
         executed: &mut Vec<RenderEventEnvelope>,
     ) {
         let mut reconciled = Vec::with_capacity(events.len() + executed.len());
+        let embedded_spans =
+            SourceSpanIndex::new(executed.iter().enumerate().filter_map(|(index, event)| {
+                let (path, start_utf8, end_utf8) = embedded_event_anchor(event)?;
+                Some((path, start_utf8, end_utf8, index))
+            }));
+        let mut consumed = vec![false; executed.len()];
+        let mut candidates = Vec::new();
         for scanner_event in events.drain(..) {
             let RenderEvent::Text(text) = &scanner_event.event else {
                 reconciled.push(scanner_event);
@@ -837,15 +865,18 @@ impl Vm<'_> {
             }
 
             let mut replacements = BTreeMap::new();
-            let mut consumed = Vec::new();
-            for (index, event) in executed.iter().enumerate() {
-                let Some((event_path, event_start, event_end)) = embedded_event_anchor(event)
-                else {
-                    continue;
-                };
-                if event_path != path || event_start < start_utf8 || event_end > end_utf8 {
+            candidates.clear();
+            embedded_spans.collect_contained(path, start_utf8, end_utf8, &mut candidates);
+            // Earlier executed events take a shared placeholder first.
+            candidates.sort_unstable();
+            for index in candidates.iter().copied() {
+                if consumed[index] {
                     continue;
                 }
+                let event = &executed[index];
+                let Some((_, event_start, _)) = embedded_event_anchor(event) else {
+                    continue;
+                };
                 let prefix_end = (event_start - start_utf8) as usize;
                 let replacement = match &event.event {
                     RenderEvent::InlineCitation(_) | RenderEvent::InlineReference(_) => {
@@ -878,17 +909,13 @@ impl Vm<'_> {
                 };
                 if !replacements.contains_key(&replacement_offset) {
                     replacements.insert(replacement_offset, (replacement_len, event.clone()));
-                    consumed.push(index);
+                    consumed[index] = true;
                 }
             }
             if replacements.is_empty() {
                 reconciled.push(scanner_event);
                 continue;
             }
-            for index in consumed.into_iter().rev() {
-                executed.remove(index);
-            }
-
             let mut cursor = 0;
             for (replacement_offset, (replacement_len, event)) in replacements {
                 push_text_fragment(
@@ -901,6 +928,8 @@ impl Vm<'_> {
             }
             push_text_fragment(&mut reconciled, &scanner_event, &text.text[cursor..]);
         }
+        let mut consumed = consumed.into_iter();
+        executed.retain(|_| !consumed.next().unwrap_or_default());
         *events = reconciled;
     }
 
@@ -952,56 +981,128 @@ fn inline_payload_matches(left: &RenderEventEnvelope, right: &RenderEventEnvelop
     }
 }
 
-fn recovery_container_represents(
-    events: &[RenderEventEnvelope],
-    inline_event: &RenderEventEnvelope,
-) -> bool {
-    let Some((path, start_utf8, end_utf8)) = event_anchor(inline_event) else {
-        return false;
-    };
-    events.iter().any(|event| {
-        (matches!(
-            event.meta.producer,
-            EventProducer::ScannerRecovery | EventProducer::Fallback
-        ) || matches!(event.event, RenderEvent::InlineLink(_)))
-            && provenance_spans(&event.meta.source).any(|span| {
-                span.path == path && start_utf8 >= span.start_utf8 && end_utf8 <= span.end_utf8
-            })
-            && match &event.event {
-                RenderEvent::Text(text) => {
-                    inline_container_text_represents(&text.text, inline_event)
-                }
-                RenderEvent::Heading(heading) => {
-                    inline_container_text_represents(&heading.text, inline_event)
-                }
+/// Scanner recovery events that can already show an executed inline event.
+///
+/// Containers are split by what they need to show: a `[?]` placeholder stands for
+/// any citation or reference, while a link has to occur in the container's text.
+struct RecoveryContainers<'a> {
+    events: &'a [RenderEventEnvelope],
+    placeholders: SourceSpanIndex,
+    link_texts: SourceSpanIndex,
+}
+
+impl<'a> RecoveryContainers<'a> {
+    fn new(events: &'a [RenderEventEnvelope], executed: &[RenderEventEnvelope]) -> Self {
+        if executed.is_empty() {
+            return Self {
+                events,
+                placeholders: SourceSpanIndex::default(),
+                link_texts: SourceSpanIndex::default(),
+            };
+        }
+        let index = |is_candidate: fn(&RenderEvent) -> bool| {
+            SourceSpanIndex::new(
+                events
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, event)| is_recovery_container(event) && is_candidate(&event.event))
+                    .flat_map(|(index, event)| {
+                        provenance_spans(&event.meta.source).map(move |span| {
+                            (span.path.as_path(), span.start_utf8, span.end_utf8, index)
+                        })
+                    }),
+            )
+        };
+        Self {
+            events,
+            placeholders: index(|event| match event {
+                RenderEvent::Text(text) => text.text.contains("[?]"),
+                RenderEvent::Heading(heading) => heading.text.contains("[?]"),
                 RenderEvent::InlineLink(link) => link.text.contains("[?]"),
                 RenderEvent::BibliographyItem(item) => item.text.contains("[?]"),
                 RenderEvent::Caption(caption) => {
-                    caption.text.contains("[?]")
-                        || caption.inline_placeholders.iter().any(|placeholder| {
-                            match (placeholder, &inline_event.event) {
-                                (
-                                    CaptionInlinePlaceholderEvent::Citation(embedded),
-                                    RenderEvent::InlineCitation(actual),
-                                ) => {
-                                    embedded.keys == actual.keys
-                                        && embedded.style_hint == actual.style_hint
-                                }
-                                (
-                                    CaptionInlinePlaceholderEvent::Reference(embedded),
-                                    RenderEvent::InlineReference(actual),
-                                ) => embedded.keys == actual.keys,
-                                _ => false,
-                            }
-                        })
+                    caption.text.contains("[?]") || !caption.inline_placeholders.is_empty()
                 }
                 RenderEvent::RawFallback(fallback) => fallback
                     .normalized_visible_text
                     .as_deref()
                     .is_some_and(|text| text.contains("[?]")),
                 _ => false,
-            }
-    })
+            }),
+            link_texts: if executed
+                .iter()
+                .any(|event| matches!(event.event, RenderEvent::InlineLink(_)))
+            {
+                index(|event| matches!(event, RenderEvent::Text(_) | RenderEvent::Heading(_)))
+            } else {
+                SourceSpanIndex::default()
+            },
+        }
+    }
+
+    fn represent(&self, inline_event: &RenderEventEnvelope) -> bool {
+        self.any_enclosing(inline_event, |container| {
+            container_represents(container, inline_event)
+        })
+    }
+
+    fn any_enclosing(
+        &self,
+        inline_event: &RenderEventEnvelope,
+        mut accept: impl FnMut(&RenderEventEnvelope) -> bool,
+    ) -> bool {
+        let Some((path, start_utf8, end_utf8)) = event_anchor(inline_event) else {
+            return false;
+        };
+        let mut accept = |index: usize| accept(&self.events[index]);
+        self.placeholders
+            .any_containing(path, start_utf8, end_utf8, &mut accept)
+            || matches!(inline_event.event, RenderEvent::InlineLink(_))
+                && self
+                    .link_texts
+                    .any_containing(path, start_utf8, end_utf8, &mut accept)
+    }
+}
+
+fn is_recovery_container(event: &RenderEventEnvelope) -> bool {
+    matches!(
+        event.meta.producer,
+        EventProducer::ScannerRecovery | EventProducer::Fallback
+    ) || matches!(event.event, RenderEvent::InlineLink(_))
+}
+
+fn container_represents(event: &RenderEventEnvelope, inline_event: &RenderEventEnvelope) -> bool {
+    match &event.event {
+        RenderEvent::Text(text) => inline_container_text_represents(&text.text, inline_event),
+        RenderEvent::Heading(heading) => {
+            inline_container_text_represents(&heading.text, inline_event)
+        }
+        RenderEvent::InlineLink(link) => link.text.contains("[?]"),
+        RenderEvent::BibliographyItem(item) => item.text.contains("[?]"),
+        RenderEvent::Caption(caption) => {
+            caption.text.contains("[?]")
+                || caption.inline_placeholders.iter().any(|placeholder| {
+                    match (placeholder, &inline_event.event) {
+                        (
+                            CaptionInlinePlaceholderEvent::Citation(embedded),
+                            RenderEvent::InlineCitation(actual),
+                        ) => {
+                            embedded.keys == actual.keys && embedded.style_hint == actual.style_hint
+                        }
+                        (
+                            CaptionInlinePlaceholderEvent::Reference(embedded),
+                            RenderEvent::InlineReference(actual),
+                        ) => embedded.keys == actual.keys,
+                        _ => false,
+                    }
+                })
+        }
+        RenderEvent::RawFallback(fallback) => fallback
+            .normalized_visible_text
+            .as_deref()
+            .is_some_and(|text| text.contains("[?]")),
+        _ => false,
+    }
 }
 
 fn insert_unmatched_inline_events(
@@ -1080,16 +1181,6 @@ fn insert_unmatched_inline_events(
         destinations[id] = position;
     }
     crate::semantic_text::apply_event_order(events, executed, destinations);
-}
-
-fn provenance_overlaps(left: &SourceProvenance, right: &SourceProvenance) -> bool {
-    provenance_spans(left).any(|left_span| {
-        provenance_spans(right).any(|right_span| {
-            left_span.path == right_span.path
-                && left_span.start_utf8 < right_span.end_utf8
-                && right_span.start_utf8 < left_span.end_utf8
-        })
-    })
 }
 
 fn provenance_overlaps_label_invocation(
@@ -1195,11 +1286,257 @@ fn push_text_fragment(
 #[cfg(test)]
 mod tests {
     use tex_render_model::{
-        EventBuildContext, EventOrigin, FallbackReason, InlineReferenceEvent, RawFallbackEvent,
-        RenderEvent, RenderEventEnvelope, SourceProvenance, SourceSpanRole,
+        BibliographyItemEvent, CaptionEvent, CaptionInlinePlaceholderEvent, CitationStyleHint,
+        EventBuildContext, EventOrigin, EventProducer, FallbackReason, HeadingEvent,
+        InlineCitationEvent, InlineLinkEvent, InlineReferenceEvent, RawFallbackEvent, RenderEvent,
+        RenderEventEnvelope, SourceProvenance, SourceSpanRole, TextEvent,
     };
 
-    use super::{event_anchor, insert_unmatched_inline_events, provenance_spans};
+    use super::{
+        RecoveryContainers, container_represents, event_anchor, insert_unmatched_inline_events,
+        is_recovery_container, provenance_spans,
+    };
+
+    // The scan over every event that the span index replaces.
+    fn represented_by_linear_scan(
+        events: &[RenderEventEnvelope],
+        inline_event: &RenderEventEnvelope,
+    ) -> bool {
+        let Some((path, start_utf8, end_utf8)) = event_anchor(inline_event) else {
+            return false;
+        };
+        events.iter().any(|event| {
+            is_recovery_container(event)
+                && provenance_spans(&event.meta.source).any(|span| {
+                    span.path == path && start_utf8 >= span.start_utf8 && end_utf8 <= span.end_utf8
+                })
+                && container_represents(event, inline_event)
+        })
+    }
+
+    fn event_with_producer(
+        event: RenderEvent,
+        source: SourceProvenance,
+        producer: EventProducer,
+    ) -> RenderEventEnvelope {
+        let mut envelope = RenderEventEnvelope::try_from_origin(
+            RenderEvent::Text(TextEvent {
+                text: String::new(),
+            }),
+            EventBuildContext::new(1, source),
+            EventOrigin::primitive(),
+        )
+        .unwrap();
+        envelope.event = event;
+        envelope.meta.producer = producer;
+        envelope
+    }
+
+    fn raw_fallback(visible_text: Option<&str>) -> RenderEvent {
+        RenderEvent::RawFallback(RawFallbackEvent {
+            source_excerpt: "x".into(),
+            expanded_text: None,
+            normalized_visible_text: visible_text.map(str::to_string),
+            environment: None,
+            reason: FallbackReason::UnsupportedEnvironment,
+            source_hash: None,
+            full_source_artifact: None,
+            table_rules: Vec::new(),
+            table_cell_spans: Vec::new(),
+            table_columns: Vec::new(),
+            table_width_spec: None,
+            truncated: false,
+        })
+    }
+
+    #[test]
+    fn recovery_container_index_agrees_with_a_scan_of_every_event() {
+        let citation = |key: &str| InlineCitationEvent {
+            keys: vec![key.into()],
+            command: "cite".into(),
+            style_hint: CitationStyleHint::Numeric,
+        };
+        let reference = |key: &str| InlineReferenceEvent {
+            keys: vec![key.into()],
+            command: "ref".into(),
+        };
+        let link = |text: &str| {
+            RenderEvent::InlineLink(InlineLinkEvent {
+                target: "https://example.test".into(),
+                text: text.into(),
+                command: "href".into(),
+            })
+        };
+        let caption = |text: &str, inline_placeholders| {
+            RenderEvent::Caption(CaptionEvent {
+                text: text.into(),
+                numbered: true,
+                caption_kind: None,
+                inline_placeholders,
+            })
+        };
+        let text = |text: &str| RenderEvent::Text(TextEvent { text: text.into() });
+        let containers = [
+            text("plain words"),
+            text("see [?] and site"),
+            text("site"),
+            RenderEvent::Heading(HeadingEvent {
+                level: 1,
+                number: None,
+                text: "About [?]".into(),
+            }),
+            RenderEvent::Heading(HeadingEvent {
+                level: 1,
+                number: None,
+                text: "The site".into(),
+            }),
+            link("[?]"),
+            link("site"),
+            RenderEvent::BibliographyItem(BibliographyItemEvent {
+                key: "a".into(),
+                label_hint: None,
+                text: "Item [?]".into(),
+            }),
+            caption("A caption", Vec::new()),
+            caption("A [?] caption", Vec::new()),
+            caption(
+                "A caption",
+                vec![
+                    CaptionInlinePlaceholderEvent::Citation(citation("a")),
+                    CaptionInlinePlaceholderEvent::Reference(reference("b")),
+                ],
+            ),
+            raw_fallback(None),
+            raw_fallback(Some("cell [?]")),
+        ];
+        let inline_events = [
+            RenderEvent::InlineCitation(citation("a")),
+            RenderEvent::InlineCitation(citation("b")),
+            RenderEvent::InlineReference(reference("a")),
+            RenderEvent::InlineReference(reference("b")),
+            link("site"),
+            link("words"),
+        ];
+        let producers = [
+            EventProducer::ScannerRecovery,
+            EventProducer::Fallback,
+            EventProducer::Primitive,
+        ];
+        let mut seed = 11u32;
+        let mut next = |limit: usize| {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            (seed >> 16) as usize % limit
+        };
+        let mut represented = 0;
+        let mut missing = 0;
+        for _ in 0..300 {
+            let mut source = |width: usize| {
+                let path = ["a.tex", "b.tex"][next(2)];
+                let start = next(40) as u32;
+                SourceProvenance::file(path, start, start + next(width) as u32)
+            };
+            // Overlapping, nested and multi-span containers in two files.
+            let sources = (0..8)
+                .map(|index| {
+                    let primary = source(24);
+                    if index % 2 == 0 {
+                        return primary;
+                    }
+                    primary.with_related(SourceSpanRole::ArgumentContent, source(24).primary)
+                })
+                .chain([SourceProvenance::generated("generated", "no file")])
+                .collect::<Vec<_>>();
+            let inline_sources = (0..6)
+                .map(|index| {
+                    let primary = source(6);
+                    if index % 2 == 0 {
+                        return primary;
+                    }
+                    primary.with_related(SourceSpanRole::Invocation, source(6).primary)
+                })
+                .chain([SourceProvenance::generated("generated", "no file")])
+                .collect::<Vec<_>>();
+            let events = sources
+                .into_iter()
+                .map(|source| {
+                    event_with_producer(
+                        containers[next(containers.len())].clone(),
+                        source,
+                        producers[next(producers.len())],
+                    )
+                })
+                .collect::<Vec<_>>();
+            let executed = inline_sources
+                .iter()
+                .flat_map(|source| {
+                    inline_events.iter().map(|event| {
+                        event_with_producer(event.clone(), source.clone(), EventProducer::Primitive)
+                    })
+                })
+                .collect::<Vec<_>>();
+            let index = RecoveryContainers::new(&events, &executed);
+            for event in &executed {
+                let expected = represented_by_linear_scan(&events, event);
+                assert_eq!(index.represent(event), expected, "{event:?} in {events:?}");
+                if expected {
+                    represented += 1;
+                } else {
+                    missing += 1;
+                }
+            }
+        }
+        assert!(represented > 100 && missing > 100);
+    }
+
+    #[test]
+    fn recovery_container_lookups_grow_linearly_with_the_document() {
+        // Each paragraph is a text event that no longer holds a placeholder and
+        // one executed citation inside it, as in a paper after replacement.
+        let examined = |paragraphs: u32| {
+            let events = (0..paragraphs)
+                .map(|index| {
+                    event_with_producer(
+                        RenderEvent::Text(TextEvent {
+                            text: if index % 2 == 0 { "words" } else { "[?]" }.into(),
+                        }),
+                        SourceProvenance::file("main.tex", index * 100, index * 100 + 90),
+                        EventProducer::ScannerRecovery,
+                    )
+                })
+                .collect::<Vec<_>>();
+            let executed = (0..paragraphs)
+                .flat_map(|index| {
+                    let source =
+                        SourceProvenance::file("main.tex", index * 100 + 20, index * 100 + 30);
+                    [
+                        RenderEvent::InlineReference(InlineReferenceEvent {
+                            keys: vec!["key".into()],
+                            command: "ref".into(),
+                        }),
+                        RenderEvent::InlineLink(InlineLinkEvent {
+                            target: "https://example.test".into(),
+                            text: "other".into(),
+                            command: "href".into(),
+                        }),
+                    ]
+                    .map(|event| {
+                        event_with_producer(event, source.clone(), EventProducer::Primitive)
+                    })
+                })
+                .collect::<Vec<_>>();
+            let index = RecoveryContainers::new(&events, &executed);
+            let mut examined = 0;
+            for event in &executed {
+                index.any_enclosing(event, |container| {
+                    examined += 1;
+                    container_represents(container, event)
+                });
+            }
+            examined
+        };
+        assert_eq!(examined(200), 400);
+        assert_eq!(examined(400), 800);
+    }
 
     // Keep the original scan-and-insert semantics as a small reference model.
     fn insert_sequentially(
