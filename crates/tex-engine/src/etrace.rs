@@ -220,7 +220,7 @@ impl Engine {
             }
             VBOX_GROUP => self.print_box_opening("vbox", group.boundary, list.mode),
             VTOP_GROUP => self.print_box_opening("vtop", group.boundary, list.mode),
-            ALIGN_GROUP if outer.kind == ALIGN_GROUP => {
+            ALIGN_GROUP if self.is_align_entry(outer) => {
                 if inner == NO_ALIGN_GROUP {
                     self.print_esc("cr");
                 } else {
@@ -261,6 +261,17 @@ impl Engine {
         }
     }
 
+    /// Every alignment has two groups: one around all of it, one for an entry. So
+    /// the number of groups around an entry, up to one of another kind, is odd.
+    fn is_align_entry(&mut self, mut outer: OpenGroup) -> bool {
+        let mut is_entry = false;
+        while outer.kind == ALIGN_GROUP {
+            is_entry = !is_entry;
+            outer = self.enclosing_group(outer);
+        }
+        is_entry
+    }
+
     /// The use of a box and the beginning of the box. The three entries below the
     /// boundary come from sections 1083 and 645.
     fn print_box_opening(&mut self, name: &str, boundary: i32, mode: i32) {
@@ -294,11 +305,11 @@ impl Engine {
         self.print_box_spec(boundary);
     }
 
-    /// `to3.0pt{` and the like
+    /// ` to3.0pt{` and the like. pdfTeX does not mention a dimension of zero.
     fn print_box_spec(&mut self, boundary: i32) {
         let amount = self.save_entry(boundary - 1).index;
         let code = self.save_entry(boundary - 2).index;
-        if code == EXACTLY || amount != 0 {
+        if amount != 0 {
             self.print_s(if code == EXACTLY { " to" } else { " spread" });
             self.print_scaled(amount);
             self.print_s("pt");

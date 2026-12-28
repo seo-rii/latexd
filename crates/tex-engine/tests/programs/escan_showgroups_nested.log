@@ -1,0 +1,114 @@
+(./escan_showgroups_nested.tex
+### no align group (level 3) entered at line 5 (\noalign{)
+### align group (level 2) entered at line 5 (\cr)
+### align group (level 1) entered at line 5 (\halign{)
+### bottom level
+! OK.
+l.5 \halign{#&#\cr\noalign{\showgroups
+                                      }\halign{#\cr\showgroups a\cr\noalign{...
+! Missing } inserted.
+<inserted text>
+                }
+...
+l.5 \halign{#&#\cr\noalign{\showgroups}\halign
+                                              {#\cr\showgroups a\cr\noalign{...
+I've inserted something that you may have forgotten.
+(See the <inserted text> above.)
+With luck, this will get me unwedged. But if you
+really didn't forget anything, try typing `2' now; then
+my insertion and my current dilemma will both disappear.
+! Missing \cr inserted.
+<inserted text>
+                \cr
+...
+l.5 \halign{#&#\cr\noalign{\showgroups}\halign
+                                              {#\cr\showgroups a\cr\noalign{...
+I'm guessing that you meant to end an alignment here.
+### align group (level 2) entered at line 5 (align entry)
+### align group (level 1) entered at line 5 (\halign{)
+### bottom level
+! OK.
+<recently read> \showgroups
+l.5 ...noalign{\showgroups}\halign{#\cr\showgroups
+                                                   a\cr\noalign{\showgroups}...
+### no align group (level 3) entered at line 5 (\noalign{)
+### align group (level 2) entered at line 5 (\cr)
+### align group (level 1) entered at line 5 (\halign{)
+### bottom level
+! OK.
+l.5 ...gn{#\cr\showgroups a\cr\noalign{\showgroups
+                                                  }b\cr}&\valign{#\cr\showgr...
+[0] [0]
+! Misplaced alignment tab character &.
+l.5 ...\showgroups a\cr\noalign{\showgroups}b\cr}&
+                                                  \valign{#\cr\showgroups a\...
+I can't figure out why you would want to use a tab mark
+here. If you just want an ampersand, the remedy is
+simple: Just type `I\&' now. But if some right brace
+up above has ended a previous alignment prematurely,
+you're probably due for more error messages, and you
+might try typing `S' now just to see what is salvageable.
+[0]
+### align group (level 2) entered at line 5 (align entry)
+### align group (level 1) entered at line 5 (\valign{)
+### bottom level
+! OK.
+<recently read> \showgroups
+l.5 ...n{\showgroups}b\cr}&\valign{#\cr\showgroups
+                                                   a\cr\noalign{\hbox{\showg...
+Underfull \hbox (badness 10000) in paragraph at lines 5--5
+[]\tenrm a
+\hbox(4.30554+0.0)x300.0 []
+### hbox group (level 4) entered at line 5 (\hbox{)
+### no align group (level 3) entered at line 5 (\noalign{)
+### align group (level 2) entered at line 5 (\cr)
+### align group (level 1) entered at line 5 (\valign{)
+### bottom level
+! OK.
+l.5 ...r\showgroups a\cr\noalign{\hbox{\showgroups
+                                                  }}}\cr}
+! Misplaced \cr.
+l.5 ...groups a\cr\noalign{\hbox{\showgroups}}}\cr
+                                                  }
+I can't figure out why you would want to use a tab mark
+or \cr or \span just now. If something like a right brace
+up above has ended a previous alignment prematurely,
+you're probably due for more error messages, and you
+might try typing `S' now just to see what is salvageable.
+! Too many }'s.
+l.5 ...roups a\cr\noalign{\hbox{\showgroups}}}\cr}
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+### align group (level 6) entered at line 6 (align entry)
+### align group (level 5) entered at line 6 (\halign{)
+### vbox group (level 4) entered at line 6 (\vbox{)
+### align group (level 3) entered at line 6 (align entry)
+### align group (level 2) entered at line 6 (\halign{)
+### vbox group (level 1) entered at line 6 (\vbox{)
+### bottom level
+! OK.
+<recently read> \showgroups
+l.6 ...ign to0pt{#\cr\vbox{\halign{#\cr\showgroups
+                                                  \cr}}\cr}}
+### hbox group (level 1) entered at line 7 (\hbox{)
+### bottom level
+! OK.
+l.7 \hbox to0pt{\showgroups
+                           }\hbox spread0pt{\showgroups}\vbox to0sp{\vtop sp...
+### hbox group (level 1) entered at line 7 (\hbox{)
+### bottom level
+! OK.
+l.7 ...0pt{\showgroups}\hbox spread0pt{\showgroups
+                                                  }\vbox to0sp{\vtop spread-...
+### vtop group (level 2) entered at line 7 (\vtop spread-1.0pt{)
+### vbox group (level 1) entered at line 7 (\vbox{)
+### bottom level
+! OK.
+l.7 ...ps}\vbox to0sp{\vtop spread-1pt{\showgroups
+                                                  }}
+Underfull \hbox (badness 10000) in paragraph at lines 5--8
+[] [][][]
+\hbox(0.0+0.0)x300.0, glue set 178.00108 []
+[0] [0] )
+Output written on escan_showgroups_nested.dvi (5 pages, 388 bytes).
+MD5 of the DVI file: f29d75ae60da35b407d76325ed874e31

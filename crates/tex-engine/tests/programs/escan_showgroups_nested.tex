@@ -1,0 +1,8 @@
+\catcode`\%=14 % \showgroups in nested alignments and in boxes of size zero
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\&=4 \catcode`\^=7
+\hsize=300pt \parindent=0pt \maxdepth=2pt \tracingonline=1
+\font\tenrm=cmr10 \tenrm
+\halign{#&#\cr\noalign{\showgroups}\halign{#\cr\showgroups a\cr\noalign{\showgroups}b\cr}&\valign{#\cr\showgroups a\cr\noalign{\hbox{\showgroups}}}\cr}
+\vbox{\halign to0pt{#\cr\vbox{\halign{#\cr\showgroups\cr}}\cr}}
+\hbox to0pt{\showgroups}\hbox spread0pt{\showgroups}\vbox to0sp{\vtop spread-1pt{\showgroups}}
+\end
