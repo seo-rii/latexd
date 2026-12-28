@@ -818,7 +818,7 @@ impl Vm<'_> {
                 reconciled.push(scanner_event);
                 continue;
             };
-            let Some(source) = self.render_event_sources.get(&path) else {
+            let Some(source) = self.render_event_sources.get(path) else {
                 reconciled.push(scanner_event);
                 continue;
             };
@@ -956,12 +956,17 @@ fn recovery_container_represents(
     events: &[RenderEventEnvelope],
     inline_event: &RenderEventEnvelope,
 ) -> bool {
+    let Some((path, start_utf8, end_utf8)) = event_anchor(inline_event) else {
+        return false;
+    };
     events.iter().any(|event| {
         (matches!(
             event.meta.producer,
             EventProducer::ScannerRecovery | EventProducer::Fallback
         ) || matches!(event.event, RenderEvent::InlineLink(_)))
-            && event_anchor_is_contained_by(inline_event, &event.meta.source)
+            && provenance_spans(&event.meta.source).any(|span| {
+                span.path == path && start_utf8 >= span.start_utf8 && end_utf8 <= span.end_utf8
+            })
             && match &event.event {
                 RenderEvent::Text(text) => {
                     inline_container_text_represents(&text.text, inline_event)
@@ -999,38 +1004,82 @@ fn recovery_container_represents(
     })
 }
 
-fn event_anchor_is_contained_by(event: &RenderEventEnvelope, source: &SourceProvenance) -> bool {
-    let Some((path, start_utf8, end_utf8)) = event_anchor(event) else {
-        return false;
-    };
-    provenance_spans(source)
-        .any(|span| span.path == path && start_utf8 >= span.start_utf8 && end_utf8 <= span.end_utf8)
-}
-
 fn insert_unmatched_inline_events(
     events: &mut Vec<RenderEventEnvelope>,
     executed: Vec<RenderEventEnvelope>,
 ) {
-    for event in executed {
-        let Some((path, start_utf8, end_utf8)) = event_anchor(&event) else {
+    if executed.is_empty() {
+        return;
+    }
+    // Plan with IDs so moving the cursor never shifts a tail of large events.
+    // The first n IDs are original events, the others index executed events.
+    let n = events.len();
+    let mut fallbacks = HashMap::<(&Utf8Path, u32), VecDeque<usize>>::new();
+    for (id, event) in events.iter().chain(&executed).enumerate() {
+        if matches!(event.event, RenderEvent::RawFallback(_)) {
+            for span in provenance_spans(&event.meta.source) {
+                fallbacks
+                    .entry((span.path.as_path(), span.start_utf8))
+                    .or_default()
+                    .push_back(id);
+            }
+        }
+    }
+    let mut left = Vec::new();
+    let mut right = (0..n).rev().collect::<Vec<_>>();
+    let mut removed = vec![false; n + executed.len()];
+    let mut cursor: Option<(&Utf8Path, u32, u32)> = None;
+    for (index, event) in executed.iter().enumerate() {
+        let Some((path, start, end)) = event_anchor(event) else {
             continue;
         };
-        events.retain(|existing| {
-            !matches!(existing.event, RenderEvent::RawFallback(_))
-                || !event_starts_at(existing, &path, start_utf8)
-        });
-        let insertion = events
-            .iter()
-            .position(|existing| {
-                event_anchor(existing).is_some_and(|(existing_path, existing_start, _)| {
-                    existing_path == path
-                        && (existing_start > start_utf8
-                            || (existing_start == start_utf8 && event_end(existing) >= end_utf8))
+        // Remove only now. A fallback can determine a previous insertion
+        // point even though a later reference replaces it.
+        if let Some(ids) = fallbacks.get_mut(&(path, start)) {
+            while let Some(&id) = ids.front()
+                && id < n + index
+            {
+                removed[id] = true;
+                ids.pop_front();
+            }
+        }
+        // On the same path every live event to the left was strictly earlier
+        // than the previous anchor. Keep the previous insert on the right so
+        // that equal anchors are still inserted before it.
+        if cursor.is_some_and(|(prev_path, prev_start, prev_end)| {
+            prev_path != path || (prev_start, prev_end) > (start, end)
+        }) {
+            right.extend(left.drain(..).rev());
+        }
+        while let Some(&id) = right.last() {
+            let existing = if id < n {
+                &events[id]
+            } else {
+                &executed[id - n]
+            };
+            if !removed[id]
+                && event_anchor(existing).is_some_and(|(other_path, other_start, other_end)| {
+                    other_path == path && (other_start, other_end) >= (start, end)
                 })
-            })
-            .unwrap_or(events.len());
-        events.insert(insertion, event);
+            {
+                break;
+            }
+            right.pop();
+            left.push(id);
+        }
+        right.push(n + index);
+        cursor = Some((path, start, end));
     }
+    let mut destinations = vec![usize::MAX; removed.len()];
+    for (position, id) in left
+        .into_iter()
+        .chain(right.into_iter().rev())
+        .filter(|&id| !removed[id])
+        .enumerate()
+    {
+        destinations[id] = position;
+    }
+    crate::semantic_text::apply_event_order(events, executed, destinations);
 }
 
 fn provenance_overlaps(left: &SourceProvenance, right: &SourceProvenance) -> bool {
@@ -1064,7 +1113,7 @@ fn inline_container_text_represents(text: &str, inline_event: &RenderEventEnvelo
     }
 }
 
-fn embedded_event_anchor(event: &RenderEventEnvelope) -> Option<(Utf8PathBuf, u32, u32)> {
+fn embedded_event_anchor(event: &RenderEventEnvelope) -> Option<(&Utf8Path, u32, u32)> {
     if matches!(event.event, RenderEvent::InlineLink(_))
         && let Some(span) = event.meta.source.related.iter().find_map(|related| {
             (related.role == SourceSpanRole::ArgumentContent)
@@ -1075,17 +1124,17 @@ fn embedded_event_anchor(event: &RenderEventEnvelope) -> Option<(Utf8PathBuf, u3
                 })
         })
     {
-        return Some((span.path.clone(), span.start_utf8, span.end_utf8));
+        return Some((span.path.as_path(), span.start_utf8, span.end_utf8));
     }
     if matches!(event.event, RenderEvent::InlineLink(_))
         && let ProvenanceSpan::File(span) = &event.meta.source.primary
     {
-        return Some((span.path.clone(), span.start_utf8, span.end_utf8));
+        return Some((span.path.as_path(), span.start_utf8, span.end_utf8));
     }
     event_anchor(event)
 }
 
-fn event_anchor(event: &RenderEventEnvelope) -> Option<(Utf8PathBuf, u32, u32)> {
+fn event_anchor(event: &RenderEventEnvelope) -> Option<(&Utf8Path, u32, u32)> {
     if event.meta.producer == EventProducer::Macro
         && matches!(event.event, RenderEvent::InlineLink(_))
         && let Some(ProvenanceSpan::File(span)) = event
@@ -1095,7 +1144,7 @@ fn event_anchor(event: &RenderEventEnvelope) -> Option<(Utf8PathBuf, u32, u32)> 
             .last()
             .map(|frame| &frame.call_span)
     {
-        return Some((span.path.clone(), span.start_utf8, span.end_utf8));
+        return Some((span.path.as_path(), span.start_utf8, span.end_utf8));
     }
     if matches!(
         event.event,
@@ -1111,21 +1160,12 @@ fn event_anchor(event: &RenderEventEnvelope) -> Option<(Utf8PathBuf, u32, u32)> 
             ProvenanceSpan::Generated(_) => None,
         }
     }) {
-        return Some((span.path.clone(), span.start_utf8, span.end_utf8));
+        return Some((span.path.as_path(), span.start_utf8, span.end_utf8));
     }
     match &event.meta.source.primary {
-        ProvenanceSpan::File(span) => Some((span.path.clone(), span.start_utf8, span.end_utf8)),
+        ProvenanceSpan::File(span) => Some((span.path.as_path(), span.start_utf8, span.end_utf8)),
         ProvenanceSpan::Generated(_) => None,
     }
-}
-
-fn event_end(event: &RenderEventEnvelope) -> u32 {
-    event_anchor(event).map_or(0, |(_, _, end)| end)
-}
-
-fn event_starts_at(event: &RenderEventEnvelope, path: &Utf8Path, start_utf8: u32) -> bool {
-    provenance_spans(&event.meta.source)
-        .any(|span| span.path == path && span.start_utf8 == start_utf8)
 }
 
 fn provenance_spans(source: &SourceProvenance) -> impl Iterator<Item = &SourceSpan> {
@@ -1150,4 +1190,116 @@ fn push_text_fragment(
         text: text.to_string(),
     });
     events.push(event);
+}
+
+#[cfg(test)]
+mod tests {
+    use tex_render_model::{
+        EventBuildContext, EventOrigin, FallbackReason, InlineReferenceEvent, RawFallbackEvent,
+        RenderEvent, RenderEventEnvelope, SourceProvenance, SourceSpanRole,
+    };
+
+    use super::{event_anchor, insert_unmatched_inline_events, provenance_spans};
+
+    // Keep the original scan-and-insert semantics as a small reference model.
+    fn insert_sequentially(
+        events: &mut Vec<RenderEventEnvelope>,
+        executed: Vec<RenderEventEnvelope>,
+    ) {
+        for event in executed {
+            let Some((path, start, end)) = event_anchor(&event) else {
+                continue;
+            };
+            events.retain(|existing| {
+                !matches!(existing.event, RenderEvent::RawFallback(_))
+                    || !provenance_spans(&existing.meta.source)
+                        .any(|span| span.path == path && span.start_utf8 == start)
+            });
+            let insertion = events
+                .iter()
+                .position(|existing| {
+                    event_anchor(existing).is_some_and(|(p, s, e)| {
+                        p == path && (s > start || (s == start && e >= end))
+                    })
+                })
+                .unwrap_or(events.len());
+            events.insert(insertion, event);
+        }
+    }
+
+    #[test]
+    fn inline_cursor_matches_sequential_insertion_across_ties_files_and_fallback_removals() {
+        let reference = |path: &str, start, end| {
+            RenderEventEnvelope::try_from_origin(
+                RenderEvent::InlineReference(InlineReferenceEvent {
+                    keys: vec!["key".into()],
+                    command: "ref".into(),
+                }),
+                EventBuildContext::new(1, SourceProvenance::file(path, start, end)),
+                EventOrigin::primitive(),
+            )
+            .unwrap()
+        };
+        let fallback = |source| {
+            RenderEventEnvelope::try_from_origin(
+                RenderEvent::RawFallback(RawFallbackEvent {
+                    source_excerpt: "x".into(),
+                    expanded_text: None,
+                    normalized_visible_text: None,
+                    environment: None,
+                    reason: FallbackReason::UnsupportedEnvironment,
+                    source_hash: None,
+                    full_source_artifact: None,
+                    table_rules: Vec::new(),
+                    table_cell_spans: Vec::new(),
+                    table_columns: Vec::new(),
+                    table_width_spec: None,
+                    truncated: false,
+                }),
+                EventBuildContext::new(1, source),
+                EventOrigin::raw_fallback(),
+            )
+            .unwrap()
+        };
+        let source = SourceProvenance::file("a.tex", 20, 22).with_related(
+            SourceSpanRole::Invocation,
+            SourceProvenance::file("a.tex", 10, 12).primary,
+        );
+        let mut originals = vec![
+            fallback(source),
+            fallback(SourceProvenance::file("b.tex", 10, 12)),
+            reference("a.tex", 30, 32),
+            reference("a.tex", 5, 6),
+        ];
+        let mut generated = reference("a.tex", 1, 3);
+        generated.meta.source = SourceProvenance::generated("generated", "no file");
+        let candidates = [
+            reference("a.tex", 5, 6),
+            reference("a.tex", 5, 7),
+            reference("a.tex", 10, 12),
+            reference("a.tex", 20, 22),
+            reference("a.tex", 35, 36),
+            reference("b.tex", 10, 12),
+            generated,
+            originals[0].clone(),
+        ];
+        for (i, event) in originals.iter_mut().enumerate() {
+            event.meta.sequence = i as u64 + 1;
+        }
+        for a in &candidates {
+            for b in &candidates {
+                for c in &candidates {
+                    let mut additions = vec![a.clone(), b.clone(), c.clone()];
+                    for (i, event) in additions.iter_mut().enumerate() {
+                        event.meta.sequence = (originals.len() + i + 1) as u64;
+                    }
+                    let mut expected = originals.clone();
+                    let mut actual = originals.clone();
+                    insert_sequentially(&mut expected, additions.clone());
+                    insert_unmatched_inline_events(&mut actual, additions);
+                    assert_eq!(actual, expected);
+                }
+            }
+        }
+    }
 }

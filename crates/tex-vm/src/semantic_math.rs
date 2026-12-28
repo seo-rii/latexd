@@ -523,6 +523,9 @@ impl Vm<'_> {
             return;
         }
 
+        // Most matches consume the first event. A deque avoids shifting
+        // all later envelopes while retaining first-match and tail order.
+        let mut executed = VecDeque::from(executed);
         let mut reconciled = Vec::with_capacity(self.render_events.len() + executed.len());
         for scanner_event in self.render_events.drain(..) {
             if !scanner_math_ids.contains(&scanner_event.meta.sequence) {
@@ -559,13 +562,13 @@ impl Vm<'_> {
                 }
                 continue;
             };
-            let mut executed_event = executed.remove(index);
+            let mut executed_event = executed.remove(index).expect("matched math event");
             executed_event.meta.sequence = scanner_event.meta.sequence;
             executed_event.meta.source =
                 reconcile_math_source(executed_event.meta.source, scanner_event.meta.source);
             reconciled.push(executed_event);
         }
-        reconciled.append(&mut executed);
+        reconciled.extend(executed);
         self.render_events.replace_events(reconciled);
     }
 }

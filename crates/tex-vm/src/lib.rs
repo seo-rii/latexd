@@ -12797,23 +12797,26 @@ impl<'i> Vm<'i> {
         let mut custom_table_macros = HashMap::<String, CustomTableMacro>::new();
         let mut macro_definition_index = 0usize;
         while macro_definition_index < definition_source.len() {
-            let next_definition = [
-                "\\newcommand",
-                "\\renewcommand",
-                "\\providecommand",
-                "\\DeclareRobustCommand",
-            ]
-            .into_iter()
-            .filter_map(|definition_command| {
-                definition_source[macro_definition_index..]
-                    .find(definition_command)
-                    .map(|relative_start| (relative_start, definition_command))
-            })
-            .min_by_key(|(relative_start, _)| *relative_start);
-            let Some((relative_definition_start, definition_command)) = next_definition else {
+            // Search once from the cursor. Looking for each of the four
+            // commands separately rescanned the whole remaining preamble
+            // for every definition when just one spelling was absent.
+            let tail = &definition_source[macro_definition_index..];
+            let Some((relative_start, definition_command)) =
+                tail.match_indices('\\').find_map(|(offset, _)| {
+                    [
+                        "\\newcommand",
+                        "\\renewcommand",
+                        "\\providecommand",
+                        "\\DeclareRobustCommand",
+                    ]
+                    .into_iter()
+                    .find(|cmd| tail[offset..].starts_with(cmd))
+                    .map(|cmd| (offset, cmd))
+                })
+            else {
                 break;
             };
-            let definition_start = macro_definition_index + relative_definition_start;
+            let definition_start = macro_definition_index + relative_start;
             let mut definition_index = definition_start + definition_command.len();
             if definition_source[definition_index..]
                 .chars()
@@ -42262,6 +42265,39 @@ Fallback text.
         );
         assert_eq!(visible.table_cell_spans.len(), 1);
         assert_eq!(visible.table_cell_spans[0].row_span, Some(2));
+    }
+
+    #[test]
+    fn table_macro_scan_respects_definition_order_comments_and_the_table_boundary() {
+        let source = r"\newcommand{\tagcell}[1]{first#1}
+\providecommand{\tagcell}[1]{ignored#1}
+\DeclareRobustCommand{\altcell}[1]{other#1}
+\renewcommand*{\tagcell}[1]{final#1}
+% \renewcommand{\tagcell}[1]{comment#1}
+\newcommandextra{\tagcell}[1]{longer#1}
+\begin{document}
+\begin{tabular}{ll}\tagcell{A} & \altcell{B}\end{tabular}
+\renewcommand{\tagcell}[1]{next#1}
+\begin{tabular}{ll}\tagcell{C} & \altcell{D}\end{tabular}
+\end{document}";
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.set_entry_source_path("main.tex");
+        vm.enable_render_event_capture();
+        let outcome = vm.run_plain(source);
+        let tables = outcome
+            .render_events
+            .iter()
+            .filter_map(|event| match &event.event {
+                RenderEvent::RawFallback(fallback)
+                    if fallback.environment.as_deref() == Some("tabular") =>
+                {
+                    fallback.normalized_visible_text.as_deref()
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(tables, ["finalA | otherB", "nextC | otherD"]);
     }
 
     #[test]

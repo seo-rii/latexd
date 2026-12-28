@@ -1672,7 +1672,7 @@ fn insert_unmatched_execution_events(
     apply_event_order(events, unmatched, destinations);
 }
 
-fn apply_event_order(
+pub(super) fn apply_event_order(
     events: &mut Vec<RenderEventEnvelope>,
     unmatched: Vec<RenderEventEnvelope>,
     mut destinations: Vec<usize>,
