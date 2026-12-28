@@ -11,6 +11,7 @@ members = [
     "crates/tex-render-model",
     "crates/tex-render-assets",
     "crates/tex-vm",
+    "crates/tex-bibtex",
     "crates/tex-bootstrap",
     "crates/tex-engine",
     "crates/tex-layout",

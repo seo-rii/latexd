@@ -1,0 +1,447 @@
+//! Lists of names, and the function `format.name$`.
+//!
+//! A list has names with ` and ` between them. A name has the parts First, von, Last
+//! and Jr, and is written as `First von Last`, `von Last, First` or
+//! `von Last, Jr, First`.
+
+use std::ops::Range;
+
+use crate::chars;
+use crate::strings::{Piece, Pieces};
+
+/// What went wrong.
+pub enum Problem {
+    /// The braces of this text do not match.
+    Unbalanced(Vec<u8>),
+    Error(Vec<u8>),
+}
+
+/// Finds the names in a list one after the other.
+struct NameList<'a> {
+    text: &'a [u8],
+    at: usize,
+    depth: usize,
+    stray: usize,
+}
+
+impl<'a> NameList<'a> {
+    fn new(text: &'a [u8]) -> Self {
+        Self {
+            text,
+            at: 0,
+            depth: 0,
+            stray: 0,
+        }
+    }
+
+    /// True if ` and ` begins here. Its last space can begin the next one.
+    fn is_and(&self) -> bool {
+        let white = |byte: &u8| chars::is_white(*byte);
+        matches!(&self.text[self.at..], [first, word @ .., last]
+            if white(first) && word.len() >= 3 && {
+                let after = word.get(3).unwrap_or(last);
+                word[..3].eq_ignore_ascii_case(b"and") && white(after)
+            })
+    }
+
+    fn unbalanced(&self) -> usize {
+        self.stray + usize::from(self.depth > 0)
+    }
+}
+
+impl Iterator for NameList<'_> {
+    type Item = Range<usize>;
+
+    fn next(&mut self) -> Option<Range<usize>> {
+        let start = self.at;
+        if start >= self.text.len() {
+            return None;
+        }
+        while let Some(&byte) = self.text.get(self.at) {
+            if self.depth == 0 && self.is_and() {
+                let end = self.at;
+                self.at += 4;
+                return Some(start..end);
+            }
+            match byte {
+                b'{' => self.depth += 1,
+                b'}' if self.depth == 0 => self.stray += 1,
+                b'}' => self.depth -= 1,
+                _ => {}
+            }
+            self.at += 1;
+        }
+        Some(start..self.at)
+    }
+}
+
+/// The number of names, and how often the braces do not match.
+pub fn count_names(list: &[u8]) -> (i32, usize) {
+    let mut names = NameList::new(list);
+    let count = names.by_ref().count();
+    (i32::try_from(count).unwrap_or(i32::MAX), names.unbalanced())
+}
+
+/// A word of a name, and what separates it from the word before.
+#[derive(Clone)]
+struct Word {
+    text: Vec<u8>,
+    before: u8,
+}
+
+/// The words of a name and which of them belong to which part.
+#[derive(Default)]
+struct Name {
+    words: Vec<Word>,
+    first: Range<usize>,
+    von: Range<usize>,
+    last: Range<usize>,
+    junior: Range<usize>,
+    /// There is nothing before the first comma. BibTeX formats von and Last then as if
+    /// they had words without text.
+    comma_first: bool,
+}
+
+/// Splits a name into words. Also returns the numbers of the words that follow a comma.
+fn split_words(
+    name: &[u8],
+    number: i32,
+    list: &[u8],
+    problems: &mut Vec<Problem>,
+) -> (Vec<Word>, Vec<usize>) {
+    let mut error = |before: &str, after: &str, end: &[u8]| {
+        let start = format!("{before} {number} {after} \"");
+        problems.push(Problem::Error([start.as_bytes(), list, end].concat()));
+    };
+    let is_gap = |byte: u8| chars::is_white(byte) || chars::is_separator(byte);
+    let mut name = name;
+    while let [rest @ .., last] = name
+        && (is_gap(*last) || *last == b',')
+    {
+        if *last == b',' {
+            error("Name", "in", b"\" has a comma at the end");
+        }
+        name = rest;
+    }
+    let mut words: Vec<Word> = Vec::new();
+    let mut commas = Vec::new();
+    let mut before = b' ';
+    let mut in_word = false;
+    let mut depth = 0;
+    for &byte in name {
+        if depth == 0 && (is_gap(byte) || byte == b',') {
+            if byte == b',' {
+                match commas.len() {
+                    2 => error("Too many commas in name", "of", b"\""),
+                    _ => commas.push(words.len()),
+                }
+            }
+            if in_word || byte == b',' {
+                before = byte;
+            }
+            in_word = false;
+            continue;
+        }
+        match byte {
+            b'{' => depth += 1,
+            b'}' if depth == 0 => {
+                error("Name", "of", b"\" isn't brace balanced");
+                continue;
+            }
+            b'}' => depth -= 1,
+            _ => {}
+        }
+        if !in_word {
+            in_word = true;
+            words.push(Word {
+                text: Vec::new(),
+                before,
+            });
+        }
+        if let Some(word) = words.last_mut() {
+            word.text.push(byte);
+        }
+    }
+    (words, commas)
+}
+
+/// True if the first letter outside of braces is lower case. Special characters count.
+fn is_von(word: &[u8]) -> bool {
+    for piece in Pieces::new(word) {
+        match piece {
+            Piece::Char(byte, 0) if byte.is_ascii_alphabetic() => return byte.is_ascii_lowercase(),
+            Piece::Special(range, _) => return is_lower_special(&word[range]),
+            _ => {}
+        }
+    }
+    false
+}
+
+fn is_lower_special(special: &[u8]) -> bool {
+    let name = &special[2..];
+    let letters = name.iter().take_while(|byte| byte.is_ascii_alphabetic());
+    let (name, rest) = name.split_at(letters.count());
+    match name {
+        b"i" | b"j" | b"o" | b"l" | b"oe" | b"ae" | b"aa" | b"ss" => return true,
+        b"O" | b"L" | b"OE" | b"AE" | b"AA" => return false,
+        _ => {}
+    }
+    let letter = rest.iter().find(|byte| byte.is_ascii_alphabetic());
+    letter.is_some_and(u8::is_ascii_lowercase)
+}
+
+impl Name {
+    fn new(words: Vec<Word>, commas: &[usize]) -> Self {
+        let count = words.len();
+        let mut name = Self {
+            words,
+            ..Self::default()
+        };
+        match *commas {
+            [] => {
+                let end = count.saturating_sub(1);
+                let von = (0..end).find(|&index| is_von(&name.words[index].text));
+                if let Some(von) = von {
+                    name.first = 0..von;
+                    name.split_von_last(von..count);
+                } else {
+                    // Words with a hyphen between them stay together.
+                    let mut last = end;
+                    while last > 0 && name.words[last].before == b'-' {
+                        last -= 1;
+                    }
+                    name.first = 0..last;
+                    name.last = last..count;
+                }
+            }
+            [first] => {
+                name.comma_first = first == 0;
+                name.split_von_last(0..first);
+                name.first = first..count;
+            }
+            [junior, first, ..] => {
+                name.comma_first = junior == 0;
+                name.split_von_last(0..junior);
+                name.junior = junior..first;
+                name.first = first..count;
+            }
+        }
+        name
+    }
+
+    fn split_von_last(&mut self, words: Range<usize>) {
+        let end = words.end.saturating_sub(1).max(words.start);
+        let last = (words.start..end)
+            .rev()
+            .find(|&index| is_von(&self.words[index].text))
+            .map_or(words.start, |index| index + 1);
+        self.von = words.start..last;
+        self.last = last..words.end;
+    }
+
+    fn part(&self, letter: u8) -> &[Word] {
+        let range = match letter.to_ascii_lowercase() {
+            b'f' => &self.first,
+            b'v' => &self.von,
+            b'l' => &self.last,
+            _ => &self.junior,
+        };
+        &self.words[range.clone()]
+    }
+}
+
+/// Formats name `number` of a list. Returns what there is even if there are problems.
+pub fn format_name(
+    list: &[u8],
+    number: i32,
+    format: &[u8],
+    problems: &mut Vec<Problem>,
+) -> Vec<u8> {
+    let mut names = NameList::new(list);
+    let mut range = 0..0;
+    let mut found = 0;
+    while found < number
+        && let Some(next) = names.next()
+    {
+        found += 1;
+        range = next;
+    }
+    for _ in 0..names.unbalanced() {
+        problems.push(Problem::Unbalanced(list.to_vec()));
+    }
+    if found < number {
+        let start = match number {
+            1 => "There is no name in \"".to_owned(),
+            _ => format!("There aren't {number} names in \""),
+        };
+        let text = [start.as_bytes(), list, b"\""].concat();
+        problems.push(Problem::Error(text));
+    }
+    let (words, commas) = split_words(&list[range], number, list, problems);
+    let name = Name::new(words, &commas);
+    let mut result = Vec::new();
+    let mut rest = format;
+    while let Some((&byte, after)) = rest.split_first() {
+        match byte {
+            b'{' => {
+                let end = closing_brace(after);
+                if end == after.len() {
+                    problems.push(Problem::Unbalanced(format.to_vec()));
+                } 
+                let group = &after[..end];
+                rest = &after[(end + 1).min(after.len())..];
+                if let Some(group) = Group::parse(group, format, problems) {
+                    group.format(&name, &mut result);
+                }
+                continue;
+            }
+            b'}' => problems.push(Problem::Unbalanced(format.to_vec())),
+            _ => result.push(byte),
+        }
+        rest = after;
+    }
+    result
+}
+
+/// Where the brace is that ends a group, or the length of the text.
+fn closing_brace(text: &[u8]) -> usize {
+    let mut depth = 0;
+    for (index, byte) in text.iter().enumerate() {
+        match byte {
+            b'{' => depth += 1,
+            b'}' if depth == 0 => return index,
+            b'}' => depth -= 1,
+            _ => {}
+        }
+    }
+    text.len()
+}
+
+/// A `{...}` of a format: text around the letters that stand for a part of the name.
+struct Group<'a> {
+    before: &'a [u8],
+    /// `f`, `v`, `l` or `j`, or nothing.
+    letter: Option<u8>,
+    /// The letter is there twice.
+    full: bool,
+    /// What goes between the words.
+    between: Option<&'a [u8]>,
+    after: &'a [u8],
+}
+
+impl<'a> Group<'a> {
+    fn parse(text: &'a [u8], format: &[u8], problems: &mut Vec<Problem>) -> Option<Self> {
+        let mut group = Self {
+            before: text,
+            letter: None,
+            full: false,
+            between: None,
+            after: &[],
+        };
+        let mut good = true;
+        let mut depth = 0;
+        let mut at = 0;
+        while let Some(&byte) = text.get(at) {
+            let start = at;
+            at += 1;
+            match byte {
+                b'{' => depth += 1,
+                b'}' => depth -= 1,
+                _ if depth > 0 || !byte.is_ascii_alphabetic() => {}
+                _ => {
+                    let lower = byte.to_ascii_lowercase();
+                    if !good || group.letter.is_some() || !b"fvlj".contains(&lower) {
+                        good = false;
+                        let start = b"The format string \"";
+                        let end = b"\" has an illegal brace-level-1 letter";
+                        problems.push(Problem::Error([&start[..], format, end].concat()));
+                        continue;
+                    }
+                    group.letter = Some(lower);
+                    group.before = &text[..start];
+                    if text.get(at).is_some_and(|next| next.eq_ignore_ascii_case(&byte)) {
+                        group.full = true;
+                        at += 1;
+                    }
+                    if text.get(at) == Some(&b'{') {
+                        let end = at + 1 + closing_brace(&text[at + 1..]);
+                        group.between = Some(&text[at + 1..end.min(text.len())]);
+                        at = (end + 1).min(text.len());
+                    }
+                    group.after = &text[at..];
+                }
+            }
+        }
+        good.then_some(group)
+    }
+
+    fn format(&self, name: &Name, result: &mut Vec<u8>) {
+        let Some(letter) = self.letter else {
+            result.extend_from_slice(self.before);
+            return;
+        };
+        let words = name.part(letter);
+        if words.is_empty() && !(name.comma_first && matches!(letter, b'v' | b'l')) {
+            return;
+        }
+        let start = result.len();
+        result.extend_from_slice(self.before);
+        for (index, word) in words.iter().enumerate() {
+            match self.full {
+                true => result.extend_from_slice(&word.text),
+                false => result.extend_from_slice(initial(&word.text)),
+            }
+            let Some(next) = words.get(index + 1) else {
+                break;
+            };
+            if let Some(between) = self.between {
+                result.extend_from_slice(between);
+                continue;
+            }
+            if !self.full {
+                result.push(b'.');
+            }
+            result.push(if chars::is_separator(next.before) {
+                next.before
+            } else if index + 2 == words.len() || is_short(&result[start..]) {
+                b'~'
+            } else {
+                b' '
+            });
+        }
+        match self.after {
+            [text @ .., b'~', b'~'] => {
+                result.extend_from_slice(text);
+                result.push(b'~');
+            }
+            [text @ .., b'~'] => {
+                result.extend_from_slice(text);
+                let tie = is_short(&result[start..]);
+                result.push(if tie { b'~' } else { b' ' });
+            }
+            text => result.extend_from_slice(text),
+        }
+    }
+}
+
+/// Texts of one or two characters should not be alone at the end of a line. Here braces
+/// count, too.
+fn is_short(text: &[u8]) -> bool {
+    Pieces::new(text).count() < 3
+}
+
+/// The first letter of a word, or its first special character.
+fn initial(word: &[u8]) -> &[u8] {
+    let mut pieces = Pieces::new(word);
+    loop {
+        let start = pieces.at;
+        match pieces.next() {
+            Some(Piece::Special(range, _)) => return &word[range],
+            Some(Piece::Char(byte, _)) if chars::is_letter(byte) => {
+                return &word[start..pieces.at];
+            }
+            Some(_) => {}
+            None => return &[],
+        }
+    }
+}

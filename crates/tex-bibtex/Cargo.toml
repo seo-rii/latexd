@@ -1,0 +1,8 @@
+[package]
+name = "tex-bibtex"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Bibliographies from .aux, .bst and .bib files, without an external program"
+
+[dependencies]
