@@ -1630,6 +1630,7 @@ pub struct Vm<'i> {
     deferred_semantic_recovery_paths: HashSet<Utf8PathBuf>,
     executed_math_invocations: HashSet<(Utf8PathBuf, u32)>,
     executed_math_events: Vec<RenderEventEnvelope>,
+    executed_math_anchors: HashMap<EventSequence, VmExecutionAnchor>,
     executed_math_capture: Option<ExecutedMathCapture>,
     semantic_bibliography: SemanticBibliographyState,
     semantic_caption: SemanticCaptionState,
@@ -1723,6 +1724,7 @@ impl<'i> Vm<'i> {
             deferred_semantic_recovery_paths: HashSet::new(),
             executed_math_invocations: HashSet::new(),
             executed_math_events: Vec::new(),
+            executed_math_anchors: HashMap::new(),
             executed_math_capture: None,
             semantic_bibliography: SemanticBibliographyState::default(),
             semantic_caption: SemanticCaptionState::default(),
@@ -17877,6 +17879,8 @@ impl<'i> Vm<'i> {
                             Primitive::MathDelimiter(_)
                                 | Primitive::EnsureMath
                                 | Primitive::InlineVerbatim(_)
+                                // The label event holds the key.
+                                | Primitive::Label
                                 | Primitive::BeginEnvironment
                                 | Primitive::EndEnvironment
                         ) {

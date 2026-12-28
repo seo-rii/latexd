@@ -1,23 +1,25 @@
 use std::{
-    collections::{HashSet, VecDeque},
+    collections::{BTreeSet, HashMap, HashSet, VecDeque},
     mem,
 };
 
 use camino::Utf8PathBuf;
 use tex_render_model::{
-    EventBuildContext, EventProducer, ProvenanceSpan, RenderEvent, RenderEventEnvelope,
-    SourceProvenance, SourceSpan, SourceSpanRole,
+    EventBuildContext, EventProducer, EventSequence, ProvenanceSpan, RenderEvent,
+    RenderEventEnvelope, SourceProvenance, SourceSpan, SourceSpanRole,
 };
 use tex_tokens::{CatCode, Token, TokenKind};
 
 use crate::{
-    Vm,
+    Vm, VmExecutionAnchor,
     command::MathDelimiterCommand,
     input::QueueItem,
     math_source_event,
-    semantic_text::event_origin_for_executed_producer,
+    semantic_reconciliation::SourceSpanIndex,
+    semantic_text::{ScannerTextSlot, event_origin_for_executed_producer},
     snapshot::{
-        VmExecutedMathCaptureSnapshot, VmSemanticMathInvocationSnapshot, VmSemanticMathSnapshot,
+        VmEventExecutionAnchorSnapshot, VmExecutedMathCaptureSnapshot,
+        VmSemanticMathInvocationSnapshot, VmSemanticMathSnapshot,
     },
 };
 
@@ -62,6 +64,18 @@ impl Vm<'_> {
             scanner_command_event_ids,
             executed_invocations,
             executed_events: self.executed_math_events.clone(),
+            executed_event_anchors: self
+                .executed_math_events
+                .iter()
+                .filter_map(|event| {
+                    self.executed_math_anchors
+                        .get(&event.meta.sequence)
+                        .map(|execution_anchor| VmEventExecutionAnchorSnapshot {
+                            event_sequence: event.meta.sequence,
+                            execution_anchor: execution_anchor.clone(),
+                        })
+                })
+                .collect(),
             active_capture: self.executed_math_capture.as_ref().map(|capture| {
                 VmExecutedMathCaptureSnapshot {
                     display: capture.display,
@@ -89,6 +103,11 @@ impl Vm<'_> {
             .map(|invocation| (invocation.path.clone(), invocation.start_utf8))
             .collect();
         self.executed_math_events = snapshot.executed_events.clone();
+        self.executed_math_anchors = snapshot
+            .executed_event_anchors
+            .iter()
+            .map(|anchor| (anchor.event_sequence, anchor.execution_anchor.clone()))
+            .collect();
         self.executed_math_capture =
             snapshot
                 .active_capture
@@ -397,11 +416,26 @@ impl Vm<'_> {
         });
     }
 
-    fn finish_executed_math_capture(&mut self, content_end_utf8: u32, invocation_end_utf8: u32) {
+    fn finish_executed_math_capture(
+        &mut self,
+        mut content_end_utf8: u32,
+        mut invocation_end_utf8: u32,
+    ) {
         let Some(capture) = self.executed_math_capture.take() else {
             return;
         };
         let closing_source_path = self.current_execution_source_path();
+        // A macro such as `\ee` closes the formula where it is called, not where
+        // its replacement text stands.
+        let (closing_source, closing_producer) =
+            self.executed_semantic_source(content_end_utf8, invocation_end_utf8);
+        if closing_producer == EventProducer::Macro
+            && let ProvenanceSpan::File(call) = &closing_source.primary
+            && call.path == capture.source_path
+        {
+            content_end_utf8 = call.start_utf8;
+            invocation_end_utf8 = call.end_utf8;
+        }
         let raw_source = if capture.producer == EventProducer::Macro
             || closing_source_path != capture.source_path
         {
@@ -422,7 +456,17 @@ impl Vm<'_> {
         let event_id = self.render_events.allocate_event_sequence();
         let source_path = capture.source_path.clone();
         let invocation_span = if capture.producer == EventProducer::Macro {
-            capture.semantic_source.primary.clone()
+            match (&capture.semantic_source.primary, &closing_source.primary) {
+                (ProvenanceSpan::File(opening), ProvenanceSpan::File(closing))
+                    if opening.path == closing.path && opening.end_utf8 < closing.end_utf8 =>
+                {
+                    ProvenanceSpan::File(SourceSpan {
+                        end_utf8: closing.end_utf8,
+                        ..opening.clone()
+                    })
+                }
+                (opening, _) => opening.clone(),
+            }
         } else {
             ProvenanceSpan::File(SourceSpan {
                 path: source_path.clone(),
@@ -450,6 +494,8 @@ impl Vm<'_> {
         )
         .expect("executed math uses an origin valid for ordinary events");
         self.executed_math_events.push(envelope);
+        self.executed_math_anchors
+            .insert(event_id, self.current_execution_anchor());
     }
 
     pub(super) fn capture_executed_math_character(&mut self, ch: char) {
@@ -513,13 +559,16 @@ impl Vm<'_> {
         events
     }
 
+    /// Pairs executed math with the scanner's math events. Executed math that
+    /// the scanner did not see stays in `executed_math_events` for the text
+    /// stage, which puts it at its invocation.
     pub(super) fn reconcile_executed_math_events(&mut self) {
         let mut scanner_math_ids = mem::take(&mut self.scanner_dollar_math_event_ids);
         scanner_math_ids.extend(mem::take(&mut self.scanner_command_math_event_ids));
         let executed_invocations = mem::take(&mut self.executed_math_invocations);
-        let mut executed = mem::take(&mut self.executed_math_events);
+        let executed = mem::take(&mut self.executed_math_events);
         if scanner_math_ids.is_empty() {
-            self.render_events.append(&mut executed);
+            self.executed_math_events = executed;
             return;
         }
 
@@ -568,9 +617,168 @@ impl Vm<'_> {
                 reconcile_math_source(executed_event.meta.source, scanner_event.meta.source);
             reconciled.push(executed_event);
         }
-        reconciled.extend(executed);
+        self.executed_math_events = executed.into();
         self.render_events.replace_events(reconciled);
     }
+
+    /// Merges the math that the scanner did not see into the executed text in
+    /// execution order. Math that a table, a heading or another event already
+    /// contains is dropped.
+    pub(super) fn merge_unscanned_math(
+        &mut self,
+        executed: &mut Vec<RenderEventEnvelope>,
+        executed_event_anchors: &mut HashMap<EventSequence, VmExecutionAnchor>,
+    ) {
+        let mut math = mem::take(&mut self.executed_math_events);
+        let mut math_anchors = mem::take(&mut self.executed_math_anchors);
+        if math.is_empty() {
+            return;
+        }
+        let containers = span_index(&self.render_events, |event| {
+            matches!(
+                event,
+                RenderEvent::RawFallback(_)
+                    | RenderEvent::Table(_)
+                    | RenderEvent::Heading(_)
+                    | RenderEvent::Caption(_)
+                    | RenderEvent::BibliographyItem(_)
+                    | RenderEvent::InlineLink(_)
+                    | RenderEvent::SetDocumentMetadata(_)
+            )
+        });
+        math.retain(|event| {
+            math_invocation_span(event).is_some_and(|span| {
+                !containers.any_containing(&span.path, span.start_utf8, span.end_utf8, |_| true)
+            })
+        });
+        executed_event_anchors.extend(math.iter().filter_map(|event| {
+            math_anchors
+                .remove(&event.meta.sequence)
+                .map(|anchor| (event.meta.sequence, anchor))
+        }));
+        let mut merged = Vec::with_capacity(executed.len() + math.len());
+        let mut math = math.into_iter().peekable();
+        for event in executed.drain(..) {
+            while let Some(earlier) = math.next_if(|math| math.meta.sequence < event.meta.sequence)
+            {
+                merged.push(earlier);
+            }
+            merged.push(event);
+        }
+        merged.extend(math);
+        *executed = merged;
+    }
+
+    /// Finds the scanner text that repeats unscanned math as plain text or as
+    /// TeX source. Returns the slots whose text the executed events replace.
+    ///
+    /// Scanner text that also holds citations or blocks is kept, and the math
+    /// is removed from `executed` because that text already shows it.
+    pub(super) fn replace_scanner_text_of_unscanned_math(
+        &self,
+        slots: &[ScannerTextSlot],
+        executed: &mut Vec<RenderEventEnvelope>,
+        executed_event_anchors: &HashMap<EventSequence, VmExecutionAnchor>,
+    ) -> BTreeSet<usize> {
+        let mut replaced = BTreeSet::new();
+        if !executed.iter().any(|event| is_math(&event.event)) {
+            return replaced;
+        }
+        let slot_index = SourceSpanIndex::new(
+            slots
+                .iter()
+                .enumerate()
+                .map(|(index, slot)| (slot.path.as_path(), slot.start_utf8, slot.end_utf8, index)),
+        );
+        let positions = self
+            .render_events
+            .iter()
+            .enumerate()
+            .map(|(index, event)| (event.meta.sequence, index))
+            .collect::<HashMap<_, _>>();
+        let blocks = span_index(&self.render_events, |event| {
+            !matches!(
+                event,
+                RenderEvent::Text(_)
+                    | RenderEvent::Space(_)
+                    | RenderEvent::LineBreak(_)
+                    | RenderEvent::ParagraphBreak(_)
+                    | RenderEvent::LabelDefinition(_)
+                    | RenderEvent::Diagnostic(_)
+                    | RenderEvent::DocumentClass(_)
+                    | RenderEvent::SetDocumentLayout(_)
+            )
+        });
+        let mut overlapping = Vec::new();
+        executed.retain(|event| {
+            if !is_math(&event.event) {
+                return true;
+            }
+            let Some(span) = math_invocation_span(event) else {
+                return false;
+            };
+            overlapping.clear();
+            slot_index.collect_overlapping(
+                &span.path,
+                span.start_utf8,
+                span.end_utf8,
+                &mut overlapping,
+            );
+            let anchor = executed_event_anchors.get(&event.meta.sequence);
+            overlapping.retain(|index| Some(&slots[*index].execution_anchor) == anchor);
+            if overlapping.is_empty() {
+                return true;
+            }
+            let is_one_call = event.meta.producer == EventProducer::Macro
+                && matches!(&event.meta.source.primary, ProvenanceSpan::File(call) if call == span);
+            if is_one_call {
+                let holds_placeholder = overlapping.iter().any(|index| {
+                    slots[*index].event_ids.iter().any(|event_id| {
+                        positions.get(event_id).is_some_and(|position| {
+                            matches!(
+                                &self.render_events[*position].event,
+                                RenderEvent::Text(text) if text.text.contains("[?]")
+                            )
+                        })
+                    })
+                });
+                let mut contained = Vec::new();
+                blocks.collect_overlapping(
+                    &span.path,
+                    span.start_utf8,
+                    span.end_utf8,
+                    &mut contained,
+                );
+                if holds_placeholder || !contained.is_empty() {
+                    return false;
+                }
+            }
+            replaced.extend(overlapping.iter().copied());
+            true
+        });
+        replaced
+    }
+}
+
+pub(super) fn is_math(event: &RenderEvent) -> bool {
+    matches!(
+        event,
+        RenderEvent::InlineMath(_) | RenderEvent::DisplayMath(_)
+    )
+}
+
+fn span_index(
+    events: &[RenderEventEnvelope],
+    is_member: impl Fn(&RenderEvent) -> bool,
+) -> SourceSpanIndex {
+    SourceSpanIndex::new(events.iter().enumerate().filter_map(|(index, event)| {
+        match &event.meta.source.primary {
+            ProvenanceSpan::File(span) if is_member(&event.event) => {
+                Some((span.path.as_path(), span.start_utf8, span.end_utf8, index))
+            }
+            _ => None,
+        }
+    }))
 }
 
 pub(super) fn is_display_math_environment(environment: &str) -> bool {
@@ -612,12 +820,16 @@ fn provenance_primary_key(source: &SourceProvenance) -> Option<(Utf8PathBuf, u32
 }
 
 fn math_invocation_key(event: &RenderEventEnvelope) -> Option<(Utf8PathBuf, u32)> {
+    math_invocation_span(event).map(|span| (span.path.clone(), span.start_utf8))
+}
+
+fn math_invocation_span(event: &RenderEventEnvelope) -> Option<&SourceSpan> {
     event.meta.source.related.iter().find_map(|related| {
         if related.role != SourceSpanRole::Invocation {
             return None;
         }
         match &related.span {
-            ProvenanceSpan::File(span) => Some((span.path.clone(), span.start_utf8)),
+            ProvenanceSpan::File(span) => Some(span),
             ProvenanceSpan::Generated(_) => None,
         }
     })

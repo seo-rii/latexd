@@ -893,6 +893,8 @@ pub struct VmSemanticMathSnapshot {
     pub executed_invocations: Vec<VmSemanticMathInvocationSnapshot>,
     #[serde(default)]
     pub executed_events: Vec<RenderEventEnvelope>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub executed_event_anchors: Vec<VmEventExecutionAnchorSnapshot>,
     #[serde(default)]
     pub active_capture: Option<VmExecutedMathCaptureSnapshot>,
 }
@@ -921,6 +923,11 @@ impl VmSemanticMathSnapshot {
             && executed_event_ids
                 .iter()
                 .all(|event_id| !scanner_event_ids.contains(event_id))
+            && event_execution_anchors_are_valid(&self.executed_event_anchors)
+            && self
+                .executed_event_anchors
+                .iter()
+                .all(|anchor| executed_event_ids.contains(&anchor.event_sequence))
             && self
                 .active_capture
                 .as_ref()

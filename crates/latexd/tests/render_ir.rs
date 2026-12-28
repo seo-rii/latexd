@@ -3076,6 +3076,26 @@ fn icml_frontmatter_survives_ir_and_display_list() {
 }
 
 #[test]
+fn macro_math_keeps_the_reading_order_through_ir_and_display_list() {
+    let source = r"\documentclass{article}\newcommand{\be}{\begin{equation}}\newcommand{\ee}{\end{equation}}\newcommand{\eps}{\ensuremath{e}}\begin{document}Before \eps{} middle \be a=b \ee after \begin{tabular}{l}cell $q$\end{tabular} last.\end{document}";
+    let capture = capture_internal_render_ir("main.tex", source, &SemanticAux::default());
+
+    let extracted_text = capture.document_ir.extracted_text();
+    let display_list_text = all_display_list_text(&capture);
+    for text in [extracted_text, display_list_text] {
+        let text = text.replace(char::is_whitespace, "");
+        let positions =
+            ["Beforeemiddle", "a=b", "after", "cellq", "last."].map(|part| text.find(part));
+        assert!(
+            positions.iter().all(Option::is_some) && positions.is_sorted(),
+            "{text}"
+        );
+        assert_eq!(text.matches("a=b").count(), 1, "{text}");
+        assert_eq!(text.matches('q').count(), 1, "{text}");
+    }
+}
+
+#[test]
 fn tex_accent_frontmatter_survives_ir_and_display_list() {
     let source = r#"\title{Accent Paper}\author{F. A. C\'ardenas-L\'opez}\affiliation{Forschungszentrum J\"ulich GmbH, Peter Gr\"unberg Institute}\begin{document}\maketitle\end{document}"#;
     let capture = capture_internal_render_ir("main.tex", source, &SemanticAux::default());

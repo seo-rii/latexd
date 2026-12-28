@@ -13,8 +13,9 @@ use tex_render_model::{
 use tex_tokens::{ControlSequenceId, Token, TokenKind};
 
 use crate::{
-    Vm,
+    Vm, VmReplayFrame,
     input::QueueItem,
+    semantic_math::is_math,
     snapshot::{
         VmEventExecutionAnchorSnapshot, VmExecutedTextCaptureSnapshot,
         VmExecutedTextFlowMarkSnapshot, VmExecutionAnchor, VmExecutionAuthorityRangeSnapshot,
@@ -48,12 +49,12 @@ pub(super) fn event_origin_for_executed_producer(producer: EventProducer) -> Eve
 }
 
 #[derive(Debug)]
-struct ScannerTextSlot {
-    path: Utf8PathBuf,
-    start_utf8: u32,
-    end_utf8: u32,
-    event_ids: Vec<EventSequence>,
-    execution_anchor: VmExecutionAnchor,
+pub(super) struct ScannerTextSlot {
+    pub(super) path: Utf8PathBuf,
+    pub(super) start_utf8: u32,
+    pub(super) end_utf8: u32,
+    pub(super) event_ids: Vec<EventSequence>,
+    pub(super) execution_anchor: VmExecutionAnchor,
     preserve_leading_space: bool,
 }
 
@@ -1055,7 +1056,8 @@ impl Vm<'_> {
         self.flush_executed_text_capture();
         let mut slots = mem::take(&mut self.semantic_text.scanner_slots);
         let mut executed = mem::take(&mut self.semantic_text.executed_events);
-        let executed_event_anchors = mem::take(&mut self.semantic_text.executed_event_anchors);
+        let mut executed_event_anchors = mem::take(&mut self.semantic_text.executed_event_anchors);
+        self.merge_unscanned_math(&mut executed, &mut executed_event_anchors);
         self.replace_dirty_scanner_text_transactions(&mut slots, &mut executed);
         let retained_scanner_event_ids = self
             .render_events
@@ -1072,6 +1074,11 @@ impl Vm<'_> {
             &self.render_events,
             &self.render_event_sources,
         );
+        let replaced_slots = self.replace_scanner_text_of_unscanned_math(
+            &slots,
+            &mut executed,
+            &executed_event_anchors,
+        );
         let suppressed_ranges = self.semantic_text.suppressed_ranges.clone();
         let forced_execution_ranges = self.semantic_text.forced_execution_ranges.clone();
         if slots.is_empty() {
@@ -1080,6 +1087,7 @@ impl Vm<'_> {
                 executed,
                 &forced_execution_ranges,
                 &executed_event_anchors,
+                &self.scanner_event_anchors,
             );
             return;
         }
@@ -1166,7 +1174,8 @@ impl Vm<'_> {
             .enumerate()
             .map(|(index, event)| (event.meta.sequence, index))
             .collect::<HashMap<_, _>>();
-        for (slot, replacements) in slots.iter().zip(events_by_slot.iter_mut()) {
+        for (index, (slot, replacements)) in slots.iter().zip(events_by_slot.iter_mut()).enumerate()
+        {
             if self.executed_environment_covers_source_range(
                 &slot.path,
                 slot.start_utf8,
@@ -1271,9 +1280,10 @@ impl Vm<'_> {
                 if stripped_trailing && let Some(trailing_eof_space) = trailing_eof_space {
                     replacements.push(trailing_eof_space.clone());
                 }
-            } else if !suppressed_ranges
-                .iter()
-                .any(|range| slot_overlaps_suppressed_range(slot, range))
+            } else if !replaced_slots.contains(&index)
+                && !suppressed_ranges
+                    .iter()
+                    .any(|range| slot_overlaps_suppressed_range(slot, range))
             {
                 *replacements = originals;
             }
@@ -1307,6 +1317,7 @@ impl Vm<'_> {
             unmatched,
             &forced_execution_ranges,
             &executed_event_anchors,
+            &self.scanner_event_anchors,
         );
         self.render_events.replace_events(reconciled);
     }
@@ -1583,15 +1594,125 @@ fn event_payloads_match(
             .all(|(original, replacement)| original.event == replacement.event)
 }
 
+/// A place in one execution of a source file. A file that is input twice has
+/// equal offsets in both executions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct InsertionPoint<'a> {
+    path: &'a Utf8Path,
+    start_utf8: u32,
+    execution: Option<(&'a [VmReplayFrame], Option<u64>)>,
+}
+
+impl InsertionPoint<'_> {
+    fn is_reached_by(
+        &self,
+        event: &RenderEventEnvelope,
+        execution_anchor: Option<&VmExecutionAnchor>,
+    ) -> bool {
+        event_anchor(event)
+            .is_some_and(|(path, start, _)| path == self.path && start >= self.start_utf8)
+            && match (self.execution, execution_anchor) {
+                (Some((stack, occurrence)), Some(anchor)) => {
+                    anchor.continuation_stack == stack
+                        && occurrence.is_none_or(|occurrence| occurrence == anchor.occurrence)
+                }
+                _ => true,
+            }
+    }
+}
+
+/// The last start offset of the events in every execution of a source file.
+#[derive(Debug, Default)]
+struct ExecutionExtents<'a> {
+    last_start: HashMap<(&'a Utf8Path, Option<(&'a [VmReplayFrame], Option<u64>)>), u32>,
+}
+
+impl<'a> ExecutionExtents<'a> {
+    fn new(
+        events: &'a [RenderEventEnvelope],
+        execution_anchor: impl Fn(&RenderEventEnvelope) -> Option<&'a VmExecutionAnchor>,
+    ) -> Self {
+        let mut extents = Self::default();
+        for event in events {
+            let Some((path, start, _)) = event_anchor(event) else {
+                continue;
+            };
+            let mut extend = |execution| {
+                let last_start = extents.last_start.entry((path, execution)).or_default();
+                *last_start = (*last_start).max(start);
+            };
+            extend(None);
+            if let Some(anchor) = execution_anchor(event) {
+                let stack = anchor.continuation_stack.as_slice();
+                extend(Some((stack, None)));
+                extend(Some((stack, Some(anchor.occurrence))));
+            }
+        }
+        extents
+    }
+
+    /// Finds the place of an offset. Without a later event in the same
+    /// execution, that is where the file that input this one continues.
+    fn insertion_point(
+        &self,
+        path: &'a Utf8Path,
+        start_utf8: u32,
+        execution_anchor: Option<&'a VmExecutionAnchor>,
+    ) -> InsertionPoint<'a> {
+        let anywhere = InsertionPoint {
+            path,
+            start_utf8,
+            execution: None,
+        };
+        let Some(anchor) = execution_anchor.filter(|anchor| anchor.path == path) else {
+            return anywhere;
+        };
+        let stack = anchor.continuation_stack.as_slice();
+        let own = InsertionPoint {
+            execution: Some((stack, Some(anchor.occurrence))),
+            ..anywhere
+        };
+        if !self.last_start.contains_key(&(path, own.execution))
+            && self.last_start.contains_key(&(path, None))
+        {
+            return anywhere;
+        }
+        std::iter::once(own)
+            .chain(
+                stack
+                    .iter()
+                    .enumerate()
+                    .map(|(depth, frame)| InsertionPoint {
+                        path: &frame.path,
+                        start_utf8: frame.source_offset_utf8,
+                        execution: Some((&stack[depth + 1..], None)),
+                    }),
+            )
+            .find(|point| {
+                self.last_start
+                    .get(&(point.path, point.execution))
+                    .is_some_and(|last_start| *last_start >= point.start_utf8)
+            })
+            .unwrap_or(own)
+    }
+}
+
 fn insert_unmatched_execution_events(
     events: &mut Vec<RenderEventEnvelope>,
     unmatched: Vec<RenderEventEnvelope>,
     forced_execution_ranges: &[ExecutionAuthorityRange],
     executed_event_anchors: &HashMap<EventSequence, VmExecutionAnchor>,
+    scanner_event_anchors: &HashMap<EventSequence, VmExecutionAnchor>,
 ) {
     if unmatched.is_empty() {
         return;
     }
+    let execution_anchor = |event: &RenderEventEnvelope| {
+        executed_event_anchors
+            .get(&event.meta.sequence)
+            .or_else(|| scanner_event_anchors.get(&event.meta.sequence))
+    };
+    let extents = ExecutionExtents::new(events, execution_anchor);
     // Keep both buffers immutable while planning insertions. The first n IDs
     // name original events, the remaining IDs refer to unmatched events.
     let n = events.len();
@@ -1647,7 +1768,7 @@ fn insert_unmatched_execution_events(
     let mut left = Vec::new();
     let mut right = (0..n).rev().collect::<Vec<_>>();
     let mut removed = vec![false; n + unmatched.len()];
-    let mut cursor: Option<(&Utf8Path, u32)> = None;
+    let mut cursor: Option<InsertionPoint> = None;
     let mut index = 0;
     while index < unmatched.len() {
         let Some(anchor) = event_anchor(&unmatched[index]) else {
@@ -1711,7 +1832,16 @@ fn insert_unmatched_execution_events(
         // Before the previous insertion no event on this path had a start
         // at or beyond the old anchor. For a later anchor the same prefix
         // still cannot match. Equal offsets must include the previous insert.
-        if cursor.is_some_and(|(path, start)| path != anchor.0 || start > anchor.1) {
+        let point = extents.insertion_point(
+            anchor.0,
+            anchor.1,
+            executed_event_anchors.get(&unmatched[index].meta.sequence),
+        );
+        if cursor.is_some_and(|previous| {
+            previous.path != point.path
+                || previous.execution != point.execution
+                || previous.start_utf8 > point.start_utf8
+        }) {
             right.extend(left.drain(..).rev());
         }
         while let Some(&id) = right.last() {
@@ -1720,17 +1850,14 @@ fn insert_unmatched_execution_events(
             } else {
                 &unmatched[id - n]
             };
-            if !removed[id]
-                && event_anchor(candidate)
-                    .is_some_and(|(path, start, _)| path == anchor.0 && start >= anchor.1)
-            {
+            if !removed[id] && point.is_reached_by(candidate, execution_anchor(candidate)) {
                 break;
             }
             right.pop();
             left.push(id);
         }
         right.extend((n + index..n + end).rev());
-        cursor = Some((anchor.0, anchor.1));
+        cursor = Some(point);
         index = end;
     }
     let mut destinations = vec![usize::MAX; removed.len()];
@@ -1785,6 +1912,7 @@ fn is_insertable_unmatched_event(
     event.meta.producer == EventProducer::Macro
         || (event.meta.producer == EventProducer::Primitive
             && (matches!(event.event, RenderEvent::PageBreak(_))
+                || is_math(&event.event)
                 || (matches!(
                     event.event,
                     RenderEvent::Text(_)
@@ -1972,7 +2100,13 @@ mod tests {
                     .unwrap_or(expected.len());
                 expected.splice(index..index, group.iter().cloned());
             }
-            insert_unmatched_execution_events(&mut actual, unmatched, &[], &HashMap::new());
+            insert_unmatched_execution_events(
+                &mut actual,
+                unmatched,
+                &[],
+                &HashMap::new(),
+                &HashMap::new(),
+            );
             assert_eq!(actual, expected);
         }
     }
@@ -2046,6 +2180,7 @@ mod tests {
             unmatched,
             &[range],
             &HashMap::from([(7, anchor)]),
+            &HashMap::new(),
         );
 
         assert_eq!(
@@ -2109,7 +2244,13 @@ mod tests {
         }));
         let executed_event_anchors = HashMap::from([(3, anchor.clone()), (4, anchor)]);
 
-        insert_unmatched_execution_events(&mut events, unmatched, &[], &executed_event_anchors);
+        insert_unmatched_execution_events(
+            &mut events,
+            unmatched,
+            &[],
+            &executed_event_anchors,
+            &HashMap::new(),
+        );
 
         assert_eq!(
             events
