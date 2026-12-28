@@ -72,6 +72,11 @@ fn mistakes_in_a_style() {
 }
 
 #[test]
+fn unfinished_functions() {
+    check("unfinished");
+}
+
+#[test]
 fn a_parent_needs_two_children_to_be_listed() {
     let load = |name: &str| std::fs::read(folder().join(name)).ok();
     let options = Options {

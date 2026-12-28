@@ -616,7 +616,7 @@ Live, the script `scripts/compare_tex_bibtex.py` runs both programs:
 
 ```bash
 cases=crates/tex-bibtex/tests/cases
-python3 scripts/compare_tex_bibtex.py --record "$cases"/{broken,functions,labels,mistakes,texts}.aux
+python3 scripts/compare_tex_bibtex.py --record "$cases"/{broken,functions,labels,mistakes,texts,unfinished}.aux
 python3 scripts/compare_tex_bibtex.py --styles
 python3 scripts/compare_tex_bibtex.py --corpus SOURCES AUXFILES
 python3 scripts/compare_tex_bibtex.py --fuzz 500

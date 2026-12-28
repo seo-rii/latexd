@@ -1,0 +1,17 @@
+The top-level auxiliary file: unfinished.aux
+The style file: unfinished.bst
+Illegal, read command before entry command---line 2 of file unfinished.bst
+ : read
+ :     
+Illegal, another read command---line 6 of file unfinished.bst
+ : read
+ :     
+"{" is missing in command: function---line 14 of file unfinished.bst
+ : 
+ : FUNCTION {wrong.body} text
+(Error may have been on previous line)
+wrong.body is an unknown function---line 16 of file unfinished.bst
+Illegal end of style file in command: function---line 22 of file unfinished.bst
+ : function {last
+ :               
+(There were 5 error messages)
