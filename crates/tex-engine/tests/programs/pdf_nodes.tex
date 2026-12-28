@@ -1,0 +1,33 @@
+% The nodes of the PDF commands in the transcript.
+\catcode`\{=1 \catcode`\}=2 \pdfoutput=1 \tracingonline=1 \scrollmode
+\font\r=cmr10 \r \showboxbreadth=1000 \showboxdepth=1000 \def\z{zed}
+\setbox0=\hbox{\pdfliteral{q \z}\pdfliteral direct{q}\pdfliteral page{Q}\pdfliteral shipout{x\z}%
+\pdfliteral shipout page{x\z}%
+\pdfcolorstack0 push{1 0 0 rg}\pdfcolorstack0 pop\pdfcolorstack0 set{0 g}\pdfcolorstack0 current
+\pdfsetmatrix{1 0 0 1}\pdfsave\pdfrestore\pdfsavepos
+\pdfdest name{abc} xyz\pdfdest name{abd} xyz zoom 1500 \pdfdest num 3 fith\pdfdest num 5 fitr
+\pdfdest num 4 fitr width 3pt height 4pt depth 5pt
+\pdfdest num 6 fit\pdfdest num 7 fitb\pdfdest num 8 fitbh\pdfdest num 9 fitbv\pdfdest num 10 fitv
+\pdfstartlink attr{/B 1} goto name{abc}A\pdfendlink
+\pdfstartlink width 4pt height 5pt depth 1pt user{/Subtype /Link}A\pdfendlink
+\pdfstartlink goto file{foo.pdf} name{abc} newwindow A\pdfendlink
+\pdfstartlink goto file{foo.pdf} page 3{/Fit}A\pdfendlink
+\pdfstartlink goto page 3 {/Fit}A\pdfendlink
+\pdfstartlink thread file{foo.pdf} num 3 A\pdfendlink
+\pdfstartlink height 3pt attr{/B} thread name{t}A\pdfendlink
+\pdfannot width 10pt height 3pt depth 1pt {/X}\pdfannot{/Y}%
+\pdfobj{<< /A 2 >>}\pdfrefobj\pdflastobj
+\pdfobj stream attr{/X 1}{abc}\pdfrefobj\pdflastobj
+\pdfobj file{pdf_nodes.tex}\pdfrefobj\pdflastobj
+\pdfobj stream file{pdf_nodes.tex}\pdfrefobj\pdflastobj
+\pdfobj reserveobjnum \pdfobj useobjnum\pdflastobj{x}\pdfrefobj\pdflastobj
+\pdfrunninglinkoff\pdfrunninglinkon
+\pdfinterwordspaceon\pdfinterwordspaceoff\pdffakespace\pdfsnaprefpoint
+\pdfsnapy 3pt plus 1pt minus 2fil\pdfsnapy 3pt \pdfsnapycomp 500 \pdfsnapycomp -5 \pdfsnapycomp 2000
+\pdfthread name{t}\pdfthread width 3pt height 4pt depth 5pt attr{/A} num 5
+}\showbox0
+\setbox1=\vbox{\pdfstartthread name{t}\hbox{A}\pdfendthread
+\pdfstartthread width 3pt attr{/T} num 3 \hbox{A}\pdfendthread}\showbox1
+\setbox1=\hbox{AVA}\pdfxform1
+\setbox2=\hbox{\pdfrefxform\pdflastxform}\showbox2
+\end

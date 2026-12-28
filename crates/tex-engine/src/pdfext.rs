@@ -140,6 +140,15 @@ impl Engine {
         }
     }
 
+    /// Tells that a command has no use in a DVI file.
+    pub(crate) fn need_pdf_mode(&mut self, name: &str) -> R {
+        if self.pdf_output() > 0 {
+            return Ok(());
+        }
+        let place = format!("\\{name}");
+        self.pdf_error(&place, "not allowed in DVI mode (\\pdfoutput <= 0)")
+    }
+
     /// An error of these commands. pdfTeX ends the job; a preview can go on.
     pub(crate) fn pdf_error(&mut self, place: &str, message: &str) -> R {
         self.print_err("pdfTeX error (");
@@ -240,6 +249,18 @@ impl Engine {
             height: 0,
             depth: 0,
         };
+        let any_mode = matches!(
+            code,
+            PDF_SAVE_POS_NODE
+                | PDF_INFO_CODE
+                | PDF_CATALOG_CODE
+                | PDF_TRAILER_CODE
+                | PDF_TRAILER_ID_CODE
+                | PDF_GLYPH_TO_UNICODE_CODE
+        );
+        if !any_mode {
+            self.need_pdf_mode(extended_name(EXTENSION, code).unwrap_or_default())?;
+        }
         match code {
             PDF_LITERAL_NODE => {
                 let late = self.scan_keyword("shipout")?;
@@ -288,11 +309,21 @@ impl Engine {
                 self.append_pdf_node(code, no_size, Spec::Object(0), origin);
             }
             PDF_SNAP_Y_NODE => {
-                // The baseline grid is not implemented; the glue is only read.
                 self.scan_glue(GLUE_VAL)?;
-                self.delete_glue_ref(self.cur_val);
+                let glue = self.cur_val;
+                let parts = [
+                    (self.stretch(glue), self.stretch_order(glue)),
+                    (self.shrink(glue), self.shrink_order(glue)),
+                ];
+                let spec = Spec::SnapY(self.width(glue), parts);
+                self.delete_glue_ref(glue);
+                self.append_pdf_node(code, no_size, spec, origin);
             }
-            PDF_SNAP_Y_COMP_NODE => self.scan_int()?,
+            PDF_SNAP_Y_COMP_NODE => {
+                self.scan_int()?;
+                let spec = Spec::SnapYComp(self.cur_val.clamp(0, 1000));
+                self.append_pdf_node(code, no_size, spec, origin);
+            }
             PDF_OBJ_CODE => self.scan_raw_object()?,
             PDF_REFOBJ_NODE => {
                 self.scan_int()?;
@@ -311,7 +342,7 @@ impl Engine {
                 self.scan_int()?;
                 let object = self.cur_val;
                 let Some(Object::Form(form)) = self.pdf.object(object) else {
-                    return self.pdf_error("ext1", "cannot find referenced form");
+                    return self.pdf_error("ext1", "cannot find referenced object");
                 };
                 let size = RuleSize {
                     width: form.width,
@@ -325,7 +356,7 @@ impl Engine {
                 self.scan_int()?;
                 let object = self.cur_val;
                 let Some(Object::Image(image)) = self.pdf.object(object) else {
-                    return self.pdf_error("ext1", "cannot find referenced image");
+                    return self.pdf_error("ext1", "cannot find referenced object");
                 };
                 let size = RuleSize {
                     width: image.width,
@@ -365,10 +396,11 @@ impl Engine {
             }
             PDF_DEST_NODE => self.scan_dest(origin)?,
             PDF_THREAD_NODE | PDF_START_THREAD_NODE => {
-                // Article threads are read, but not written.
-                self.scan_rule_size()?;
-                self.scan_text_after("attr")?;
-                self.scan_identifier()?;
+                let size = self.scan_rule_size()?;
+                let attr = self.scan_text_after("attr")?;
+                if let Some(id) = self.scan_identifier()? {
+                    self.append_pdf_node(code, size, Spec::Thread { attr, id }, origin);
+                }
             }
             PDF_OUTLINE_CODE => {
                 let attr = self.scan_text_after("attr")?;
@@ -838,6 +870,7 @@ impl Engine {
                 action,
                 data,
             }) => {
+                self.print_char(i32::from(b' '));
                 self.print_int(stack as i32);
                 let (word, has_data) = match action {
                     StackAction::Set => (" set ", true),
@@ -886,7 +919,55 @@ impl Engine {
                     self.print_rule_size(p);
                 }
             }
-            Some(Spec::Object(_)) | None => {}
+            Some(Spec::Object(object)) => {
+                if subtype == PDF_REFOBJ_NODE
+                    && let Some(Object::Raw(raw)) = self.pdf.object(object).cloned()
+                {
+                    self.print_raw_object(&raw);
+                }
+            }
+            Some(Spec::Thread { attr, id }) => {
+                self.print_rule_size(p);
+                if let Some(attr) = attr {
+                    self.print_s(" attr");
+                    self.print_braced(&attr);
+                }
+                self.print_identifier(&id);
+            }
+            Some(Spec::SnapY(width, parts)) => {
+                self.print_char(i32::from(b' '));
+                self.print_scaled(width);
+                for (word, (value, order)) in [" plus ", " minus "].into_iter().zip(parts) {
+                    if value != 0 {
+                        self.print_s(word);
+                        self.print_glue(value, order, "");
+                    }
+                }
+                // How far the last page has moved.
+                self.print_s(" 0.0");
+            }
+            Some(Spec::SnapYComp(ratio)) => {
+                self.print_char(i32::from(b' '));
+                self.print_int(ratio);
+            }
+            None => {}
+        }
+    }
+
+    fn print_raw_object(&mut self, raw: &RawObject) {
+        if let Some(attr) = &raw.stream {
+            if !attr.is_empty() {
+                self.print_s(" attr");
+                self.print_braced(attr);
+            }
+            self.print_s(" stream");
+        }
+        match &raw.file {
+            Some(name) => {
+                self.print_s(" file");
+                self.print_braced(name.as_bytes());
+            }
+            None => self.print_braced(&raw.data),
         }
     }
 
@@ -929,7 +1010,7 @@ impl Engine {
             Action::Goto {
                 file,
                 target,
-                new_window,
+                new_window: _,
             } => {
                 if let Some(file) = file {
                     self.print_s(" file");
@@ -945,11 +1026,6 @@ impl Engine {
                         self.print_s(" goto");
                         self.print_identifier(id);
                     }
-                }
-                match new_window {
-                    Some(true) => self.print_s(" newwindow"),
-                    Some(false) => self.print_s(" nonewwindow"),
-                    None => {}
                 }
             }
             Action::Thread { file, id } => {

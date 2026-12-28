@@ -1,0 +1,91 @@
+(./pdf_nodes.tex
+> \box0=
+\hbox(6.83331+0.0)x55.83344
+.\pdfliteral{q zed}
+.\pdfliteral direct{q}
+.\pdfliteral page{Q}
+.\pdfliteral shipout{x\z }
+.\pdfliteral shipout page{x\z }
+.\pdfcolorstack 0 push {1 0 0 rg}
+.\pdfcolorstack 0 pop
+.\pdfcolorstack 0 set {0 g}
+.\pdfcolorstack 0 current
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\pdfsetmatrix{1 0 0 1}
+.\pdfsave
+.\pdfrestore
+.\pdfsavepos
+.\pdfdest name{abc} xyz
+.\pdfdest name{abd} xyz zoom1500
+.\pdfdest num3 fith
+.\pdfdest num5 fitr(*+*)x*
+.\pdfdest num4 fitr(4.0+5.0)x3.0
+.\pdfdest num6 fit
+.\pdfdest num7 fitb
+.\pdfdest num8 fitbh
+.\pdfdest num9 fitbv
+.\pdfdest num10 fitv
+.\pdfstartlink(*+*)x* attr{/B 1} action goto name{abc}
+.\r A
+.\pdfendlink
+.\pdfstartlink(5.0+1.0)x4.0 action user{/Subtype /Link}
+.\r A
+.\pdfendlink
+.\pdfstartlink(*+*)x* action file{foo.pdf} goto name{abc}
+.\r A
+.\pdfendlink
+.\pdfstartlink(*+*)x* action file{foo.pdf} page3{/Fit}
+.\r A
+.\pdfendlink
+.\pdfstartlink(*+*)x* action page3{/Fit}
+.\r A
+.\pdfendlink
+.\pdfstartlink(*+*)x* action file{foo.pdf} thread num3
+.\r A
+.\pdfendlink
+.\pdfstartlink(3.0+*)x* attr{/B} action thread name{t}
+.\r A
+.\pdfendlink
+.\pdfannot(3.0+1.0)x10.0{/X}
+.\pdfannot(*+*)x*{/Y}
+.\pdfrefobj{<< /A 2 >>}
+.\pdfrefobj attr{/X 1} stream{abc}
+.\pdfrefobj file{pdf_nodes.tex}
+.\pdfrefobj stream file{pdf_nodes.tex}
+.\pdfrefobj{x}
+.\pdfrunninglinkoff
+.\pdfrunninglinkon
+.\pdfinterwordspaceon
+.\pdfinterwordspaceoff
+.\pdffakespace
+.\pdfsnaprefpoint
+.\pdfsnapy 3.0 plus 1.0 minus 2.0fil 0.0
+.\pdfsnapy 3.0 0.0
+.\pdfsnapycomp 500
+.\pdfsnapycomp 0
+.\pdfsnapycomp 1000
+.\pdfthread(*+*)x* name{t}
+.\pdfthread(4.0+5.0)x3.0 attr{/A} num5
+! OK.
+l.28 }\showbox0
+> \box1=
+\vbox(13.66663+0.0)x7.50002
+.\pdfstartthread(*+*)x* name{t}
+.\hbox(6.83331+0.0)x7.50002
+..\r A
+.\pdfendthread
+.\pdfstartthread(*+*)x3.0 attr{/T} num3
+.\glue(\lineskip) 0.0
+.\hbox(6.83331+0.0)x7.50002
+..\r A
+.\pdfendthread
+! OK.
+l.30 ...{/T} num 3 \hbox{A}\pdfendthread}\showbox1
+> \box2=
+\hbox(6.83331+0.0)x20.27779
+.\pdfrefxform(6.83331+0.0)x20.27779
+! OK.
+l.32 ...=\hbox{\pdfrefxform\pdflastxform}\showbox2
+ )
+No pages of output.
+MD5 of the DVI file: none

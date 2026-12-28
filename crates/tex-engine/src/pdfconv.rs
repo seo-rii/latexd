@@ -164,12 +164,7 @@ impl Engine {
 
     /// `\pdfspacefont`: the font with the character for `\pdffakespace`.
     pub(crate) fn set_space_font(&mut self) -> R {
-        if self.pdf_output() <= 0 {
-            self.pdf_error(
-                "\\pdfspacefont",
-                "not allowed in DVI mode (\\pdfoutput <= 0)",
-            )?;
-        }
+        self.need_pdf_mode("pdfspacefont")?;
         self.pdf.space_font = self.scan_pdf_text()?;
         Ok(())
     }

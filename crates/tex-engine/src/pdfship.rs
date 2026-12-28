@@ -576,7 +576,7 @@ impl Engine {
                 self.pdf.refer(object);
                 self.pdf.page.objects.push(object);
             }
-            Spec::Object(_) => {}
+            Spec::Object(_) | Spec::Thread { .. } | Spec::SnapY(..) | Spec::SnapYComp(_) => {}
             Spec::Annotation { object, .. } => {
                 let size = self.rule_size(p);
                 let rect = self.transformed(self.rectangle_of(size, outer, 0));

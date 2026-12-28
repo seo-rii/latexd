@@ -73,6 +73,15 @@ pub enum Spec {
     },
     /// `\pdfrefobj`, `\pdfrefxform` and `\pdfrefximage`.
     Object(i32),
+    /// Article threads are shown in the transcript and do not reach the file.
+    Thread {
+        attr: Option<Bytes>,
+        id: DestId,
+    },
+    /// The glue of `\pdfsnapy`: width, and stretch and shrink with their orders. Lines
+    /// are not moved to the grid.
+    SnapY(i32, [(i32, i32); 2]),
+    SnapYComp(i32),
 }
 
 /// A numbered PDF object that the document can refer to.
