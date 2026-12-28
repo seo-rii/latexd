@@ -283,3 +283,26 @@ async fn inline_natbib_entries_of_an_input_file_resolve_author_year() {
     let lines = visible_lines(&pages);
     assert_eq!(lines[0], "Bee (1999) and (Cee et al., 2001).", "{lines:?}");
 }
+
+#[tokio::test]
+async fn labels_inside_captions_and_headings_resolve() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = Utf8PathBuf::from_path_buf(temp.path().to_owned()).unwrap();
+    let pages = compile_pages(
+        &root,
+        1,
+        r"\documentclass{article}
+\begin{document}
+\section{Intro\label{sec:intro}}
+See \ref{sec:intro} and \ref{fig:one}.
+\begin{figure}
+\caption{\label{fig:one} A caption.}
+\end{figure}
+\end{document}",
+    )
+    .await;
+    assert_eq!(
+        visible_lines(&pages),
+        ["*1* *Intro*", "See 1 and 1.", "Figure 1: A caption."]
+    );
+}

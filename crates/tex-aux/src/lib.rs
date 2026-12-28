@@ -6826,6 +6826,22 @@ fn find_environment_end(
     None
 }
 
+/// Records the labels in the title of a heading or a caption.
+fn push_argument_labels(source: &str, start: usize, end: usize, events: &mut Vec<CommandEvent>) {
+    for (offset, command) in source[start..end].match_indices("\\label") {
+        let command_start = start + offset;
+        if is_commented(source, command_start) {
+            continue;
+        }
+        if let Some((_, key)) = read_braced_argument(source, command_start + command.len()) {
+            events.push(CommandEvent::Label {
+                offset: command_start as u32,
+                key: key.trim().to_string(),
+            });
+        }
+    }
+}
+
 fn is_commented(source: &str, index: usize) -> bool {
     let line_start = source[..index].rfind('\n').map_or(0, |newline| newline + 1);
     let mut escaped = false;
@@ -7735,6 +7751,7 @@ fn scan_source(source: &str) -> Vec<CommandEvent> {
                             numbered: true,
                         });
                     }
+                    push_argument_labels(source, cursor, argument_end, &mut events);
                     index = argument_end;
                     continue;
                 }
@@ -7866,6 +7883,7 @@ fn scan_source(source: &str) -> Vec<CommandEvent> {
                             body_title,
                         });
                     }
+                    push_argument_labels(source, cursor, argument_end, &mut events);
                     index = argument_end;
                     continue;
                 }
@@ -7902,6 +7920,7 @@ fn scan_source(source: &str) -> Vec<CommandEvent> {
                                 body_title,
                             });
                         }
+                        push_argument_labels(source, cursor, argument_end, &mut events);
                         index = argument_end;
                         continue;
                     }
@@ -13225,6 +13244,37 @@ mod tests {
                 .expect("table label")
                 .number,
             "1"
+        );
+    }
+
+    #[test]
+    fn labels_inside_captions_and_headings_are_numbered() {
+        let directory = tempdir().unwrap();
+        let root = Utf8Path::from_path(directory.path()).unwrap();
+        let source = r"\section{One}
+\section{Two\label{sec:two}}
+\begin{figure}\caption{First.}\end{figure}
+\begin{figure}\caption{\label{fig:second} Second.
+% \label{fig:comment}
+}\end{figure}
+\begin{table}\caption[Short]{Only. \label{tab:only}}\end{table}
+\captionof{figure}{\label{fig:third} Third.}";
+        fs::write(root.join("main.tex"), source).unwrap();
+        let scan = scan_project(root, Utf8Path::new("main.tex")).unwrap();
+        let aux = derive_semantic_aux(&scan, &[]);
+        let labels: Vec<_> = aux
+            .labels
+            .iter()
+            .map(|label| (label.key.as_str(), label.number.as_str()))
+            .collect();
+        assert_eq!(
+            labels,
+            [
+                ("fig:second", "2"),
+                ("fig:third", "3"),
+                ("sec:two", "2"),
+                ("tab:only", "1"),
+            ]
         );
     }
 
