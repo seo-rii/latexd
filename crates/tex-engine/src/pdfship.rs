@@ -9,6 +9,7 @@ use crate::constants::*;
 use crate::extcodes::*;
 use crate::host::FileKind;
 use crate::pdf::fontmap::FontMap;
+use crate::pdf::identity::PageDigests;
 use crate::pdf::output::{Document, EngineFont, OutputParams, write_pdf, write_single_pages};
 use crate::pdf::page::{
     Bytes, DestKind, LiteralMode, Page, PageOp, PageRect, PlacedAnnotation, PlacedDest,
@@ -627,6 +628,18 @@ impl Engine {
         let files = write_single_pages(&document, indices, whole_file, map, host.as_deref_mut());
         self.host.0 = host;
         files
+    }
+
+    /// Digests of the pages with these indices; see [`PageDigests`].
+    pub fn page_digests(&mut self, indices: &[usize]) -> Vec<String> {
+        let (fonts, params) = (self.output_fonts(), self.output_params());
+        let document = Document {
+            state: &self.pdf,
+            fonts: &fonts,
+            params,
+        };
+        let mut digests = PageDigests::new(&document);
+        indices.iter().map(|&index| digests.digest(index)).collect()
     }
 
     fn output_fonts(&self) -> Vec<EngineFont> {

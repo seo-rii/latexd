@@ -126,14 +126,7 @@ pub fn write_single_pages<'a>(
     map: FontMap,
     host: Option<&'a mut (dyn Host + Send + 'static)>,
 ) -> Vec<Vec<u8>> {
-    let mut elsewhere = BTreeMap::new();
-    for (index, page) in document.state.pages.iter().enumerate() {
-        for dest in &page.dests {
-            elsewhere
-                .entry(dest.id.clone())
-                .or_insert_with(|| (index, view(dest, page.height)));
-        }
-    }
+    let elsewhere = destination_views(document.state);
     let mut set = FontSet::new(host, map);
     let mut files = Vec::new();
     for &index in indices {
@@ -161,6 +154,19 @@ pub fn write_single_pages<'a>(
         files.push(file);
     }
     files
+}
+
+/// The page index and the view of each destination of the document.
+pub(crate) fn destination_views(state: &PdfState) -> BTreeMap<DestId, (usize, String)> {
+    let mut views = BTreeMap::new();
+    for (index, page) in state.pages.iter().enumerate() {
+        for dest in &page.dests {
+            views
+                .entry(dest.id.clone())
+                .or_insert_with(|| (index, view(dest, page.height)));
+        }
+    }
+    views
 }
 
 /// The view of a destination, without the page.

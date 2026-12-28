@@ -2,6 +2,7 @@
 
 pub mod fontmap;
 pub mod fonts;
+pub mod identity;
 pub mod image;
 pub mod output;
 pub mod page;
