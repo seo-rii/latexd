@@ -1,0 +1,47 @@
+% The integer codes that fonts have for each character.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\&=4 \catcode`\#=6 \catcode`\^=7
+\font\tenrm=cmr10 \font\sevenrm=cmr7 \font\fiverm=cmr5
+\font\teni=cmmi10 \font\tensy=cmsy10 \font\tenex=cmex10
+\showboxbreadth=1000 \showboxdepth=100 \tenrm
+% Values at the beginning
+\showthe\lpcode\tenrm`a \showthe\efcode\tenrm`a \showthe\knbscode\tenrm`a
+\showthe\efcode\nullfont`a \lpcode\nullfont`a=7 \showthe\lpcode\nullfont`a
+% Tags: -1 no character, 0 plain, 1 lig/kern program, 2 larger one, 4 extensible
+\showthe\tagcode\tenrm`a \showthe\tagcode\tenrm`f \showthe\tagcode\tenrm 200
+\showthe\tagcode\tenex`a \showthe\tagcode\tenex 0 \showthe\tagcode\tenex 48
+% Assignments are global and limited
+{\lpcode\tenrm`a=5000 \rpcode\tenrm`a-5000 \efcode\tenrm`a=-5 \global\efcode\tenrm`b=5000
+\knbscode\tenrm`a=-3000 \stbscode\tenrm`a=3000 \shbscode\tenrm`a=-3000
+\knbccode\tenrm`a=-3000 \knaccode\tenrm`a=3000 }
+\showthe\lpcode\tenrm`a \showthe\rpcode\tenrm`a
+\showthe\efcode\tenrm`a \showthe\efcode\tenrm`b \showthe\efcode\tenrm`c
+\showthe\knbscode\tenrm`a \showthe\stbscode\tenrm`a \showthe\shbscode\tenrm`a
+\showthe\knbccode\tenrm`a \showthe\knaccode\tenrm`a
+% Wrong characters and fonts
+\lpcode\tenrm 300=5 \showthe\lpcode\tenrm0
+\lpcode 5=7 \lpcode\undefined`a=9 \showthe\lpcode\nullfont5
+% Codes as numbers and factors
+\count1=\lpcode\tenrm`a \showthe\count1 \count1=-\rpcode\tenrm`a \showthe\count1
+\dimen1=\lpcode\tenrm`a pt \showthe\dimen1
+\dimen1=1pt \dimen1=\lpcode\tenrm`a\dimen1 \showthe\dimen1
+\edef\y{\the\lpcode\tenrm`a}\show\y \ifnum\lpcode\tenrm`a=1000 \message{yes}\fi
+\advance\lpcode\tenrm`a by 5
+\let\x=\lpcode \show\x \x\tenrm`a=8 \showthe\x\tenrm`a
+\show\pdfnoligatures \show\pdffontexpand \show\letterspacefont \show\pdfcopyfont
+\lpcode\tenrm`a=\relax \showthe\lpcode\tenrm`a
+\textfont3=\tenex \lpcode\textfont3 1=9 \showthe\lpcode\tenex1
+\lpcode\font 1=9 \showthe\lpcode\tenrm1
+% A smaller tag is removed for good
+\tagcode\sevenrm`A=0 \showthe\tagcode\sevenrm`A
+\tagcode\sevenrm`A=5 \showthe\tagcode\sevenrm`A
+{\tagcode\sevenrm`A=-2 }\showthe\tagcode\sevenrm`A
+\tagcode\sevenrm 200=-1 \showthe\tagcode\sevenrm200
+\tagcode\tenex 0=-3 \showthe\tagcode\tenex 0 \tagcode\tenex 0=-6 \showthe\tagcode\tenex 0
+\tagcode\tenex 48=-4 \showthe\tagcode\tenex 48
+\showthe\tagcode\tenex 49 \tagcode\tenex 49=-1000000000 \showthe\tagcode\tenex 49
+\setbox1\hbox{\sevenrm AV VA fi}\showbox1
+% \pdfnoligatures removes kerns, too
+\showthe\pdfnoligatures\tenrm
+\pdfnoligatures\fiverm \showthe\tagcode\fiverm`f \pdfnoligatures\nullfont
+\setbox1\hbox{\fiverm fi ffl AV\tenrm fi AV}\showbox1
+\end

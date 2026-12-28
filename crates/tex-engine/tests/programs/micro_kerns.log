@@ -1,0 +1,848 @@
+(./micro_kerns.tex
+> \box1=
+\hbox(4.30554+0.0)x6.00002
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.21 \pdfprependkern=1 \tryall
+                               \pdfprependkern=0 \pdfappendkern=1 \tryall
+> \box1=
+\hbox(6.94444+0.0)x106.62239
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern -0.5 (for \pdfprependkern/\pdfappendkern)
+.\tenrm b
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\kern -0.5 (for \pdfprependkern/\pdfappendkern)
+.\tenrm o
+.\kern -0.5 (for \pdfprependkern/\pdfappendkern)
+.\tenrm o
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm V
+.\tenrm V
+.\glue 3.33333 plus 1.66498 minus 1.11221
+.\tenrm A
+.\kern-1.11113
+.\tenrm V
+.\glue 3.33333 plus 1.66498 minus 1.11221
+.\kern 0.4 (for \pdfprependkern/\pdfappendkern)
+.\kern 0.3 (for \pdfprependkern/\pdfappendkern)
+.\tenrm ^^L (ligature fi)
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\kern 0.4 (for \pdfprependkern/\pdfappendkern)
+.\tenrm f
+.\kern 0.4 (for \pdfprependkern/\pdfappendkern)
+.\kern 0.3 (for \pdfprependkern/\pdfappendkern)
+.\tenrm ^^L (ligature fi)
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 0.4 (for \pdfprependkern/\pdfappendkern)
+.\tenrm f
+.\kern 0.4 (for \pdfprependkern/\pdfappendkern)
+.\kern 0.3 (for \pdfprependkern/\pdfappendkern)
+.\tenrm ^^L (ligature fi)
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.21 \pdfprependkern=1 \tryall
+                               \pdfprependkern=0 \pdfappendkern=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x30.00008
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 0.0
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.21 \pdfprependkern=1 \tryall
+                               \pdfprependkern=0 \pdfappendkern=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x35.91678
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 7.97224 (for \pdfprependkern/\pdfappendkern)
+.\sevenrm a
+.\kern 7.97224 (for \pdfprependkern/\pdfappendkern)
+.\sevenrm a
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.21 \pdfprependkern=1 \tryall
+                               \pdfprependkern=0 \pdfappendkern=1 \tryall
+> \box1=
+\hbox(6.94444+0.0)x15.11116
+.\kern -0.5 (for \pdfprependkern/\pdfappendkern)
+.\tenrm b
+.\kern -0.5 (for \pdfprependkern/\pdfappendkern)
+.\tenrm b
+.\kern 0.0 (for accent)
+.\tenrm ^^S
+.\kern -5.00002 (for accent)
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.21 \pdfprependkern=1 \tryall
+                               \pdfprependkern=0 \pdfappendkern=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x23.28593
+.\mathon
+.\teni a
+.\mathoff
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\hbox(4.30554+0.0)x6.00002
+..\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+..\tenrm a
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.21 \pdfprependkern=1 \tryall
+                               \pdfprependkern=0 \pdfappendkern=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x47.8001
+.\discretionary replacing 2
+..\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+..\tenrm a
+.|\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.|\tenrm a
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\discretionary
+.\tenrm a
+.\discretionary
+..\tenrm
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 0.6 (for \pdfprependkern/\pdfappendkern)
+.\tenrm -
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 0.6 (for \pdfprependkern/\pdfappendkern)
+.\tenrm -
+.\kern 0.6 (for \pdfprependkern/\pdfappendkern)
+.\tenrm -
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.21 \pdfprependkern=1 \tryall
+                               \pdfprependkern=0 \pdfappendkern=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x12.00003
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.21 \pdfprependkern=1 \tryall
+                               \pdfprependkern=0 \pdfappendkern=1 \tryall
+> 0.0pt.
+<argument> a\showthe \lastkern
+...
+l.21 \pdfprependkern=1 \tryall
+                               \pdfprependkern=0 \pdfappendkern=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x6.00002
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+l.21 \pdfprependkern=1 \tryall
+                               \pdfprependkern=0 \pdfappendkern=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x7.00002
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.21 ...\pdfprependkern=0 \pdfappendkern=1 \tryall
+> \box1=
+\hbox(6.94444+0.0)x110.99684
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm b
+.\kern -1.0 (for \pdfprependkern/\pdfappendkern)
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm o
+.\kern 0.5 (for \pdfprependkern/\pdfappendkern)
+.\tenrm o
+.\kern 0.5 (for \pdfprependkern/\pdfappendkern)
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm V
+.\kern 1.11 (for \pdfprependkern/\pdfappendkern)
+.\tenrm V
+.\kern 1.11 (for \pdfprependkern/\pdfappendkern)
+.\glue 3.33333 plus 1.66498 minus 1.11221
+.\tenrm A
+.\kern-1.11113
+.\tenrm V
+.\kern 1.11 (for \pdfprependkern/\pdfappendkern)
+.\glue 3.33333 plus 1.66498 minus 1.11221
+.\tenrm ^^L (ligature fi)
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm ^^N (ligature ffi)
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm ^^N (ligature ffi)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.21 ...\pdfprependkern=0 \pdfappendkern=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x35.00008
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.21 ...\pdfprependkern=0 \pdfappendkern=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x21.97229
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\sevenrm a
+.\sevenrm a
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.21 ...\pdfprependkern=0 \pdfappendkern=1 \tryall
+> \box1=
+\hbox(6.94444+0.0)x14.11116
+.\tenrm b
+.\kern -1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm b
+.\kern -1.0 (for \pdfprependkern/\pdfappendkern)
+.\kern 0.0 (for accent)
+.\tenrm ^^S
+.\kern -5.00002 (for accent)
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.21 ...\pdfprependkern=0 \pdfappendkern=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x26.28593
+.\mathon
+.\teni a
+.\mathoff
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\hbox(4.30554+0.0)x7.00002
+..\tenrm a
+..\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.21 ...\pdfprependkern=0 \pdfappendkern=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x54.10007
+.\discretionary replacing 2
+..\tenrm a
+..\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.|\tenrm a
+.|\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\discretionary
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\discretionary
+..\tenrm
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm -
+.\kern 0.7 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm -
+.\kern 0.7 (for \pdfprependkern/\pdfappendkern)
+.\tenrm -
+.\kern 0.7 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.21 ...\pdfprependkern=0 \pdfappendkern=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x12.00003
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.21 ...\pdfprependkern=0 \pdfappendkern=1 \tryall
+> 2.0pt.
+<argument> a\showthe \lastkern
+...
+l.21 ...\pdfprependkern=0 \pdfappendkern=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x7.00002
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+l.21 ...\pdfprependkern=0 \pdfappendkern=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x8.00002
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.22 \pdfprependkern=1 \tryall
+> \box1=
+\hbox(6.94444+0.0)x116.23018
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 1.5 (for \pdfprependkern/\pdfappendkern)
+.\tenrm b
+.\kern -1.0 (for \pdfprependkern/\pdfappendkern)
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\kern -0.5 (for \pdfprependkern/\pdfappendkern)
+.\tenrm o
+.\kern0.27779
+.\tenrm o
+.\kern 0.5 (for \pdfprependkern/\pdfappendkern)
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm V
+.\kern 1.11 (for \pdfprependkern/\pdfappendkern)
+.\tenrm V
+.\kern 1.11 (for \pdfprependkern/\pdfappendkern)
+.\glue 3.33333 plus 1.66498 minus 1.11221
+.\tenrm A
+.\kern-1.11113
+.\tenrm V
+.\kern 1.11 (for \pdfprependkern/\pdfappendkern)
+.\glue 3.33333 plus 1.66498 minus 1.11221
+.\kern 0.4 (for \pdfprependkern/\pdfappendkern)
+.\kern 0.3 (for \pdfprependkern/\pdfappendkern)
+.\tenrm ^^L (ligature fi)
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\kern 0.4 (for \pdfprependkern/\pdfappendkern)
+.\tenrm f
+.\kern 0.4 (for \pdfprependkern/\pdfappendkern)
+.\kern 0.3 (for \pdfprependkern/\pdfappendkern)
+.\tenrm ^^L (ligature fi)
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.4 (for \pdfprependkern/\pdfappendkern)
+.\tenrm f
+.\kern 0.4 (for \pdfprependkern/\pdfappendkern)
+.\kern 0.3 (for \pdfprependkern/\pdfappendkern)
+.\tenrm ^^L (ligature fi)
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.22 \pdfprependkern=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x40.00008
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.22 \pdfprependkern=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x39.91678
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\kern 7.97224 (for \pdfprependkern/\pdfappendkern)
+.\sevenrm a
+.\kern 7.97224 (for \pdfprependkern/\pdfappendkern)
+.\sevenrm a
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.22 \pdfprependkern=1 \tryall
+> \box1=
+\hbox(6.94444+0.0)x13.11116
+.\kern -0.5 (for \pdfprependkern/\pdfappendkern)
+.\tenrm b
+.\kern -1.0 (for \pdfprependkern/\pdfappendkern)
+.\kern -0.5 (for \pdfprependkern/\pdfappendkern)
+.\tenrm b
+.\kern -1.0 (for \pdfprependkern/\pdfappendkern)
+.\kern 0.0 (for accent)
+.\tenrm ^^S
+.\kern -5.00002 (for accent)
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.22 \pdfprependkern=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x29.28593
+.\mathon
+.\teni a
+.\mathoff
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\hbox(4.30554+0.0)x8.00002
+..\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+..\tenrm a
+..\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.22 \pdfprependkern=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x61.90009
+.\discretionary replacing 3
+..\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+..\tenrm a
+..\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.|\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.|\tenrm a
+.|\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\discretionary
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\discretionary
+..\tenrm
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.6 (for \pdfprependkern/\pdfappendkern)
+.\tenrm -
+.\kern 1.7 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.6 (for \pdfprependkern/\pdfappendkern)
+.\tenrm -
+.\kern 1.3 (for \pdfprependkern/\pdfappendkern)
+.\tenrm -
+.\kern 1.7 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.22 \pdfprependkern=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x14.00003
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.22 \pdfprependkern=1 \tryall
+> 2.0pt.
+<argument> a\showthe \lastkern
+...
+l.22 \pdfprependkern=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x8.00002
+.\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+l.22 \pdfprependkern=1 \tryall
+> \box1=
+\vbox(30.94444+0.0)x20.0
+.\hbox(6.94444+0.0)x20.0, glue set - 1.0
+..\tenrm t
+..\kern -0.5 (for \pdfprependkern/\pdfappendkern)
+..\tenrm o
+..\kern 1.5 (for \pdfprependkern/\pdfappendkern)
+..\tenrm a
+..\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\kern -0.5 (for \pdfprependkern/\pdfappendkern)
+..\tenrm o
+..\kern 0.9 (for \pdfprependkern/\pdfappendkern)
+..\tenrm f
+..\kern 0.4 (for \pdfprependkern/\pdfappendkern)
+..\kern 0.3 (for \pdfprependkern/\pdfappendkern)
+..\tenrm ^^L (ligature fi)
+..\kern 0.4 (for \pdfprependkern/\pdfappendkern)
+..\kern 0.3 (for \pdfprependkern/\pdfappendkern)
+..\tenrm ^^L (ligature fi)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x20.0
+..\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+..\tenrm a
+..\kern 2.6 (for \pdfprependkern/\pdfappendkern)
+..\tenrm -
+..\kern 1.7 (for \pdfprependkern/\pdfappendkern)
+..\tenrm a
+..\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.16669
+.\hbox(6.83331+0.0)x20.0, glue set 2.12332fil
+..\tenrm V
+..\kern 1.71 (for \pdfprependkern/\pdfappendkern)
+..\tenrm -
+..\kern 1.3 (for \pdfprependkern/\pdfappendkern)
+..\tenrm -
+..\kern 0.7 (for \pdfprependkern/\pdfappendkern)
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+l.24 ...\noindent toa offifi a-a V--\par}\showbox1
+> \box1=
+\vbox(18.94444+0.0)x20.0
+.\hbox(6.94444+0.0)x20.0, glue set - 1.0
+..\kern-1.0 (left margin)
+..\tenrm t
+..\kern -0.5 (for \pdfprependkern/\pdfappendkern)
+..\tenrm o
+..\kern 1.5 (for \pdfprependkern/\pdfappendkern)
+..\tenrm a
+..\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\kern -0.5 (for \pdfprependkern/\pdfappendkern)
+..\tenrm o
+..\kern 0.9 (for \pdfprependkern/\pdfappendkern)
+..\tenrm f
+..\kern 0.4 (for \pdfprependkern/\pdfappendkern)
+..\kern 0.3 (for \pdfprependkern/\pdfappendkern)
+..\tenrm ^^L (ligature fi)
+..\kern 0.4 (for \pdfprependkern/\pdfappendkern)
+..\kern 0.3 (for \pdfprependkern/\pdfappendkern)
+..\tenrm ^^L (ligature fi)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.16669
+.\hbox(6.83331+0.0)x20.0, glue set - 1.0
+..\kern-1.0 (left margin)
+..\kern 1.0 (for \pdfprependkern/\pdfappendkern)
+..\tenrm a
+..\kern 2.6 (for \pdfprependkern/\pdfappendkern)
+..\tenrm -
+..\kern 1.7 (for \pdfprependkern/\pdfappendkern)
+..\tenrm a
+..\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm V
+..\kern 1.71 (for \pdfprependkern/\pdfappendkern)
+..\tenrm -
+..\kern 1.3 (for \pdfprependkern/\pdfappendkern)
+..\tenrm -
+..\kern 0.7 (for \pdfprependkern/\pdfappendkern)
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+l.26 ...\noindent toa offifi a-a V--\par}\showbox1
+> \box1=
+\hbox(6.94444+0.0)x66.66676
+.\tenrm a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm b
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm ^^L (ligature fi)
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\tenrm .
+.\glue 4.44444 plus 4.99997 minus 0.37036
+.\tenrm .
+.\glue 4.44444 plus 4.99997 minus 0.37036
+.\tenrm A
+.\tenrm .
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm A
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.34 \tryall
+             \pdfadjustinterwordglue=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x49.33342
+.\tenrm a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\kern 0.0
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\kern 1.0
+.\tenrm a
+.\hbox(0.0+0.0)x0.0
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\mark{}
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\penalty 5
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.34 \tryall
+             \pdfadjustinterwordglue=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x29.66672
+.\tenrm a
+.\discretionary
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\glue 3.0
+.\tenrm a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.34 \tryall
+             \pdfadjustinterwordglue=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x8.33334
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.34 \tryall
+             \pdfadjustinterwordglue=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x22.23845
+.\mathon
+.\teni a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\teni a
+.\mathoff
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.34 \tryall
+             \pdfadjustinterwordglue=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x21.77782
+.\tenrm a
+.\tenrm .
+.\glue(\xspaceskip) 9.0
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.34 \tryall
+             \pdfadjustinterwordglue=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x21.77782
+.\tenrm a
+.\tenrm .
+.\glue(\xspaceskip) 9.0
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.34 \tryall
+             \pdfadjustinterwordglue=1 \tryall
+> \box1=
+\hbox(6.94444+0.0)x57.54451
+.\tenrm a
+.\glue 4.33333 plus 3.66666 minus 0.11111
+.\tenrm b
+.\glue -6.66669 plus 1.66666 minus 1.11111
+.\tenrm ^^L (ligature fi)
+.\glue 3.33333 plus 6.66667 minus 1.11111
+.\tenrm a
+.\tenrm .
+.\glue 4.03333 plus 1.66666 minus 1.11111
+.\tenrm .
+.\glue 4.03333 plus 1.66666 minus 1.11111
+.\tenrm A
+.\tenrm .
+.\glue 4.03333 plus 1.66666 minus 1.11111
+.\tenrm A
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.34 \tryall \pdfadjustinterwordglue=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x50.33342
+.\tenrm a
+.\glue 4.33333 plus 3.66666 minus 0.11111
+.\tenrm a
+.\kern 0.0
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\kern 1.0
+.\tenrm a
+.\hbox(0.0+0.0)x0.0
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\mark{}
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\penalty 5
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.34 \tryall \pdfadjustinterwordglue=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x30.66672
+.\tenrm a
+.\discretionary
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\glue 3.0
+.\tenrm a
+.\glue 4.33333 plus 3.66666 minus 0.11111
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.34 \tryall \pdfadjustinterwordglue=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x8.33334
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.34 \tryall \pdfadjustinterwordglue=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x22.23845
+.\mathon
+.\teni a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\teni a
+.\mathoff
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.34 \tryall \pdfadjustinterwordglue=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x16.81114
+.\tenrm a
+.\tenrm .
+.\glue 4.03333 plus 1.66666 minus 1.11111
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.34 \tryall \pdfadjustinterwordglue=1 \tryall
+> \box1=
+\hbox(4.30554+0.0)x15.47781
+.\tenrm a
+.\tenrm .
+.\glue(\spaceskip) 2.7 plus 1.0fil minus 1.0fill
+.\tenrm a
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+...
+l.34 \tryall \pdfadjustinterwordglue=1 \tryall
+> \box1=
+\hbox(6.94444+0.0)x50.25562
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\glue 4.33333 plus 3.66666 minus 0.11111
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\glue 4.33333 plus 3.66666 minus 0.11111
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm .
+.\glue 4.03333 plus 1.66666 minus 1.11111
+.\tenrm b
+.\kern -1.0 (for \pdfprependkern/\pdfappendkern)
+.\glue -6.66669 plus 1.66666 minus 1.11111
+.\tenrm ^^L (ligature fi)
+.\glue 3.33333 plus 6.66667 minus 1.11111
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+l.35 \pdfappendkern=1 \try{a a\ a. b fi a}
+                                           \try{\discretionary{}{}{ba} a}
+> \box1=
+\hbox(6.94444+0.0)x22.88893
+.\discretionary replacing 4
+.\tenrm b
+.\kern -1.0 (for \pdfprependkern/\pdfappendkern)
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+.\glue 4.33333 plus 3.66666 minus 0.11111
+.\tenrm a
+.\kern 2.0 (for \pdfprependkern/\pdfappendkern)
+! OK.
+\try #1->\setbox 1\hbox {#1}\showbox 1
+l.35 ... a. b fi a} \try{\discretionary{}{}{ba} a}
+ )
+No pages of output.
+MD5 of the DVI file: none

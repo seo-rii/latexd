@@ -1,0 +1,33 @@
+% The dimensions of lines, and the depth that is ignored between lines.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\&=4 \catcode`\#=6 \catcode`\^=7
+\font\tenrm=cmr10 \font\sevenrm=cmr7 \font\fiverm=cmr5
+\font\teni=cmmi10 \font\tensy=cmsy10 \font\tenex=cmex10
+\showboxbreadth=1000 \showboxdepth=100 \tenrm
+\hsize=60pt \parindent=0pt \parfillskip=0pt plus1fil \baselineskip=12pt \lineskip=1pt
+\hbadness=10000 \vbadness=10000 \tolerance=9999
+\textfont1=\teni \textfont2=\tensy \textfont3=\tenex \scriptfont2=\tensy \scriptfont3=\tenex
+\textfont0=\tenrm \scriptscriptfont2=\tensy \scriptscriptfont3=\tenex
+\skip100=3pt \count100=1000 \dimen100=100pt \tabskip=0pt
+\def\log{\immediate\write-1}
+\showthe\pdfeachlineheight \showthe\pdfeachlinedepth \showthe\pdffirstlineheight
+\showthe\pdflastlinedepth \showthe\pdfignoreddimen
+\def\text{a g \vrule height9pt depth4pt\hfil\penalty-10000 g\vadjust{\hbox{g}}\insert100{\hbox{g}}
+ a\hfil\penalty-10000 a}
+% The heights and depths of all lines, from the last one
+\def\lines{\setbox3\lastbox\ifvoid3 \unskip\unpenalty\setbox3\lastbox\fi
+ \ifvoid3 \else\log{line: \the\ht3+\the\dp3}\unskip\unpenalty\expandafter\lines\fi}
+\def\try{\setbox1\vbox{\noindent\text\par\log{\the\prevdepth}\text\par}\showbox1
+ \setbox1\vbox{\noindent\text$$x$$\text$$g$$\par\lines}}
+\try \pdfeachlineheight=8.5pt \try \pdfeachlinedepth=3pt \try
+\pdffirstlineheight=20pt \try \pdflastlinedepth=0pt \try
+\pdfeachlineheight=-1000pt \pdfeachlinedepth=-1000pt \try
+\setbox1\vbox{\noindent\par\noindent g\par}\showbox1
+% Another value for ``not set''
+\pdfignoreddimen=3pt \pdfeachlinedepth=3pt \pdfeachlineheight=-3pt \try
+\def\try{\setbox1\vbox{\log{\the\prevdepth}\hbox{g}\hrule\log{\the\prevdepth}\hbox{g}
+ \nointerlineskip\hbox{g}\prevdepth=3pt \showlists\hbox{a}\prevdepth=-1000pt \hbox{b}
+ \prevdepth=2.9pt \showlists\hbox{g}
+ \halign{##\cr a\cr\noalign{\log{\the\prevdepth}\hrule}g\cr\noalign{\hbox{a}}g\cr}
+ \insert100{\hbox{b}}\vadjust{}\hbox{a}\moveleft1pt\hbox{g}\unvcopy2 \hbox{a}}\showbox1 }
+\setbox2\vbox{\hbox{g}\hbox{b}}\try \pdfignoreddimen=1000pt \try \pdfignoreddimen=-1000pt \try
+\end

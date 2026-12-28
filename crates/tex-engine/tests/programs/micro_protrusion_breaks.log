@@ -1,0 +1,2174 @@
+(./micro_protrusion_breaks.tex
+! Math formula deleted: Insufficient symbol fonts.
+\text ...}{fi}fif\/ too\hbox {\hbox {t}} $\relax $
+                                                  tint, tan-tan \discretiona...
+...
+l.20 \pdfprotrudechars=2 \hsize=40pt \try
+                                          \hsize=80pt \try
+Sorry, but I can't typeset math unless \textfont 2
+and \scriptfont 2 and \scriptscriptfont 2 have all
+the \fontdimen values needed in math symbol fonts.
+@firstpass
+\tenrm fato finite
+@ via @@0 b=3 p=0 d=9
+@@1: line 1.2 t=9 -> @@0
+@secondpass
+\tenrm fato f-inite
+@ via @@0 b=3 p=0 d=9
+@@1: line 1.2 t=9 -> @@0
+tatoo- at-of-fi
+@\discretionary via @@1 b=1 p=50 d=2501
+@@2: line 2.2- t=2510 -> @@1
+-on, a soft-f
+@\discretionary via @@2 b=81 p=50 d=9061
+@@3: line 3.3- t=11571 -> @@2
+@emergencypass
+\tenrm fato f-inite
+@ via @@0 b=0 p=0 d=0
+@@1: line 1.2 t=0 -> @@0
+tatoo- at-
+@\discretionary via @@1 b=578 p=50 d=336584
+@@2: line 2.0- t=336584 -> @@1
+of-fi
+@\discretionary via @@1 b=0 p=50 d=2500
+@@3: line 2.2- t=2500 -> @@1
+-on, a
+@ via @@2 b=414 p=0 d=171396
+@@4: line 3.0 t=507980 -> @@2
+soft-f
+@\discretionary via @@3 b=81 p=50 d=9061
+@@5: line 3.3- t=11561 -> @@3
+fit fan
+@ via @@5 b=2443 p=0 d=5968249
+@@6: line 4.0 t=5979810 -> @@5
+a[]on t[]-
+@\discretionary via @@6 b=1082 p=50 d=1173224
+@@7: line 5.0- t=7153034 -> @@6
+@ via @@6 b=1082 p=0 d=1170724
+@@8: line 5.0 t=7150534 -> @@6
+@\discretionary via @@6 b=36 p=50 d=3796
+@@9: line 5.3- t=5983606 -> @@6
+nation fi-
+@\discretionary via @@7 b=336 p=50 d=115396
+@\discretionary via @@8 b=336 p=50 d=115396
+@\discretionary via @@9 b=336 p=50 d=115396
+@@10: line 6.0- t=6099002 -> @@9
+@ via @@7 b=336 p=0 d=112896
+@ via @@8 b=336 p=0 d=112896
+@ via @@9 b=336 p=0 d=112896
+@@11: line 6.0 t=6096502 -> @@9
+[]ata fififif
+@\kern via @@10 b=628 p=0 d=394384
+@\kern via @@11 b=628 p=0 d=394384
+@@12: line 7.0 t=6490886 -> @@11
+ too[] $$tint,
+@ via @@12 b=1082 p=0 d=1170724
+@@13: line 8.0 t=7661610 -> @@12
+tan-tan a[][]
+@\discretionary via @@13 b=21 p=50 d=2941
+@@14: line 9.1- t=7664551 -> @@13
+a t-omat-
+@\discretionary via @@14 b=73 p=50 d=7829
+@@15: line 10.1- t=7672380 -> @@14
+o on f-i
+@\discretionary via @@15 b=2644 p=50 d=6993236
+@@16: line 11.0- t=14665616 -> @@15
+.
+@\par via @@15 b=0 p=-10000 d=0
+@\par via @@16 b=0 p=-10000 d=0
+@@17: line 11.2- t=7672380 -> @@15
+Underfull \hbox (badness 10000) in paragraph at lines 20--20
+\tenrm ffit fan
+\hbox(6.94444+0.0)x40.0, glue set 8.13333
+.\kern-3.0 (left margin)
+.\tenrm f
+.\tenrm ^^L (ligature fi)
+.\tenrm t
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm f
+.\tenrm a
+.\tenrm n
+.\glue(\rightskip) 0.0
+Underfull \hbox (badness 7397) in paragraph at lines 20--20
+\tenrm nation fi-
+\hbox(6.94444+0.0)x40.0, glue set 4.19998
+.\tenrm n
+.\tenrm a
+.\tenrm t
+.\tenrm i
+.\tenrm o
+.\tenrm n
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm ^^L (ligature fi)
+.\tenrm -
+.\discretionary
+.\kern-7.00002 (right margin)
+.\glue(\rightskip) 0.0
+Underfull \hbox (badness 10000) in paragraph at lines 20--20
+[]\tenrm ata fififif
+\hbox(6.94444+0.0)x40.0, glue set 5.16664
+.\kern-1.0 (left margin)
+.\special{x}
+.\tenrm a
+.\tenrm t
+.\tenrm a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\discretionary replacing 1
+..\tenrm ^^L (ligature fi)
+.|\tenrm ^^L (ligature fi)
+.\tenrm ^^L (ligature fi)
+.\tenrm ^^L (ligature fi)
+.\tenrm f
+.\kern1.0 (right margin)
+.\kern 0.0
+.\glue(\rightskip) 0.0
+Underfull \hbox (badness 10000) in paragraph at lines 20--20
+\tenrm too[] $$tint,
+\hbox(6.67859+1.94444)x40.0, glue set 6.19798
+.\kern-3.33 (left margin)
+.\tenrm t
+.\tenrm o
+.\kern0.27779
+.\tenrm o
+.\hbox(6.15079+0.0)x3.8889
+..\hbox(6.15079+0.0)x3.8889
+...\tenrm t
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\mathon
+.\mathoff
+.\tenrm t
+.\tenrm i
+.\tenrm n
+.\kern-0.27779
+.\tenrm t
+.\tenrm ,
+.\kern-7.00002 (right margin)
+.\glue(\rightskip) 0.0
+Underfull \hbox (badness 460) in paragraph at lines 20--20
+\tenrm tan-tan a[]
+\hbox(6.15079+0.0)x40.0, glue set 1.66463
+.\kern-3.33 (left margin)
+.\tenrm t
+.\tenrm a
+.\tenrm n
+.\tenrm -
+.\discretionary
+.\tenrm t
+.\tenrm a
+.\tenrm n
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\discretionary
+.\tenrm a
+.\hbox(0.0+0.0)x0.0
+.\glue(\rightskip) 0.0
+Underfull \hbox (badness 3068) in paragraph at lines 20--20
+[]\tenrm a t-omat-
+\hbox(6.15079+0.0)x40.0, glue set 3.1333
+.\kern-1.0 (left margin)
+.\hbox(4.30554+0.0)x5.00002
+..\tenrm a
+.\tenrm a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm t
+.\discretionary
+..\tenrm -
+.\tenrm o
+.\tenrm m
+.\tenrm a
+.\tenrm t
+.\discretionary
+.\tenrm -
+.\kern-7.00002 (right margin)
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(126.94444+0.0)x40.0
+.\hbox(6.94444+0.0)x40.0, glue set 0.29994
+..\kern-3.0 (left margin)
+..\tenrm f
+..\tenrm a
+..\tenrm t
+..\tenrm o
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary replacing 1
+...\tenrm f
+...\tenrm -
+..|\tenrm i
+..\tenrm ^^L (ligature fi)
+..\tenrm n
+..\tenrm i
+..\tenrm t
+..\tenrm e
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x40.0, glue set 0.19794
+..\kern-3.33 (left margin)
+..\tenrm t
+..\tenrm a
+..\tenrm t
+..\tenrm o
+..\kern0.27779
+..\tenrm o
+..\tenrm -
+..\discretionary
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\tenrm t
+..\discretionary
+...\tenrm -
+..\tenrm o
+..\discretionary
+..\tenrm f
+..\tenrm -
+..\kern-7.00002 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x40.0, glue set - 0.93504
+..\kern-0.7 (left margin)
+..\tenrm ^^L (ligature fi)
+..\discretionary
+...\tenrm -
+..\tenrm o
+..\tenrm n
+..\tenrm ,
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm s
+..\tenrm o
+..\tenrm f
+..\tenrm t
+..\discretionary
+..\tenrm -
+..\kern-7.00002 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x40.0, glue set 8.13333
+..\kern-3.0 (left margin)
+..\tenrm f
+..\tenrm ^^L (ligature fi)
+..\tenrm t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm f
+..\tenrm a
+..\tenrm n
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.84921
+.\hbox(6.15079+0.0)x40.0, glue set - 0.71054
+..\kern-1.0 (left margin)
+..\tenrm a
+..\kern 1.0
+..\hbox(4.30554+0.0)x10.55559
+...\tenrm a
+...\tenrm n
+..\tenrm o
+..\tenrm n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm t
+..\hbox(0.0+0.0)x0.0
+..\tenrm -
+..\discretionary
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\glue 3.0 plus 2.0 minus 2.0
+..\discretionary
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x40.0, glue set 4.19998
+..\tenrm n
+..\tenrm a
+..\tenrm t
+..\tenrm i
+..\tenrm o
+..\tenrm n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm ^^L (ligature fi)
+..\tenrm -
+..\discretionary
+..\kern-7.00002 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x40.0, glue set 5.16664
+..\kern-1.0 (left margin)
+..\special{x}
+..\tenrm a
+..\tenrm t
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary replacing 1
+...\tenrm ^^L (ligature fi)
+..|\tenrm ^^L (ligature fi)
+..\tenrm ^^L (ligature fi)
+..\tenrm ^^L (ligature fi)
+..\tenrm f
+..\kern1.0 (right margin)
+..\kern 0.0
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.32141
+.\hbox(6.67859+1.94444)x40.0, glue set 6.19798
+..\kern-3.33 (left margin)
+..\tenrm t
+..\tenrm o
+..\kern0.27779
+..\tenrm o
+..\hbox(6.15079+0.0)x3.8889
+...\hbox(6.15079+0.0)x3.8889
+....\tenrm t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\mathon
+..\mathoff
+..\tenrm t
+..\tenrm i
+..\tenrm n
+..\kern-0.27779
+..\tenrm t
+..\tenrm ,
+..\kern-7.00002 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.90477
+.\hbox(6.15079+0.0)x40.0, glue set 1.66463
+..\kern-3.33 (left margin)
+..\tenrm t
+..\tenrm a
+..\tenrm n
+..\tenrm -
+..\discretionary
+..\tenrm t
+..\tenrm a
+..\tenrm n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary
+..\tenrm a
+..\hbox(0.0+0.0)x0.0
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.84921
+.\hbox(6.15079+0.0)x40.0, glue set 3.1333
+..\kern-1.0 (left margin)
+..\hbox(4.30554+0.0)x5.00002
+...\tenrm a
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm t
+..\discretionary
+...\tenrm -
+..\tenrm o
+..\tenrm m
+..\tenrm a
+..\tenrm t
+..\discretionary
+..\tenrm -
+..\kern-7.00002 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x40.0, glue set 16.9444fil
+..\kern-0.5 (left margin)
+..\tenrm o
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm o
+..\tenrm n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary replacing 1
+...\tenrm f
+...\tenrm -
+..|\tenrm i
+..\tenrm ^^L (ligature fi)
+..\tenrm .
+..\penalty 10000
+..\kern-7.00002 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ... 1\vbox {\noindent \text \par }\showbox 1
+l.20 \pdfprotrudechars=2 \hsize=40pt \try
+                                          \hsize=80pt \try
+! Math formula deleted: Insufficient symbol fonts.
+\text ...}{fi}fif\/ too\hbox {\hbox {t}} $\relax $
+                                                  tint, tan-tan \discretiona...
+...
+l.20 ...echars=2 \hsize=40pt \try \hsize=80pt \try
+Sorry, but I can't typeset math unless \textfont 2
+and \scriptfont 2 and \scriptscriptfont 2 have all
+the \fontdimen values needed in math symbol fonts.
+@firstpass
+@secondpass
+\tenrm fato f-inite tatoo- at-
+@\discretionary via @@0 b=9 p=50 d=2581
+@@1: line 1.2- t=2581 -> @@0
+@emergencypass
+\tenrm fato f-inite tatoo-
+@\discretionary via @@0 b=2205 p=50 d=4864525
+@@1: line 1.0- t=4864525 -> @@0
+@ via @@0 b=2205 p=0 d=4862025
+@@2: line 1.0 t=4862025 -> @@0
+at-
+@\discretionary via @@0 b=2 p=50 d=2504
+@@3: line 1.2- t=2504 -> @@0
+of-fi-on, a soft-ffit
+@ via @@1 b=61 p=0 d=3721
+@ via @@2 b=61 p=0 d=3721
+@ via @@3 b=1024 p=0 d=1048576
+@@4: line 2.0 t=1051080 -> @@3
+fan a[]on t[]-
+@\discretionary via @@4 b=1072 p=50 d=1151684
+@@5: line 3.0- t=2202764 -> @@4
+nation fi- []ata fifi
+@\discretionary via @@5 b=618 p=50 d=384424
+@@6: line 4.0- t=2587188 -> @@5
+fif
+@\kern via @@5 b=15 p=0 d=225
+@@7: line 4.1 t=2202989 -> @@5
+ too[] $$tint, tan-
+@\discretionary via @@6 b=111 p=50 d=14821
+@@8: line 5.0- t=2602009 -> @@6
+tan
+@ via @@7 b=184 p=0 d=33856
+@@9: line 5.0 t=2236845 -> @@7
+a[][]
+@\discretionary via @@7 b=0 p=50 d=2500
+@@10: line 5.2- t=2205489 -> @@7
+a t-omat-o
+@ via @@8 b=2005 p=0 d=4020025
+@@11: line 6.0 t=6622034 -> @@8
+on
+@ via @@8 b=7 p=0 d=49
+@ via @@9 b=2205 p=0 d=4862025
+@@12: line 6.2 t=2602058 -> @@8
+f-i
+@\discretionary via @@8 b=0 p=50 d=2500
+@\discretionary via @@9 b=663 p=50 d=442069
+@\discretionary via @@10 b=1325 p=50 d=1758125
+@@13: line 6.2- t=2604509 -> @@8
+.
+@\par via @@9 b=0 p=-10000 d=0
+@\par via @@10 b=0 p=-10000 d=0
+@\par via @@11 b=0 p=-10000 d=0
+@\par via @@12 b=0 p=-10000 d=0
+@\par via @@13 b=0 p=-10000 d=0
+@@14: line 6.2- t=2205489 -> @@10
+Underfull \hbox (badness 7047) in paragraph at lines 20--20
+\tenrm of-fi-on, a soft-ffit
+\hbox(6.94444+1.94444)x80.0, glue set 4.13231
+.\kern-0.5 (left margin)
+.\tenrm o
+.\discretionary replacing 1
+..\tenrm f
+..\tenrm -
+.|\tenrm ^^L (ligature fi)
+.\tenrm ^^N (ligature ffi)
+.\discretionary
+..\tenrm -
+.\tenrm o
+.\tenrm n
+.\tenrm ,
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm s
+.\tenrm o
+.\tenrm f
+.\tenrm t
+.\discretionary replacing 2
+..\tenrm -
+.|\tenrm f
+.\tenrm f
+.\tenrm -
+.\tenrm ^^L (ligature fi)
+.\tenrm t
+.\kern-3.33 (right margin)
+.\glue(\rightskip) 0.0
+Underfull \hbox (badness 3118) in paragraph at lines 20--20
+\tenrm fan a[]on t[]-
+\hbox(6.94444+0.0)x80.0, glue set 3.15079
+.\kern-3.0 (left margin)
+.\tenrm f
+.\tenrm a
+.\tenrm n
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\kern 1.0
+.\hbox(4.30554+0.0)x10.55559
+..\tenrm a
+..\tenrm n
+.\tenrm o
+.\tenrm n
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm t
+.\hbox(0.0+0.0)x0.0
+.\tenrm -
+.\discretionary
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\glue 3.0 plus 2.0 minus 2.0
+.\discretionary
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(66.94444+0.0)x80.0
+.\hbox(6.94444+0.0)x80.0, glue set 0.44441
+..\kern-3.0 (left margin)
+..\tenrm f
+..\tenrm a
+..\tenrm t
+..\tenrm o
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary replacing 1
+...\tenrm f
+...\tenrm -
+..|\tenrm i
+..\tenrm ^^L (ligature fi)
+..\tenrm n
+..\tenrm i
+..\tenrm t
+..\tenrm e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm t
+..\tenrm a
+..\tenrm t
+..\tenrm o
+..\kern0.27779
+..\tenrm o
+..\tenrm -
+..\discretionary
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\tenrm t
+..\discretionary
+..\tenrm -
+..\kern-7.00002 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x80.0, glue set 4.13231
+..\kern-0.5 (left margin)
+..\tenrm o
+..\discretionary replacing 1
+...\tenrm f
+...\tenrm -
+..|\tenrm ^^L (ligature fi)
+..\tenrm ^^N (ligature ffi)
+..\discretionary
+...\tenrm -
+..\tenrm o
+..\tenrm n
+..\tenrm ,
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm s
+..\tenrm o
+..\tenrm f
+..\tenrm t
+..\discretionary replacing 2
+...\tenrm -
+..|\tenrm f
+..\tenrm f
+..\tenrm -
+..\tenrm ^^L (ligature fi)
+..\tenrm t
+..\kern-3.33 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x80.0, glue set 3.15079
+..\kern-3.0 (left margin)
+..\tenrm f
+..\tenrm a
+..\tenrm n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\kern 1.0
+..\hbox(4.30554+0.0)x10.55559
+...\tenrm a
+...\tenrm n
+..\tenrm o
+..\tenrm n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm t
+..\hbox(0.0+0.0)x0.0
+..\tenrm -
+..\discretionary
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\glue 3.0 plus 2.0 minus 2.0
+..\discretionary
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x80.0, glue set 0.85553
+..\tenrm n
+..\tenrm a
+..\tenrm t
+..\tenrm i
+..\tenrm o
+..\tenrm n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm ^^L (ligature fi)
+..\tenrm -
+..\discretionary
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\penalty 100
+..\special{x}
+..\tenrm a
+..\tenrm t
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary replacing 1
+...\tenrm ^^L (ligature fi)
+..|\tenrm ^^L (ligature fi)
+..\tenrm ^^L (ligature fi)
+..\tenrm ^^L (ligature fi)
+..\tenrm f
+..\kern1.0 (right margin)
+..\kern 0.0
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.32141
+.\hbox(6.67859+1.94444)x80.0, glue set - 0.16772
+..\kern-3.33 (left margin)
+..\tenrm t
+..\tenrm o
+..\kern0.27779
+..\tenrm o
+..\hbox(6.15079+0.0)x3.8889
+...\hbox(6.15079+0.0)x3.8889
+....\tenrm t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\mathon
+..\mathoff
+..\tenrm t
+..\tenrm i
+..\tenrm n
+..\kern-0.27779
+..\tenrm t
+..\tenrm ,
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm t
+..\tenrm a
+..\tenrm n
+..\tenrm -
+..\discretionary
+..\tenrm t
+..\tenrm a
+..\tenrm n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary
+..\tenrm a
+..\hbox(0.0+0.0)x0.0
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x80.0, glue set 17.99985fil
+..\kern-1.0 (left margin)
+..\hbox(4.30554+0.0)x5.00002
+...\tenrm a
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm t
+..\discretionary
+...\tenrm -
+..\tenrm o
+..\tenrm m
+..\tenrm a
+..\tenrm t
+..\discretionary
+...\tenrm -
+..\tenrm o
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm o
+..\tenrm n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary replacing 1
+...\tenrm f
+...\tenrm -
+..|\tenrm i
+..\tenrm ^^L (ligature fi)
+..\tenrm .
+..\penalty 10000
+..\kern-7.00002 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ... 1\vbox {\noindent \text \par }\showbox 1
+l.20 ...echars=2 \hsize=40pt \try \hsize=80pt \try
+! Math formula deleted: Insufficient symbol fonts.
+\text ...}{fi}fif\/ too\hbox {\hbox {t}} $\relax $
+                                                  tint, tan-tan \discretiona...
+l.21 ... \parindent=5pt \setbox1\vbox{\indent\text
+                                                  \par}}
+Sorry, but I can't typeset math unless \textfont 2
+and \scriptfont 2 and \scriptscriptfont 2 have all
+the \fontdimen values needed in math symbol fonts.
+@firstpass
+[]\tenrm fato finite tatoo-
+@\discretionary via @@0 b=38 p=50 d=3944
+@@1: line 1.1- t=3944 -> @@0
+@ via @@0 b=38 p=0 d=1444
+@@2: line 1.1 t=1444 -> @@0
+atoffion, a soft-ffit
+@ via @@1 b=2 p=0 d=4
+@ via @@2 b=2 p=0 d=4
+@@3: line 2.2 t=1448 -> @@2
+@secondpass
+[]\tenrm fato f-inite tatoo-
+@\discretionary via @@0 b=38 p=50 d=3944
+@@1: line 1.1- t=3944 -> @@0
+@ via @@0 b=38 p=0 d=1444
+@@2: line 1.1 t=1444 -> @@0
+at-of-fi-on, a soft-f
+@\discretionary via @@1 b=783 p=50 d=615589
+@\discretionary via @@2 b=783 p=50 d=615589
+@@3: line 2.0- t=617033 -> @@2
+fit
+@ via @@1 b=2 p=0 d=4
+@ via @@2 b=2 p=0 d=4
+@@4: line 2.2 t=1448 -> @@2
+fan a[]on
+@ via @@3 b=995 p=0 d=990025
+@@5: line 3.0 t=1607058 -> @@3
+t[]-
+@\discretionary via @@3 b=338 p=50 d=116744
+@@6: line 3.0- t=733777 -> @@3
+@ via @@3 b=338 p=0 d=114244
+@@7: line 3.0 t=731277 -> @@3
+@\discretionary via @@3 b=1 p=50 d=2501
+@\discretionary via @@4 b=314 p=50 d=101096
+@@8: line 3.0- t=102544 -> @@4
+nation fi-
+@\discretionary via @@5 b=2644 p=50 d=6993236
+@@9: line 4.0- t=8600294 -> @@5
+@ via @@5 b=2644 p=0 d=6990736
+@@10: line 4.0 t=8597794 -> @@5
+@\penalty via @@5 b=584 p=100 d=351056
+@@11: line 4.0 t=1958114 -> @@5
+[]ata
+@ via @@5 b=69 p=0 d=4761
+@ via @@6 b=1264 p=0 d=1597696
+@ via @@7 b=1264 p=0 d=1597696
+@ via @@8 b=1264 p=0 d=1597696
+@@12: line 4.1 t=1611819 -> @@5
+fifi
+@\discretionary via @@5 b=0 p=50 d=2500
+@\discretionary via @@6 b=119 p=50 d=16661
+@\discretionary via @@7 b=119 p=50 d=16661
+@\discretionary via @@8 b=119 p=50 d=16661
+@@13: line 4.0- t=119205 -> @@8
+fif
+@\kern via @@6 b=0 p=0 d=0
+@\kern via @@7 b=0 p=0 d=0
+@\kern via @@8 b=0 p=0 d=0
+@@14: line 4.2 t=102544 -> @@8
+ too[]
+@ via @@9 b=2626 p=0 d=6895876
+@ via @@10 b=2626 p=0 d=6895876
+@ via @@11 b=2626 p=0 d=6895876
+@@15: line 5.0 t=8853990 -> @@11
+$$tint,
+@ via @@9 b=64 p=0 d=4096
+@ via @@10 b=64 p=0 d=4096
+@ via @@11 b=64 p=0 d=4096
+@ via @@12 b=2088 p=0 d=4359744
+@ via @@13 b=2261 p=0 d=5112121
+@@16: line 5.1 t=1962210 -> @@11
+tan-
+@\discretionary via @@12 b=7 p=50 d=2549
+@\discretionary via @@13 b=11 p=50 d=2621
+@\discretionary via @@14 b=2213 p=50 d=4899869
+@@17: line 5.2- t=121826 -> @@13
+tan
+@ via @@14 b=13 p=0 d=169
+@@18: line 5.1 t=102713 -> @@14
+a[][]
+@\discretionary via @@15 b=695 p=50 d=485525
+@@19: line 6.0- t=9339515 -> @@15
+a
+@ via @@15 b=161 p=0 d=25921
+@@20: line 6.0 t=8879911 -> @@15
+t-
+@\discretionary via @@15 b=12 p=50 d=2644
+@\discretionary via @@16 b=2503 p=50 d=6267509
+@@21: line 6.0- t=8229719 -> @@16
+omat-
+@\discretionary via @@16 b=16 p=50 d=2756
+@\discretionary via @@17 b=1472 p=50 d=2169284
+@@22: line 6.1- t=1964966 -> @@16
+o
+@ via @@17 b=352 p=0 d=123904
+@@23: line 6.0 t=245730 -> @@17
+on
+@ via @@17 b=0 p=0 d=0
+@ via @@18 b=396 p=0 d=156816
+@ via @@19 b=795 p=0 d=632025
+@@24: line 6.2 t=121826 -> @@17
+f-i
+@\discretionary via @@17 b=15 p=50 d=2725
+@\discretionary via @@18 b=131 p=50 d=19661
+@\discretionary via @@19 b=303 p=50 d=94309
+@@25: line 6.0- t=122374 -> @@18
+.
+@\par via @@18 b=0 p=-10000 d=0
+@\par via @@19 b=0 p=-10000 d=0
+@\par via @@20 b=0 p=-10000 d=0
+@\par via @@21 b=0 p=-10000 d=0
+@\par via @@22 b=0 p=-10000 d=0
+@\par via @@23 b=0 p=-10000 d=0
+@\par via @@24 b=0 p=-10000 d=0
+@\par via @@25 b=0 p=-10000 d=0
+@@26: line 6.2- t=102713 -> @@18
+Underfull \hbox (badness 314) in paragraph at lines 21--21
+ \tenrm fan a[]on t[]-
+\hbox(6.94444+0.0)x80.0, glue set 1.4658
+.\glue(\leftskip) 3.0 plus 1.0
+.\kern-3.0 (left margin)
+.\tenrm f
+.\tenrm a
+.\tenrm n
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\kern 1.0
+.\hbox(4.30554+0.0)x10.55559
+..\tenrm a
+..\tenrm n
+.\tenrm o
+.\tenrm n
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm t
+.\hbox(0.0+0.0)x0.0
+.\tenrm -
+.\discretionary
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\glue 3.0 plus 2.0 minus 2.0
+.\discretionary
+.\glue(\rightskip) 0.0 plus 5.0
+! Math formula deleted: Insufficient symbol fonts.
+\text ...}{fi}fif\/ too\hbox {\hbox {t}} $\relax $
+                                                  tint, tan-tan \discretiona...
+...
+l.23 \pdfadjustspacing=2 \hsize=40pt \try
+                                          \hsize=80pt \try
+Sorry, but I can't typeset math unless \textfont 2
+and \scriptfont 2 and \scriptscriptfont 2 have all
+the \fontdimen values needed in math symbol fonts.
+@firstpass
+\tenrm fato finite
+@ via @@0 b=0 p=0 d=0
+@@1: line 1.2 t=0 -> @@0
+@secondpass
+\tenrm fato f-inite
+@ via @@0 b=0 p=0 d=0
+@@1: line 1.2 t=0 -> @@0
+tatoo- at-of-fi
+@\discretionary via @@1 b=0 p=50 d=2500
+@@2: line 2.2- t=2500 -> @@1
+-on, a soft-f
+@\discretionary via @@2 b=1 p=50 d=2501
+@@3: line 3.2- t=5001 -> @@2
+@emergencypass
+\tenrm fato f-inite
+@ via @@0 b=0 p=0 d=0
+@@1: line 1.2 t=0 -> @@0
+tatoo- at-
+@\discretionary via @@1 b=433 p=50 d=189989
+@@2: line 2.0- t=189989 -> @@1
+of-fi
+@\discretionary via @@1 b=0 p=50 d=2500
+@@3: line 2.2- t=2500 -> @@1
+-on, a
+@ via @@2 b=318 p=0 d=101124
+@@4: line 3.0 t=291113 -> @@2
+soft-f
+@\discretionary via @@3 b=1 p=50 d=2501
+@@5: line 3.2- t=5001 -> @@3
+fit fan
+@ via @@5 b=2173 p=0 d=4721929
+@@6: line 4.0 t=4726930 -> @@5
+a[]on t[]-
+@\discretionary via @@6 b=945 p=50 d=895525
+@@7: line 5.0- t=5622455 -> @@6
+@ via @@6 b=945 p=0 d=893025
+@@8: line 5.0 t=5619955 -> @@6
+@\discretionary via @@6 b=22 p=50 d=2984
+@@9: line 5.3- t=4729914 -> @@6
+nation fi-
+@\discretionary via @@7 b=240 p=50 d=60100
+@\discretionary via @@8 b=240 p=50 d=60100
+@\discretionary via @@9 b=240 p=50 d=60100
+@@10: line 6.0- t=4790014 -> @@9
+@ via @@7 b=240 p=0 d=57600
+@ via @@8 b=240 p=0 d=57600
+@ via @@9 b=240 p=0 d=57600
+@@11: line 6.0 t=4787514 -> @@9
+[]ata fififif
+@\kern via @@10 b=512 p=0 d=262144
+@\kern via @@11 b=512 p=0 d=262144
+@@12: line 7.0 t=5049658 -> @@11
+ too[] $$tint,
+@ via @@12 b=887 p=0 d=786769
+@@13: line 8.0 t=5836427 -> @@12
+tan-tan a[][]
+@\discretionary via @@13 b=8 p=50 d=2564
+@@14: line 9.2- t=5838991 -> @@13
+a t-omat-
+@\discretionary via @@14 b=43 p=50 d=4349
+@@15: line 10.1- t=5843340 -> @@14
+o on f-i
+@\discretionary via @@15 b=2469 p=50 d=6098461
+@@16: line 11.0- t=11941801 -> @@15
+.
+@\par via @@15 b=0 p=-10000 d=0
+@\par via @@16 b=0 p=-10000 d=0
+@@17: line 11.2- t=5843340 -> @@15
+Underfull \hbox (badness 10000) in paragraph at lines 23--23
+\tenrm (+20) ffit fan
+\hbox(6.94444+0.0)x40.0, glue set 7.81999
+.\kern-3.0 (left margin)
+.\tenrm (+20) f
+.\tenrm (+20) ^^L (ligature fi)
+.\tenrm (+20) t
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (+20) f
+.\tenrm (+20) a
+.\tenrm (+20) n
+.\glue(\rightskip) 0.0
+Underfull \hbox (badness 5302) in paragraph at lines 23--23
+\tenrm (+20) nation fi-
+\hbox(6.94444+0.0)x40.0, glue set 3.75996
+.\tenrm (+20) n
+.\tenrm (+20) a
+.\tenrm (+20) t
+.\tenrm (+20) i
+.\tenrm (+20) o
+.\tenrm (+20) n
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (+20) ^^L (ligature fi)
+.\tenrm (+20) -
+.\discretionary
+.\kern-7.00002 (right margin)
+.\glue(\rightskip) 0.0
+Underfull \hbox (badness 10000) in paragraph at lines 23--23
+[]\tenrm (+20) ata fififif
+\hbox(6.94444+0.0)x40.0, glue set 4.82997
+.\kern-1.0 (left margin)
+.\special{x}
+.\tenrm (+20) a
+.\tenrm (+20) t
+.\tenrm (+20) a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\discretionary replacing 1
+..\tenrm (+20) ^^L (ligature fi)
+.|\tenrm (+20) ^^L (ligature fi)
+.\tenrm (+20) ^^L (ligature fi)
+.\tenrm (+20) ^^L (ligature fi)
+.\tenrm (+20) f
+.\kern1.0 (right margin)
+.\kern 0.0
+.\glue(\rightskip) 0.0
+Underfull \hbox (badness 10000) in paragraph at lines 23--23
+\tenrm (+20) too[] $$tint,
+\hbox(6.67859+1.94444)x40.0, glue set 5.80464
+.\kern-3.33 (left margin)
+.\tenrm (+20) t
+.\tenrm (+20) o
+.\kern0.27779
+.\tenrm (+20) o
+.\hbox(6.15079+0.0)x3.8889
+..\hbox(6.15079+0.0)x3.8889
+...\tenrm t
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\mathon
+.\mathoff
+.\tenrm (+20) t
+.\tenrm (+20) i
+.\tenrm (+20) n
+.\kern-0.27779
+.\tenrm (+20) t
+.\tenrm (+20) ,
+.\kern-7.00002 (right margin)
+.\glue(\rightskip) 0.0
+Underfull \hbox (badness 179) in paragraph at lines 23--23
+\tenrm (+20) tan-tan a[]
+\hbox(6.15079+0.0)x40.0, glue set 1.21794
+.\kern-3.33 (left margin)
+.\tenrm (+20) t
+.\tenrm (+20) a
+.\tenrm (+20) n
+.\tenrm (+20) -
+.\discretionary
+.\tenrm (+20) t
+.\tenrm (+20) a
+.\tenrm (+20) n
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\discretionary
+.\tenrm (+20) a
+.\hbox(0.0+0.0)x0.0
+.\glue(\rightskip) 0.0
+Underfull \hbox (badness 2005) in paragraph at lines 23--23
+[]\tenrm (+20) a t-omat-
+\hbox(6.15079+0.0)x40.0, glue set 2.71996
+.\kern-1.0 (left margin)
+.\hbox(4.30554+0.0)x5.00002
+..\tenrm a
+.\tenrm (+20) a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (+20) t
+.\discretionary
+..\tenrm (+20) -
+.\tenrm (+20) o
+.\tenrm (+20) m
+.\tenrm (+20) a
+.\tenrm (+20) t
+.\discretionary
+.\tenrm (+20) -
+.\kern-7.00002 (right margin)
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(126.94444+0.0)x40.0
+.\hbox(6.94444+0.0)x40.0, glue set 0.01794
+..\kern-3.0 (left margin)
+..\tenrm (+12) f
+..\tenrm (+12) a
+..\tenrm (+12) t
+..\tenrm (+12) o
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary replacing 1
+...\tenrm (+12) f
+...\tenrm (+12) -
+..|\tenrm (+12) i
+..\tenrm (+12) ^^L (ligature fi)
+..\tenrm (+12) n
+..\tenrm (+12) i
+..\tenrm (+12) t
+..\tenrm (+12) e
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x40.0, glue set - 0.03708
+..\kern-3.33 (left margin)
+..\tenrm (+8) t
+..\tenrm (+8) a
+..\tenrm (+8) t
+..\tenrm (+8) o
+..\kern0.27779
+..\tenrm (+8) o
+..\tenrm (+8) -
+..\discretionary
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+8) a
+..\tenrm (+8) t
+..\discretionary
+...\tenrm (+8) -
+..\tenrm (+8) o
+..\discretionary
+..\tenrm (+8) f
+..\tenrm (+8) -
+..\kern-7.00002 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x40.0, glue set - 0.54703
+..\kern-0.7 (left margin)
+..\tenrm (-20) ^^L (ligature fi)
+..\discretionary
+...\tenrm (-20) -
+..\tenrm (-20) o
+..\tenrm (-20) n
+..\tenrm (-20) ,
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) s
+..\tenrm (-20) o
+..\tenrm (-20) f
+..\tenrm (-20) t
+..\discretionary
+..\tenrm (-20) -
+..\kern-7.00002 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x40.0, glue set 7.81999
+..\kern-3.0 (left margin)
+..\tenrm (+20) f
+..\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+20) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) f
+..\tenrm (+20) a
+..\tenrm (+20) n
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.84921
+.\hbox(6.15079+0.0)x40.0, glue set - 0.60265
+..\kern-1.0 (left margin)
+..\tenrm (-20) a
+..\kern 1.0
+..\hbox(4.30554+0.0)x10.55559
+...\tenrm a
+...\tenrm n
+..\tenrm (-20) o
+..\tenrm (-20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) t
+..\hbox(0.0+0.0)x0.0
+..\tenrm (-20) -
+..\discretionary
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\glue 3.0 plus 2.0 minus 2.0
+..\discretionary
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x40.0, glue set 3.75996
+..\tenrm (+20) n
+..\tenrm (+20) a
+..\tenrm (+20) t
+..\tenrm (+20) i
+..\tenrm (+20) o
+..\tenrm (+20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+20) -
+..\discretionary
+..\kern-7.00002 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x40.0, glue set 4.82997
+..\kern-1.0 (left margin)
+..\special{x}
+..\tenrm (+20) a
+..\tenrm (+20) t
+..\tenrm (+20) a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary replacing 1
+...\tenrm (+20) ^^L (ligature fi)
+..|\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+20) f
+..\kern1.0 (right margin)
+..\kern 0.0
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.32141
+.\hbox(6.67859+1.94444)x40.0, glue set 5.80464
+..\kern-3.33 (left margin)
+..\tenrm (+20) t
+..\tenrm (+20) o
+..\kern0.27779
+..\tenrm (+20) o
+..\hbox(6.15079+0.0)x3.8889
+...\hbox(6.15079+0.0)x3.8889
+....\tenrm t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\mathon
+..\mathoff
+..\tenrm (+20) t
+..\tenrm (+20) i
+..\tenrm (+20) n
+..\kern-0.27779
+..\tenrm (+20) t
+..\tenrm (+20) ,
+..\kern-7.00002 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.90477
+.\hbox(6.15079+0.0)x40.0, glue set 1.21794
+..\kern-3.33 (left margin)
+..\tenrm (+20) t
+..\tenrm (+20) a
+..\tenrm (+20) n
+..\tenrm (+20) -
+..\discretionary
+..\tenrm (+20) t
+..\tenrm (+20) a
+..\tenrm (+20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary
+..\tenrm (+20) a
+..\hbox(0.0+0.0)x0.0
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.84921
+.\hbox(6.15079+0.0)x40.0, glue set 2.71996
+..\kern-1.0 (left margin)
+..\hbox(4.30554+0.0)x5.00002
+...\tenrm a
+..\tenrm (+20) a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) t
+..\discretionary
+...\tenrm (+20) -
+..\tenrm (+20) o
+..\tenrm (+20) m
+..\tenrm (+20) a
+..\tenrm (+20) t
+..\discretionary
+..\tenrm (+20) -
+..\kern-7.00002 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x40.0, glue set 16.9444fil
+..\kern-0.5 (left margin)
+..\tenrm o
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm o
+..\tenrm n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary replacing 1
+...\tenrm f
+...\tenrm -
+..|\tenrm i
+..\tenrm ^^L (ligature fi)
+..\tenrm .
+..\penalty 10000
+..\kern-7.00002 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ... 1\vbox {\noindent \text \par }\showbox 1
+l.23 \pdfadjustspacing=2 \hsize=40pt \try
+                                          \hsize=80pt \try
+! Math formula deleted: Insufficient symbol fonts.
+\text ...}{fi}fif\/ too\hbox {\hbox {t}} $\relax $
+                                                  tint, tan-tan \discretiona...
+...
+l.23 ...pacing=2 \hsize=40pt \try \hsize=80pt \try
+Sorry, but I can't typeset math unless \textfont 2
+and \scriptfont 2 and \scriptscriptfont 2 have all
+the \fontdimen values needed in math symbol fonts.
+@firstpass
+@secondpass
+\tenrm fato f-inite tatoo- at-
+@\discretionary via @@0 b=0 p=50 d=2500
+@@1: line 1.2- t=2500 -> @@0
+@emergencypass
+\tenrm fato f-inite tatoo-
+@\discretionary via @@0 b=1755 p=50 d=3082525
+@@1: line 1.0- t=3082525 -> @@0
+@ via @@0 b=1755 p=0 d=3080025
+@@2: line 1.0 t=3080025 -> @@0
+at-
+@\discretionary via @@0 b=0 p=50 d=2500
+@@3: line 1.2- t=2500 -> @@0
+of-fi-on, a soft-ffit
+@ via @@1 b=24 p=0 d=576
+@ via @@2 b=24 p=0 d=576
+@ via @@3 b=768 p=0 d=589824
+@@4: line 2.0 t=592324 -> @@3
+fan a[]on t[]-
+@\discretionary via @@4 b=968 p=50 d=939524
+@@5: line 3.0- t=1531848 -> @@4
+nation
+@ via @@4 b=57 p=0 d=3249
+@@6: line 3.3 t=595573 -> @@4
+fi- []ata fifi
+@\discretionary via @@5 b=565 p=50 d=321725
+@@7: line 4.0- t=1853573 -> @@5
+fif
+@\kern via @@5 b=5 p=0 d=25
+@@8: line 4.2 t=1531873 -> @@5
+ too[]
+@ via @@6 b=1122 p=0 d=1258884
+@@9: line 4.0 t=1854457 -> @@6
+$$tint,
+@ via @@6 b=0 p=0 d=0
+@@10: line 4.2 t=595573 -> @@6
+tan-
+@\discretionary via @@7 b=89 p=50 d=10421
+@@11: line 5.1- t=1863994 -> @@7
+tan
+@ via @@8 b=106 p=0 d=11236
+@@12: line 5.0 t=1543109 -> @@8
+a[][]
+@\discretionary via @@8 b=0 p=50 d=2500
+@@13: line 5.2- t=1534373 -> @@8
+a
+@ via @@9 b=795 p=0 d=632025
+@@14: line 5.0 t=2486482 -> @@9
+t-
+@\discretionary via @@9 b=65 p=50 d=6725
+@@15: line 5.1- t=1861182 -> @@9
+omat-
+@\discretionary via @@10 b=113 p=50 d=15269
+@@16: line 5.0- t=610842 -> @@10
+o
+@ via @@10 b=0 p=0 d=0
+@ via @@11 b=1616 p=0 d=2611456
+@@17: line 5.2 t=595573 -> @@10
+on
+@ via @@11 b=1 p=0 d=1
+@ via @@12 b=1817 p=0 d=3301489
+@@18: line 6.2 t=1863995 -> @@11
+f-i
+@\discretionary via @@11 b=0 p=50 d=2500
+@\discretionary via @@12 b=512 p=50 d=264644
+@\discretionary via @@13 b=1112 p=50 d=1239044
+@@19: line 6.0- t=1807753 -> @@12
+.
+@\par via @@12 b=0 p=-10000 d=0
+@\par via @@13 b=0 p=-10000 d=0
+@\par via @@14 b=0 p=-10000 d=0
+@\par via @@15 b=0 p=-10000 d=0
+@\par via @@16 b=0 p=-10000 d=0
+@\par via @@17 b=0 p=-10000 d=0
+@\par via @@18 b=0 p=-10000 d=0
+@\par via @@19 b=0 p=-10000 d=0
+@@20: line 6.2- t=595573 -> @@17
+Underfull \hbox (badness 5274) in paragraph at lines 23--23
+\tenrm (+20) of-fi-on, a soft-ffit
+\hbox(6.94444+1.94444)x80.0, glue set 3.75197
+.\kern-0.5 (left margin)
+.\tenrm (+20) o
+.\discretionary replacing 1
+..\tenrm (+20) f
+..\tenrm (+20) -
+.|\tenrm (+20) ^^L (ligature fi)
+.\tenrm (+20) ^^N (ligature ffi)
+.\discretionary
+..\tenrm (+20) -
+.\tenrm (+20) o
+.\tenrm (+20) n
+.\tenrm (+20) ,
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (+20) a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (+20) s
+.\tenrm (+20) o
+.\tenrm (+20) f
+.\tenrm (+20) t
+.\discretionary replacing 2
+..\tenrm (+20) -
+.|\tenrm (+20) f
+.\tenrm (+20) f
+.\tenrm (+20) -
+.\tenrm (+20) ^^L (ligature fi)
+.\tenrm (+20) t
+.\kern-3.33 (right margin)
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(66.94444+0.0)x80.0
+.\hbox(6.94444+0.0)x80.0, glue set 0.1344
+..\kern-3.0 (left margin)
+..\tenrm (+20) f
+..\tenrm (+20) a
+..\tenrm (+20) t
+..\tenrm (+20) o
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary replacing 1
+...\tenrm (+20) f
+...\tenrm (+20) -
+..|\tenrm (+20) i
+..\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+20) n
+..\tenrm (+20) i
+..\tenrm (+20) t
+..\tenrm (+20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) t
+..\tenrm (+20) a
+..\tenrm (+20) t
+..\tenrm (+20) o
+..\kern0.27779
+..\tenrm (+20) o
+..\tenrm (+20) -
+..\discretionary
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) a
+..\tenrm (+20) t
+..\discretionary
+..\tenrm (+20) -
+..\kern-7.00002 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x80.0, glue set 3.75197
+..\kern-0.5 (left margin)
+..\tenrm (+20) o
+..\discretionary replacing 1
+...\tenrm (+20) f
+...\tenrm (+20) -
+..|\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+20) ^^N (ligature ffi)
+..\discretionary
+...\tenrm (+20) -
+..\tenrm (+20) o
+..\tenrm (+20) n
+..\tenrm (+20) ,
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) s
+..\tenrm (+20) o
+..\tenrm (+20) f
+..\tenrm (+20) t
+..\discretionary replacing 2
+...\tenrm (+20) -
+..|\tenrm (+20) f
+..\tenrm (+20) f
+..\tenrm (+20) -
+..\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+20) t
+..\kern-3.33 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x80.0, glue set - 0.83232
+..\kern-3.0 (left margin)
+..\tenrm (-20) f
+..\tenrm (-20) a
+..\tenrm (-20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) a
+..\kern 1.0
+..\hbox(4.30554+0.0)x10.55559
+...\tenrm a
+...\tenrm n
+..\tenrm (-20) o
+..\tenrm (-20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) t
+..\hbox(0.0+0.0)x0.0
+..\tenrm (-20) -
+..\discretionary
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\glue 3.0 plus 2.0 minus 2.0
+..\discretionary
+..\tenrm (-20) n
+..\tenrm (-20) a
+..\tenrm (-20) t
+..\tenrm (-20) i
+..\tenrm (-20) o
+..\tenrm (-20) n
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x80.0, glue set - 0.00505
+..\kern-0.7 (left margin)
+..\tenrm ^^L (ligature fi)
+..\tenrm -
+..\discretionary
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\penalty 100
+..\special{x}
+..\tenrm a
+..\tenrm t
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary replacing 1
+...\tenrm ^^L (ligature fi)
+..|\tenrm ^^L (ligature fi)
+..\tenrm ^^L (ligature fi)
+..\tenrm ^^L (ligature fi)
+..\tenrm f
+..\kern 0.77779
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm t
+..\tenrm o
+..\kern0.27779
+..\tenrm o
+..\hbox(6.15079+0.0)x3.8889
+...\hbox(6.15079+0.0)x3.8889
+....\tenrm t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\mathon
+..\mathoff
+..\tenrm t
+..\tenrm i
+..\tenrm n
+..\kern-0.27779
+..\tenrm t
+..\tenrm ,
+..\kern-7.00002 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.90477
+.\hbox(6.15079+0.0)x80.0, glue set 0.0176
+..\kern-3.33 (left margin)
+..\tenrm (-8) t
+..\tenrm (-8) a
+..\tenrm (-8) n
+..\tenrm (-8) -
+..\discretionary
+..\tenrm (-8) t
+..\tenrm (-8) a
+..\tenrm (-8) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary replacing 2
+...\tenrm (-8) a
+...\hbox(0.0+0.0)x0.0
+..|\hbox(4.30554+0.0)x5.00002
+..|.\tenrm a
+..\tenrm (-8) t
+..\tenrm (-8) a
+..\tenrm (-8) a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-8) t
+..\discretionary
+...\tenrm (-8) -
+..\tenrm (-8) o
+..\tenrm (-8) m
+..\tenrm (-8) a
+..\tenrm (-8) t
+..\discretionary
+...\tenrm (-8) -
+..\tenrm (-8) o
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x80.0, glue set 65.27774fil
+..\kern-0.5 (left margin)
+..\tenrm o
+..\tenrm n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary replacing 1
+...\tenrm f
+...\tenrm -
+..|\tenrm i
+..\tenrm ^^L (ligature fi)
+..\tenrm .
+..\penalty 10000
+..\kern-7.00002 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ... 1\vbox {\noindent \text \par }\showbox 1
+l.23 ...pacing=2 \hsize=40pt \try \hsize=80pt \try
+! Math formula deleted: Insufficient symbol fonts.
+\text ...}{fi}fif\/ too\hbox {\hbox {t}} $\relax $
+                                                  tint, tan-tan \discretiona...
+...
+l.24 \pdfprotrudechars=1 \try
+                              \pdfprotrudechars=2 \pdfadjustspacing=1 \try
+Sorry, but I can't typeset math unless \textfont 2
+and \scriptfont 2 and \scriptscriptfont 2 have all
+the \fontdimen values needed in math symbol fonts.
+@firstpass
+@secondpass
+\tenrm fato f-inite tatoo-
+@\discretionary via @@0 b=729 p=50 d=533941
+@@1: line 1.0- t=533941 -> @@0
+@ via @@0 b=729 p=0 d=531441
+@@2: line 1.0 t=531441 -> @@0
+at-of-fi-on, a soft-ffit
+@ via @@1 b=0 p=0 d=0
+@ via @@2 b=0 p=0 d=0
+@@3: line 2.2 t=531441 -> @@2
+fan a[]on t[]-
+@\discretionary via @@3 b=1789 p=50 d=3203021
+@@4: line 3.0- t=3734462 -> @@3
+nation fi- []ata fifi
+@\discretionary via @@4 b=1661 p=50 d=2761421
+@@5: line 4.0- t=6495883 -> @@4
+fif
+@\kern via @@4 b=50 p=0 d=2500
+@@6: line 4.1 t=3736962 -> @@4
+ too[] $$tint, tan-
+@\discretionary via @@5 b=0 p=50 d=2500
+@@7: line 5.2- t=6498383 -> @@5
+tan
+@ via @@6 b=84 p=0 d=7056
+@@8: line 5.1 t=3744018 -> @@6
+a[][]
+@\discretionary via @@6 b=41 p=50 d=4181
+@@9: line 5.3- t=3741143 -> @@6
+a t-omat-o on
+@ via @@7 b=0 p=0 d=0
+@@10: line 6.2 t=6498383 -> @@7
+f-i
+@\discretionary via @@8 b=252 p=50 d=66004
+@\discretionary via @@9 b=1028 p=50 d=1059284
+@@11: line 6.0- t=3810022 -> @@8
+.
+@\par via @@8 b=0 p=-10000 d=0
+@\par via @@9 b=0 p=-10000 d=0
+@\par via @@10 b=0 p=-10000 d=0
+@\par via @@11 b=0 p=-10000 d=0
+@@12: line 6.2- t=3741143 -> @@9
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+\tenrm (+20) fato f-inite tatoo-
+\hbox(6.94444+0.0)x80.0, glue set 4.94165
+.\kern-3.0 (left margin)
+.\tenrm (+20) f
+.\tenrm (+20) a
+.\tenrm (+20) t
+.\tenrm (+20) o
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\discretionary replacing 1
+..\tenrm (+20) f
+..\tenrm (+20) -
+.|\tenrm (+20) i
+.\tenrm (+20) ^^L (ligature fi)
+.\tenrm (+20) n
+.\tenrm (+20) i
+.\tenrm (+20) t
+.\tenrm (+20) e
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (+20) t
+.\tenrm (+20) a
+.\tenrm (+20) t
+.\tenrm (+20) o
+.\kern0.27779
+.\tenrm (+20) o
+.\tenrm (+20) -
+.\discretionary
+.\kern-7.00002 (right margin)
+.\glue(\rightskip) 0.0
+Underfull \hbox (badness 165) in paragraph at lines 24--24
+\tenrm (+20) at-of-fi-on, a soft-ffit
+\hbox(6.94444+1.94444)x80.0, glue set 1.18195
+.\kern-1.0 (left margin)
+.\tenrm (+20) a
+.\tenrm (+20) t
+.\discretionary
+..\tenrm (+20) -
+.\tenrm (+20) o
+.\discretionary replacing 1
+..\tenrm (+20) f
+..\tenrm (+20) -
+.|\tenrm (+20) ^^L (ligature fi)
+.\tenrm (+20) ^^N (ligature ffi)
+.\discretionary
+..\tenrm (+20) -
+.\tenrm (+20) o
+.\tenrm (+20) n
+.\tenrm (+20) ,
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (+20) a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (+20) s
+.\tenrm (+20) o
+.\tenrm (+20) f
+.\tenrm (+20) t
+.\discretionary replacing 2
+..\tenrm (+20) -
+.|\tenrm (+20) f
+.\tenrm (+20) f
+.\tenrm (+20) -
+.\tenrm (+20) ^^L (ligature fi)
+.\tenrm (+20) t
+.\kern-3.33 (right margin)
+.\glue(\rightskip) 0.0
+Underfull \hbox (badness 2818) in paragraph at lines 24--24
+\tenrm (+20) fan a[]on t[]-
+\hbox(6.94444+0.0)x80.0, glue set 3.04681
+.\kern-3.0 (left margin)
+.\tenrm (+20) f
+.\tenrm (+20) a
+.\tenrm (+20) n
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (+20) a
+.\kern 1.0
+.\hbox(4.30554+0.0)x10.55559
+..\tenrm a
+..\tenrm n
+.\tenrm (+20) o
+.\tenrm (+20) n
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (+20) t
+.\hbox(0.0+0.0)x0.0
+.\tenrm (+20) -
+.\discretionary
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\glue 3.0 plus 2.0 minus 2.0
+.\discretionary
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(66.94444+0.0)x80.0
+.\hbox(6.94444+0.0)x80.0, glue set 4.94165
+..\kern-3.0 (left margin)
+..\tenrm (+20) f
+..\tenrm (+20) a
+..\tenrm (+20) t
+..\tenrm (+20) o
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary replacing 1
+...\tenrm (+20) f
+...\tenrm (+20) -
+..|\tenrm (+20) i
+..\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+20) n
+..\tenrm (+20) i
+..\tenrm (+20) t
+..\tenrm (+20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) t
+..\tenrm (+20) a
+..\tenrm (+20) t
+..\tenrm (+20) o
+..\kern0.27779
+..\tenrm (+20) o
+..\tenrm (+20) -
+..\discretionary
+..\kern-7.00002 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x80.0, glue set 1.18195
+..\kern-1.0 (left margin)
+..\tenrm (+20) a
+..\tenrm (+20) t
+..\discretionary
+...\tenrm (+20) -
+..\tenrm (+20) o
+..\discretionary replacing 1
+...\tenrm (+20) f
+...\tenrm (+20) -
+..|\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+20) ^^N (ligature ffi)
+..\discretionary
+...\tenrm (+20) -
+..\tenrm (+20) o
+..\tenrm (+20) n
+..\tenrm (+20) ,
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) s
+..\tenrm (+20) o
+..\tenrm (+20) f
+..\tenrm (+20) t
+..\discretionary replacing 2
+...\tenrm (+20) -
+..|\tenrm (+20) f
+..\tenrm (+20) f
+..\tenrm (+20) -
+..\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+20) t
+..\kern-3.33 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x80.0, glue set 3.04681
+..\kern-3.0 (left margin)
+..\tenrm (+20) f
+..\tenrm (+20) a
+..\tenrm (+20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) a
+..\kern 1.0
+..\hbox(4.30554+0.0)x10.55559
+...\tenrm a
+...\tenrm n
+..\tenrm (+20) o
+..\tenrm (+20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) t
+..\hbox(0.0+0.0)x0.0
+..\tenrm (+20) -
+..\discretionary
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\glue 3.0 plus 2.0 minus 2.0
+..\discretionary
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x80.0, glue set 0.59663
+..\tenrm (+20) n
+..\tenrm (+20) a
+..\tenrm (+20) t
+..\tenrm (+20) i
+..\tenrm (+20) o
+..\tenrm (+20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+20) -
+..\discretionary
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\penalty 100
+..\special{x}
+..\tenrm (+20) a
+..\tenrm (+20) t
+..\tenrm (+20) a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary replacing 1
+...\tenrm (+20) ^^L (ligature fi)
+..|\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+20) f
+..\kern1.0 (right margin)
+..\kern 0.0
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.32141
+.\hbox(6.67859+1.94444)x80.0, glue set 0.00018
+..\kern-3.33 (left margin)
+..\tenrm (-8) t
+..\tenrm (-8) o
+..\kern0.27779
+..\tenrm (-8) o
+..\hbox(6.15079+0.0)x3.8889
+...\hbox(6.15079+0.0)x3.8889
+....\tenrm t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\mathon
+..\mathoff
+..\tenrm (-8) t
+..\tenrm (-8) i
+..\tenrm (-8) n
+..\kern-0.27779
+..\tenrm (-8) t
+..\tenrm (-8) ,
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-8) t
+..\tenrm (-8) a
+..\tenrm (-8) n
+..\tenrm (-8) -
+..\discretionary
+..\tenrm (-8) t
+..\tenrm (-8) a
+..\tenrm (-8) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary
+..\tenrm (-8) a
+..\hbox(0.0+0.0)x0.0
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x80.0, glue set 17.99985fil
+..\kern-1.0 (left margin)
+..\hbox(4.30554+0.0)x5.00002
+...\tenrm a
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm t
+..\discretionary
+...\tenrm -
+..\tenrm o
+..\tenrm m
+..\tenrm a
+..\tenrm t
+..\discretionary
+...\tenrm -
+..\tenrm o
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm o
+..\tenrm n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary replacing 1
+...\tenrm f
+...\tenrm -
+..|\tenrm i
+..\tenrm ^^L (ligature fi)
+..\tenrm .
+..\penalty 10000
+..\kern-7.00002 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ... 1\vbox {\noindent \text \par }\showbox 1
+l.24 \pdfprotrudechars=1 \try
+                              \pdfprotrudechars=2 \pdfadjustspacing=1 \try
+! Math formula deleted: Insufficient symbol fonts.
+\text ...}{fi}fif\/ too\hbox {\hbox {t}} $\relax $
+                                                  tint, tan-tan \discretiona...
+...
+l.24 ...dfprotrudechars=2 \pdfadjustspacing=1 \try
+Sorry, but I can't typeset math unless \textfont 2
+and \scriptfont 2 and \scriptscriptfont 2 have all
+the \fontdimen values needed in math symbol fonts.
+@firstpass
+@secondpass
+\tenrm fato f-inite tatoo- at-
+@\discretionary via @@0 b=9 p=50 d=2581
+@@1: line 1.2- t=2581 -> @@0
+@emergencypass
+\tenrm fato f-inite tatoo-
+@\discretionary via @@0 b=2205 p=50 d=4864525
+@@1: line 1.0- t=4864525 -> @@0
+@ via @@0 b=2205 p=0 d=4862025
+@@2: line 1.0 t=4862025 -> @@0
+at-
+@\discretionary via @@0 b=2 p=50 d=2504
+@@3: line 1.2- t=2504 -> @@0
+of-fi-on, a soft-ffit
+@ via @@1 b=61 p=0 d=3721
+@ via @@2 b=61 p=0 d=3721
+@ via @@3 b=1024 p=0 d=1048576
+@@4: line 2.0 t=1051080 -> @@3
+fan a[]on t[]-
+@\discretionary via @@4 b=1072 p=50 d=1151684
+@@5: line 3.0- t=2202764 -> @@4
+nation fi- []ata fifi
+@\discretionary via @@5 b=618 p=50 d=384424
+@@6: line 4.0- t=2587188 -> @@5
+fif
+@\kern via @@5 b=15 p=0 d=225
+@@7: line 4.1 t=2202989 -> @@5
+ too[] $$tint, tan-
+@\discretionary via @@6 b=111 p=50 d=14821
+@@8: line 5.0- t=2602009 -> @@6
+tan
+@ via @@7 b=184 p=0 d=33856
+@@9: line 5.0 t=2236845 -> @@7
+a[][]
+@\discretionary via @@7 b=0 p=50 d=2500
+@@10: line 5.2- t=2205489 -> @@7
+a t-omat-o
+@ via @@8 b=2005 p=0 d=4020025
+@@11: line 6.0 t=6622034 -> @@8
+on
+@ via @@8 b=7 p=0 d=49
+@ via @@9 b=2205 p=0 d=4862025
+@@12: line 6.2 t=2602058 -> @@8
+f-i
+@\discretionary via @@8 b=0 p=50 d=2500
+@\discretionary via @@9 b=663 p=50 d=442069
+@\discretionary via @@10 b=1325 p=50 d=1758125
+@@13: line 6.2- t=2604509 -> @@8
+.
+@\par via @@9 b=0 p=-10000 d=0
+@\par via @@10 b=0 p=-10000 d=0
+@\par via @@11 b=0 p=-10000 d=0
+@\par via @@12 b=0 p=-10000 d=0
+@\par via @@13 b=0 p=-10000 d=0
+@@14: line 6.2- t=2205489 -> @@10
+Underfull \hbox (badness 5274) in paragraph at lines 24--24
+\tenrm (+20) of-fi-on, a soft-ffit
+\hbox(6.94444+1.94444)x80.0, glue set 3.75197
+.\kern-0.5 (left margin)
+.\tenrm (+20) o
+.\discretionary replacing 1
+..\tenrm (+20) f
+..\tenrm (+20) -
+.|\tenrm (+20) ^^L (ligature fi)
+.\tenrm (+20) ^^N (ligature ffi)
+.\discretionary
+..\tenrm (+20) -
+.\tenrm (+20) o
+.\tenrm (+20) n
+.\tenrm (+20) ,
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (+20) a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (+20) s
+.\tenrm (+20) o
+.\tenrm (+20) f
+.\tenrm (+20) t
+.\discretionary replacing 2
+..\tenrm (+20) -
+.|\tenrm (+20) f
+.\tenrm (+20) f
+.\tenrm (+20) -
+.\tenrm (+20) ^^L (ligature fi)
+.\tenrm (+20) t
+.\kern-3.33 (right margin)
+.\glue(\rightskip) 0.0
+Underfull \hbox (badness 2818) in paragraph at lines 24--24
+\tenrm (+20) fan a[]on t[]-
+\hbox(6.94444+0.0)x80.0, glue set 3.04681
+.\kern-3.0 (left margin)
+.\tenrm (+20) f
+.\tenrm (+20) a
+.\tenrm (+20) n
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (+20) a
+.\kern 1.0
+.\hbox(4.30554+0.0)x10.55559
+..\tenrm a
+..\tenrm n
+.\tenrm (+20) o
+.\tenrm (+20) n
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (+20) t
+.\hbox(0.0+0.0)x0.0
+.\tenrm (+20) -
+.\discretionary
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\glue 3.0 plus 2.0 minus 2.0
+.\discretionary
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(66.94444+0.0)x80.0
+.\hbox(6.94444+0.0)x80.0, glue set 0.1344
+..\kern-3.0 (left margin)
+..\tenrm (+20) f
+..\tenrm (+20) a
+..\tenrm (+20) t
+..\tenrm (+20) o
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary replacing 1
+...\tenrm (+20) f
+...\tenrm (+20) -
+..|\tenrm (+20) i
+..\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+20) n
+..\tenrm (+20) i
+..\tenrm (+20) t
+..\tenrm (+20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) t
+..\tenrm (+20) a
+..\tenrm (+20) t
+..\tenrm (+20) o
+..\kern0.27779
+..\tenrm (+20) o
+..\tenrm (+20) -
+..\discretionary
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) a
+..\tenrm (+20) t
+..\discretionary
+..\tenrm (+20) -
+..\kern-7.00002 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x80.0, glue set 3.75197
+..\kern-0.5 (left margin)
+..\tenrm (+20) o
+..\discretionary replacing 1
+...\tenrm (+20) f
+...\tenrm (+20) -
+..|\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+20) ^^N (ligature ffi)
+..\discretionary
+...\tenrm (+20) -
+..\tenrm (+20) o
+..\tenrm (+20) n
+..\tenrm (+20) ,
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) s
+..\tenrm (+20) o
+..\tenrm (+20) f
+..\tenrm (+20) t
+..\discretionary replacing 2
+...\tenrm (+20) -
+..|\tenrm (+20) f
+..\tenrm (+20) f
+..\tenrm (+20) -
+..\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+20) t
+..\kern-3.33 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x80.0, glue set 3.04681
+..\kern-3.0 (left margin)
+..\tenrm (+20) f
+..\tenrm (+20) a
+..\tenrm (+20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) a
+..\kern 1.0
+..\hbox(4.30554+0.0)x10.55559
+...\tenrm a
+...\tenrm n
+..\tenrm (+20) o
+..\tenrm (+20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) t
+..\hbox(0.0+0.0)x0.0
+..\tenrm (+20) -
+..\discretionary
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\glue 3.0 plus 2.0 minus 2.0
+..\discretionary
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x80.0, glue set 0.59663
+..\tenrm (+20) n
+..\tenrm (+20) a
+..\tenrm (+20) t
+..\tenrm (+20) i
+..\tenrm (+20) o
+..\tenrm (+20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+20) -
+..\discretionary
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\penalty 100
+..\special{x}
+..\tenrm (+20) a
+..\tenrm (+20) t
+..\tenrm (+20) a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary replacing 1
+...\tenrm (+20) ^^L (ligature fi)
+..|\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+20) f
+..\kern1.0 (right margin)
+..\kern 0.0
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.32141
+.\hbox(6.67859+1.94444)x80.0, glue set 0.00018
+..\kern-3.33 (left margin)
+..\tenrm (-8) t
+..\tenrm (-8) o
+..\kern0.27779
+..\tenrm (-8) o
+..\hbox(6.15079+0.0)x3.8889
+...\hbox(6.15079+0.0)x3.8889
+....\tenrm t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\mathon
+..\mathoff
+..\tenrm (-8) t
+..\tenrm (-8) i
+..\tenrm (-8) n
+..\kern-0.27779
+..\tenrm (-8) t
+..\tenrm (-8) ,
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-8) t
+..\tenrm (-8) a
+..\tenrm (-8) n
+..\tenrm (-8) -
+..\discretionary
+..\tenrm (-8) t
+..\tenrm (-8) a
+..\tenrm (-8) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary
+..\tenrm (-8) a
+..\hbox(0.0+0.0)x0.0
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x80.0, glue set 17.99985fil
+..\kern-1.0 (left margin)
+..\hbox(4.30554+0.0)x5.00002
+...\tenrm a
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm t
+..\discretionary
+...\tenrm -
+..\tenrm o
+..\tenrm m
+..\tenrm a
+..\tenrm t
+..\discretionary
+...\tenrm -
+..\tenrm o
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm o
+..\tenrm n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary replacing 1
+...\tenrm f
+...\tenrm -
+..|\tenrm i
+..\tenrm ^^L (ligature fi)
+..\tenrm .
+..\penalty 10000
+..\kern-7.00002 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ... 1\vbox {\noindent \text \par }\showbox 1
+l.24 ...dfprotrudechars=2 \pdfadjustspacing=1 \try
+@firstpass
+\tenrm at-
+@\discretionary via @@0 b=10000 p=50 d=100002500
+@@1: line 1.0- t=100002500 -> @@0
+at
+@\par via @@0 b=0 p=-10000 d=0
+@\par via @@1 b=0 p=-10000 d=0
+@@2: line 1.2- t=0 -> @@0
+@firstpass
+ \tenrm tatt
+@\par via @@0 b=0 p=-10000 d=0
+@@1: line 1.2- t=0 -> @@0
+@firstpass
+\tenrm t
+@\discretionary via @@0 b=10000 p=50 d=100002500
+@@1: line 1.0- t=100002500 -> @@0
+aatt
+@\par via @@0 b=0 p=-10000 d=0
+@\par via @@1 b=0 p=-10000 d=0
+@@2: line 1.2- t=0 -> @@0
+@firstpass
+[]\tenrm aatt
+@ via @@0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @@0
+fi
+@\par via @@1 b=0 p=-10000 d=0
+@@2: line 2.2- t=100000000 -> @@1
+Underfull \hbox (badness 10000) in paragraph at lines 28--28
+[]\tenrm (+20) aatt
+\hbox(6.15079+0.0)x25.0
+.\hbox(0.0+0.0)x0.0
+.\kern 1.0
+.\tenrm (+20) a
+.\tenrm (+20) a
+.\tenrm (+20) t
+.\tenrm (+20) t
+.\kern-3.33 (right margin)
+.\glue(\rightskip) 0.0
+ )
+No pages of output.
+MD5 of the DVI file: none

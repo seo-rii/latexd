@@ -1,0 +1,29 @@
+% Protrusion that the line breaking algorithm knows about, also with expansion.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\&=4 \catcode`\#=6 \catcode`\^=7
+\font\tenrm=cmr10 \font\sevenrm=cmr7 \font\fiverm=cmr5
+\font\teni=cmmi10 \font\tensy=cmsy10 \font\tenex=cmex10
+\showboxbreadth=1000 \showboxdepth=100 \tenrm
+\parindent=0pt \parfillskip=0pt plus1fil \baselineskip=12pt
+\hbadness=100 \hfuzz=0pt \tolerance=3000 \pretolerance=100 \emergencystretch=3pt
+\hyphenpenalty=50 \exhyphenpenalty=50 \tracingparagraphs=1 \defaulthyphenchar=`-
+\hyphenchar\tenrm=`- \skewchar\tenrm=-1
+\lccode`a=`a \lccode`f=`f \lccode`i=`i \lccode`n=`n \lccode`o=`o \lccode`t=`t \lccode`s=`s
+\patterns{f1f f1i n1t t1o i1o 1ta} \lefthyphenmin=1 \righthyphenmin=1
+\lpcode\tenrm`a=100 \rpcode\tenrm`a=200 \lpcode\tenrm`f=300 \rpcode\tenrm`f=-100
+\rpcode\tenrm`-=700 \lpcode\tenrm12=70 \rpcode\tenrm12=80 \rpcode\tenrm`.=700
+\rpcode\tenrm`,=700 \lpcode\tenrm`t=333 \rpcode\tenrm`t=333 \lpcode\tenrm`o=50
+\def\text{fato finite tatoo- atoffion, a soft\discretionary{-}{f}{f-}fit fan
+ a\kern1pt \hbox{an}on t\hbox{}- \hskip 3pt plus 2pt minus 2pt\discretionary{}{}{}nation
+ fi- \penalty100 \special{x}ata \discretionary{fi}{fi}{fi}fif\/ too\hbox{\hbox{t}}
+ $\relax$tint, tan-tan \discretionary{a\hbox{}}{\hbox{a}}{ta}a tomato on fi.}
+\def\try{\setbox1\vbox{\noindent\text\par}\showbox1 }
+\pdfprotrudechars=2 \hsize=40pt \try \hsize=80pt \try
+{\leftskip=3pt plus1pt \rightskip=0pt plus5pt \parindent=5pt \setbox1\vbox{\indent\text\par}}
+\pdffontexpand\tenrm 20 20 4 autoexpand
+\pdfadjustspacing=2 \hsize=40pt \try \hsize=80pt \try
+\pdfprotrudechars=1 \try \pdfprotrudechars=2 \pdfadjustspacing=1 \try
+% The first node of a paragraph is treated as a breakpoint
+\pdfadjustspacing=2 \hsize=25pt \pretolerance=10000 \tracingparagraphs=1
+\setbox1\vbox{\noindent\kern1pt at-at\par\noindent\hskip3pt tatt\par
+\noindent\discretionary{}{t}{}aatt\par\noindent\hbox{}\kern1pt aatt fi\par}
+\end

@@ -1,0 +1,6 @@
+(./micro_error_expand_limit.tex
+! pdfTeX error (\pdfcopyfont): cannot copy an expanded font.
+<recently read> \tenrm
+l.6 ...00 -5 3000 autoexpand \pdfcopyfont\cp\tenrm
+No pages of output.
+MD5 of the DVI file: none

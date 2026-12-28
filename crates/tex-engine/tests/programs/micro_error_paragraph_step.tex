@@ -1,0 +1,12 @@
+% A fatal error: different steps in one paragraph.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\&=4 \catcode`\#=6 \catcode`\^=7
+\font\tenrm=cmr10 \font\sevenrm=cmr7 \font\fiverm=cmr5
+\font\teni=cmmi10 \font\tensy=cmsy10 \font\tenex=cmex10
+\showboxbreadth=1000 \showboxdepth=100 \tenrm
+\hsize=20pt \parfillskip=0pt \pdffontexpand\tenrm 20 20 5 autoexpand
+\pdffontexpand\sevenrm 20 20 10 autoexpand \pdfadjustspacing=1
+\setbox1\vbox{\noindent a \sevenrm a a\par}\showbox1 \tracingparagraphs=1 \pdfadjustspacing=2
+\setbox1\vbox{\noindent a \hbox{\sevenrm a}\par\noindent\sevenrm a\par}
+\setbox1\vbox{\noindent a \discretionary{}{}{\sevenrm a}a a\par}\showbox1
+\message{not reached}
+\end

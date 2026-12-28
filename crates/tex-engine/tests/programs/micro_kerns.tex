@@ -1,0 +1,36 @@
+% Kerns and glue that depend on the characters next to them.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\&=4 \catcode`\#=6 \catcode`\^=7
+\font\tenrm=cmr10 \font\sevenrm=cmr7 \font\fiverm=cmr5
+\font\teni=cmmi10 \font\tensy=cmsy10 \font\tenex=cmex10
+\showboxbreadth=1000 \showboxdepth=100 \tenrm
+\hsize=60pt \parindent=0pt \parfillskip=0pt plus1fil \baselineskip=12pt
+\hbadness=10000 \hfuzz=100pt \tolerance=9999 \pretolerance=-1 \sfcode`.=3000 \sfcode`A=999
+\textfont1=\teni \textfont2=\tensy \textfont3=\tenex \scriptfont2=\tensy \scriptfont3=\tenex
+\textfont0=\tenrm \scriptscriptfont2=\tensy \scriptscriptfont3=\tenex
+\lccode`f=`f \lccode`i=`i \lccode`o=`o \lccode`t=`t \lccode`a=`a
+\patterns{f1f f1i t1o o1a} \lefthyphenmin=1 \righthyphenmin=1 \hyphenchar\sevenrm=-1
+\knbccode\tenrm`a=100 \knaccode\tenrm`a=200 \knbccode\tenrm`b=-50 \knaccode\tenrm`b=-100
+\knbccode\tenrm12=30 \knaccode\tenrm`o=50 \knbccode\tenrm`o=-50 \knaccode\tenrm`-=70
+\knbccode\tenrm`-=60 \knaccode\tenrm`V=111 \knbccode\sevenrm`a=1000 \knbccode\tenrm`f=40
+\knaccode\tenrm123=25 \knaccode\tenrm200=90
+\def\try#1{\setbox1\hbox{#1}\showbox1 }
+\def\tryall{\try{a} \try{ab oo VV AV fi ffi affia} \try{a{}a\/a\relax\char`a\noboundary a}
+ \try{a\sevenrm aa\tenrm a} \try{b\char200 b\accent19 a} \try{$a$a\hbox{a}a}
+ \try{\discretionary{a}{a}{a}a\discretionary{}{}{}a\-a-a--a} \try{a\setbox2\lastbox a\unkern}
+ \try{a\showthe\lastkern}}
+\pdfprependkern=1 \tryall \pdfprependkern=0 \pdfappendkern=1 \tryall
+\pdfprependkern=1 \tryall
+% In paragraphs
+\hsize=20pt \setbox1\vbox{\noindent toa offifi a-a V--\par}\showbox1
+\lpcode\tenrm`t=100 \lpcode\tenrm`a=100 \rpcode\tenrm`a=100 \pdfprotrudechars=2
+\setbox1\vbox{\noindent toa offifi a-a V--\par}\showbox1
+\pdfprependkern=0 \pdfappendkern=0 \pdfprotrudechars=0
+% Glue: the space factor has no effect if it depends on the character
+\knbscode\tenrm`a=100 \stbscode\tenrm`a=200 \shbscode\tenrm`a=-100 \stbscode\tenrm12=500
+\knbscode\tenrm`.=70 \knbscode\tenrm`b=-1000
+\def\tryall{\try{a b fi a. . A. A}\try{a\ a\/ a\kern1pt a\hbox{} a\mark{} a\penalty5 a}
+ \try{a\discretionary{}{}{} a\hskip3pt a\setbox2\lastbox\ a} \try{ a} \try{$a\ a$ a}
+ {\xspaceskip=9pt \try{a. a}\spaceskip=2pt plus1fil minus1fill \try{a. a}}}
+\tryall \pdfadjustinterwordglue=1 \tryall
+\pdfappendkern=1 \try{a a\ a. b fi a} \try{\discretionary{}{}{ba} a}
+\end

@@ -1,0 +1,217 @@
+(./micro_codes.tex
+> 0.
+l.7 \showthe\lpcode\tenrm`a
+                            \showthe\efcode\tenrm`a \showthe\knbscode\tenrm`a
+> 1000.
+l.7 ...the\lpcode\tenrm`a \showthe\efcode\tenrm`a
+                                                  \showthe\knbscode\tenrm`a
+> 0.
+l.7 ...he\efcode\tenrm`a \showthe\knbscode\tenrm`a
+> 1000.
+l.8 \showthe\efcode\nullfont`a
+                               \lpcode\nullfont`a=7 \showthe\lpcode\nullfont`a
+> 7.
+l.8 ...ode\nullfont`a=7 \showthe\lpcode\nullfont`a
+> 1.
+l.10 \showthe\tagcode\tenrm`a
+                              \showthe\tagcode\tenrm`f \showthe\tagcode\tenr...
+> 1.
+l.10 ...\tagcode\tenrm`a \showthe\tagcode\tenrm`f
+                                                  \showthe\tagcode\tenrm 200
+> -1.
+l.10 ...tagcode\tenrm`f \showthe\tagcode\tenrm 200
+> 0.
+l.11 \showthe\tagcode\tenex`a
+                              \showthe\tagcode\tenex 0 \showthe\tagcode\tene...
+> 2.
+l.11 ...\tagcode\tenex`a \showthe\tagcode\tenex 0
+                                                  \showthe\tagcode\tenex 48
+> 4.
+l.11 ...\tagcode\tenex 0 \showthe\tagcode\tenex 48
+> 1000.
+l.16 \showthe\lpcode\tenrm`a
+                             \showthe\rpcode\tenrm`a
+> -1000.
+l.16 ...the\lpcode\tenrm`a \showthe\rpcode\tenrm`a
+> 0.
+l.17 \showthe\efcode\tenrm`a
+                             \showthe\efcode\tenrm`b \showthe\efcode\tenrm`c
+> 1000.
+l.17 ...he\efcode\tenrm`a \showthe\efcode\tenrm`b
+                                                  \showthe\efcode\tenrm`c
+> 1000.
+l.17 ...the\efcode\tenrm`b \showthe\efcode\tenrm`c
+> -1000.
+l.18 \showthe\knbscode\tenrm`a
+                               \showthe\stbscode\tenrm`a \showthe\shbscode\t...
+> 1000.
+l.18 ...nbscode\tenrm`a \showthe\stbscode\tenrm`a
+                                                  \showthe\shbscode\tenrm`a
+> -1000.
+l.18 ...stbscode\tenrm`a \showthe\shbscode\tenrm`a
+> -1000.
+l.19 \showthe\knbccode\tenrm`a
+                               \showthe\knaccode\tenrm`a
+> 1000.
+l.19 ...knbccode\tenrm`a \showthe\knaccode\tenrm`a
+! Bad character code (300).
+<to be read again>
+                   =
+l.21 \lpcode\tenrm 300=
+                       5 \showthe\lpcode\tenrm0
+A character number must be between 0 and 255.
+I changed this one to zero.
+> 5.
+l.21 \lpcode\tenrm 300=5 \showthe\lpcode\tenrm0
+! Missing font identifier.
+<to be read again>
+                   5
+l.22 \lpcode 5
+              =7 \lpcode\undefined`a=9 \showthe\lpcode\nullfont5
+I was looking for a control sequence whose
+current meaning has been defined by \font.
+! Undefined control sequence.
+l.22 \lpcode 5=7 \lpcode\undefined
+                                  `a=9 \showthe\lpcode\nullfont5
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Missing font identifier.
+<to be read again>
+                   `
+l.22 \lpcode 5=7 \lpcode\undefined`
+                                   a=9 \showthe\lpcode\nullfont5
+I was looking for a control sequence whose
+current meaning has been defined by \font.
+> 7.
+l.22 ...de\undefined`a=9 \showthe\lpcode\nullfont5
+> 1000.
+l.24 \count1=\lpcode\tenrm`a \showthe\count1
+                                             \count1=-\rpcode\tenrm`a \showt...
+> 1000.
+l.24 ...1 \count1=-\rpcode\tenrm`a \showthe\count1
+> 1000.0pt.
+l.25 \dimen1=\lpcode\tenrm`a pt \showthe\dimen1
+> 1000.0pt.
+l.26 ...en1=\lpcode\tenrm`a\dimen1 \showthe\dimen1
+> \y=macro:
+->1000.
+l.27 \edef\y{\the\lpcode\tenrm`a}\show\y
+                                         \ifnum\lpcode\tenrm`a=1000 \message...
+yes
+! You can't use `\lpcode' after \advance.
+l.28 \advance\lpcode
+                    \tenrm`a by 5
+I'm forgetting what you said and not changing anything.
+> \x=\lpcode.
+l.29 \let\x=\lpcode \show\x
+                            \x\tenrm`a=8 \showthe\x\tenrm`a
+> 8.
+l.29 ...de \show\x \x\tenrm`a=8 \showthe\x\tenrm`a
+> \pdfnoligatures=\pdfnoligatures.
+l.30 \show\pdfnoligatures
+                          \show\pdffontexpand \show\letterspacefont \show\pd...
+> \pdffontexpand=\pdffontexpand.
+l.30 \show\pdfnoligatures \show\pdffontexpand
+                                              \show\letterspacefont \show\pd...
+> \letterspacefont=\letterspacefont.
+l.30 ... \show\pdffontexpand \show\letterspacefont
+                                                   \show\pdfcopyfont
+> \pdfcopyfont=\pdfcopyfont.
+l.30 ...nd \show\letterspacefont \show\pdfcopyfont
+! Missing number, treated as zero.
+<to be read again>
+                   \relax
+l.31 \lpcode\tenrm`a=\relax
+                            \showthe\lpcode\tenrm`a
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+> 0.
+l.31 ...ode\tenrm`a=\relax \showthe\lpcode\tenrm`a
+> 9.
+l.32 ...pcode\textfont3 1=9 \showthe\lpcode\tenex1
+> 9.
+l.33 \lpcode\font 1=9 \showthe\lpcode\tenrm1
+> 1.
+l.35 ...ode\sevenrm`A=0 \showthe\tagcode\sevenrm`A
+> 1.
+l.36 ...ode\sevenrm`A=5 \showthe\tagcode\sevenrm`A
+> 1.
+l.37 ...e\sevenrm`A=-2 }\showthe\tagcode\sevenrm`A
+> -1.
+l.38 ...sevenrm 200=-1 \showthe\tagcode\sevenrm200
+> 0.
+l.39 \tagcode\tenex 0=-3 \showthe\tagcode\tenex 0
+                                                  \tagcode\tenex 0=-6 \showt...
+> 0.
+l.39 ...agcode\tenex 0=-6 \showthe\tagcode\tenex 0
+> 0.
+l.40 ...code\tenex 48=-4 \showthe\tagcode\tenex 48
+> 4.
+l.41 \showthe\tagcode\tenex 49
+                               \tagcode\tenex 49=-1000000000 \showthe\tagcod...
+> 0.
+l.41 ...x 49=-1000000000 \showthe\tagcode\tenex 49
+> \box1=
+\hbox(4.8611+0.0)x31.80574
+.\sevenrm A
+.\kern-0.86111
+.\sevenrm V
+.\glue 2.69446 plus 1.29037 minus 0.86197
+.\sevenrm V
+.\kern-0.86111
+.\sevenrm A
+.\glue 2.69446 plus 1.29037 minus 0.86197
+.\sevenrm ^^L (ligature fi)
+! OK.
+l.42 \setbox1\hbox{\sevenrm AV VA fi}\showbox1
+> 0.
+l.44 \showthe\pdfnoligatures\tenrm
+> 0.
+l.45 ...igatures\fiverm \showthe\tagcode\fiverm`f
+                                                  \pdfnoligatures\nullfont
+> \box1=
+\hbox(6.94444+0.0)x47.8962
+.\fiverm f
+.\fiverm i
+.\glue 2.36115 plus 1.04169 minus 0.69444
+.\fiverm f
+.\fiverm f
+.\fiverm l
+.\glue 2.36115 plus 1.04169 minus 0.69444
+.\fiverm A
+.\fiverm V
+.\tenrm ^^L (ligature fi)
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm A
+.\kern-1.11113
+.\tenrm V
+! OK.
+l.46 ...ox{\fiverm fi ffl AV\tenrm fi AV}\showbox1
+Overfull \hbox (7.7778pt too wide) in paragraph at lines 28--47
+[]\tenrm `a
+\hbox(6.94444+0.0)x0.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm `
+.\tenrm a
+.\glue(\rightskip) 0.0
+Overfull \hbox (10.55559pt too wide) in paragraph at lines 28--47
+\tenrm by
+\hbox(6.94444+1.94444)x0.0
+.\tenrm b
+.\kern-0.27779
+.\tenrm y
+.\glue(\rightskip) 0.0
+Overfull \hbox (5.00002pt too wide) in paragraph at lines 28--47
+\tenrm 5
+\hbox(6.44444+0.0)x0.0
+.\tenrm 5
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+[0.1000] [0.1000] [0.1000] )
+Output written on micro_codes.dvi (3 pages, 292 bytes).
+MD5 of the DVI file: 3441076c7bca5e0d75809a95cfe9fbcf

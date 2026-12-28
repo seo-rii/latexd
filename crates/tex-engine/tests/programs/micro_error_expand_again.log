@@ -1,0 +1,6 @@
+(./micro_error_expand_again.tex
+! pdfTeX error (font expansion): font has been expanded with different shrink l
+imit.
+l.7 \pdffontexpand\tenrm 20 5 5 autoexpand
+No pages of output.
+MD5 of the DVI file: none

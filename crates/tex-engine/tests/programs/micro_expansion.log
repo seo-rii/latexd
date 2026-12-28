@@ -1,0 +1,1611 @@
+(./micro_expansion.tex
+\tenrm AVAta f
+inite
+@ via @@0 b=3690 p=0 d=13616100
+@@1: line 1.0 t=13616100 -> @@0
+(\sevenrm AVA\tenrm ) of
+fi
+on,
+@ via @@1 b=5231 p=0 d=27363361
+@@2: line 2.0 t=40979461 -> @@1
+a
+Vi soft-ffit aAV
+@\kern via @@2 b=* p=0 d=*
+@@3: line 3.3 t=40979461 -> @@2
+ []Tone VAtaion
+@ via @@3 b=* p=0 d=*
+@@4: line 4.3 t=40979461 -> @@3
+Tomato Avatar.
+@\par via @@4 b=* p=-10000 d=*
+@@5: line 5.3- t=40979461 -> @@4
+Underfull \hbox (badness 3690) in paragraph at lines 19--19
+\tenrm AVAta f
+inite
+\hbox(6.94444+0.0)x60.0, glue set 3.33331
+.\tenrm A
+.\kern-1.11113
+.\tenrm V
+.\kern-1.11113
+.\tenrm A
+.\kern-0.27779
+.\tenrm t
+.\tenrm a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\discretionary replacing 1
+..\tenrm f
+..\tenrm
+.|\tenrm i
+.\tenrm ^^L (ligature fi)
+.\tenrm n
+.\tenrm i
+.\tenrm t
+.\tenrm e
+.\glue(\rightskip) 0.0
+Underfull \hbox (badness 5231) in paragraph at lines 19--19
+\tenrm (\sevenrm AVA\tenrm ) of
+fi
+on,
+\hbox(7.5+2.5)x60.0, glue set 3.74156
+.\tenrm (
+.\sevenrm A
+.\kern-0.86111
+.\sevenrm V
+.\kern-0.86111
+.\sevenrm A
+.\tenrm )
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm o
+.\discretionary replacing 1
+..\tenrm f
+..\tenrm
+.|\tenrm ^^L (ligature fi)
+.\tenrm ^^N (ligature ffi)
+.\discretionary
+..\tenrm
+.\tenrm o
+.\tenrm n
+.\tenrm ,
+.\glue(\rightskip) 0.0
+Overfull \hbox (11.33347pt too wide) in paragraph at lines 19--19
+\tenrm a
+Vi soft-ffit aAV
+\hbox(6.94444+0.0)x60.0, glue set - 1.0
+.\tenrm a
+.\discretionary
+..\tenrm
+.\tenrm V
+.\tenrm i
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm s
+.\tenrm o
+.\tenrm f
+.\tenrm t
+.\discretionary replacing 2
+..\tenrm -
+.|\tenrm f
+.\tenrm f
+.\tenrm -
+.\tenrm ^^L (ligature fi)
+.\tenrm t
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\kern 1.0
+.\tenrm A
+.\kern-1.11113
+.\tenrm V
+.\kern 0.0
+.\glue(\rightskip) 0.0
+Overfull \hbox (9.889pt too wide) in paragraph at lines 19--19
+[]\tenrm Tone VAtaion
+\hbox(6.83331+0.0)x60.0, glue set - 1.0
+.\hbox(6.83331+0.0)x11.66669
+..\tenrm V
+..\kern-0.83334
+..\tenrm a
+.\tenrm T
+.\kern-0.83334
+.\tenrm o
+.\tenrm n
+.\tenrm e
+.\glue 3.0 plus 2.0 minus 2.0
+.\tenrm V
+.\kern-1.11113
+.\tenrm A
+.\kern-0.27779
+.\tenrm t
+.\tenrm a
+.\tenrm i
+.\tenrm o
+.\tenrm n
+.\glue(\rightskip) 0.0
+Overfull \hbox (8.63905pt too wide) in paragraph at lines 19--19
+\tenrm Tomato Avatar.
+\hbox(6.83331+0.0)x60.0, glue set - 1.0
+.\tenrm T
+.\kern-0.83334
+.\tenrm o
+.\tenrm m
+.\tenrm a
+.\tenrm t
+.\tenrm o
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm A
+.\tenrm v
+.\kern-0.55556
+.\tenrm a
+.\tenrm t
+.\tenrm a
+.\tenrm r
+.\tenrm .
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 1.0fil
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(54.94444+0.0)x60.0
+.\hbox(6.94444+0.0)x60.0, glue set 3.33331
+..\tenrm A
+..\kern-1.11113
+..\tenrm V
+..\kern-1.11113
+..\tenrm A
+..\kern-0.27779
+..\tenrm t
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary replacing 1
+...\tenrm f
+...\tenrm
+..|\tenrm i
+..\tenrm ^^L (ligature fi)
+..\tenrm n
+..\tenrm i
+..\tenrm t
+..\tenrm e
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 4.5
+.\hbox(7.5+2.5)x60.0, glue set 3.74156
+..\tenrm (
+..\sevenrm A
+..\kern-0.86111
+..\sevenrm V
+..\kern-0.86111
+..\sevenrm A
+..\tenrm )
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm o
+..\discretionary replacing 1
+...\tenrm f
+...\tenrm
+..|\tenrm ^^L (ligature fi)
+..\tenrm ^^N (ligature ffi)
+..\discretionary
+...\tenrm
+..\tenrm o
+..\tenrm n
+..\tenrm ,
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 2.55556
+.\hbox(6.94444+0.0)x60.0, glue set - 1.0
+..\tenrm a
+..\discretionary
+...\tenrm
+..\tenrm V
+..\tenrm i
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm s
+..\tenrm o
+..\tenrm f
+..\tenrm t
+..\discretionary replacing 2
+...\tenrm -
+..|\tenrm f
+..\tenrm f
+..\tenrm -
+..\tenrm ^^L (ligature fi)
+..\tenrm t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\kern 1.0
+..\tenrm A
+..\kern-1.11113
+..\tenrm V
+..\kern 0.0
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.16669
+.\hbox(6.83331+0.0)x60.0, glue set - 1.0
+..\hbox(6.83331+0.0)x11.66669
+...\tenrm V
+...\kern-0.83334
+...\tenrm a
+..\tenrm T
+..\kern-0.83334
+..\tenrm o
+..\tenrm n
+..\tenrm e
+..\glue 3.0 plus 2.0 minus 2.0
+..\tenrm V
+..\kern-1.11113
+..\tenrm A
+..\kern-0.27779
+..\tenrm t
+..\tenrm a
+..\tenrm i
+..\tenrm o
+..\tenrm n
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.16669
+.\hbox(6.83331+0.0)x60.0, glue set - 1.0
+..\tenrm T
+..\kern-0.83334
+..\tenrm o
+..\tenrm m
+..\tenrm a
+..\tenrm t
+..\tenrm o
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm A
+..\tenrm v
+..\kern-0.55556
+..\tenrm a
+..\tenrm t
+..\tenrm a
+..\tenrm r
+..\tenrm .
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ... 1\vbox {\noindent \text \par }\showbox 1
+l.19 \pdfadjustspacing=0 \try
+\tenrm AVAta f
+inite
+@ via @@0 b=3690 p=0 d=13616100
+@@1: line 1.0 t=13616100 -> @@0
+(\sevenrm AVA\tenrm ) of
+fi
+on,
+@ via @@1 b=5231 p=0 d=27363361
+@@2: line 2.0 t=40979461 -> @@1
+a
+Vi soft-ffit aAV
+@\kern via @@2 b=* p=0 d=*
+@@3: line 3.3 t=40979461 -> @@2
+ []Tone VAtaion
+@ via @@3 b=* p=0 d=*
+@@4: line 4.3 t=40979461 -> @@3
+Tomato Avatar.
+@\par via @@4 b=* p=-10000 d=*
+@@5: line 5.3- t=40979461 -> @@4
+Underfull \hbox (badness 1688) in paragraph at lines 20--20
+\tenrm (+30) A\tenrm V\tenrm (+30) At\tenrm (+20) a \tenrm (+30) f
+inite
+\hbox(6.94444+0.0)x60.0, glue set 2.56662
+.\tenrm (+30) A
+.\kern-1.11113
+.\tenrm V
+.\kern-1.11113
+.\tenrm (+30) A
+.\kern-0.27779
+.\tenrm (+30) t
+.\tenrm (+20) a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\discretionary replacing 1
+..\tenrm (+30) f
+..\tenrm (+30)
+.|\tenrm (+30) i
+.\tenrm (+20) ^^L (ligature fi)
+.\tenrm (+30) n
+.\tenrm (+30) i
+.\tenrm (+30) t
+.\tenrm (+30) e
+.\glue(\rightskip) 0.0
+Underfull \hbox (badness 2197) in paragraph at lines 20--20
+\tenrm (+30) (\sevenrm (+30) AVA\tenrm (+30) ) of
+\tenrm (+20) fi\tenrm (+30)
+on,
+\hbox(7.5+2.5)x60.0, glue set 2.80283
+.\tenrm (+30) (
+.\sevenrm (+30) A
+.\kern-0.86111
+.\sevenrm (+30) V
+.\kern-0.86111
+.\sevenrm (+30) A
+.\tenrm (+30) )
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (+30) o
+.\discretionary replacing 1
+..\tenrm (+30) f
+..\tenrm (+30)
+.|\tenrm (+20) ^^L (ligature fi)
+.\tenrm (+30) ^^N (ligature ffi)
+.\discretionary
+..\tenrm (+30)
+.\tenrm (+30) o
+.\tenrm (+30) n
+.\tenrm (+30) ,
+.\glue(\rightskip) 0.0
+Overfull \hbox (9.50899pt too wide) in paragraph at lines 20--20
+\tenrm (-20) a\tenrm (-40)
+\tenrm V\tenrm (-40) i soft-f\tenrm (-30) fi\tenrm (-40) t \tenrm (-20) a\tenrm
+ (-40) A\tenrm V
+\hbox(6.94444+0.0)x60.0, glue set - 1.0
+.\tenrm (-20) a
+.\discretionary
+..\tenrm (-40)
+.\tenrm V
+.\tenrm (-40) i
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-40) s
+.\tenrm (-40) o
+.\tenrm (-40) f
+.\tenrm (-40) t
+.\discretionary replacing 2
+..\tenrm (-40) -
+.|\tenrm (-40) f
+.\tenrm (-40) f
+.\tenrm (-40) -
+.\tenrm (-30) ^^L (ligature fi)
+.\tenrm (-40) t
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) a
+.\kern 1.0
+.\tenrm (-40) A
+.\kern-1.11113
+.\tenrm V
+.\kern 0.0
+.\glue(\rightskip) 0.0
+Overfull \hbox (7.9112pt too wide) in paragraph at lines 20--20
+[]\tenrm (-40) Tone \tenrm V\tenrm (-40) At\tenrm (-20) a\tenrm (-40) ion
+\hbox(6.83331+0.0)x60.0, glue set - 1.0
+.\hbox(6.83331+0.0)x11.66669
+..\tenrm V
+..\kern-0.83334
+..\tenrm a
+.\tenrm (-40) T
+.\kern-0.83334
+.\tenrm (-40) o
+.\tenrm (-40) n
+.\tenrm (-40) e
+.\glue 3.0 plus 2.0 minus 2.0
+.\tenrm V
+.\kern-1.11113
+.\tenrm (-40) A
+.\kern-0.27779
+.\tenrm (-40) t
+.\tenrm (-20) a
+.\tenrm (-40) i
+.\tenrm (-40) o
+.\tenrm (-40) n
+.\glue(\rightskip) 0.0
+Overfull \hbox (6.2268pt too wide) in paragraph at lines 20--20
+\tenrm (-40) Tom\tenrm (-20) a\tenrm (-40) to Av\tenrm (-20) a\tenrm (-40) t\te
+nrm (-20) a\tenrm (-40) r.
+\hbox(6.83331+0.0)x60.0, glue set - 1.0
+.\tenrm (-40) T
+.\kern-0.83334
+.\tenrm (-40) o
+.\tenrm (-40) m
+.\tenrm (-20) a
+.\tenrm (-40) t
+.\tenrm (-40) o
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-40) A
+.\tenrm (-40) v
+.\kern-0.55556
+.\tenrm (-20) a
+.\tenrm (-40) t
+.\tenrm (-20) a
+.\tenrm (-40) r
+.\tenrm (-40) .
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 1.0fil
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(54.94444+0.0)x60.0
+.\hbox(6.94444+0.0)x60.0, glue set 2.56662
+..\tenrm (+30) A
+..\kern-1.11113
+..\tenrm V
+..\kern-1.11113
+..\tenrm (+30) A
+..\kern-0.27779
+..\tenrm (+30) t
+..\tenrm (+20) a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary replacing 1
+...\tenrm (+30) f
+...\tenrm (+30)
+..|\tenrm (+30) i
+..\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+30) n
+..\tenrm (+30) i
+..\tenrm (+30) t
+..\tenrm (+30) e
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 4.5
+.\hbox(7.5+2.5)x60.0, glue set 2.80283
+..\tenrm (+30) (
+..\sevenrm (+30) A
+..\kern-0.86111
+..\sevenrm (+30) V
+..\kern-0.86111
+..\sevenrm (+30) A
+..\tenrm (+30) )
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+30) o
+..\discretionary replacing 1
+...\tenrm (+30) f
+...\tenrm (+30)
+..|\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+30) ^^N (ligature ffi)
+..\discretionary
+...\tenrm (+30)
+..\tenrm (+30) o
+..\tenrm (+30) n
+..\tenrm (+30) ,
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 2.55556
+.\hbox(6.94444+0.0)x60.0, glue set - 1.0
+..\tenrm (-20) a
+..\discretionary
+...\tenrm (-40)
+..\tenrm V
+..\tenrm (-40) i
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-40) s
+..\tenrm (-40) o
+..\tenrm (-40) f
+..\tenrm (-40) t
+..\discretionary replacing 2
+...\tenrm (-40) -
+..|\tenrm (-40) f
+..\tenrm (-40) f
+..\tenrm (-40) -
+..\tenrm (-30) ^^L (ligature fi)
+..\tenrm (-40) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) a
+..\kern 1.0
+..\tenrm (-40) A
+..\kern-1.11113
+..\tenrm V
+..\kern 0.0
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.16669
+.\hbox(6.83331+0.0)x60.0, glue set - 1.0
+..\hbox(6.83331+0.0)x11.66669
+...\tenrm V
+...\kern-0.83334
+...\tenrm a
+..\tenrm (-40) T
+..\kern-0.83334
+..\tenrm (-40) o
+..\tenrm (-40) n
+..\tenrm (-40) e
+..\glue 3.0 plus 2.0 minus 2.0
+..\tenrm V
+..\kern-1.11113
+..\tenrm (-40) A
+..\kern-0.27779
+..\tenrm (-40) t
+..\tenrm (-20) a
+..\tenrm (-40) i
+..\tenrm (-40) o
+..\tenrm (-40) n
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.16669
+.\hbox(6.83331+0.0)x60.0, glue set - 1.0
+..\tenrm (-40) T
+..\kern-0.83334
+..\tenrm (-40) o
+..\tenrm (-40) m
+..\tenrm (-20) a
+..\tenrm (-40) t
+..\tenrm (-40) o
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-40) A
+..\tenrm (-40) v
+..\kern-0.55556
+..\tenrm (-20) a
+..\tenrm (-40) t
+..\tenrm (-20) a
+..\tenrm (-40) r
+..\tenrm (-40) .
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ... 1\vbox {\noindent \text \par }\showbox 1
+l.20 \pdfadjustspacing=1 \try
+                              \hsize=45pt \try
+\tenrm AVAta f
+i
+@\discretionary via @@0 b=900 p=50 d=812500
+@@1: line 1.0- t=812500 -> @@0
+nite (\sevenrm AVA\tenrm )
+@ via @@1 b=* p=0 d=*
+@@2: line 2.3 t=812500 -> @@1
+of
+fi
+on, a
+@\discretionary via @@2 b=1137 p=50 d=1295269
+@@3: line 3.0- t=2107769 -> @@2
+Vi
+@ via @@2 b=2 p=0 d=4
+@@4: line 3.2 t=812504 -> @@2
+soft-ffit
+@ via @@3 b=3 p=0 d=9
+@@5: line 4.2 t=2107778 -> @@3
+aAV []Tone
+@ via @@5 b=* p=0 d=*
+@@6: line 5.3 t=2107778 -> @@5
+VAtaion Tomato
+@ via @@6 b=* p=0 d=*
+@@7: line 6.3 t=2107778 -> @@6
+Avatar.
+@\par via @@7 b=0 p=-10000 d=*
+@@8: line 7.2- t=2107778 -> @@7
+Underfull \hbox (badness 348) in paragraph at lines 20--20
+\tenrm (+30) A\tenrm V\tenrm (+30) At\tenrm (+20) a \tenrm (+30) f
+\hbox(6.94444+0.0)x45.0, glue set 1.5158
+.\tenrm (+30) A
+.\kern-1.11113
+.\tenrm V
+.\kern-1.11113
+.\tenrm (+30) A
+.\kern-0.27779
+.\tenrm (+30) t
+.\tenrm (+20) a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\discretionary
+.\tenrm (+30) f
+.\tenrm (+30)
+.\glue(\rightskip) 0.0
+Underfull \hbox (badness 406) in paragraph at lines 20--20
+\tenrm (+30) of
+\tenrm (+20) fi\tenrm (+30)
+on, \tenrm (+20) a\tenrm (+30)
+\hbox(6.94444+1.94444)x45.0, glue set 1.59744
+.\tenrm (+30) o
+.\discretionary replacing 1
+..\tenrm (+30) f
+..\tenrm (+30)
+.|\tenrm (+20) ^^L (ligature fi)
+.\tenrm (+30) ^^N (ligature ffi)
+.\discretionary
+..\tenrm (+30)
+.\tenrm (+30) o
+.\tenrm (+30) n
+.\tenrm (+30) ,
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (+20) a
+.\discretionary
+.\tenrm (+30)
+.\glue(\rightskip) 0.0
+Overfull \hbox (9.0156pt too wide) in paragraph at lines 20--20
+\tenrm (-20) a\tenrm (-40) A\tenrm V []\tenrm (-40) Tone
+\hbox(6.83331+0.0)x45.0, glue set - 1.0
+.\tenrm (-20) a
+.\kern 1.0
+.\tenrm (-40) A
+.\kern-1.11113
+.\tenrm V
+.\kern 0.13887
+.\glue 3.33333 plus 1.66498 minus 1.11221
+.\hbox(6.83331+0.0)x11.66669
+..\tenrm V
+..\kern-0.83334
+..\tenrm a
+.\tenrm (-40) T
+.\kern-0.83334
+.\tenrm (-40) o
+.\tenrm (-40) n
+.\tenrm (-40) e
+.\glue(\rightskip) 0.0
+Overfull \hbox (24.30011pt too wide) in paragraph at lines 20--20
+\tenrm V\tenrm (-40) At\tenrm (-20) a\tenrm (-40) ion Tom\tenrm (-20) a\tenrm (
+-40) to
+\hbox(6.83331+0.0)x45.0, glue set - 1.0
+.\tenrm V
+.\kern-1.11113
+.\tenrm (-40) A
+.\kern-0.27779
+.\tenrm (-40) t
+.\tenrm (-20) a
+.\tenrm (-40) i
+.\tenrm (-40) o
+.\tenrm (-40) n
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-40) T
+.\kern-0.83334
+.\tenrm (-40) o
+.\tenrm (-40) m
+.\tenrm (-20) a
+.\tenrm (-40) t
+.\tenrm (-40) o
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(78.94444+0.0)x45.0
+.\hbox(6.94444+0.0)x45.0, glue set 1.5158
+..\tenrm (+30) A
+..\kern-1.11113
+..\tenrm V
+..\kern-1.11113
+..\tenrm (+30) A
+..\kern-0.27779
+..\tenrm (+30) t
+..\tenrm (+20) a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary
+..\tenrm (+30) f
+..\tenrm (+30)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 4.5
+.\hbox(7.5+2.5)x45.0, glue set 0.15326
+..\tenrm (-40) i
+..\tenrm (-40) n
+..\tenrm (-40) i
+..\tenrm (-40) t
+..\tenrm (-40) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-40) (
+..\sevenrm (-40) A
+..\kern-0.86111
+..\sevenrm (-40) V
+..\kern-0.86111
+..\sevenrm (-40) A
+..\tenrm (-40) )
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 2.55556
+.\hbox(6.94444+1.94444)x45.0, glue set 1.59744
+..\tenrm (+30) o
+..\discretionary replacing 1
+...\tenrm (+30) f
+...\tenrm (+30)
+..|\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+30) ^^N (ligature ffi)
+..\discretionary
+...\tenrm (+30)
+..\tenrm (+30) o
+..\tenrm (+30) n
+..\tenrm (+30) ,
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) a
+..\discretionary
+..\tenrm (+30)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x45.0, glue set 0.00694
+..\tenrm V
+..\tenrm (-10) i
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-10) s
+..\tenrm (-10) o
+..\tenrm (-10) f
+..\tenrm (-10) t
+..\discretionary replacing 2
+...\tenrm (-10) -
+..|\tenrm (-10) f
+..\tenrm (-10) f
+..\tenrm (-10) -
+..\tenrm (-10) ^^L (ligature fi)
+..\tenrm (-10) t
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.16669
+.\hbox(6.83331+0.0)x45.0, glue set - 1.0
+..\tenrm (-20) a
+..\kern 1.0
+..\tenrm (-40) A
+..\kern-1.11113
+..\tenrm V
+..\kern 0.13887
+..\glue 3.33333 plus 1.66498 minus 1.11221
+..\hbox(6.83331+0.0)x11.66669
+...\tenrm V
+...\kern-0.83334
+...\tenrm a
+..\tenrm (-40) T
+..\kern-0.83334
+..\tenrm (-40) o
+..\tenrm (-40) n
+..\tenrm (-40) e
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.16669
+.\hbox(6.83331+0.0)x45.0, glue set - 1.0
+..\tenrm V
+..\kern-1.11113
+..\tenrm (-40) A
+..\kern-0.27779
+..\tenrm (-40) t
+..\tenrm (-20) a
+..\tenrm (-40) i
+..\tenrm (-40) o
+..\tenrm (-40) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-40) T
+..\kern-0.83334
+..\tenrm (-40) o
+..\tenrm (-40) m
+..\tenrm (-20) a
+..\tenrm (-40) t
+..\tenrm (-40) o
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.16669
+.\hbox(6.83331+0.0)x45.0, glue set 12.19435fil
+..\tenrm A
+..\tenrm v
+..\kern-0.55556
+..\tenrm a
+..\tenrm t
+..\tenrm a
+..\tenrm r
+..\tenrm .
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ... 1\vbox {\noindent \text \par }\showbox 1
+l.20 \pdfadjustspacing=1 \try \hsize=45pt \try
+\tenrm AVAta f
+i
+@\discretionary via @@0 b=376 p=50 d=143876
+@@1: line 1.0- t=143876 -> @@0
+nite (\sevenrm AVA\tenrm )
+@ via @@1 b=1 p=0 d=1
+@@2: line 2.2 t=143877 -> @@1
+of
+fi
+on, a
+@\discretionary via @@2 b=417 p=50 d=176389
+@@3: line 3.0- t=320266 -> @@2
+Vi
+@ via @@2 b=0 p=0 d=0
+@@4: line 3.2 t=143877 -> @@2
+soft-ffit
+@ via @@3 b=0 p=0 d=0
+@@5: line 4.2 t=320266 -> @@3
+aAV []Tone
+@ via @@5 b=* p=0 d=*
+@@6: line 5.3 t=320266 -> @@5
+VAtaion Tomato
+@ via @@6 b=* p=0 d=*
+@@7: line 6.3 t=320266 -> @@6
+Avatar.
+@\par via @@7 b=0 p=-10000 d=*
+@@8: line 7.2- t=320266 -> @@7
+Underfull \hbox (badness 348) in paragraph at lines 21--21
+\tenrm (+30) A\tenrm V\tenrm (+30) At\tenrm (+20) a \tenrm (+30) f
+\hbox(6.94444+0.0)x45.0, glue set 1.5158
+.\tenrm (+30) A
+.\kern-1.11113
+.\tenrm V
+.\kern-1.11113
+.\tenrm (+30) A
+.\kern-0.27779
+.\tenrm (+30) t
+.\tenrm (+20) a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\discretionary
+.\tenrm (+30) f
+.\tenrm (+30)
+.\glue(\rightskip) 0.0
+Underfull \hbox (badness 406) in paragraph at lines 21--21
+\tenrm (+30) of
+\tenrm (+20) fi\tenrm (+30)
+on, \tenrm (+20) a\tenrm (+30)
+\hbox(6.94444+1.94444)x45.0, glue set 1.59744
+.\tenrm (+30) o
+.\discretionary replacing 1
+..\tenrm (+30) f
+..\tenrm (+30)
+.|\tenrm (+20) ^^L (ligature fi)
+.\tenrm (+30) ^^N (ligature ffi)
+.\discretionary
+..\tenrm (+30)
+.\tenrm (+30) o
+.\tenrm (+30) n
+.\tenrm (+30) ,
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (+20) a
+.\discretionary
+.\tenrm (+30)
+.\glue(\rightskip) 0.0
+Overfull \hbox (9.0156pt too wide) in paragraph at lines 21--21
+\tenrm (-20) a\tenrm (-40) A\tenrm V []\tenrm (-40) Tone
+\hbox(6.83331+0.0)x45.0, glue set - 1.0
+.\tenrm (-20) a
+.\kern 1.0
+.\tenrm (-40) A
+.\kern-1.11113
+.\tenrm V
+.\kern 0.13887
+.\glue 3.33333 plus 1.66498 minus 1.11221
+.\hbox(6.83331+0.0)x11.66669
+..\tenrm V
+..\kern-0.83334
+..\tenrm a
+.\tenrm (-40) T
+.\kern-0.83334
+.\tenrm (-40) o
+.\tenrm (-40) n
+.\tenrm (-40) e
+.\glue(\rightskip) 0.0
+Overfull \hbox (24.30011pt too wide) in paragraph at lines 21--21
+\tenrm V\tenrm (-40) At\tenrm (-20) a\tenrm (-40) ion Tom\tenrm (-20) a\tenrm (
+-40) to
+\hbox(6.83331+0.0)x45.0, glue set - 1.0
+.\tenrm V
+.\kern-1.11113
+.\tenrm (-40) A
+.\kern-0.27779
+.\tenrm (-40) t
+.\tenrm (-20) a
+.\tenrm (-40) i
+.\tenrm (-40) o
+.\tenrm (-40) n
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-40) T
+.\kern-0.83334
+.\tenrm (-40) o
+.\tenrm (-40) m
+.\tenrm (-20) a
+.\tenrm (-40) t
+.\tenrm (-40) o
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(78.94444+0.0)x45.0
+.\hbox(6.94444+0.0)x45.0, glue set 1.5158
+..\tenrm (+30) A
+..\kern-1.11113
+..\tenrm V
+..\kern-1.11113
+..\tenrm (+30) A
+..\kern-0.27779
+..\tenrm (+30) t
+..\tenrm (+20) a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary
+..\tenrm (+30) f
+..\tenrm (+30)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 4.5
+.\hbox(7.5+2.5)x45.0, glue set 0.15326
+..\tenrm (-40) i
+..\tenrm (-40) n
+..\tenrm (-40) i
+..\tenrm (-40) t
+..\tenrm (-40) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-40) (
+..\sevenrm (-40) A
+..\kern-0.86111
+..\sevenrm (-40) V
+..\kern-0.86111
+..\sevenrm (-40) A
+..\tenrm (-40) )
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 2.55556
+.\hbox(6.94444+1.94444)x45.0, glue set 1.59744
+..\tenrm (+30) o
+..\discretionary replacing 1
+...\tenrm (+30) f
+...\tenrm (+30)
+..|\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+30) ^^N (ligature ffi)
+..\discretionary
+...\tenrm (+30)
+..\tenrm (+30) o
+..\tenrm (+30) n
+..\tenrm (+30) ,
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) a
+..\discretionary
+..\tenrm (+30)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x45.0, glue set 0.00694
+..\tenrm V
+..\tenrm (-10) i
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-10) s
+..\tenrm (-10) o
+..\tenrm (-10) f
+..\tenrm (-10) t
+..\discretionary replacing 2
+...\tenrm (-10) -
+..|\tenrm (-10) f
+..\tenrm (-10) f
+..\tenrm (-10) -
+..\tenrm (-10) ^^L (ligature fi)
+..\tenrm (-10) t
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.16669
+.\hbox(6.83331+0.0)x45.0, glue set - 1.0
+..\tenrm (-20) a
+..\kern 1.0
+..\tenrm (-40) A
+..\kern-1.11113
+..\tenrm V
+..\kern 0.13887
+..\glue 3.33333 plus 1.66498 minus 1.11221
+..\hbox(6.83331+0.0)x11.66669
+...\tenrm V
+...\kern-0.83334
+...\tenrm a
+..\tenrm (-40) T
+..\kern-0.83334
+..\tenrm (-40) o
+..\tenrm (-40) n
+..\tenrm (-40) e
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.16669
+.\hbox(6.83331+0.0)x45.0, glue set - 1.0
+..\tenrm V
+..\kern-1.11113
+..\tenrm (-40) A
+..\kern-0.27779
+..\tenrm (-40) t
+..\tenrm (-20) a
+..\tenrm (-40) i
+..\tenrm (-40) o
+..\tenrm (-40) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-40) T
+..\kern-0.83334
+..\tenrm (-40) o
+..\tenrm (-40) m
+..\tenrm (-20) a
+..\tenrm (-40) t
+..\tenrm (-40) o
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.16669
+.\hbox(6.83331+0.0)x45.0, glue set 12.19435fil
+..\tenrm A
+..\tenrm v
+..\kern-0.55556
+..\tenrm a
+..\tenrm t
+..\tenrm a
+..\tenrm r
+..\tenrm .
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ... 1\vbox {\noindent \text \par }\showbox 1
+l.21 \pdfadjustspacing=2 \try
+                              \hsize=60pt \try \hsize=100pt \try
+\tenrm AVAta f
+inite
+@ via @@0 b=1762 p=0 d=3104644
+@@1: line 1.0 t=3104644 -> @@0
+(\sevenrm AVA\tenrm ) of
+fi
+on,
+@ via @@1 b=2269 p=0 d=5148361
+@@2: line 2.0 t=8253005 -> @@1
+a
+Vi soft-ffit aAV
+@\kern via @@2 b=* p=0 d=*
+@@3: line 3.3 t=8253005 -> @@2
+ []Tone VAtaion
+@ via @@3 b=* p=0 d=*
+@@4: line 4.3 t=8253005 -> @@3
+Tomato Avatar.
+@\par via @@4 b=* p=-10000 d=*
+@@5: line 5.3- t=8253005 -> @@4
+Underfull \hbox (badness 1688) in paragraph at lines 21--21
+\tenrm (+30) A\tenrm V\tenrm (+30) At\tenrm (+20) a \tenrm (+30) f
+inite
+\hbox(6.94444+0.0)x60.0, glue set 2.56662
+.\tenrm (+30) A
+.\kern-1.11113
+.\tenrm V
+.\kern-1.11113
+.\tenrm (+30) A
+.\kern-0.27779
+.\tenrm (+30) t
+.\tenrm (+20) a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\discretionary replacing 1
+..\tenrm (+30) f
+..\tenrm (+30)
+.|\tenrm (+30) i
+.\tenrm (+20) ^^L (ligature fi)
+.\tenrm (+30) n
+.\tenrm (+30) i
+.\tenrm (+30) t
+.\tenrm (+30) e
+.\glue(\rightskip) 0.0
+Underfull \hbox (badness 2197) in paragraph at lines 21--21
+\tenrm (+30) (\sevenrm (+30) AVA\tenrm (+30) ) of
+\tenrm (+20) fi\tenrm (+30)
+on,
+\hbox(7.5+2.5)x60.0, glue set 2.80283
+.\tenrm (+30) (
+.\sevenrm (+30) A
+.\kern-0.86111
+.\sevenrm (+30) V
+.\kern-0.86111
+.\sevenrm (+30) A
+.\tenrm (+30) )
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (+30) o
+.\discretionary replacing 1
+..\tenrm (+30) f
+..\tenrm (+30)
+.|\tenrm (+20) ^^L (ligature fi)
+.\tenrm (+30) ^^N (ligature ffi)
+.\discretionary
+..\tenrm (+30)
+.\tenrm (+30) o
+.\tenrm (+30) n
+.\tenrm (+30) ,
+.\glue(\rightskip) 0.0
+Overfull \hbox (9.50899pt too wide) in paragraph at lines 21--21
+\tenrm (-20) a\tenrm (-40)
+\tenrm V\tenrm (-40) i soft-f\tenrm (-30) fi\tenrm (-40) t \tenrm (-20) a\tenrm
+ (-40) A\tenrm V
+\hbox(6.94444+0.0)x60.0, glue set - 1.0
+.\tenrm (-20) a
+.\discretionary
+..\tenrm (-40)
+.\tenrm V
+.\tenrm (-40) i
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-40) s
+.\tenrm (-40) o
+.\tenrm (-40) f
+.\tenrm (-40) t
+.\discretionary replacing 2
+..\tenrm (-40) -
+.|\tenrm (-40) f
+.\tenrm (-40) f
+.\tenrm (-40) -
+.\tenrm (-30) ^^L (ligature fi)
+.\tenrm (-40) t
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) a
+.\kern 1.0
+.\tenrm (-40) A
+.\kern-1.11113
+.\tenrm V
+.\kern 0.0
+.\glue(\rightskip) 0.0
+Overfull \hbox (7.9112pt too wide) in paragraph at lines 21--21
+[]\tenrm (-40) Tone \tenrm V\tenrm (-40) At\tenrm (-20) a\tenrm (-40) ion
+\hbox(6.83331+0.0)x60.0, glue set - 1.0
+.\hbox(6.83331+0.0)x11.66669
+..\tenrm V
+..\kern-0.83334
+..\tenrm a
+.\tenrm (-40) T
+.\kern-0.83334
+.\tenrm (-40) o
+.\tenrm (-40) n
+.\tenrm (-40) e
+.\glue 3.0 plus 2.0 minus 2.0
+.\tenrm V
+.\kern-1.11113
+.\tenrm (-40) A
+.\kern-0.27779
+.\tenrm (-40) t
+.\tenrm (-20) a
+.\tenrm (-40) i
+.\tenrm (-40) o
+.\tenrm (-40) n
+.\glue(\rightskip) 0.0
+Overfull \hbox (6.2268pt too wide) in paragraph at lines 21--21
+\tenrm (-40) Tom\tenrm (-20) a\tenrm (-40) to Av\tenrm (-20) a\tenrm (-40) t\te
+nrm (-20) a\tenrm (-40) r.
+\hbox(6.83331+0.0)x60.0, glue set - 1.0
+.\tenrm (-40) T
+.\kern-0.83334
+.\tenrm (-40) o
+.\tenrm (-40) m
+.\tenrm (-20) a
+.\tenrm (-40) t
+.\tenrm (-40) o
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-40) A
+.\tenrm (-40) v
+.\kern-0.55556
+.\tenrm (-20) a
+.\tenrm (-40) t
+.\tenrm (-20) a
+.\tenrm (-40) r
+.\tenrm (-40) .
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 1.0fil
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(54.94444+0.0)x60.0
+.\hbox(6.94444+0.0)x60.0, glue set 2.56662
+..\tenrm (+30) A
+..\kern-1.11113
+..\tenrm V
+..\kern-1.11113
+..\tenrm (+30) A
+..\kern-0.27779
+..\tenrm (+30) t
+..\tenrm (+20) a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary replacing 1
+...\tenrm (+30) f
+...\tenrm (+30)
+..|\tenrm (+30) i
+..\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+30) n
+..\tenrm (+30) i
+..\tenrm (+30) t
+..\tenrm (+30) e
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 4.5
+.\hbox(7.5+2.5)x60.0, glue set 2.80283
+..\tenrm (+30) (
+..\sevenrm (+30) A
+..\kern-0.86111
+..\sevenrm (+30) V
+..\kern-0.86111
+..\sevenrm (+30) A
+..\tenrm (+30) )
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+30) o
+..\discretionary replacing 1
+...\tenrm (+30) f
+...\tenrm (+30)
+..|\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+30) ^^N (ligature ffi)
+..\discretionary
+...\tenrm (+30)
+..\tenrm (+30) o
+..\tenrm (+30) n
+..\tenrm (+30) ,
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 2.55556
+.\hbox(6.94444+0.0)x60.0, glue set - 1.0
+..\tenrm (-20) a
+..\discretionary
+...\tenrm (-40)
+..\tenrm V
+..\tenrm (-40) i
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-40) s
+..\tenrm (-40) o
+..\tenrm (-40) f
+..\tenrm (-40) t
+..\discretionary replacing 2
+...\tenrm (-40) -
+..|\tenrm (-40) f
+..\tenrm (-40) f
+..\tenrm (-40) -
+..\tenrm (-30) ^^L (ligature fi)
+..\tenrm (-40) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) a
+..\kern 1.0
+..\tenrm (-40) A
+..\kern-1.11113
+..\tenrm V
+..\kern 0.0
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.16669
+.\hbox(6.83331+0.0)x60.0, glue set - 1.0
+..\hbox(6.83331+0.0)x11.66669
+...\tenrm V
+...\kern-0.83334
+...\tenrm a
+..\tenrm (-40) T
+..\kern-0.83334
+..\tenrm (-40) o
+..\tenrm (-40) n
+..\tenrm (-40) e
+..\glue 3.0 plus 2.0 minus 2.0
+..\tenrm V
+..\kern-1.11113
+..\tenrm (-40) A
+..\kern-0.27779
+..\tenrm (-40) t
+..\tenrm (-20) a
+..\tenrm (-40) i
+..\tenrm (-40) o
+..\tenrm (-40) n
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.16669
+.\hbox(6.83331+0.0)x60.0, glue set - 1.0
+..\tenrm (-40) T
+..\kern-0.83334
+..\tenrm (-40) o
+..\tenrm (-40) m
+..\tenrm (-20) a
+..\tenrm (-40) t
+..\tenrm (-40) o
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-40) A
+..\tenrm (-40) v
+..\kern-0.55556
+..\tenrm (-20) a
+..\tenrm (-40) t
+..\tenrm (-20) a
+..\tenrm (-40) r
+..\tenrm (-40) .
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ... 1\vbox {\noindent \text \par }\showbox 1
+l.21 \pdfadjustspacing=2 \try \hsize=60pt \try
+                                               \hsize=100pt \try
+\tenrm AVAta f
+inite (\sevenrm AVA\tenrm ) of
+fi
+@\discretionary via @@0 b=0 p=50 d=2500
+@@1: line 1.2- t=2500 -> @@0
+@\discretionary via @@0 b=4 p=50 d=2516
+@@2: line 1.2- t=2516 -> @@0
+on, a
+Vi soft-ffit aAV
+@\kern via @@1 b=11 p=0 d=121
+@\kern via @@2 b=417 p=0 d=173889
+@@3: line 2.2 t=2621 -> @@1
+ []Tone VAtaion Tomato
+@ via @@3 b=* p=0 d=*
+@@4: line 3.3 t=2621 -> @@3
+Avatar.
+@\par via @@4 b=0 p=-10000 d=*
+@@5: line 4.2- t=2621 -> @@4
+Overfull \hbox (2.46681pt too wide) in paragraph at lines 21--21
+[]\tenrm (-40) Tone \tenrm V\tenrm (-40) At\tenrm (-20) a\tenrm (-40) ion Tom\t
+enrm (-20) a\tenrm (-40) to
+\hbox(6.83331+0.0)x100.0, glue set - 1.0
+.\hbox(6.83331+0.0)x11.66669
+..\tenrm V
+..\kern-0.83334
+..\tenrm a
+.\tenrm (-40) T
+.\kern-0.83334
+.\tenrm (-40) o
+.\tenrm (-40) n
+.\tenrm (-40) e
+.\glue 3.0 plus 2.0 minus 2.0
+.\tenrm V
+.\kern-1.11113
+.\tenrm (-40) A
+.\kern-0.27779
+.\tenrm (-40) t
+.\tenrm (-20) a
+.\tenrm (-40) i
+.\tenrm (-40) o
+.\tenrm (-40) n
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-40) T
+.\kern-0.83334
+.\tenrm (-40) o
+.\tenrm (-40) m
+.\tenrm (-20) a
+.\tenrm (-40) t
+.\tenrm (-40) o
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(43.5+0.0)x100.0
+.\hbox(7.5+2.5)x100.0, glue set - 0.01195
+..\tenrm (+10) A
+..\kern-1.11113
+..\tenrm V
+..\kern-1.11113
+..\tenrm (+10) A
+..\kern-0.27779
+..\tenrm (+10) t
+..\tenrm (+10) a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\discretionary replacing 1
+...\tenrm (+10) f
+...\tenrm (+10)
+..|\tenrm (+10) i
+..\tenrm (+10) ^^L (ligature fi)
+..\tenrm (+10) n
+..\tenrm (+10) i
+..\tenrm (+10) t
+..\tenrm (+10) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+10) (
+..\sevenrm (+10) A
+..\kern-0.86111
+..\sevenrm (+10) V
+..\kern-0.86111
+..\sevenrm (+10) A
+..\tenrm (+10) )
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+10) o
+..\discretionary
+..\tenrm (+10) f
+..\tenrm (+10)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 2.55556
+.\hbox(6.94444+1.94444)x100.0, glue set 0.46129
+..\tenrm (+20) ^^L (ligature fi)
+..\discretionary
+...\tenrm (+30)
+..\tenrm (+30) o
+..\tenrm (+30) n
+..\tenrm (+30) ,
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) a
+..\discretionary
+...\tenrm (+30)
+..\tenrm V
+..\tenrm (+30) i
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+30) s
+..\tenrm (+30) o
+..\tenrm (+30) f
+..\tenrm (+30) t
+..\discretionary replacing 2
+...\tenrm (+30) -
+..|\tenrm (+30) f
+..\tenrm (+30) f
+..\tenrm (+30) -
+..\tenrm (+20) ^^L (ligature fi)
+..\tenrm (+30) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) a
+..\kern 1.0
+..\tenrm (+30) A
+..\kern-1.11113
+..\tenrm V
+..\kern 0.0
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.22224
+.\hbox(6.83331+0.0)x100.0, glue set - 1.0
+..\hbox(6.83331+0.0)x11.66669
+...\tenrm V
+...\kern-0.83334
+...\tenrm a
+..\tenrm (-40) T
+..\kern-0.83334
+..\tenrm (-40) o
+..\tenrm (-40) n
+..\tenrm (-40) e
+..\glue 3.0 plus 2.0 minus 2.0
+..\tenrm V
+..\kern-1.11113
+..\tenrm (-40) A
+..\kern-0.27779
+..\tenrm (-40) t
+..\tenrm (-20) a
+..\tenrm (-40) i
+..\tenrm (-40) o
+..\tenrm (-40) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-40) T
+..\kern-0.83334
+..\tenrm (-40) o
+..\tenrm (-40) m
+..\tenrm (-20) a
+..\tenrm (-40) t
+..\tenrm (-40) o
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.16669
+.\hbox(6.83331+0.0)x100.0, glue set 67.19435fil
+..\tenrm A
+..\tenrm v
+..\kern-0.55556
+..\tenrm a
+..\tenrm t
+..\tenrm a
+..\tenrm r
+..\tenrm .
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ... 1\vbox {\noindent \text \par }\showbox 1
+l.21 ...=2 \try \hsize=60pt \try \hsize=100pt \try
+> \box1=
+\vbox(6.83331+0.0)x21.94449
+.\hbox(6.83331+0.0)x21.94449
+..\tenrm n
+..\tenrm n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm A
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+! OK.
+\line ...\hsize =#1\noindent nn A\par }\showbox 1
+l.25 ...box2\hbox{nn A}\dimen2=\wd2 \line{\dimen2}
+> \box1=
+\vbox(6.83331+0.0)x21.9445
+.\hbox(6.83331+0.0)x21.9445
+..\tenrm n
+..\tenrm n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm A
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+! OK.
+\line ...\hsize =#1\noindent nn A\par }\showbox 1
+l.26 \advance\dimen2 by 1sp \line{\dimen2}
+                                           \advance\dimen2 by-2sp \line{\dim...
+> \box1=
+\vbox(6.83331+0.0)x21.94447
+.\hbox(6.83331+0.0)x21.94447
+..\tenrm n
+..\tenrm n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm A
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+! OK.
+\line ...\hsize =#1\noindent nn A\par }\showbox 1
+l.26 ...en2} \advance\dimen2 by-2sp \line{\dimen2}
+> \box1=
+\vbox(6.83331+0.0)x22.24448
+.\hbox(6.83331+0.0)x22.24448, glue set - 0.06502
+..\tenrm (+20) n
+..\tenrm (+20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) A
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+! OK.
+\line ...\hsize =#1\noindent nn A\par }\showbox 1
+l.27 \advance\dimen2 by .3pt \line{\dimen2}
+                                            \advance\dimen2 by 1pt \line{\di...
+> \box1=
+\vbox(6.83331+0.0)x23.24448
+.\hbox(6.83331+0.0)x23.24448, glue set 0.44499
+..\tenrm (+30) n
+..\tenrm (+30) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+30) A
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+! OK.
+\line ...\hsize =#1\noindent nn A\par }\showbox 1
+l.27 ...en2} \advance\dimen2 by 1pt \line{\dimen2}
+> \box1=
+\vbox(6.83331+0.0)x21.24448
+.\hbox(6.83331+0.0)x21.24448, glue set 0.02667
+..\tenrm (-40) n
+..\tenrm (-40) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-40) A
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+! OK.
+\line ...\hsize =#1\noindent nn A\par }\showbox 1
+l.28 \advance\dimen2 by-2pt \line{\dimen2}
+                                           \advance\dimen2 by-2pt \line{\dim...
+Overfull \hbox (0.84444pt too wide) in paragraph at lines 28--28
+\tenrm (-40) nn A
+\hbox(6.83331+0.0)x19.24448, glue set - 1.0
+.\tenrm (-40) n
+.\tenrm (-40) n
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-40) A
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(6.83331+0.0)x19.24448
+.\hbox(6.83331+0.0)x19.24448, glue set - 1.0
+..\tenrm (-40) n
+..\tenrm (-40) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-40) A
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+! OK.
+\line ...\hsize =#1\noindent nn A\par }\showbox 1
+l.28 ...en2} \advance\dimen2 by-2pt \line{\dimen2}
+> \box1=
+\vbox(6.83331+0.0)x100.0
+.\hbox(6.83331+0.0)x100.0, glue set 78.05551fil
+..\tenrm n
+..\tenrm n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm A
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\line ...\hsize =#1\noindent nn A\par }\showbox 1
+l.29 {\parfillskip=0pt plus1fil \line{100pt}
+                                            }{\parfillskip=0pt plus-1fil \li...
+> \box1=
+\vbox(6.83331+0.0)x100.0
+.\hbox(6.83331+0.0)x100.0, glue set -78.05551fil
+..\tenrm n
+..\tenrm n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm A
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus -1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\line ...\hsize =#1\noindent nn A\par }\showbox 1
+l.29 ...}}{\parfillskip=0pt plus-1fil \line{100pt}
+                                                  }
+Underfull \hbox (badness 905) in paragraph at lines 32--32
+\tenrm (+30) nono nn
+\hbox(4.30554+0.0)x40.0, glue set 2.08662
+.\tenrm (+30) n
+.\tenrm (+30) o
+.\tenrm (+30) n
+.\tenrm (+30) o
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (+30) n
+.\tenrm (+30) n
+.\glue(\rightskip) 0.0
+Underfull \hbox (badness 10000) in paragraph at lines 32--32
+\tenrm (+30) n
+\hbox(4.30554+0.0)x40.0
+.\tenrm (+30) n
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+> \box3=
+\hbox(6.83331+0.0)x19.61115
+.\tenrm (+30) n
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+.\tenrm A
+.\kern-1.11113
+.\tenrm V
+! OK.
+l.33 \setbox3\hbox{\unhcopy2 AV}\showbox3
+                                          \showthe\wd3
+> 19.61115pt.
+l.33 ...3\hbox{\unhcopy2 AV}\showbox3 \showthe\wd3
+Overfull \hbox (1.79898pt too wide) in paragraph at lines 34--34
+\tenrm (+30) n\tenrm V\tenrm (-40) A nono
+\hbox(6.83331+0.0)x40.0, glue set - 1.0
+.\tenrm (+30) n
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+.\tenrm V
+.\kern-1.11113
+.\tenrm (-40) A
+.\glue 3.33333 plus 1.66498 minus 1.11221
+.\tenrm (-40) n
+.\tenrm (-40) o
+.\tenrm (-40) n
+.\tenrm (-40) o
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(6.83331+0.0)x40.0
+.\hbox(6.83331+0.0)x40.0, glue set - 1.0
+..\tenrm (+30) n
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+..\tenrm V
+..\kern-1.11113
+..\tenrm (-40) A
+..\glue 3.33333 plus 1.66498 minus 1.11221
+..\tenrm (-40) n
+..\tenrm (-40) o
+..\tenrm (-40) n
+..\tenrm (-40) o
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+! OK.
+l.34 ...ox{\noindent\unhbox2 VA nono\par}\showbox1
+! pdfTeX error (\pdfcopyfont): cannot copy an expanded font.
+<recently read> \tenrm
+l.36 \pdfcopyfont\onlywide\tenrm
+                                 \pdffontexpand\onlywide 20 0 5 autoexpand
+No pages of output.
+MD5 of the DVI file: none

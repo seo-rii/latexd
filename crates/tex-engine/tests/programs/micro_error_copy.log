@@ -1,0 +1,21 @@
+(./micro_error_copy.tex
+Underfull \hbox (badness 5832) in paragraph at lines 7--7
+\tenrm (+20) a a
+\hbox(4.30554+0.0)x20.0, glue set 3.88
+.\tenrm (+20) a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (+20) a
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(0.0+0.0)x0.0
+! OK.
+l.8 \showbox1
+              \pdfcopyfont\cp\tenrm \show\cp \letterspacefont\ls\tenrm 100 \...
+! pdfTeX error (\pdfcopyfont): cannot copy an expanded font.
+<recently read> \tenrm
+l.8 \showbox1 \pdfcopyfont\cp\tenrm
+                                    \show\cp \letterspacefont\ls\tenrm 100 \...
+No pages of output.
+MD5 of the DVI file: none

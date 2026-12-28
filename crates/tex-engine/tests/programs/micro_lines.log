@@ -1,0 +1,970 @@
+(./micro_lines.tex
+> -1000.0pt.
+l.12 \showthe\pdfeachlineheight
+                                \showthe\pdfeachlinedepth \showthe\pdffirstl...
+> -1000.0pt.
+l.12 ...dfeachlineheight \showthe\pdfeachlinedepth
+                                                   \showthe\pdffirstlineheight
+> -1000.0pt.
+l.12 ...feachlinedepth \showthe\pdffirstlineheight
+> -1000.0pt.
+l.13 \showthe\pdflastlinedepth
+                               \showthe\pdfignoreddimen
+> -1000.0pt.
+l.13 ...\pdflastlinedepth \showthe\pdfignoreddimen
+! Improper \prevdepth.
+<write> \the \prevdepth
+...
+l.21 \try
+          \pdfeachlineheight=8.5pt \try \pdfeachlinedepth=3pt \try
+You can refer to \spacefactor only in horizontal mode;
+you can refer to \prevdepth only in vertical mode; and
+neither of these is meaningful inside \write. So
+I'm forgetting what you said and using zero instead.
+0
+> \box1=
+\vbox(81.49997+0.0)x60.0
+.\hbox(9.0+4.0)x60.0, glue set 42.93332fil
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\rule(9.0+4.0)x0.4
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.69446
+.\hbox(4.30554+1.94444)x60.0, glue set 46.66664fil
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\insert100, natural size 6.24998; split(0.0,0.0); float cost 0
+..\hbox(4.30554+1.94444)x5.00002
+...\tenrm g
+.\glue(\baselineskip) 5.75002
+.\hbox(4.30554+0.0)x60.0, glue set 54.99998fil
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\glue(\parskip) 0.0
+.\glue(\baselineskip) 3.0
+.\hbox(9.0+4.0)x60.0, glue set 42.93332fil
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\rule(9.0+4.0)x0.4
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.69446
+.\hbox(4.30554+1.94444)x60.0, glue set 46.66664fil
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\insert100, natural size 6.24998; split(0.0,0.0); float cost 0
+..\hbox(4.30554+1.94444)x5.00002
+...\tenrm g
+.\glue(\baselineskip) 5.75002
+.\hbox(4.30554+0.0)x60.0, glue set 54.99998fil
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ... {\the \prevdepth }\text \par }\showbox 1
+                                                  \setbox 1\vbox {\noindent ...
+l.21 \try
+          \pdfeachlineheight=8.5pt \try \pdfeachlinedepth=3pt \try
+line: 4.30554pt+1.94444pt
+line: 4.30554pt+0.0pt
+! Improper \prevdepth.
+<write> \the \prevdepth
+...
+l.21 \try \pdfeachlineheight=8.5pt \try
+                                        \pdfeachlinedepth=3pt \try
+You can refer to \spacefactor only in horizontal mode;
+you can refer to \prevdepth only in vertical mode; and
+neither of these is meaningful inside \write. So
+I'm forgetting what you said and using zero instead.
+0
+> \box1=
+\vbox(83.99997+0.0)x60.0
+.\hbox(8.5+4.0)x60.0, glue set 42.93332fil
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\rule(9.0+4.0)x0.4
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 1.0
+.\hbox(8.5+1.94444)x60.0, glue set 46.66664fil
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\insert100, natural size 6.24998; split(0.0,0.0); float cost 0
+..\hbox(4.30554+1.94444)x5.00002
+...\tenrm g
+.\glue(\baselineskip) 1.55556
+.\hbox(8.5+0.0)x60.0, glue set 54.99998fil
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\glue(\parskip) 0.0
+.\glue(\baselineskip) 3.5
+.\hbox(8.5+4.0)x60.0, glue set 42.93332fil
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\rule(9.0+4.0)x0.4
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 1.0
+.\hbox(8.5+1.94444)x60.0, glue set 46.66664fil
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\insert100, natural size 6.24998; split(0.0,0.0); float cost 0
+..\hbox(4.30554+1.94444)x5.00002
+...\tenrm g
+.\glue(\baselineskip) 1.55556
+.\hbox(8.5+0.0)x60.0, glue set 54.99998fil
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ... {\the \prevdepth }\text \par }\showbox 1
+                                                  \setbox 1\vbox {\noindent ...
+l.21 \try \pdfeachlineheight=8.5pt \try
+                                        \pdfeachlinedepth=3pt \try
+line: 4.30554pt+1.94444pt
+line: 8.5pt+0.0pt
+! Improper \prevdepth.
+<write> \the \prevdepth
+...
+l.21 ...ight=8.5pt \try \pdfeachlinedepth=3pt \try
+You can refer to \spacefactor only in horizontal mode;
+you can refer to \prevdepth only in vertical mode; and
+neither of these is meaningful inside \write. So
+I'm forgetting what you said and using zero instead.
+0
+> \box1=
+\vbox(83.99997+0.0)x60.0
+.\hbox(8.5+3.0)x60.0, glue set 42.93332fil
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\rule(9.0+4.0)x0.4
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 0.5
+.\hbox(8.5+3.0)x60.0, glue set 46.66664fil
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\insert100, natural size 6.24998; split(0.0,0.0); float cost 0
+..\hbox(4.30554+1.94444)x5.00002
+...\tenrm g
+.\glue(\baselineskip) 0.5
+.\hbox(8.5+3.0)x60.0, glue set 54.99998fil
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\glue(\parskip) 0.0
+.\glue(\baselineskip) 0.5
+.\hbox(8.5+3.0)x60.0, glue set 42.93332fil
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\rule(9.0+4.0)x0.4
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 0.5
+.\hbox(8.5+3.0)x60.0, glue set 46.66664fil
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\insert100, natural size 6.24998; split(0.0,0.0); float cost 0
+..\hbox(4.30554+1.94444)x5.00002
+...\tenrm g
+.\glue(\baselineskip) 0.5
+.\hbox(8.5+3.0)x60.0, glue set 54.99998fil
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ... {\the \prevdepth }\text \par }\showbox 1
+                                                  \setbox 1\vbox {\noindent ...
+l.21 ...ight=8.5pt \try \pdfeachlinedepth=3pt \try
+line: 4.30554pt+1.94444pt
+line: 8.5pt+3.0pt
+! Improper \prevdepth.
+<write> \the \prevdepth
+...
+l.22 \pdffirstlineheight=20pt \try
+                                   \pdflastlinedepth=0pt \try
+You can refer to \spacefactor only in horizontal mode;
+you can refer to \prevdepth only in vertical mode; and
+neither of these is meaningful inside \write. So
+I'm forgetting what you said and using zero instead.
+0
+> \box1=
+\vbox(107.49997+0.0)x60.0
+.\hbox(20.0+3.0)x60.0, glue set 42.93332fil
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\rule(9.0+4.0)x0.4
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 0.5
+.\hbox(8.5+3.0)x60.0, glue set 46.66664fil
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\insert100, natural size 6.24998; split(0.0,0.0); float cost 0
+..\hbox(4.30554+1.94444)x5.00002
+...\tenrm g
+.\glue(\baselineskip) 0.5
+.\hbox(8.5+3.0)x60.0, glue set 54.99998fil
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\glue(\parskip) 0.0
+.\glue(\lineskip) 1.0
+.\hbox(20.0+3.0)x60.0, glue set 42.93332fil
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\rule(9.0+4.0)x0.4
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 0.5
+.\hbox(8.5+3.0)x60.0, glue set 46.66664fil
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\insert100, natural size 6.24998; split(0.0,0.0); float cost 0
+..\hbox(4.30554+1.94444)x5.00002
+...\tenrm g
+.\glue(\baselineskip) 0.5
+.\hbox(8.5+3.0)x60.0, glue set 54.99998fil
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ... {\the \prevdepth }\text \par }\showbox 1
+                                                  \setbox 1\vbox {\noindent ...
+l.22 \pdffirstlineheight=20pt \try
+                                   \pdflastlinedepth=0pt \try
+line: 4.30554pt+1.94444pt
+line: 8.5pt+3.0pt
+! Improper \prevdepth.
+<write> \the \prevdepth
+...
+l.22 ...eight=20pt \try \pdflastlinedepth=0pt \try
+You can refer to \spacefactor only in horizontal mode;
+you can refer to \prevdepth only in vertical mode; and
+neither of these is meaningful inside \write. So
+I'm forgetting what you said and using zero instead.
+0
+> \box1=
+\vbox(101.49997+0.0)x60.0
+.\hbox(20.0+3.0)x60.0, glue set 42.93332fil
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\rule(9.0+4.0)x0.4
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 0.5
+.\hbox(8.5+3.0)x60.0, glue set 46.66664fil
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\insert100, natural size 6.24998; split(0.0,0.0); float cost 0
+..\hbox(4.30554+1.94444)x5.00002
+...\tenrm g
+.\glue(\baselineskip) 0.5
+.\hbox(8.5+0.0)x60.0, glue set 54.99998fil
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\glue(\parskip) 0.0
+.\glue(\lineskip) 1.0
+.\hbox(20.0+3.0)x60.0, glue set 42.93332fil
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\rule(9.0+4.0)x0.4
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 0.5
+.\hbox(8.5+3.0)x60.0, glue set 46.66664fil
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\insert100, natural size 6.24998; split(0.0,0.0); float cost 0
+..\hbox(4.30554+1.94444)x5.00002
+...\tenrm g
+.\glue(\baselineskip) 0.5
+.\hbox(8.5+0.0)x60.0, glue set 54.99998fil
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ... {\the \prevdepth }\text \par }\showbox 1
+                                                  \setbox 1\vbox {\noindent ...
+l.22 ...eight=20pt \try \pdflastlinedepth=0pt \try
+line: 4.30554pt+1.94444pt
+line: 8.5pt+0.0pt
+! Improper \prevdepth.
+<write> \the \prevdepth
+...
+l.23 ...ght=-1000pt \pdfeachlinedepth=-1000pt \try
+You can refer to \spacefactor only in horizontal mode;
+you can refer to \prevdepth only in vertical mode; and
+neither of these is meaningful inside \write. So
+I'm forgetting what you said and using zero instead.
+0
+> \box1=
+\vbox(101.49997+0.0)x60.0
+.\hbox(20.0+4.0)x60.0, glue set 42.93332fil
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\rule(9.0+4.0)x0.4
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.69446
+.\hbox(4.30554+1.94444)x60.0, glue set 46.66664fil
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\insert100, natural size 6.24998; split(0.0,0.0); float cost 0
+..\hbox(4.30554+1.94444)x5.00002
+...\tenrm g
+.\glue(\baselineskip) 5.75002
+.\hbox(4.30554+0.0)x60.0, glue set 54.99998fil
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\glue(\parskip) 0.0
+.\glue(\lineskip) 1.0
+.\hbox(20.0+4.0)x60.0, glue set 42.93332fil
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\rule(9.0+4.0)x0.4
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.69446
+.\hbox(4.30554+1.94444)x60.0, glue set 46.66664fil
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\insert100, natural size 6.24998; split(0.0,0.0); float cost 0
+..\hbox(4.30554+1.94444)x5.00002
+...\tenrm g
+.\glue(\baselineskip) 5.75002
+.\hbox(4.30554+0.0)x60.0, glue set 54.99998fil
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ... {\the \prevdepth }\text \par }\showbox 1
+                                                  \setbox 1\vbox {\noindent ...
+l.23 ...ght=-1000pt \pdfeachlinedepth=-1000pt \try
+line: 4.30554pt+1.94444pt
+line: 4.30554pt+0.0pt
+> \box1=
+\vbox(20.0+0.0)x60.0
+.\hbox(20.0+0.0)x60.0, glue set 54.99998fil
+..\tenrm g
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+l.24 ...box{\noindent\par\noindent g\par}\showbox1
+! Improper \prevdepth.
+<write> \the \prevdepth
+...
+l.26 ...linedepth=3pt \pdfeachlineheight=-3pt \try
+You can refer to \spacefactor only in horizontal mode;
+you can refer to \prevdepth only in vertical mode; and
+neither of these is meaningful inside \write. So
+I'm forgetting what you said and using zero instead.
+0
+> \box1=
+\vbox(74.38885+0.0)x60.0
+.\hbox(20.0+4.0)x60.0, glue set 42.93332fil
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\rule(9.0+4.0)x0.4
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 11.0
+.\hbox(-3.0+1.94444)x60.0, glue set 46.66664fil
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\insert100, natural size 6.24998; split(0.0,0.0); float cost 0
+..\hbox(4.30554+1.94444)x5.00002
+...\tenrm g
+.\hbox(-3.0+0.0)x60.0, glue set 54.99998fil
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\glue(\parskip) 0.0
+.\hbox(20.0+4.0)x60.0, glue set 42.93332fil
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\rule(9.0+4.0)x0.4
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 11.0
+.\hbox(-3.0+1.94444)x60.0, glue set 46.66664fil
+..\tenrm g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\insert100, natural size 6.24998; split(0.0,0.0); float cost 0
+..\hbox(4.30554+1.94444)x5.00002
+...\tenrm g
+.\hbox(-3.0+0.0)x60.0, glue set 54.99998fil
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ... {\the \prevdepth }\text \par }\showbox 1
+                                                  \setbox 1\vbox {\noindent ...
+l.26 ...linedepth=3pt \pdfeachlineheight=-3pt \try
+line: 4.30554pt+1.94444pt
+line: -3.0pt+0.0pt
+! Improper \prevdepth.
+<write> \the \prevdepth
+...
+l.32 \setbox2\vbox{\hbox{g}\hbox{b}}\try
+                                         \pdfignoreddimen=1000pt \try \pdfig...
+You can refer to \spacefactor only in horizontal mode;
+you can refer to \prevdepth only in vertical mode; and
+neither of these is meaningful inside \write. So
+I'm forgetting what you said and using zero instead.
+0
+! Improper \prevdepth.
+<write> \the \prevdepth
+...
+l.32 \setbox2\vbox{\hbox{g}\hbox{b}}\try
+                                         \pdfignoreddimen=1000pt \try \pdfig...
+You can refer to \spacefactor only in horizontal mode;
+you can refer to \prevdepth only in vertical mode; and
+neither of these is meaningful inside \write. So
+I'm forgetting what you said and using zero instead.
+0
+! Undefined control sequence.
+\try ...he \prevdepth }\hbox {g} \nointerlineskip
+                                                  \hbox {g}\prevdepth =3pt \...
+l.32 \setbox2\vbox{\hbox{g}\hbox{b}}\try
+                                         \pdfignoreddimen=1000pt \try \pdfig...
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+### internal vertical mode entered at line 32
+\hbox(4.30554+1.94444)x5.00002
+.\tenrm g
+\rule(0.4+0.0)x*
+\hbox(4.30554+1.94444)x5.00002
+.\tenrm g
+\hbox(4.30554+1.94444)x5.00002
+.\tenrm g
+prevdepth ignored
+### vertical mode entered at line 0
+prevdepth ignored
+! OK.
+\try ...eskip \hbox {g}\prevdepth =3pt \showlists
+                                                  \hbox {a}\prevdepth =-1000...
+l.32 \setbox2\vbox{\hbox{g}\hbox{b}}\try
+                                         \pdfignoreddimen=1000pt \try \pdfig...
+### internal vertical mode entered at line 32
+\hbox(4.30554+1.94444)x5.00002
+.\tenrm g
+\rule(0.4+0.0)x*
+\hbox(4.30554+1.94444)x5.00002
+.\tenrm g
+\hbox(4.30554+1.94444)x5.00002
+.\tenrm g
+\hbox(4.30554+0.0)x5.00002
+.\tenrm a
+\hbox(6.94444+0.0)x5.55557
+.\tenrm b
+prevdepth ignored
+### vertical mode entered at line 0
+prevdepth ignored
+! OK.
+\try ...pt \hbox {b} \prevdepth =2.9pt \showlists
+                                                  \hbox {g} \halign {##\cr a...
+l.32 \setbox2\vbox{\hbox{g}\hbox{b}}\try
+                                         \pdfignoreddimen=1000pt \try \pdfig...
+! Improper \prevdepth.
+<write> \the \prevdepth
+...
+l.32 \setbox2\vbox{\hbox{g}\hbox{b}}\try
+                                         \pdfignoreddimen=1000pt \try \pdfig...
+You can refer to \spacefactor only in horizontal mode;
+you can refer to \prevdepth only in vertical mode; and
+neither of these is meaningful inside \write. So
+I'm forgetting what you said and using zero instead.
+0
+! You can't use `\vadjust' in internal vertical mode.
+\try ...{a}}g\cr } \insert 100{\hbox {b}}\vadjust
+                                                  {}\hbox {a}\moveleft 1pt\h...
+l.32 \setbox2\vbox{\hbox{g}\hbox{b}}\try
+                                         \pdfignoreddimen=1000pt \try \pdfig...
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+> \box1=
+\vbox(86.21646+0.0)x5.55557
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\rule(0.4+0.0)x*
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\hbox(4.30554+0.0)x5.00002
+..\tenrm a
+.\hbox(6.94444+0.0)x5.55557
+..\tenrm b
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\hbox(4.30554+0.0)x5.00002
+..\glue(\tabskip) 0.0
+..\hbox(4.30554+0.0)x5.00002
+...\tenrm a
+..\glue(\tabskip) 0.0
+.\rule(0.4+0.0)x5.00002
+.\hbox(4.30554+1.94444)x5.00002
+..\glue(\tabskip) 0.0
+..\hbox(4.30554+1.94444)x5.00002
+...\tenrm g
+..\glue(\tabskip) 0.0
+.\hbox(4.30554+0.0)x5.00002
+..\tenrm a
+.\hbox(4.30554+1.94444)x5.00002
+..\glue(\tabskip) 0.0
+..\hbox(4.30554+1.94444)x5.00002
+...\tenrm g
+..\glue(\tabskip) 0.0
+.\insert100, natural size 6.94444; split(0.0,0.0); float cost 0
+..\hbox(6.94444+0.0)x5.55557
+...\tenrm b
+.\hbox(4.30554+0.0)x5.00002
+..\tenrm a
+.\hbox(4.30554+1.94444)x5.00002, shifted -1.0
+..\tenrm g
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\hbox(6.94444+0.0)x5.55557
+..\tenrm b
+.\hbox(4.30554+0.0)x5.00002
+..\tenrm a
+! OK.
+\try ...t\hbox {g}\unvcopy 2 \hbox {a}}\showbox 1
+l.32 \setbox2\vbox{\hbox{g}\hbox{b}}\try
+                                         \pdfignoreddimen=1000pt \try \pdfig...
+! Improper \prevdepth.
+<write> \the \prevdepth
+...
+l.32 ...\hbox{b}}\try \pdfignoreddimen=1000pt \try
+                                                   \pdfignoreddimen=-1000pt ...
+You can refer to \spacefactor only in horizontal mode;
+you can refer to \prevdepth only in vertical mode; and
+neither of these is meaningful inside \write. So
+I'm forgetting what you said and using zero instead.
+0
+! Improper \prevdepth.
+<write> \the \prevdepth
+...
+l.32 ...\hbox{b}}\try \pdfignoreddimen=1000pt \try
+                                                   \pdfignoreddimen=-1000pt ...
+You can refer to \spacefactor only in horizontal mode;
+you can refer to \prevdepth only in vertical mode; and
+neither of these is meaningful inside \write. So
+I'm forgetting what you said and using zero instead.
+0
+! Undefined control sequence.
+\try ...he \prevdepth }\hbox {g} \nointerlineskip
+                                                  \hbox {g}\prevdepth =3pt \...
+l.32 ...\hbox{b}}\try \pdfignoreddimen=1000pt \try
+                                                   \pdfignoreddimen=-1000pt ...
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+### internal vertical mode entered at line 32
+\hbox(4.30554+1.94444)x5.00002
+.\tenrm g
+\rule(0.4+0.0)x*
+\hbox(4.30554+1.94444)x5.00002
+.\tenrm g
+\hbox(4.30554+1.94444)x5.00002
+.\tenrm g
+prevdepth ignored
+### vertical mode entered at line 0
+prevdepth ignored
+! OK.
+\try ...eskip \hbox {g}\prevdepth =3pt \showlists
+                                                  \hbox {a}\prevdepth =-1000...
+l.32 ...\hbox{b}}\try \pdfignoreddimen=1000pt \try
+                                                   \pdfignoreddimen=-1000pt ...
+### internal vertical mode entered at line 32
+\hbox(4.30554+1.94444)x5.00002
+.\tenrm g
+\rule(0.4+0.0)x*
+\hbox(4.30554+1.94444)x5.00002
+.\tenrm g
+\hbox(4.30554+1.94444)x5.00002
+.\tenrm g
+\hbox(4.30554+0.0)x5.00002
+.\tenrm a
+\hbox(6.94444+0.0)x5.55557
+.\tenrm b
+prevdepth ignored
+### vertical mode entered at line 0
+prevdepth ignored
+! OK.
+\try ...pt \hbox {b} \prevdepth =2.9pt \showlists
+                                                  \hbox {g} \halign {##\cr a...
+l.32 ...\hbox{b}}\try \pdfignoreddimen=1000pt \try
+                                                   \pdfignoreddimen=-1000pt ...
+! Improper \prevdepth.
+<write> \the \prevdepth
+...
+l.32 ...\hbox{b}}\try \pdfignoreddimen=1000pt \try
+                                                   \pdfignoreddimen=-1000pt ...
+You can refer to \spacefactor only in horizontal mode;
+you can refer to \prevdepth only in vertical mode; and
+neither of these is meaningful inside \write. So
+I'm forgetting what you said and using zero instead.
+0
+! You can't use `\vadjust' in internal vertical mode.
+\try ...{a}}g\cr } \insert 100{\hbox {b}}\vadjust
+                                                  {}\hbox {a}\moveleft 1pt\h...
+l.32 ...\hbox{b}}\try \pdfignoreddimen=1000pt \try
+                                                   \pdfignoreddimen=-1000pt ...
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+> \box1=
+\vbox(86.21646+0.0)x5.55557
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\rule(0.4+0.0)x*
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\hbox(4.30554+0.0)x5.00002
+..\tenrm a
+.\hbox(6.94444+0.0)x5.55557
+..\tenrm b
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\hbox(4.30554+0.0)x5.00002
+..\glue(\tabskip) 0.0
+..\hbox(4.30554+0.0)x5.00002
+...\tenrm a
+..\glue(\tabskip) 0.0
+.\rule(0.4+0.0)x5.00002
+.\hbox(4.30554+1.94444)x5.00002
+..\glue(\tabskip) 0.0
+..\hbox(4.30554+1.94444)x5.00002
+...\tenrm g
+..\glue(\tabskip) 0.0
+.\hbox(4.30554+0.0)x5.00002
+..\tenrm a
+.\hbox(4.30554+1.94444)x5.00002
+..\glue(\tabskip) 0.0
+..\hbox(4.30554+1.94444)x5.00002
+...\tenrm g
+..\glue(\tabskip) 0.0
+.\insert100, natural size 6.94444; split(0.0,0.0); float cost 0
+..\hbox(6.94444+0.0)x5.55557
+...\tenrm b
+.\hbox(4.30554+0.0)x5.00002
+..\tenrm a
+.\hbox(4.30554+1.94444)x5.00002, shifted -1.0
+..\tenrm g
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\hbox(6.94444+0.0)x5.55557
+..\tenrm b
+.\hbox(4.30554+0.0)x5.00002
+..\tenrm a
+! OK.
+\try ...t\hbox {g}\unvcopy 2 \hbox {a}}\showbox 1
+l.32 ...\hbox{b}}\try \pdfignoreddimen=1000pt \try
+                                                   \pdfignoreddimen=-1000pt ...
+! Improper \prevdepth.
+<write> \the \prevdepth
+...
+l.32 ...=1000pt \try \pdfignoreddimen=-1000pt \try
+You can refer to \spacefactor only in horizontal mode;
+you can refer to \prevdepth only in vertical mode; and
+neither of these is meaningful inside \write. So
+I'm forgetting what you said and using zero instead.
+0
+! Improper \prevdepth.
+<write> \the \prevdepth
+...
+l.32 ...=1000pt \try \pdfignoreddimen=-1000pt \try
+You can refer to \spacefactor only in horizontal mode;
+you can refer to \prevdepth only in vertical mode; and
+neither of these is meaningful inside \write. So
+I'm forgetting what you said and using zero instead.
+0
+! Undefined control sequence.
+\try ...he \prevdepth }\hbox {g} \nointerlineskip
+                                                  \hbox {g}\prevdepth =3pt \...
+l.32 ...=1000pt \try \pdfignoreddimen=-1000pt \try
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+### internal vertical mode entered at line 32
+\hbox(4.30554+1.94444)x5.00002
+.\tenrm g
+\rule(0.4+0.0)x*
+\hbox(4.30554+1.94444)x5.00002
+.\tenrm g
+\glue(\baselineskip) 5.75002
+\hbox(4.30554+1.94444)x5.00002
+.\tenrm g
+prevdepth 3.0
+### vertical mode entered at line 0
+prevdepth ignored
+! OK.
+\try ...eskip \hbox {g}\prevdepth =3pt \showlists
+                                                  \hbox {a}\prevdepth =-1000...
+l.32 ...=1000pt \try \pdfignoreddimen=-1000pt \try
+### internal vertical mode entered at line 32
+\hbox(4.30554+1.94444)x5.00002
+.\tenrm g
+\rule(0.4+0.0)x*
+\hbox(4.30554+1.94444)x5.00002
+.\tenrm g
+\glue(\baselineskip) 5.75002
+\hbox(4.30554+1.94444)x5.00002
+.\tenrm g
+\glue(\baselineskip) 4.69446
+\hbox(4.30554+0.0)x5.00002
+.\tenrm a
+\hbox(6.94444+0.0)x5.55557
+.\tenrm b
+prevdepth 2.9
+### vertical mode entered at line 0
+prevdepth ignored
+! OK.
+\try ...pt \hbox {b} \prevdepth =2.9pt \showlists
+                                                  \hbox {g} \halign {##\cr a...
+l.32 ...=1000pt \try \pdfignoreddimen=-1000pt \try
+! Improper \prevdepth.
+<write> \the \prevdepth
+...
+l.32 ...=1000pt \try \pdfignoreddimen=-1000pt \try
+You can refer to \spacefactor only in horizontal mode;
+you can refer to \prevdepth only in vertical mode; and
+neither of these is meaningful inside \write. So
+I'm forgetting what you said and using zero instead.
+0
+! You can't use `\vadjust' in internal vertical mode.
+\try ...{a}}g\cr } \insert 100{\hbox {b}}\vadjust
+                                                  {}\hbox {a}\moveleft 1pt\h...
+l.32 ...=1000pt \try \pdfignoreddimen=-1000pt \try
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+> \box1=
+\vbox(139.84438+0.0)x5.55557
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\rule(0.4+0.0)x*
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\glue(\baselineskip) 5.75002
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\glue(\baselineskip) 4.69446
+.\hbox(4.30554+0.0)x5.00002
+..\tenrm a
+.\hbox(6.94444+0.0)x5.55557
+..\tenrm b
+.\glue(\baselineskip) 4.79446
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\glue(\baselineskip) 5.75002
+.\hbox(4.30554+0.0)x5.00002
+..\glue(\tabskip) 0.0
+..\hbox(4.30554+0.0)x5.00002
+...\tenrm a
+..\glue(\tabskip) 0.0
+.\rule(0.4+0.0)x5.00002
+.\hbox(4.30554+1.94444)x5.00002
+..\glue(\tabskip) 0.0
+..\hbox(4.30554+1.94444)x5.00002
+...\tenrm g
+..\glue(\tabskip) 0.0
+.\glue(\baselineskip) 5.75002
+.\hbox(4.30554+0.0)x5.00002
+..\tenrm a
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+1.94444)x5.00002
+..\glue(\tabskip) 0.0
+..\hbox(4.30554+1.94444)x5.00002
+...\tenrm g
+..\glue(\tabskip) 0.0
+.\insert100, natural size 6.94444; split(0.0,0.0); float cost 0
+..\hbox(6.94444+0.0)x5.55557
+...\tenrm b
+.\glue(\baselineskip) 5.75002
+.\hbox(4.30554+0.0)x5.00002
+..\tenrm a
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+1.94444)x5.00002, shifted -1.0
+..\tenrm g
+.\hbox(4.30554+1.94444)x5.00002
+..\tenrm g
+.\hbox(6.94444+0.0)x5.55557
+..\tenrm b
+.\glue(\baselineskip) 5.75002
+.\hbox(4.30554+0.0)x5.00002
+..\tenrm a
+! OK.
+\try ...t\hbox {g}\unvcopy 2 \hbox {a}}\showbox 1
+l.32 ...=1000pt \try \pdfignoreddimen=-1000pt \try
+ )
+No pages of output.
+MD5 of the DVI file: none

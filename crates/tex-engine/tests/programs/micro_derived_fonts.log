@@ -1,0 +1,526 @@
+(./micro_derived_fonts.tex
+> \cp=undefined.
+l.10 ...cp A\global\pdfcopyfont\cq=\tenrm}\show\cp
+                                                   \show\cq
+> \cq=select font cmr10.
+l.10 ...al\pdfcopyfont\cq=\tenrm}\show\cp \show\cq
+\cq , cmr10
+> 4.0pt.
+<recently read> \cq
+l.12 \showthe\fontdimen2\cq
+                            \showthe\hyphenchar\cq \showthe\skewchar\cq
+> 65.
+l.12 \showthe\fontdimen2\cq \showthe\hyphenchar\cq
+                                                   \showthe\skewchar\cq
+> 5.
+l.12 ...showthe\hyphenchar\cq \showthe\skewchar\cq
+> 0.
+l.13 \showthe\lpcode\cq`a
+                          \showthe\tagcode\cq`A \showthe\fontdimen8\cq
+> 0.
+l.13 \showthe\lpcode\cq`a \showthe\tagcode\cq`A
+                                                \showthe\fontdimen8\cq
+> 0.0pt.
+<recently read> \cq
+l.13 ...howthe\tagcode\cq`A \showthe\fontdimen8\cq
+> 5.0pt.
+<recently read> \cq
+l.15 \fontdimen10\cq=5pt \showthe\fontdimen10\cq
+                                                 \showthe\fontdimen10\tenrm
+! Font \tenrm has only 7 fontdimen parameters.
+<recently read> \tenrm
+l.15 ...\fontdimen10\cq \showthe\fontdimen10\tenrm
+To increase the number of font parameters, you must
+use \fontdimen immediately after the \font is loaded.
+> 0.0pt.
+<recently read> \tenrm
+l.15 ...\fontdimen10\cq \showthe\fontdimen10\tenrm
+> 5.0pt.
+<recently read> \cr
+l.16 \pdfcopyfont\cr\cq \showthe\fontdimen10\cr
+                                                \showthe\fontdimen11\cr
+> 0.0pt.
+<recently read> \cr
+l.16 ...the\fontdimen10\cr \showthe\fontdimen11\cr
+> \cn=select font nullfont.
+l.17 \pdfcopyfont\cn\nullfont \show\cn
+                                       \showthe\fontdimen6\cn
+> 0.0pt.
+<recently read> \cn
+l.17 ...n\nullfont \show\cn \showthe\fontdimen6\cn
+> \cq=select font nullfont.
+l.18 \pdfcopyfont\cq\cq \show\cq
+! Missing control sequence inserted.
+<inserted text>
+                \inaccessible
+...
+l.19 \pdfcopyfont A
+                   =\tenrm \pdfcopyfont ~ \tenrm \show~\message{\the~} \pdfc...
+Please don't say `\def cs{...}', say `\def\cs{...}'.
+I've inserted an inaccessible control sequence so that your
+definition will be completed without mixing me up too badly.
+You can recover graciously from this error, if you're
+careful; see exercise 27.2 in The TeXbook.
+! Missing font identifier.
+<to be read again>
+                   A
+l.19 \pdfcopyfont A
+                   =\tenrm \pdfcopyfont ~ \tenrm \show~\message{\the~} \pdfc...
+I was looking for a control sequence whose
+current meaning has been defined by \font.
+! Missing control sequence inserted.
+<inserted text>
+                \inaccessible
+...
+l.19 \pdfcopyfont A=\tenrm \pdfcopyfont ~
+                                          \tenrm \show~\message{\the~} \pdfc...
+Please don't say `\def cs{...}', say `\def\cs{...}'.
+I've inserted an inaccessible control sequence so that your
+definition will be completed without mixing me up too badly.
+You can recover graciously from this error, if you're
+careful; see exercise 27.2 in The TeXbook.
+! Missing font identifier.
+<to be read again>
+                   ~
+l.19 \pdfcopyfont A=\tenrm \pdfcopyfont ~
+                                          \tenrm \show~\message{\the~} \pdfc...
+I was looking for a control sequence whose
+current meaning has been defined by \font.
+> the character ~.
+l.19 ...font A=\tenrm \pdfcopyfont ~ \tenrm \show~
+                                                  \message{\the~} \pdfcopyfo...
+! You can't use `the character ~' after \the.
+l.19 ...\pdfcopyfont ~ \tenrm \show~\message{\the~
+                                                  } \pdfcopyfont\cs1
+I'm forgetting what you said and using zero instead.
+0
+! Missing font identifier.
+<to be read again>
+                   1
+l.19 ...nrm \show~\message{\the~} \pdfcopyfont\cs1
+I was looking for a control sequence whose
+current meaning has been defined by \font.
+! Missing number, treated as zero.
+<to be read again>
+                   =
+l.21 ...nt\la\tenrm 100 \letterspacefont\lb\tenrm=
+                                                  -50 \letterspacefont\lb\te...
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+! Missing number, treated as zero.
+<to be read again>
+                   n
+l.23 ...nrm-5000 nolig \letterspacefont\lf\tenrm n
+                                                  olig
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+> \la=select font cmr10+100ls.
+l.24 \show\la
+             \show\lb\show\lc\show\ld\show\le\show\lf
+> \lb=select font cmr10-50ls.
+l.24 \show\la\show\lb
+                     \show\lc\show\ld\show\le\show\lf
+> \lc=select font cmr100ls.
+l.24 \show\la\show\lb\show\lc
+                             \show\ld\show\le\show\lf
+> \ld=select font cmr10+1000ls.
+l.24 \show\la\show\lb\show\lc\show\ld
+                                     \show\le\show\lf
+> \le=select font cmr10-1000ls.
+l.24 \show\la\show\lb\show\lc\show\ld\show\le
+                                             \show\lf
+> \lf=select font cmr100ls.
+l.24 ...la\show\lb\show\lc\show\ld\show\le\show\lf
+> 0.
+l.26 \showthe\hyphenchar\la
+                           \showthe\fontdimen2\la\showthe\fontdimen6\la
+> 3.33333pt.
+<recently read> \la
+l.26 \showthe\hyphenchar\la\showthe\fontdimen2\la
+                                                 \showthe\fontdimen6\la
+> 10.00002pt.
+<recently read> \la
+l.26 ...howthe\fontdimen2\la\showthe\fontdimen6\la
+> 1.
+<to be read again>
+                   \showthe
+l.27 \showthe\tagcode\la`A\showthe
+                                  \tagcode\ld`A\showthe\skewchar\la\showthe\...
+> 0.
+<to be read again>
+                   \showthe
+l.27 ...\tagcode\la`A\showthe\tagcode\ld`A\showthe
+                                                  \skewchar\la\showthe\lpcod...
+> 0.
+l.27 ...A\showthe\tagcode\ld`A\showthe\skewchar\la
+                                                  \showthe\lpcode\la`a
+> 0.
+l.27 ...`A\showthe\skewchar\la\showthe\lpcode\la`a
+> \box1=
+\hbox(6.94444+0.0)x118.16684
+.\la ^^L (ligature fi)
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\la A
+.\kern-1.11113
+.\la V
+.\lb ^^L (ligature fi)
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\lb A
+.\kern-1.11113
+.\lb V
+.\lc ^^L (ligature fi)
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\lc A
+.\kern-1.11113
+.\lc V
+.\ld f
+.\ld i
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\ld A
+.\ld V
+.\le f
+.\le i
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\le A
+.\le V
+! OK.
+l.28 ...fi AV\lc fi AV\ld fi AV\le fi AV}\showbox1
+> \lz=undefined.
+l.29 {\letterspacefont\lz\tenrm 5 }\show\lz
+> \lt=select font cmr10+200ls at 12.0pt.
+l.30 ...pt \letterspacefont\lt\twelve 200 \show\lt
+> \box1=
+\hbox(8.33333+0.0)x30.20007
+.\lt A
+.\glue 4.0 plus 1.99799 minus 1.33466
+.\lt ^^L (ligature fi)
+.\lt i
+! OK.
+l.31 \setbox1\hbox{\lt A f\char`\i i}\showbox1
+> \lz=select font cmr10+5ls at 12.0pt.
+l.32 ...bal\letterspacefont\lz=\twelve 5 }\show\lz
+> \box1=
+\hbox(8.33333+0.0)x30.20007
+.\lt (cmr10+200ls@12.0pt) A
+.\glue 4.0 plus 1.99799 minus 1.33466
+.\lt (cmr10+200ls@12.0pt) ^^L (ligature fi)
+.\lt (cmr10+200ls@12.0pt) i
+! OK.
+l.34 \pdftracingfonts=1 \showbox1
+                                  \setbox1\hbox{\la a\lz a\cq a\tenrm a\seve...
+> \box1=
+\hbox(5.16666+0.0)x21.04617
+.\la (cmr10+100ls) a
+.\lz (cmr10+5ls@12.0pt) a
+.\tenrm (cmr10) a
+.\sevenrm (cmr7) a
+! OK.
+l.34 ...la a\lz a\cq a\tenrm a\sevenrm a}\showbox1
+> \box1=
+\hbox(5.16666+0.0)x21.04617
+.\la a
+.\lz a
+.\tenrm a
+.\sevenrm a
+! OK.
+l.35 \pdftracingfonts=0 \showbox1
+[0]
+Overfull \hbox (2.23427pt too wide) in paragraph at lines 45--45
+\lb (cmr10+100ls-20@8.0pt) abc
+\hbox(5.55556+0.0)x12.1
+.\lb (cmr10+100ls-20@8.0pt) a
+.\lb (cmr10+100ls-20@8.0pt) b
+.\kern0.22223
+.\lb (cmr10+100ls-20@8.0pt) c
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(5.55556+0.0)x12.1
+.\hbox(5.55556+0.0)x12.1
+..\lb (cmr10+100ls-20@8.0pt) a
+..\lb (cmr10+100ls-20@8.0pt) b
+..\kern0.22223
+..\lb (cmr10+100ls-20@8.0pt) c
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+! OK.
+\tries #1->\try {12.1}#1\showbox 1
+                                   \try {14.4}#1\showbox 1 \try {40}#1\showb...
+l.45 \tries\la
+              \tries\lb\tries\eightrm\tries\cp
+Overfull \hbox (0.00626pt too wide) in paragraph at lines 45--45
+\la (cmr10+100ls-15@8.0pt) abc
+\hbox(5.55556+0.0)x14.4
+.\la (cmr10+100ls-15@8.0pt) a
+.\la (cmr10+100ls-15@8.0pt) b
+.\kern0.22223
+.\la (cmr10+100ls-15@8.0pt) c
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(5.55556+0.0)x14.4
+.\hbox(5.55556+0.0)x14.4
+..\la (cmr10+100ls-15@8.0pt) a
+..\la (cmr10+100ls-15@8.0pt) b
+..\kern0.22223
+..\la (cmr10+100ls-15@8.0pt) c
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+! OK.
+\tries ....1}#1\showbox 1 \try {14.4}#1\showbox 1
+                                                  \try {40}#1\showbox 1
+l.45 \tries\la
+              \tries\lb\tries\eightrm\tries\cp
+> \box1=
+\vbox(5.55556+0.0)x40.0
+.\hbox(5.55556+0.0)x40.0
+..\la (cmr10+100ls+20@8.0pt) a
+..\la (cmr10+100ls+20@8.0pt) b
+..\kern0.22223
+..\la (cmr10+100ls+20@8.0pt) c
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+! OK.
+\tries ...14.4}#1\showbox 1 \try {40}#1\showbox 1
+l.45 \tries\la
+              \tries\lb\tries\eightrm\tries\cp
+Overfull \hbox (2.23427pt too wide) in paragraph at lines 45--45
+\lb (cmr10+100ls-20@8.0pt) abc
+\hbox(5.55556+0.0)x12.1
+.\lb (cmr10+100ls-20@8.0pt) a
+.\lb (cmr10+100ls-20@8.0pt) b
+.\kern0.22223
+.\lb (cmr10+100ls-20@8.0pt) c
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(5.55556+0.0)x12.1
+.\hbox(5.55556+0.0)x12.1
+..\lb (cmr10+100ls-20@8.0pt) a
+..\lb (cmr10+100ls-20@8.0pt) b
+..\kern0.22223
+..\lb (cmr10+100ls-20@8.0pt) c
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+! OK.
+\tries #1->\try {12.1}#1\showbox 1
+                                   \try {14.4}#1\showbox 1 \try {40}#1\showb...
+l.45 \tries\la\tries\lb
+                       \tries\eightrm\tries\cp
+Overfull \hbox (0.00626pt too wide) in paragraph at lines 45--45
+\lb (cmr10+100ls-15@8.0pt) abc
+\hbox(5.55556+0.0)x14.4
+.\lb (cmr10+100ls-15@8.0pt) a
+.\lb (cmr10+100ls-15@8.0pt) b
+.\kern0.22223
+.\lb (cmr10+100ls-15@8.0pt) c
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(5.55556+0.0)x14.4
+.\hbox(5.55556+0.0)x14.4
+..\lb (cmr10+100ls-15@8.0pt) a
+..\lb (cmr10+100ls-15@8.0pt) b
+..\kern0.22223
+..\lb (cmr10+100ls-15@8.0pt) c
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+! OK.
+\tries ....1}#1\showbox 1 \try {14.4}#1\showbox 1
+                                                  \try {40}#1\showbox 1
+l.45 \tries\la\tries\lb
+                       \tries\eightrm\tries\cp
+> \box1=
+\vbox(5.55556+0.0)x40.0
+.\hbox(5.55556+0.0)x40.0
+..\lb (cmr10+100ls+30@8.0pt) a
+..\lb (cmr10+100ls+30@8.0pt) b
+..\kern0.22223
+..\lb (cmr10+100ls+30@8.0pt) c
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+! OK.
+\tries ...14.4}#1\showbox 1 \try {40}#1\showbox 1
+l.45 \tries\la\tries\lb
+                       \tries\eightrm\tries\cp
+Overfull \hbox (0.00226pt too wide) in paragraph at lines 45--45
+\eightrm (cmr10-10@8.0pt) abc
+\hbox(5.55556+0.0)x12.1
+.\eightrm (cmr10-10@8.0pt) a
+.\eightrm (cmr10-10@8.0pt) b
+.\kern0.22223
+.\eightrm (cmr10-10@8.0pt) c
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(5.55556+0.0)x12.1
+.\hbox(5.55556+0.0)x12.1
+..\eightrm (cmr10-10@8.0pt) a
+..\eightrm (cmr10-10@8.0pt) b
+..\kern0.22223
+..\eightrm (cmr10-10@8.0pt) c
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+! OK.
+\tries #1->\try {12.1}#1\showbox 1
+                                   \try {14.4}#1\showbox 1 \try {40}#1\showb...
+l.45 \tries\la\tries\lb\tries\eightrm
+                                     \tries\cp
+> \box1=
+\vbox(5.55556+0.0)x14.4
+.\hbox(5.55556+0.0)x14.4
+..\cp (cmr10+30@8.0pt) a
+..\cp (cmr10+30@8.0pt) b
+..\kern0.22223
+..\cp (cmr10+30@8.0pt) c
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+! OK.
+\tries ....1}#1\showbox 1 \try {14.4}#1\showbox 1
+                                                  \try {40}#1\showbox 1
+l.45 \tries\la\tries\lb\tries\eightrm
+                                     \tries\cp
+> \box1=
+\vbox(5.55556+0.0)x40.0
+.\hbox(5.55556+0.0)x40.0
+..\cp (cmr10+30@8.0pt) a
+..\cp (cmr10+30@8.0pt) b
+..\kern0.22223
+..\cp (cmr10+30@8.0pt) c
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+! OK.
+\tries ...14.4}#1\showbox 1 \try {40}#1\showbox 1
+l.45 \tries\la\tries\lb\tries\eightrm
+                                     \tries\cp
+Overfull \hbox (0.06226pt too wide) in paragraph at lines 45--45
+\cp (cmr10-5@8.0pt) abc
+\hbox(5.55556+0.0)x12.1
+.\cp (cmr10-5@8.0pt) a
+.\cp (cmr10-5@8.0pt) b
+.\kern0.22223
+.\cp (cmr10-5@8.0pt) c
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(5.55556+0.0)x12.1
+.\hbox(5.55556+0.0)x12.1
+..\cp (cmr10-5@8.0pt) a
+..\cp (cmr10-5@8.0pt) b
+..\kern0.22223
+..\cp (cmr10-5@8.0pt) c
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+! OK.
+\tries #1->\try {12.1}#1\showbox 1
+                                   \try {14.4}#1\showbox 1 \try {40}#1\showb...
+l.45 \tries\la\tries\lb\tries\eightrm\tries\cp
+> \box1=
+\vbox(5.55556+0.0)x14.4
+.\hbox(5.55556+0.0)x14.4
+..\cp (cmr10+30@8.0pt) a
+..\cp (cmr10+30@8.0pt) b
+..\kern0.22223
+..\cp (cmr10+30@8.0pt) c
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+! OK.
+\tries ....1}#1\showbox 1 \try {14.4}#1\showbox 1
+                                                  \try {40}#1\showbox 1
+l.45 \tries\la\tries\lb\tries\eightrm\tries\cp
+> \box1=
+\vbox(5.55556+0.0)x40.0
+.\hbox(5.55556+0.0)x40.0
+..\cp (cmr10+30@8.0pt) a
+..\cp (cmr10+30@8.0pt) b
+..\kern0.22223
+..\cp (cmr10+30@8.0pt) c
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+! OK.
+\tries ...14.4}#1\showbox 1 \try {40}#1\showbox 1
+l.45 \tries\la\tries\lb\tries\eightrm\tries\cp
+Overfull \hbox (2.33427pt too wide) in paragraph at lines 46--46
+\lb (cmr10+100ls-20@8.0pt) abc
+\hbox(5.55556+0.0)x12.0
+.\lb (cmr10+100ls-20@8.0pt) a
+.\lb (cmr10+100ls-20@8.0pt) b
+.\kern0.22223
+.\lb (cmr10+100ls-20@8.0pt) c
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+[0] [0]
+Overfull \hbox (2.33427pt too wide) in paragraph at lines 46--46
+\lb (cmr10+100ls-20@8.0pt) abc
+\hbox(5.55556+0.0)x12.0
+.\lb (cmr10+100ls-20@8.0pt) a
+.\lb (cmr10+100ls-20@8.0pt) b
+.\kern0.22223
+.\lb (cmr10+100ls-20@8.0pt) c
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+[0] [0] [0]
+> \box1=
+\hbox(5.46666+0.0)x14.6667
+.\eightrm (cmr10@8.0pt) X
+.\glue 2.66667 plus 1.33199 minus 0.88977
+.\eightrm (cmr10@8.0pt) X
+! OK.
+l.50 \showbox1
+Overfull \hbox (7.50002pt too wide) in paragraph at lines 10--51
+[]\cp (cmr10) A
+\hbox(6.83331+0.0)x0.0
+.\hbox(0.0+0.0)x0.0
+.\cp (cmr10) A
+.\discretionary
+.\glue(\rightskip) 0.0
+Overfull \hbox (7.50002pt too wide) in paragraph at lines 10--51
+\cq (cmr10) A
+\hbox(6.83331+0.0)x0.0
+.\cq (cmr10) A
+.\discretionary
+.\glue(\rightskip) 0.0
+Overfull \hbox (12.77782pt too wide) in paragraph at lines 10--51
+\cq (cmr10) =\tenrm (cmr10) ~
+\hbox(6.67859+0.0)x0.0
+.\cq (cmr10) =
+.\tenrm (cmr10) ~
+.\glue(\rightskip) 0.0
+Overfull \hbox (5.00002pt too wide) in paragraph at lines 10--51
+\tenrm (cmr10) 1
+\hbox(6.44444+0.0)x0.0
+.\tenrm (cmr10) 1
+.\glue(\rightskip) 0.0
+Overfull \hbox (21.11116pt too wide) in paragraph at lines 10--51
+\tenrm (cmr10) =-50
+\hbox(6.44444+0.0)x0.0
+.\tenrm (cmr10) =
+.\tenrm (cmr10) -
+.\tenrm (cmr10) 5
+.\tenrm (cmr10) 0
+.\glue(\rightskip) 0.0
+ )
+Output written on micro_derived_fonts.dvi (6 pages, 864 bytes).
+MD5 of the DVI file: 3ba85ae9c9a43a2424d169d73468f411

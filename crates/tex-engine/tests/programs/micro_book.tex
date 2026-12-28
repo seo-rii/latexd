@@ -1,0 +1,48 @@
+% Text with the settings of the microtype package: protrusion of punctuation and some
+% letters, and expansion of up to 2%.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\&=4 \catcode`\#=6 \catcode`\^=7
+\font\tenrm=cmr10 \font\sevenrm=cmr7 \font\fiverm=cmr5
+\font\teni=cmmi10 \font\tensy=cmsy10 \font\tenex=cmex10
+\showboxbreadth=1000 \showboxdepth=100 \tenrm
+\parindent=20pt \parfillskip=0pt plus1fil \baselineskip=12pt \lineskip=1pt \topskip=10pt
+\hbadness=1000 \hfuzz=.1pt \pretolerance=100 \tolerance=200 \linepenalty=10
+\hyphenpenalty=50 \exhyphenpenalty=50 \adjdemerits=10000 \doublehyphendemerits=10000
+\finalhyphendemerits=5000 \vsize=200pt \maxdepth=4pt \clubpenalty=150 \widowpenalty=150
+\sfcode`.=3000 \sfcode`;=1500 \sfcode`,=1250 \sfcode`?=3000 \sfcode`\'=0
+\count255=`a \count254=`A
+\def\letters{\lccode\count255=\count255 \lccode\count254=\count255 \sfcode\count254=999
+ \advance\count255 by1 \advance\count254 by1 \ifnum\count255>`z \else\expandafter\letters\fi}
+\letters
+\patterns{1ti 1ful 1ni 1ti 1cas 1cor 1fa 1ga 1ha 1la 1lo 1ma 1mo 1pa 1re 1ri 1se 1ta 1th 1to
+ 1vo n1d n1t r1t l1d s1t t1t u1t 1ed. 1ing 1ish 4gh1t 2s1h 1shi h2o t2h w2h c2h}
+\lefthyphenmin=2 \righthyphenmin=3
+\def\code#1#2#3{\lpcode#1=#2 \rpcode#1=#3 }
+\def\setup#1{\code{#1`A}{50}{50}\code{#1`F}{0}{50}\code{#1`J}{50}{0}\code{#1`K}{0}{50}
+ \code{#1`L}{0}{50}\code{#1`T}{50}{50}\code{#1`V}{50}{50}\code{#1`W}{50}{50}
+ \code{#1`X}{50}{50}\code{#1`Y}{50}{50}\code{#1`k}{0}{50}\code{#1`r}{0}{50}
+ \code{#1`t}{0}{70}\code{#1`v}{50}{50}\code{#1`w}{50}{50}\code{#1`x}{50}{50}
+ \code{#1`y}{50}{70}\code{#1`.}{0}{700}\code{#1`,}{0}{500}\code{#1`:}{0}{500}
+ \code{#1`;}{0}{300}\code{#1`!}{0}{100}\code{#1`?}{0}{100}\code{#1`(}{100}{0}
+ \code{#1`)}{0}{200}\code{#1`-}{0}{700}\code{#1123}{0}{300}\code{#1124}{0}{200}
+ \code{#192}{500}{0}\code{#134}{0}{500}\code{#1`'}{0}{700}\code{#1`\`}{500}{0}
+ \code{#112}{0}{0}\efcode#1`A=900 \efcode#1`M=700 \efcode#1`m=700 \efcode#1`w=900
+ \pdffontexpand#1 20 20 1 autoexpand }
+\setup\tenrm \setup\sevenrm
+\def\text{In olden times, when wishing still helped one, there lived a king whose
+daughters were all beautiful; and the youngest was so beautiful that the sun itself, which
+has seen so much, was astonished whenever it shone in her face. Close by the king's castle
+lay a great dark forest, and under an old lime-tree in the forest was a well, and when the
+day was very warm, the king's child went out into the forest and sat down by the side of
+the cool fountain; and when she was bored she took a golden ball, and threw it up on high
+and caught it; and this ball was her favorite plaything. ``Hush,'' said the frog--``be
+quiet, and do not weep; I can help you,'' but what will you give me if I bring your
+plaything up again?}
+\def\try{\setbox1\vbox{\text\par}\shipout\copy1 }
+\tracingparagraphs=1 \hsize=200pt \try
+\pdfprotrudechars=1 \pdfadjustspacing=1 \try
+\pdfprotrudechars=2 \pdfadjustspacing=2 \try \showbox1
+\tracingparagraphs=0 \hsize=120pt \try \sevenrm \try \tenrm \hsize=345pt \try
+\pdfadjustspacing=0 \try \pdfprotrudechars=0 \pdfadjustspacing=2 \try
+\lpcode\tenrm12=50 \pdfprotrudechars=2 \hsize=97pt \try \showbox1
+\output={\shipout\box255 }\hsize=150pt \text\par\sevenrm\text\par
+\end

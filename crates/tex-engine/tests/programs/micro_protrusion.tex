@@ -1,0 +1,36 @@
+% Characters that stick out into the margins.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\&=4 \catcode`\#=6 \catcode`\^=7
+\font\tenrm=cmr10 \font\sevenrm=cmr7 \font\fiverm=cmr5
+\font\teni=cmmi10 \font\tensy=cmsy10 \font\tenex=cmex10
+\showboxbreadth=1000 \showboxdepth=100 \tenrm
+\hsize=100pt \parindent=0pt \parfillskip=0pt plus1fil \baselineskip=12pt
+\hbadness=10000 \hfuzz=100pt \tolerance=9999 \pretolerance=-1
+\def\break{\penalty-10000 }
+\lpcode\tenrm`a=100 \rpcode\tenrm`a=200 \lpcode\tenrm`b=-55 \rpcode\tenrm`b=-55
+\rpcode\tenrm`-=1000 \lpcode\tenrm12=70 \rpcode\tenrm12=80 \rpcode\tenrm`V=5
+\lpcode\sevenrm`a=333 \rpcode\sevenrm`a=333 \rpcode\tenrm127=300
+\def\try#1{\setbox1\vbox{\noindent#1\par}\showbox1 }
+\try{a a} \pdfprotrudechars=1 \try{a a} \try{b b} \try{c c} \try{fi V} \try{\sevenrm a a}
+% What does not hide a character at an edge
+\try{\hbox{}\special{x}\penalty5 \kern0pt a a\hskip\skip0 \mark{x}\vadjust{\hrule}\insert5{}}
+\try{\hbox{a}\hbox{\hbox{a}\hbox{}}} \try{\hbox{b\hbox{}}c\accent19 a}
+\try{\discretionary{}{}{}aa\discretionary{}{}{}} \try{{\mathsurround=0pt $\relax$a$\relax$}}
+% What hides it
+\try{\kern1pt a a\kern1pt} \try{\hskip0pt a a\hskip0pt} \try{\vrule a a\vrule}
+\try{\vbox{}a a\vbox{}} \try{\hbox to1sp{}a a\hbox to1sp{}}
+\try{\discretionary{a}{}{}a a\discretionary{}{a}{}} \try{{\mathsurround=1pt $\relax$a$\relax$}}
+\try{\indent a}{\parindent=5pt \try{\indent a}}
+% Glue at both ends
+{\leftskip=1pt \try{a a}}{\rightskip=1pt plus1fil \try{a a}}{\parfillskip=5pt \try{a a}}
+{\parfillskip=0pt \try{a a}}
+% Places where lines end
+\hyphenpenalty=-10000 \exhyphenpenalty=-10000
+\try{aa\break aa\hfil\break aa\kern0pt\hskip0pt minus1fil\break aa}
+\try{aa-aa} \try{aa\-aa} \try{aa\discretionary{}{b}{c}aa} \try{aa\discretionary{b}{}{a}aa}
+\try{aa\discretionary{\hbox{a}}{\hbox{a}}{a}aa} \try{aa\discretionary{a\kern0pt}{\kern0pt a}{}aa}
+\hyphenpenalty=0 \exhyphenpenalty=0 \try{a\discretionary{-}{b}{a}}
+% Unpacked lines lose the kerns
+\setbox1\vbox{\noindent aa\par\setbox1\lastbox\setbox2\hbox{\unhcopy1}\showbox2
+\setbox2\hbox{b\unhbox1 \unskip\unskip\unpenalty\showthe\lastkern}\showbox2 }
+\shipout\vbox{\noindent aa\break a-\par}
+\end

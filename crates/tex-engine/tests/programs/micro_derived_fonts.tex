@@ -1,0 +1,51 @@
+% Copies of fonts and fonts with letterspacing.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\&=4 \catcode`\#=6 \catcode`\^=7
+\font\tenrm=cmr10 \font\sevenrm=cmr7 \font\fiverm=cmr5
+\font\teni=cmmi10 \font\tensy=cmsy10 \font\tenex=cmex10
+\showboxbreadth=1000 \showboxdepth=100 \tenrm
+% In DVI files pdfTeX writes a strange directory for copied fonts, so do not ship them.
+\output={\setbox0\box255 \deadcycles0 } \def\space{ }
+\fontdimen2\tenrm=4pt \hyphenchar\tenrm=`A \skewchar\tenrm=5
+\lpcode\tenrm`a=8 \tagcode\tenrm`A=-1
+{\pdfcopyfont\cp\tenrm \cp A\global\pdfcopyfont\cq=\tenrm}\show\cp \show\cq
+\cq \message{\the\font, \fontname\cq}
+\showthe\fontdimen2\cq \showthe\hyphenchar\cq \showthe\skewchar\cq
+\showthe\lpcode\cq`a \showthe\tagcode\cq`A \showthe\fontdimen8\cq
+% The copy has parameters of its own, and new ones as long as it is the last font
+\fontdimen10\cq=5pt \showthe\fontdimen10\cq \showthe\fontdimen10\tenrm
+\pdfcopyfont\cr\cq \showthe\fontdimen10\cr \showthe\fontdimen11\cr
+\pdfcopyfont\cn\nullfont \show\cn \showthe\fontdimen6\cn
+\pdfcopyfont\cq\cq \show\cq
+\pdfcopyfont A=\tenrm \pdfcopyfont ~ \tenrm \show~\message{\the~} \pdfcopyfont\cs1
+% Spaces between letters in thousandths of a quad
+\letterspacefont\la\tenrm 100 \letterspacefont\lb\tenrm=-50 \letterspacefont\lb\tenrm-50
+\letterspacefont\lc\tenrm0 \letterspacefont\ld\tenrm 5000nolig
+\letterspacefont\le\tenrm-5000 nolig \letterspacefont\lf\tenrm nolig
+\show\la\show\lb\show\lc\show\ld\show\le\show\lf
+% The codes of the original font do not matter
+\showthe\hyphenchar\la\showthe\fontdimen2\la\showthe\fontdimen6\la
+\showthe\tagcode\la`A\showthe\tagcode\ld`A\showthe\skewchar\la\showthe\lpcode\la`a
+\setbox1\hbox{\la fi AV\char200 \lb fi AV\lc fi AV\ld fi AV\le fi AV}\showbox1
+{\letterspacefont\lz\tenrm 5 }\show\lz
+\font\twelve=cmr10 at 12pt \letterspacefont\lt\twelve 200 \show\lt
+\setbox1\hbox{\lt A f\char`\i i}\showbox1
+{\global\letterspacefont\lz=\twelve 5 }\show\lz
+% \pdftracingfonts shows names and sizes
+\pdftracingfonts=1 \showbox1 \setbox1\hbox{\la a\lz a\cq a\tenrm a\sevenrm a}\showbox1
+\pdftracingfonts=0 \showbox1
+\shipout\hbox{\la fi AV\lt AV\tenrm fi AV\fiverm x}
+% The expansion of a letterspaced font belongs to the original one, too. Fonts share
+% the instances of other fonts with the same name.
+\font\eightrm=cmr10 at 8pt \pdfcopyfont\cp\eightrm
+\letterspacefont\la\eightrm 100 \letterspacefont\lb\eightrm 100
+\pdffontexpand\la 20 20 5 autoexpand \pdffontexpand\lb 30 20 5 autoexpand
+\pdffontexpand\cp 30 5 5 autoexpand \pdftracingfonts=1 \pdfadjustspacing=1 \hbadness=10000
+\def\try#1#2{\setbox1\vbox{\hsize=#1pt \parfillskip=0pt \noindent#2abc\par}}
+\def\tries#1{\try{12.1}#1\showbox1 \try{14.4}#1\showbox1 \try{40}#1\showbox1 }
+\tries\la\tries\lb\tries\eightrm\tries\cp
+\try{12}\la\shipout\copy1 \try{40}\lb\shipout\copy1 \try{12}\lb\shipout\copy1
+\try{12}\eightrm\shipout\copy1 \try{40}\eightrm\shipout\copy1 \eightrm
+% An optional space ends the command
+\setbox1\hbox{\pdffontexpand\la20 20 5autoexpand X\pdffontexpand\la20 20 5autoexpand \relax\space X}
+\showbox1
+\end

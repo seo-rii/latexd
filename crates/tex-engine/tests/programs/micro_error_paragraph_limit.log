@@ -1,0 +1,7 @@
+(./micro_error_paragraph_limit.tex
+! pdfTeX error (font expansion): using fonts with different limit of expansion
+in one paragraph is not allowed.
+l.8 ...vbox{\noindent a \fiverm a \sevenrm a a\par
+                                                  }\showbox1
+No pages of output.
+MD5 of the DVI file: none

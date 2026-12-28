@@ -1,0 +1,624 @@
+(./micro_protrusion.tex
+> \box1=
+\vbox(4.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 86.66664fil
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.13 \try{a a}
+               \pdfprotrudechars=1 \try{a a} \try{b b} \try{c c} \try{fi V} ...
+> \box1=
+\vbox(4.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 89.66664fil
+..\kern-1.0 (left margin)
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\penalty 10000
+..\kern-2.0 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.13 \try{a a} \pdfprotrudechars=1 \try{a a}
+                                             \try{b b} \try{c c} \try{fi V} ...
+> \box1=
+\vbox(6.94444+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 84.45555fil
+..\kern0.54999 (left margin)
+..\tenrm b
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm b
+..\penalty 10000
+..\kern0.54999 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.13 ...a} \pdfprotrudechars=1 \try{a a} \try{b b}
+                                                   \try{c c} \try{fi V} \try...
+> \box1=
+\vbox(4.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 87.77779fil
+..\tenrm c
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm c
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.13 ...trudechars=1 \try{a a} \try{b b} \try{c c}
+                                                   \try{fi V} \try{\sevenrm ...
+> \box1=
+\vbox(6.94444+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 84.36108fil
+..\kern-0.7 (left margin)
+..\tenrm ^^L (ligature fi)
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm V
+..\penalty 10000
+..\kern-0.05 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.13 ...1 \try{a a} \try{b b} \try{c c} \try{fi V}
+                                                   \try{\sevenrm a a}
+> \box1=
+\vbox(3.01389+0.0)x100.0
+.\hbox(3.01389+0.0)x100.0, glue set 94.64279fil
+..\kern-2.65475 (left margin)
+..\sevenrm a
+..\glue 2.69446 plus 1.29167 minus 0.86111
+..\sevenrm a
+..\penalty 10000
+..\kern-2.65475 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.13 ...b} \try{c c} \try{fi V} \try{\sevenrm a a}
+> \box1=
+\vbox(4.70554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 89.66664fil
+..\kern-1.0 (left margin)
+..\hbox(0.0+0.0)x0.0
+..\special{x}
+..\penalty 5
+..\kern 0.0
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\glue 0.0
+..\penalty 10000
+..\kern-2.0 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+.\mark{x}
+.\rule(0.4+0.0)x*
+.\insert5, natural size 0.0; split(0.0,0.0); float cost 0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.15 ...\skip0 \mark{x}\vadjust{\hrule}\insert5{}}
+> \box1=
+\vbox(4.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 92.99997fil
+..\kern-1.0 (left margin)
+..\hbox(4.30554+0.0)x5.00002
+...\tenrm a
+..\hbox(4.30554+0.0)x5.00002
+...\hbox(4.30554+0.0)x5.00002
+....\tenrm a
+...\hbox(0.0+0.0)x0.0
+..\penalty 10000
+..\kern-2.0 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.16 \try{\hbox{a}\hbox{\hbox{a}\hbox{}}}
+                                          \try{\hbox{b\hbox{}}c\accent19 a}
+> \box1=
+\vbox(6.94444+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0, glue set 86.44998fil
+..\kern0.54999 (left margin)
+..\hbox(6.94444+0.0)x5.55557
+...\tenrm b
+...\hbox(0.0+0.0)x0.0
+..\tenrm c
+..\kern 0.0 (for accent)
+..\tenrm ^^S
+..\kern -5.00002 (for accent)
+..\tenrm a
+..\penalty 10000
+..\kern-2.0 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.16 ...hbox{}}} \try{\hbox{b\hbox{}}c\accent19 a}
+> \box1=
+\vbox(4.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 92.99997fil
+..\kern-1.0 (left margin)
+..\discretionary
+..\tenrm a
+..\tenrm a
+..\discretionary
+..\penalty 10000
+..\kern-2.0 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.17 ...discretionary{}{}{}aa\discretionary{}{}{}}
+                                                   \try{{\mathsurround=0pt $...
+! Math formula deleted: Insufficient symbol fonts.
+<argument> {\mathsurround =0pt $\relax $
+                                        a$\relax $}
+...
+l.17 ...try{{\mathsurround=0pt $\relax$a$\relax$}}
+Sorry, but I can't typeset math unless \textfont 2
+and \scriptfont 2 and \scriptscriptfont 2 have all
+the \fontdimen values needed in math symbol fonts.
+! Math formula deleted: Insufficient symbol fonts.
+<argument> {\mathsurround =0pt $\relax $a$\relax $
+                                                  }
+...
+l.17 ...try{{\mathsurround=0pt $\relax$a$\relax$}}
+Sorry, but I can't typeset math unless \textfont 2
+and \scriptfont 2 and \scriptscriptfont 2 have all
+the \fontdimen values needed in math symbol fonts.
+> \box1=
+\vbox(4.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 97.99998fil
+..\kern-1.0 (left margin)
+..\mathon
+..\mathoff
+..\tenrm a
+..\mathon
+..\mathoff
+..\penalty 10000
+..\kern-2.0 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.17 ...try{{\mathsurround=0pt $\relax$a$\relax$}}
+> \box1=
+\vbox(4.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 84.66664fil
+..\kern 1.0
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\kern 1.0
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.19 \try{\kern1pt a a\kern1pt}
+                                \try{\hskip0pt a a\hskip0pt} \try{\vrule a a...
+> \box1=
+\vbox(4.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 88.66664fil
+..\glue 0.0
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\penalty 10000
+..\kern-2.0 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.19 ... a a\kern1pt} \try{\hskip0pt a a\hskip0pt}
+                                                   \try{\vrule a a\vrule}
+> \box1=
+\vbox(4.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 85.86665fil
+..\rule(*+*)x0.4
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\rule(*+*)x0.4
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.19 ...ip0pt a a\hskip0pt} \try{\vrule a a\vrule}
+> \box1=
+\vbox(4.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 86.66664fil
+..\vbox(0.0+0.0)x0.0
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\vbox(0.0+0.0)x0.0
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.20 \try{\vbox{}a a\vbox{}}
+                             \try{\hbox to1sp{}a a\hbox to1sp{}}
+> \box1=
+\vbox(4.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 86.66661fil
+..\hbox(0.0+0.0)x0.00002
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\hbox(0.0+0.0)x0.00002
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.20 ...box{}} \try{\hbox to1sp{}a a\hbox to1sp{}}
+> \box1=
+\vbox(4.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 86.66664fil
+..\discretionary
+...\tenrm a
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\discretionary
+..|\tenrm a
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.21 ...cretionary{a}{}{}a a\discretionary{}{a}{}}
+                                                   \try{{\mathsurround=1pt $...
+! Math formula deleted: Insufficient symbol fonts.
+<argument> {\mathsurround =1pt $\relax $
+                                        a$\relax $}
+...
+l.21 ...try{{\mathsurround=1pt $\relax$a$\relax$}}
+Sorry, but I can't typeset math unless \textfont 2
+and \scriptfont 2 and \scriptscriptfont 2 have all
+the \fontdimen values needed in math symbol fonts.
+! Math formula deleted: Insufficient symbol fonts.
+<argument> {\mathsurround =1pt $\relax $a$\relax $
+                                                  }
+...
+l.21 ...try{{\mathsurround=1pt $\relax$a$\relax$}}
+Sorry, but I can't typeset math unless \textfont 2
+and \scriptfont 2 and \scriptscriptfont 2 have all
+the \fontdimen values needed in math symbol fonts.
+> \box1=
+\vbox(4.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 90.99998fil
+..\mathon, surrounded 1.0
+..\mathoff, surrounded 1.0
+..\tenrm a
+..\mathon, surrounded 1.0
+..\mathoff, surrounded 1.0
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.21 ...try{{\mathsurround=1pt $\relax$a$\relax$}}
+> \box1=
+\vbox(4.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 97.99998fil
+..\kern-1.0 (left margin)
+..\hbox(0.0+0.0)x0.0
+..\tenrm a
+..\penalty 10000
+..\kern-2.0 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.22 \try{\indent a}
+                    {\parindent=5pt \try{\indent a}}
+> \box1=
+\vbox(4.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 91.99998fil
+..\hbox(0.0+0.0)x5.0
+..\tenrm a
+..\penalty 10000
+..\kern-2.0 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.22 ...{\indent a}{\parindent=5pt \try{\indent a}
+                                                  }
+> \box1=
+\vbox(4.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 88.66664fil
+..\glue(\leftskip) 1.0
+..\kern-1.0 (left margin)
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\penalty 10000
+..\kern-2.0 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.24 {\leftskip=1pt \try{a a}
+                             }{\rightskip=1pt plus1fil \try{a a}}{\parfillsk...
+> \box1=
+\vbox(16.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 96.99998fil
+..\kern-1.0 (left margin)
+..\tenrm a
+..\kern-2.0 (right margin)
+..\glue(\rightskip) 1.0 plus 1.0fil
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x100.0, glue set 48.5fil
+..\kern-1.0 (left margin)
+..\tenrm a
+..\penalty 10000
+..\kern-2.0 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 1.0 plus 1.0fil
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.24 ...ry{a a}}{\rightskip=1pt plus1fil \try{a a}
+                                                  }{\parfillskip=5pt \try{a a}}
+> \box1=
+\vbox(4.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 50.8003
+..\kern-1.0 (left margin)
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\penalty 10000
+..\kern-2.0 (right margin)
+..\glue(\parfillskip) 5.0
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.24 ...1fil \try{a a}}{\parfillskip=5pt \try{a a}
+                                                  }
+> \box1=
+\vbox(4.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 53.80031
+..\kern-1.0 (left margin)
+..\tenrm a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\penalty 10000
+..\kern-2.0 (right margin)
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.25 {\parfillskip=0pt \try{a a}
+                                }
+! Infinite glue shrinkage found in a paragraph.
+\try #1->\setbox 1\vbox {\noindent #1\par
+                                          }\showbox 1
+l.28 ...ak aa\kern0pt\hskip0pt minus1fil\break aa}
+The paragraph just ended includes some glue that has
+infinite shrinkability, e.g., `\hskip 0pt minus 1fil'.
+Such glue doesn't belong there---it allows a paragraph
+of any length to fit on one line. But it's safe to proceed,
+since the offensive shrinkability has been made finite.
+> \box1=
+\vbox(40.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0
+..\kern-1.0 (left margin)
+..\tenrm a
+..\tenrm a
+..\kern-2.0 (right margin)
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x100.0, glue set 90.99997fil
+..\kern-1.0 (left margin)
+..\tenrm a
+..\tenrm a
+..\glue 0.0 plus 1.0fil
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x100.0
+..\kern-1.0 (left margin)
+..\tenrm a
+..\tenrm a
+..\kern 0.0
+..\glue 0.0 minus 1.0
+..\penalty -10000
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x100.0, glue set 92.99997fil
+..\kern-1.0 (left margin)
+..\tenrm a
+..\tenrm a
+..\penalty 10000
+..\kern-2.0 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.28 ...ak aa\kern0pt\hskip0pt minus1fil\break aa}
+> \box1=
+\vbox(4.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 79.66661fil
+..\kern-1.0 (left margin)
+..\tenrm a
+..\tenrm a
+..\tenrm -
+..\tenrm a
+..\tenrm a
+..\penalty 10000
+..\kern-2.0 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.29 \try{aa-aa}
+                 \try{aa\-aa} \try{aa\discretionary{}{b}{c}aa} \try{aa\discr...
+> \box1=
+\vbox(18.83331+0.0)x100.0
+.\hbox(6.83331+0.0)x100.0
+..\kern-1.0 (left margin)
+..\tenrm a
+..\tenrm a
+..\discretionary
+..\tenrm
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x100.0, glue set 92.99997fil
+..\kern-1.0 (left margin)
+..\tenrm a
+..\tenrm a
+..\penalty 10000
+..\kern-2.0 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.29 \try{aa-aa} \try{aa\-aa}
+                              \try{aa\discretionary{}{b}{c}aa} \try{aa\discr...
+> \box1=
+\vbox(16.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0
+..\kern-1.0 (left margin)
+..\tenrm a
+..\tenrm a
+..\kern-2.0 (right margin)
+..\discretionary
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+0.0)x100.0, glue set 85.89441fil
+..\kern0.54999 (left margin)
+..\tenrm b
+..\tenrm a
+..\tenrm a
+..\penalty 10000
+..\kern-2.0 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.29 ...y{aa\-aa} \try{aa\discretionary{}{b}{c}aa}
+                                                   \try{aa\discretionary{b}{...
+> \box1=
+\vbox(18.94444+0.0)x100.0
+.\hbox(6.94444+0.0)x100.0
+..\kern-1.0 (left margin)
+..\tenrm a
+..\tenrm a
+..\discretionary
+..\tenrm b
+..\kern0.54999 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x100.0, glue set 92.99997fil
+..\kern-1.0 (left margin)
+..\tenrm a
+..\tenrm a
+..\penalty 10000
+..\kern-2.0 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.29 ...{b}{c}aa} \try{aa\discretionary{b}{}{a}aa}
+> \box1=
+\vbox(16.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0
+..\kern-1.0 (left margin)
+..\tenrm a
+..\tenrm a
+..\discretionary
+..\hbox(4.30554+0.0)x5.00002
+...\tenrm a
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x100.0, glue set 87.99995fil
+..\kern-1.0 (left margin)
+..\hbox(4.30554+0.0)x5.00002
+...\tenrm a
+..\tenrm a
+..\tenrm a
+..\penalty 10000
+..\kern-2.0 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.30 ...aa\discretionary{\hbox{a}}{\hbox{a}}{a}aa}
+                                                   \try{aa\discretionary{a\k...
+> \box1=
+\vbox(16.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0
+..\kern-1.0 (left margin)
+..\tenrm a
+..\tenrm a
+..\discretionary
+..\tenrm a
+..\kern 0.0
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 7.69446
+.\hbox(4.30554+0.0)x100.0, glue set 87.99995fil
+..\kern-1.0 (left margin)
+..\kern 0.0
+..\tenrm a
+..\tenrm a
+..\tenrm a
+..\penalty 10000
+..\kern-2.0 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.30 ...\discretionary{a\kern0pt}{\kern0pt a}{}aa}
+> \box1=
+\vbox(4.30554+0.0)x100.0
+.\hbox(4.30554+0.0)x100.0, glue set 92.99997fil
+..\kern-1.0 (left margin)
+..\tenrm a
+..\discretionary replacing 1
+...\tenrm -
+..|\tenrm b
+..\tenrm a
+..\penalty 10000
+..\kern-2.0 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+\try ...tbox 1\vbox {\noindent #1\par }\showbox 1
+l.31 ...enpenalty=0 \try{a\discretionary{-}{b}{a}}
+> \box2=
+\hbox(4.30554+0.0)x10.00003
+.\tenrm a
+.\tenrm a
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 1.0fil
+.\glue(\rightskip) 0.0
+! OK.
+l.33 ...1\lastbox\setbox2\hbox{\unhcopy1}\showbox2
+> 0.0pt.
+l.34 ... \unskip\unskip\unpenalty\showthe\lastkern
+                                                  }\showbox2 }
+> \box2=
+\hbox(6.94444+0.0)x15.5556
+.\tenrm b
+.\tenrm a
+.\tenrm a
+! OK.
+l.34 ...skip\unpenalty\showthe\lastkern}\showbox2
+                                                  }
+[0] )
+Output written on micro_protrusion.dvi (1 page, 196 bytes).
+MD5 of the DVI file: 02ede891dcabd7d2930fcb07596c110b

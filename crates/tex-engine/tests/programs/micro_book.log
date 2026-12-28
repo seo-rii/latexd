@@ -1,0 +1,2749 @@
+(./micro_book.tex
+! Duplicate pattern.
+l.16 \patterns{1ti 1ful 1ni 1ti
+                                1cas 1cor 1fa 1ga 1ha 1la 1lo 1ma 1mo 1pa 1r...
+(See Appendix H.)
+! Duplicate pattern.
+l.17 ...1t 1ed. 1ing 1ish 4gh1t 2s1h 1shi h2o t2h
+                                                  w2h c2h}
+(See Appendix H.)
+@firstpass
+[]\tenrm In olden times, when wishing still helped
+@ via @@0 b=0 p=0 d=100
+@@1: line 1.2 t=100 -> @@0
+one, there lived a king whose daughters were
+@ via @@1 b=3 p=0 d=169
+@@2: line 2.2 t=269 -> @@1
+@secondpass
+[]\tenrm In ol
+den times, when wis
+h
+ing still helped
+@ via @@0 b=0 p=0 d=100
+@@1: line 1.2 t=100 -> @@0
+one, there lived a king whose daugh
+ters were
+@ via @@1 b=3 p=0 d=169
+@@2: line 2.2 t=269 -> @@1
+all beau
+ti
+ful; and the youngest was so beau
+@\discretionary via @@2 b=4 p=50 d=2696
+@@3: line 3.2- t=2965 -> @@2
+ti
+@\discretionary via @@2 b=4 p=50 d=2696
+@@4: line 3.2- t=2965 -> @@2
+ful that the sun it
+self, which has seen so
+@ via @@3 b=195 p=0 d=52025
+@@5: line 4.0 t=54990 -> @@3
+much,
+@ via @@4 b=18 p=0 d=784
+@@6: line 4.3 t=3749 -> @@4
+was as
+to
+n
+is
+hed whenever it shone in
+@ via @@5 b=162 p=0 d=29584
+@@7: line 5.0 t=84574 -> @@5
+her
+@ via @@5 b=29 p=0 d=11521
+@@8: line 5.3 t=66511 -> @@5
+face.
+@ via @@6 b=0 p=0 d=100
+@@9: line 5.2 t=3849 -> @@6
+Close by the king's cas
+tle lay a great
+@ via @@7 b=2 p=0 d=10144
+@ via @@8 b=69 p=0 d=16241
+@@10: line 6.1 t=82752 -> @@8
+dark
+@ via @@8 b=71 p=0 d=6561
+@ via @@9 b=168 p=0 d=41684
+@@11: line 6.0 t=45533 -> @@9
+fo
+@\discretionary via @@9 b=1 p=50 d=2621
+@@12: line 6.2- t=6470 -> @@9
+rest, and un
+der an old lime-tree in the
+@ via @@10 b=0 p=0 d=100
+@@13: line 7.2 t=82852 -> @@10
+fo
+@\discretionary via @@11 b=10 p=50 d=12900
+@\discretionary via @@12 b=115 p=50 d=38125
+@@14: line 7.0- t=44595 -> @@12
+rest
+@ via @@11 b=7 p=0 d=10289
+@ via @@12 b=3 p=0 d=169
+@@15: line 7.2 t=6639 -> @@12
+was a well, and when the day was very
+@ via @@13 b=0 p=0 d=100
+@ via @@14 b=30 p=0 d=1600
+@@16: line 8.1 t=46195 -> @@14
+warm,
+@ via @@15 b=0 p=0 d=100
+@@17: line 8.2 t=6739 -> @@15
+the king's child went out into the fo
+@\discretionary via @@16 b=9 p=50 d=2861
+@@18: line 9.2- t=49056 -> @@16
+rest
+@ via @@16 b=8 p=0 d=324
+@@19: line 9.2 t=46519 -> @@16
+and
+@ via @@17 b=15 p=0 d=625
+@@20: line 9.1 t=7364 -> @@17
+sat
+@ via @@17 b=74 p=0 d=7056
+@@21: line 9.3 t=13795 -> @@17
+down by the side of the cool foun
+@\discretionary via @@18 b=31 p=50 d=14181
+@\discretionary via @@19 b=51 p=50 d=6221
+@@22: line 10.1- t=52740 -> @@19
+tain;
+@ via @@19 b=0 p=0 d=100
+@@23: line 10.2 t=46619 -> @@19
+and
+@ via @@20 b=0 p=0 d=100
+@ via @@21 b=110 p=0 d=24400
+@@24: line 10.2 t=7464 -> @@20
+when she was bo
+red she took a gol
+@\discretionary via @@22 b=0 p=50 d=12600
+@@25: line 11.2- t=65340 -> @@22
+den
+@ via @@23 b=95 p=0 d=11025
+@@26: line 11.1 t=57644 -> @@23
+ball,
+@ via @@23 b=74 p=0 d=7056
+@ via @@24 b=46 p=0 d=3136
+@@27: line 11.1 t=10600 -> @@24
+and
+@ via @@24 b=79 p=0 d=7921
+@@28: line 11.3 t=15385 -> @@24
+th
+rew it up on high and caught
+@ via @@25 b=0 p=0 d=100
+@@29: line 12.2 t=65440 -> @@25
+it;
+@ via @@25 b=99 p=0 d=11881
+@ via @@26 b=14 p=0 d=576
+@@30: line 12.1 t=58220 -> @@26
+and
+@ via @@27 b=31 p=0 d=1681
+@@31: line 12.1 t=12281 -> @@27
+this
+@ via @@27 b=53 p=0 d=13969
+@ via @@28 b=31 p=0 d=11681
+@@32: line 12.1 t=27066 -> @@28
+@@33: line 12.3 t=24569 -> @@27
+ball
+@ via @@28 b=53 p=0 d=3969
+@@34: line 12.3 t=19354 -> @@28
+was her fa
+vo
+rite playth
+ing.
+@ via @@29 b=96 p=0 d=11236
+@@35: line 13.1 t=76676 -> @@29
+``Hush,''
+@ via @@31 b=5 p=0 d=225
+@@36: line 13.2 t=12506 -> @@31
+said
+@ via @@32 b=2 p=0 d=144
+@ via @@33 b=2 p=0 d=144
+@@37: line 13.2 t=24713 -> @@33
+the
+@ via @@34 b=8 p=0 d=324
+@@38: line 13.2 t=19678 -> @@34
+frog--``be quiet, and do not
+@ via @@35 b=18 p=0 d=784
+@@39: line 14.1 t=77460 -> @@35
+weep; I
+@ via @@36 b=46 p=0 d=3136
+@@40: line 14.1 t=15642 -> @@36
+can
+@ via @@36 b=41 p=0 d=2601
+@ via @@37 b=80 p=0 d=8100
+@@41: line 14.3 t=15107 -> @@36
+help
+@ via @@37 b=63 p=0 d=5329
+@ via @@38 b=25 p=0 d=1225
+@@42: line 14.1 t=20903 -> @@38
+@@43: line 14.3 t=30042 -> @@37
+you,'' but what will you give
+@ via @@39 b=0 p=0 d=100
+@@44: line 15.2 t=77560 -> @@39
+me if
+@ via @@40 b=25 p=0 d=1225
+@@45: line 15.1 t=16867 -> @@40
+I
+@ via @@40 b=0 p=0 d=100
+@@46: line 15.2 t=15742 -> @@40
+br
+@\discretionary via @@41 b=0 p=50 d=2600
+@@47: line 15.2- t=17707 -> @@41
+ing
+@ via @@41 b=10 p=0 d=400
+@ via @@42 b=125 p=0 d=18225
+@ via @@43 b=125 p=0 d=28225
+@@48: line 15.2 t=15507 -> @@41
+your
+@ via @@42 b=18 p=0 d=10784
+@ via @@43 b=18 p=0 d=784
+@@49: line 15.3 t=30826 -> @@43
+playth
+ing up again?
+@\par via @@44 b=0 p=-10000 d=100
+@\par via @@45 b=0 p=-10000 d=100
+@\par via @@46 b=0 p=-10000 d=100
+@\par via @@47 b=0 p=-10000 d=5100
+@\par via @@48 b=0 p=-10000 d=100
+@\par via @@49 b=0 p=-10000 d=100
+@@50: line 16.2- t=15607 -> @@48
+[0]
+@firstpass
+[]\tenrm In olden times, when wishing still helped
+@ via @@0 b=0 p=0 d=100
+@@1: line 1.2 t=100 -> @@0
+one, there lived a king whose daughters were
+@ via @@1 b=3 p=0 d=169
+@@2: line 2.2 t=269 -> @@1
+@secondpass
+[]\tenrm In ol
+den times, when wis
+h
+ing still helped
+@ via @@0 b=0 p=0 d=100
+@@1: line 1.2 t=100 -> @@0
+one, there lived a king whose daugh
+ters were
+@ via @@1 b=3 p=0 d=169
+@@2: line 2.2 t=269 -> @@1
+all beau
+ti
+ful; and the youngest was so beau
+@\discretionary via @@2 b=4 p=50 d=2696
+@@3: line 3.2- t=2965 -> @@2
+ti
+@\discretionary via @@2 b=4 p=50 d=2696
+@@4: line 3.2- t=2965 -> @@2
+ful that the sun it
+self, which has seen so
+@ via @@3 b=195 p=0 d=52025
+@@5: line 4.0 t=54990 -> @@3
+much,
+@ via @@4 b=18 p=0 d=784
+@@6: line 4.3 t=3749 -> @@4
+was as
+to
+n
+is
+hed whenever it shone in
+@ via @@5 b=162 p=0 d=29584
+@@7: line 5.0 t=84574 -> @@5
+her
+@ via @@5 b=29 p=0 d=11521
+@@8: line 5.3 t=66511 -> @@5
+face.
+@ via @@6 b=0 p=0 d=100
+@@9: line 5.2 t=3849 -> @@6
+Close by the king's cas
+tle lay a great
+@ via @@7 b=2 p=0 d=10144
+@ via @@8 b=69 p=0 d=16241
+@@10: line 6.1 t=82752 -> @@8
+dark
+@ via @@8 b=71 p=0 d=6561
+@ via @@9 b=168 p=0 d=41684
+@@11: line 6.0 t=45533 -> @@9
+fo
+@\discretionary via @@9 b=1 p=50 d=2621
+@@12: line 6.2- t=6470 -> @@9
+rest, and un
+der an old lime-tree in the
+@ via @@10 b=0 p=0 d=100
+@@13: line 7.2 t=82852 -> @@10
+fo
+@\discretionary via @@11 b=10 p=50 d=12900
+@\discretionary via @@12 b=115 p=50 d=38125
+@@14: line 7.0- t=44595 -> @@12
+rest
+@ via @@11 b=7 p=0 d=10289
+@ via @@12 b=3 p=0 d=169
+@@15: line 7.2 t=6639 -> @@12
+was a well, and when the day was very
+@ via @@13 b=0 p=0 d=100
+@ via @@14 b=30 p=0 d=1600
+@@16: line 8.1 t=46195 -> @@14
+warm,
+@ via @@15 b=0 p=0 d=100
+@@17: line 8.2 t=6739 -> @@15
+the king's child went out into the fo
+@\discretionary via @@16 b=9 p=50 d=2861
+@@18: line 9.2- t=49056 -> @@16
+rest
+@ via @@16 b=8 p=0 d=324
+@@19: line 9.2 t=46519 -> @@16
+and
+@ via @@17 b=15 p=0 d=625
+@@20: line 9.1 t=7364 -> @@17
+sat
+@ via @@17 b=74 p=0 d=7056
+@@21: line 9.3 t=13795 -> @@17
+down by the side of the cool foun
+@\discretionary via @@18 b=31 p=50 d=14181
+@\discretionary via @@19 b=51 p=50 d=6221
+@@22: line 10.1- t=52740 -> @@19
+tain;
+@ via @@19 b=0 p=0 d=100
+@@23: line 10.2 t=46619 -> @@19
+and
+@ via @@20 b=0 p=0 d=100
+@ via @@21 b=110 p=0 d=24400
+@@24: line 10.2 t=7464 -> @@20
+when she was bo
+red she took a gol
+@\discretionary via @@22 b=0 p=50 d=12600
+@@25: line 11.2- t=65340 -> @@22
+den
+@ via @@23 b=95 p=0 d=11025
+@@26: line 11.1 t=57644 -> @@23
+ball,
+@ via @@23 b=74 p=0 d=7056
+@ via @@24 b=46 p=0 d=3136
+@@27: line 11.1 t=10600 -> @@24
+and
+@ via @@24 b=79 p=0 d=7921
+@@28: line 11.3 t=15385 -> @@24
+th
+rew it up on high and caught
+@ via @@25 b=0 p=0 d=100
+@@29: line 12.2 t=65440 -> @@25
+it;
+@ via @@25 b=99 p=0 d=11881
+@ via @@26 b=14 p=0 d=576
+@@30: line 12.1 t=58220 -> @@26
+and
+@ via @@27 b=31 p=0 d=1681
+@@31: line 12.1 t=12281 -> @@27
+this
+@ via @@27 b=53 p=0 d=13969
+@ via @@28 b=31 p=0 d=11681
+@@32: line 12.1 t=27066 -> @@28
+@@33: line 12.3 t=24569 -> @@27
+ball
+@ via @@28 b=53 p=0 d=3969
+@@34: line 12.3 t=19354 -> @@28
+was her fa
+vo
+rite playth
+ing.
+@ via @@29 b=96 p=0 d=11236
+@@35: line 13.1 t=76676 -> @@29
+``Hush,''
+@ via @@31 b=5 p=0 d=225
+@@36: line 13.2 t=12506 -> @@31
+said
+@ via @@32 b=2 p=0 d=144
+@ via @@33 b=2 p=0 d=144
+@@37: line 13.2 t=24713 -> @@33
+the
+@ via @@34 b=8 p=0 d=324
+@@38: line 13.2 t=19678 -> @@34
+frog--``be quiet, and do not
+@ via @@35 b=18 p=0 d=784
+@@39: line 14.1 t=77460 -> @@35
+weep; I
+@ via @@36 b=46 p=0 d=3136
+@@40: line 14.1 t=15642 -> @@36
+can
+@ via @@36 b=41 p=0 d=2601
+@ via @@37 b=80 p=0 d=8100
+@@41: line 14.3 t=15107 -> @@36
+help
+@ via @@37 b=63 p=0 d=5329
+@ via @@38 b=25 p=0 d=1225
+@@42: line 14.1 t=20903 -> @@38
+@@43: line 14.3 t=30042 -> @@37
+you,'' but what will you give
+@ via @@39 b=0 p=0 d=100
+@@44: line 15.2 t=77560 -> @@39
+me if
+@ via @@40 b=25 p=0 d=1225
+@@45: line 15.1 t=16867 -> @@40
+I
+@ via @@40 b=0 p=0 d=100
+@@46: line 15.2 t=15742 -> @@40
+br
+@\discretionary via @@41 b=0 p=50 d=2600
+@@47: line 15.2- t=17707 -> @@41
+ing
+@ via @@41 b=10 p=0 d=400
+@ via @@42 b=125 p=0 d=18225
+@ via @@43 b=125 p=0 d=28225
+@@48: line 15.2 t=15507 -> @@41
+your
+@ via @@42 b=18 p=0 d=10784
+@ via @@43 b=18 p=0 d=784
+@@49: line 15.3 t=30826 -> @@43
+playth
+ing up again?
+@\par via @@44 b=0 p=-10000 d=100
+@\par via @@45 b=0 p=-10000 d=100
+@\par via @@46 b=0 p=-10000 d=100
+@\par via @@47 b=0 p=-10000 d=5100
+@\par via @@48 b=0 p=-10000 d=100
+@\par via @@49 b=0 p=-10000 d=100
+@@50: line 16.2- t=15607 -> @@48
+ [0]
+@firstpass
+[]\tenrm In olden times, when wishing still helped
+@ via @@0 b=0 p=0 d=100
+@@1: line 1.2 t=100 -> @@0
+one, there lived a king whose daughters were
+@ via @@1 b=0 p=0 d=100
+@@2: line 2.2 t=200 -> @@1
+all
+@ via @@1 b=38 p=0 d=2304
+@@3: line 2.3 t=2404 -> @@1
+beautiful; and the youngest was so beautiful
+@ via @@2 b=16 p=0 d=676
+@ via @@3 b=2 p=0 d=144
+@@4: line 3.2 t=2548 -> @@3
+@@5: line 3.3 t=876 -> @@2
+that the sun itself, which has seen so much,
+@ via @@4 b=50 p=0 d=3600
+@ via @@5 b=50 p=0 d=13600
+@@6: line 4.1 t=6148 -> @@4
+was
+@ via @@4 b=32 p=0 d=1764
+@ via @@5 b=32 p=0 d=1764
+@@7: line 4.3 t=2640 -> @@5
+astonished whenever it shone in her face.
+@ via @@6 b=10 p=0 d=400
+@@8: line 5.2 t=6548 -> @@6
+Close
+@ via @@7 b=13 p=0 d=529
+@@9: line 5.3 t=3169 -> @@7
+by the king's castle lay a great dark
+@ via @@8 b=97 p=0 d=11449
+@@10: line 6.1 t=17997 -> @@8
+forest,
+@ via @@8 b=19 p=0 d=841
+@@11: line 6.3 t=7389 -> @@8
+and
+@ via @@9 b=5 p=0 d=225
+@@12: line 6.2 t=3394 -> @@9
+under an old lime-tree in the forest
+@ via @@10 b=0 p=0 d=100
+@@13: line 7.2 t=18097 -> @@10
+was
+@ via @@11 b=3 p=0 d=169
+@@14: line 7.2 t=7558 -> @@11
+a
+@ via @@11 b=0 p=0 d=100
+@@15: line 7.2 t=7489 -> @@11
+well,
+@ via @@12 b=0 p=0 d=100
+@@16: line 7.2 t=3494 -> @@12
+and when the day was very warm,
+@ via @@13 b=0 p=0 d=100
+@@17: line 8.2 t=18197 -> @@13
+the
+@ via @@14 b=0 p=0 d=100
+@ via @@15 b=13 p=0 d=529
+@@18: line 8.1 t=8018 -> @@15
+@@19: line 8.2 t=7658 -> @@14
+king's
+@ via @@16 b=0 p=0 d=100
+@@20: line 8.2 t=3594 -> @@16
+child went out into the forest and
+@ via @@17 b=2 p=0 d=144
+@@21: line 9.2 t=18341 -> @@17
+sat
+@ via @@17 b=11 p=0 d=441
+@ via @@18 b=7 p=0 d=289
+@ via @@19 b=7 p=0 d=289
+@@22: line 9.2 t=7947 -> @@19
+down
+@ via @@20 b=16 p=0 d=676
+@@23: line 9.1 t=4270 -> @@20
+by
+@ via @@20 b=0 p=0 d=100
+@@24: line 9.2 t=3694 -> @@20
+the side of the cool fountain; and
+@ via @@21 b=0 p=0 d=100
+@ via @@22 b=53 p=0 d=3969
+@@25: line 10.1 t=11916 -> @@22
+@@26: line 10.2 t=18441 -> @@21
+when
+@ via @@22 b=53 p=0 d=3969
+@ via @@23 b=57 p=0 d=4489
+@@27: line 10.1 t=8759 -> @@23
+@@28: line 10.3 t=11916 -> @@22
+she
+@ via @@23 b=0 p=0 d=100
+@ via @@24 b=20 p=0 d=900
+@@29: line 10.1 t=4594 -> @@24
+@@30: line 10.2 t=4370 -> @@23
+was
+@ via @@24 b=8 p=0 d=324
+@@31: line 10.2 t=4018 -> @@24
+bored she took a golden ball,
+@ via @@25 b=85 p=0 d=9025
+@ via @@26 b=85 p=0 d=9025
+@@32: line 11.1 t=20941 -> @@25
+and
+@ via @@25 b=13 p=0 d=10529
+@ via @@26 b=13 p=0 d=529
+@@33: line 11.3 t=18970 -> @@26
+threw
+@ via @@27 b=40 p=0 d=12500
+@ via @@28 b=40 p=0 d=2500
+@ via @@29 b=2 p=0 d=144
+@ via @@30 b=2 p=0 d=144
+@@34: line 11.2 t=4514 -> @@30
+@@35: line 11.3 t=14416 -> @@28
+it
+@ via @@29 b=0 p=0 d=100
+@ via @@30 b=0 p=0 d=100
+@ via @@31 b=78 p=0 d=7744
+@@36: line 11.1 t=11762 -> @@31
+@@37: line 11.2 t=4470 -> @@30
+up
+@ via @@31 b=0 p=0 d=100
+@@38: line 11.2 t=4118 -> @@31
+on
+@ via @@31 b=68 p=0 d=6084
+@@39: line 11.3 t=10102 -> @@31
+high and caught it; and
+@ via @@32 b=11 p=0 d=441
+@@40: line 12.2 t=21382 -> @@32
+this
+@ via @@32 b=11 p=0 d=441
+@ via @@33 b=11 p=0 d=441
+@@41: line 12.2 t=19411 -> @@33
+ball
+@ via @@33 b=11 p=0 d=441
+@@42: line 12.2 t=19411 -> @@33
+was
+@ via @@34 b=0 p=0 d=100
+@ via @@35 b=0 p=0 d=100
+@ via @@36 b=10 p=0 d=400
+@ via @@37 b=10 p=0 d=400
+@@43: line 12.2 t=4614 -> @@34
+her
+@ via @@36 b=2 p=0 d=144
+@ via @@37 b=2 p=0 d=144
+@ via @@38 b=3 p=0 d=169
+@@44: line 12.2 t=4287 -> @@38
+favorite plaything. ``Hush,''
+@ via @@40 b=10 p=0 d=400
+@@45: line 13.2 t=21782 -> @@40
+said
+@ via @@41 b=0 p=0 d=100
+@@46: line 13.2 t=19511 -> @@41
+the
+@ via @@42 b=1 p=0 d=121
+@@47: line 13.2 t=19532 -> @@42
+frog--``be
+@ via @@44 b=0 p=0 d=100
+@@48: line 13.2 t=4387 -> @@44
+quiet, and do not weep; I
+@ via @@45 b=17 p=0 d=729
+@@49: line 14.1 t=22511 -> @@45
+can
+@ via @@45 b=5 p=0 d=225
+@ via @@46 b=36 p=0 d=2116
+@@50: line 14.1 t=21627 -> @@46
+@@51: line 14.2 t=22007 -> @@45
+help
+@ via @@46 b=11 p=0 d=441
+@ via @@47 b=6 p=0 d=256
+@@52: line 14.2 t=19788 -> @@47
+you,''
+@ via @@47 b=81 p=0 d=8281
+@@53: line 14.3 t=27813 -> @@47
+but
+@ via @@48 b=0 p=0 d=100
+@@54: line 14.2 t=4487 -> @@48
+what will you give me if
+@ via @@49 b=8 p=0 d=324
+@@55: line 15.2 t=22835 -> @@49
+I
+@ via @@49 b=0 p=0 d=100
+@@56: line 15.2 t=22611 -> @@49
+bring
+@ via @@50 b=0 p=0 d=100
+@ via @@51 b=0 p=0 d=100
+@ via @@52 b=77 p=0 d=7569
+@@57: line 15.1 t=27357 -> @@52
+@@58: line 15.2 t=21727 -> @@50
+your
+@ via @@52 b=0 p=0 d=100
+@@59: line 15.2 t=19888 -> @@52
+plaything
+@ via @@54 b=0 p=0 d=100
+@@60: line 15.2 t=4587 -> @@54
+up again?
+@\par via @@55 b=0 p=-10000 d=100
+@\par via @@56 b=0 p=-10000 d=100
+@\par via @@57 b=0 p=-10000 d=100
+@\par via @@58 b=0 p=-10000 d=100
+@\par via @@59 b=0 p=-10000 d=100
+@\par via @@60 b=0 p=-10000 d=100
+@@61: line 16.2- t=4687 -> @@60
+ [0]
+> \box1=
+\vbox(188.88889+0.0)x200.0
+.\hbox(6.94444+1.94444)x200.0, glue set 0.00217
+..\hbox(0.0+0.0)x20.0
+..\tenrm (+6) I
+..\tenrm (+6) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+6) o
+..\tenrm (+6) l
+..\tenrm (+6) d
+..\tenrm (+6) e
+..\tenrm (+6) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+6) t
+..\tenrm (+6) i
+..\tenrm (+4) m
+..\tenrm (+6) e
+..\tenrm (+6) s
+..\tenrm (+6) ,
+..\glue 3.33333 plus 2.08331 minus 0.88889
+..\tenrm (+5) w
+..\tenrm (+6) h
+..\tenrm (+6) e
+..\tenrm (+6) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+5) w
+..\tenrm (+6) i
+..\tenrm (+6) s
+..\tenrm (+6) h
+..\tenrm (+6) i
+..\tenrm (+6) n
+..\tenrm (+6) g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+6) s
+..\tenrm (+6) t
+..\tenrm (+6) i
+..\tenrm (+6) l
+..\tenrm (+6) l
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+6) h
+..\tenrm (+6) e
+..\tenrm (+6) l
+..\tenrm (+6) p
+..\kern0.27779
+..\tenrm (+6) e
+..\tenrm (+6) d
+..\glue(\rightskip) 0.0
+.\penalty 150
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x200.0, glue set 0.04388
+..\tenrm (+20) o
+..\tenrm (+20) n
+..\tenrm (+20) e
+..\tenrm (+20) ,
+..\glue 3.33333 plus 2.08331 minus 0.88889
+..\tenrm (+20) t
+..\tenrm (+20) h
+..\tenrm (+20) e
+..\tenrm (+20) r
+..\tenrm (+20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) l
+..\tenrm (+20) i
+..\tenrm (+20) v
+..\kern-0.27779
+..\tenrm (+20) e
+..\tenrm (+20) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) k
+..\tenrm (+20) i
+..\tenrm (+20) n
+..\tenrm (+20) g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+18) w
+..\tenrm (+20) h
+..\tenrm (+20) o
+..\tenrm (+20) s
+..\tenrm (+20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) d
+..\tenrm (+20) a
+..\tenrm (+20) u
+..\tenrm (+20) g
+..\tenrm (+20) h
+..\kern-0.27779
+..\tenrm (+20) t
+..\tenrm (+20) e
+..\tenrm (+20) r
+..\tenrm (+20) s
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+18) w
+..\kern-0.27779
+..\tenrm (+20) e
+..\tenrm (+20) r
+..\tenrm (+20) e
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x200.0, glue set - 0.53929
+..\tenrm (-20) a
+..\tenrm (-20) l
+..\tenrm (-20) l
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) b
+..\kern0.27779
+..\tenrm (-20) e
+..\tenrm (-20) a
+..\tenrm (-20) u
+..\tenrm (-20) t
+..\tenrm (-20) i
+..\tenrm (-20) f
+..\tenrm (-20) u
+..\tenrm (-20) l
+..\tenrm (-20) ;
+..\glue 3.33333 plus 2.49998 minus 0.74074
+..\tenrm (-20) a
+..\tenrm (-20) n
+..\tenrm (-20) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) t
+..\tenrm (-20) h
+..\tenrm (-20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) y
+..\kern-0.27779
+..\tenrm (-20) o
+..\tenrm (-20) u
+..\tenrm (-20) n
+..\tenrm (-20) g
+..\tenrm (-20) e
+..\tenrm (-20) s
+..\tenrm (-20) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-18) w
+..\kern-0.27779
+..\tenrm (-20) a
+..\tenrm (-20) s
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) s
+..\tenrm (-20) o
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) b
+..\kern0.27779
+..\tenrm (-20) e
+..\tenrm (-20) a
+..\tenrm (-20) u
+..\tenrm (-20) t
+..\tenrm (-20) i
+..\tenrm (-20) f
+..\tenrm (-20) u
+..\tenrm (-20) l
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x200.0, glue set - 0.68143
+..\tenrm (-20) t
+..\tenrm (-20) h
+..\tenrm (-20) a
+..\tenrm (-20) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) t
+..\tenrm (-20) h
+..\tenrm (-20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) s
+..\tenrm (-20) u
+..\tenrm (-20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) i
+..\tenrm (-20) t
+..\tenrm (-20) s
+..\tenrm (-20) e
+..\tenrm (-20) l
+..\tenrm (-20) f
+..\tenrm (-20) ,
+..\glue 3.33333 plus 2.08331 minus 0.88889
+..\tenrm (-18) w
+..\tenrm (-20) h
+..\tenrm (-20) i
+..\tenrm (-20) c
+..\kern-0.27779
+..\tenrm (-20) h
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) h
+..\tenrm (-20) a
+..\tenrm (-20) s
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) s
+..\tenrm (-20) e
+..\tenrm (-20) e
+..\tenrm (-20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) s
+..\tenrm (-20) o
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-14) m
+..\kern-0.27779
+..\tenrm (-20) u
+..\tenrm (-20) c
+..\kern-0.27779
+..\tenrm (-20) h
+..\tenrm (-20) ,
+..\glue 3.33333 plus 2.08331 minus 0.88889
+..\tenrm (-18) w
+..\kern-0.27779
+..\tenrm (-20) a
+..\tenrm (-20) s
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x200.0, glue set - 0.50815
+..\tenrm (-20) a
+..\tenrm (-20) s
+..\tenrm (-20) t
+..\tenrm (-20) o
+..\tenrm (-20) n
+..\tenrm (-20) i
+..\tenrm (-20) s
+..\tenrm (-20) h
+..\tenrm (-20) e
+..\tenrm (-20) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-18) w
+..\tenrm (-20) h
+..\tenrm (-20) e
+..\tenrm (-20) n
+..\tenrm (-20) e
+..\tenrm (-20) v
+..\kern-0.27779
+..\tenrm (-20) e
+..\tenrm (-20) r
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) i
+..\tenrm (-20) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) s
+..\tenrm (-20) h
+..\tenrm (-20) o
+..\tenrm (-20) n
+..\tenrm (-20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) i
+..\tenrm (-20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) h
+..\tenrm (-20) e
+..\tenrm (-20) r
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) f
+..\tenrm (-20) a
+..\tenrm (-20) c
+..\tenrm (-20) e
+..\tenrm (-20) .
+..\glue 4.44444 plus 4.99997 minus 0.37036
+..\tenrm (-20) C
+..\tenrm (-20) l
+..\tenrm (-20) o
+..\tenrm (-20) s
+..\tenrm (-20) e
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x200.0, glue set - 0.37225
+..\tenrm (-20) b
+..\kern-0.27779
+..\tenrm (-20) y
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) t
+..\tenrm (-20) h
+..\tenrm (-20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) k
+..\tenrm (-20) i
+..\tenrm (-20) n
+..\tenrm (-20) g
+..\tenrm (-20) '
+..\tenrm (-20) s
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) c
+..\tenrm (-20) a
+..\tenrm (-20) s
+..\tenrm (-20) t
+..\tenrm (-20) l
+..\tenrm (-20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) l
+..\tenrm (-20) a
+..\kern-0.27779
+..\tenrm (-20) y
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) g
+..\tenrm (-20) r
+..\tenrm (-20) e
+..\tenrm (-20) a
+..\tenrm (-20) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) d
+..\tenrm (-20) a
+..\tenrm (-20) r
+..\tenrm (-20) k
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) f
+..\tenrm (-20) o
+..\tenrm (-20) r
+..\tenrm (-20) e
+..\tenrm (-20) s
+..\tenrm (-20) t
+..\tenrm (-20) ,
+..\glue 3.33333 plus 2.08331 minus 0.88889
+..\tenrm (-20) a
+..\tenrm (-20) n
+..\tenrm (-20) d
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x200.0, glue set - 0.00381
+..\tenrm (+4) u
+..\tenrm (+4) n
+..\tenrm (+4) d
+..\tenrm (+4) e
+..\tenrm (+4) r
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+4) a
+..\tenrm (+4) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+4) o
+..\tenrm (+4) l
+..\tenrm (+4) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+4) l
+..\tenrm (+4) i
+..\tenrm (+3) m
+..\tenrm (+4) e
+..\tenrm (+4) -
+..\tenrm (+4) t
+..\tenrm (+4) r
+..\tenrm (+4) e
+..\tenrm (+4) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+4) i
+..\tenrm (+4) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+4) t
+..\tenrm (+4) h
+..\tenrm (+4) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+4) f
+..\tenrm (+4) o
+..\tenrm (+4) r
+..\tenrm (+4) e
+..\tenrm (+4) s
+..\tenrm (+4) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+3) w
+..\kern-0.27779
+..\tenrm (+4) a
+..\tenrm (+4) s
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+4) a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+3) w
+..\kern-0.27779
+..\tenrm (+4) e
+..\tenrm (+4) l
+..\tenrm (+4) l
+..\tenrm (+4) ,
+..\kern-5.00002 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x200.0, glue set 0.07036
+..\tenrm (+20) a
+..\tenrm (+20) n
+..\tenrm (+20) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+18) w
+..\tenrm (+20) h
+..\tenrm (+20) e
+..\tenrm (+20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) t
+..\tenrm (+20) h
+..\tenrm (+20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) d
+..\tenrm (+20) a
+..\kern-0.27779
+..\tenrm (+20) y
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+18) w
+..\kern-0.27779
+..\tenrm (+20) a
+..\tenrm (+20) s
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) v
+..\kern-0.27779
+..\tenrm (+20) e
+..\tenrm (+20) r
+..\tenrm (+20) y
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+18) w
+..\kern-0.27779
+..\tenrm (+20) a
+..\tenrm (+20) r
+..\tenrm (+14) m
+..\tenrm (+20) ,
+..\glue 3.33333 plus 2.08331 minus 0.88889
+..\tenrm (+20) t
+..\tenrm (+20) h
+..\tenrm (+20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) k
+..\tenrm (+20) i
+..\tenrm (+20) n
+..\tenrm (+20) g
+..\tenrm (+20) '
+..\tenrm (+20) s
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x200.0, glue set 0.001
+..\tenrm (-16) c
+..\kern-0.27779
+..\tenrm (-16) h
+..\tenrm (-16) i
+..\tenrm (-16) l
+..\tenrm (-16) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-15) w
+..\kern-0.27779
+..\tenrm (-16) e
+..\tenrm (-16) n
+..\kern-0.27779
+..\tenrm (-16) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-16) o
+..\tenrm (-16) u
+..\tenrm (-16) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-16) i
+..\tenrm (-16) n
+..\kern-0.27779
+..\tenrm (-16) t
+..\tenrm (-16) o
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-16) t
+..\tenrm (-16) h
+..\tenrm (-16) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-16) f
+..\tenrm (-16) o
+..\tenrm (-16) r
+..\tenrm (-16) e
+..\tenrm (-16) s
+..\tenrm (-16) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-16) a
+..\tenrm (-16) n
+..\tenrm (-16) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-16) s
+..\tenrm (-16) a
+..\tenrm (-16) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-16) d
+..\tenrm (-16) o
+..\kern-0.27779
+..\tenrm (-15) w
+..\tenrm (-16) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-16) b
+..\kern-0.27779
+..\tenrm (-16) y
+..\kern-0.7 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x200.0, glue set - 0.42961
+..\tenrm (-20) t
+..\tenrm (-20) h
+..\tenrm (-20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) s
+..\tenrm (-20) i
+..\tenrm (-20) d
+..\tenrm (-20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) o
+..\tenrm (-20) f
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) t
+..\tenrm (-20) h
+..\tenrm (-20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) c
+..\tenrm (-20) o
+..\kern0.27779
+..\tenrm (-20) o
+..\tenrm (-20) l
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) f
+..\tenrm (-20) o
+..\tenrm (-20) u
+..\tenrm (-20) n
+..\kern-0.27779
+..\tenrm (-20) t
+..\tenrm (-20) a
+..\tenrm (-20) i
+..\tenrm (-20) n
+..\tenrm (-20) ;
+..\glue 3.33333 plus 2.49998 minus 0.74074
+..\tenrm (-20) a
+..\tenrm (-20) n
+..\tenrm (-20) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-18) w
+..\tenrm (-20) h
+..\tenrm (-20) e
+..\tenrm (-20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) s
+..\tenrm (-20) h
+..\tenrm (-20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-18) w
+..\kern-0.27779
+..\tenrm (-20) a
+..\tenrm (-20) s
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x200.0, glue set 0.00305
+..\tenrm (+4) b
+..\kern0.27779
+..\tenrm (+4) o
+..\tenrm (+4) r
+..\tenrm (+4) e
+..\tenrm (+4) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+4) s
+..\tenrm (+4) h
+..\tenrm (+4) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+4) t
+..\tenrm (+4) o
+..\kern0.27779
+..\tenrm (+4) o
+..\tenrm (+4) k
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+4) a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+4) g
+..\tenrm (+4) o
+..\tenrm (+4) l
+..\tenrm (+4) d
+..\tenrm (+4) e
+..\tenrm (+4) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+4) b
+..\tenrm (+4) a
+..\tenrm (+4) l
+..\tenrm (+4) l
+..\tenrm (+4) ,
+..\glue 3.33333 plus 2.08331 minus 0.88889
+..\tenrm (+4) a
+..\tenrm (+4) n
+..\tenrm (+4) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+4) t
+..\tenrm (+4) h
+..\tenrm (+4) r
+..\tenrm (+4) e
+..\tenrm (+4) w
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+4) i
+..\tenrm (+4) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+4) u
+..\tenrm (+4) p
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x200.0, glue set 0.30913
+..\tenrm (+20) o
+..\tenrm (+20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) h
+..\tenrm (+20) i
+..\tenrm (+20) g
+..\tenrm (+20) h
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) a
+..\tenrm (+20) n
+..\tenrm (+20) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) c
+..\tenrm (+20) a
+..\tenrm (+20) u
+..\tenrm (+20) g
+..\tenrm (+20) h
+..\kern-0.27779
+..\tenrm (+20) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) i
+..\tenrm (+20) t
+..\tenrm (+20) ;
+..\glue 3.33333 plus 2.49998 minus 0.74074
+..\tenrm (+20) a
+..\tenrm (+20) n
+..\tenrm (+20) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) t
+..\tenrm (+20) h
+..\tenrm (+20) i
+..\tenrm (+20) s
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) b
+..\tenrm (+20) a
+..\tenrm (+20) l
+..\tenrm (+20) l
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+18) w
+..\kern-0.27779
+..\tenrm (+20) a
+..\tenrm (+20) s
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) h
+..\tenrm (+20) e
+..\tenrm (+20) r
+..\kern-0.5 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x200.0, glue set - 0.00713
+..\tenrm (+10) f
+..\tenrm (+10) a
+..\kern-0.27779
+..\tenrm (+10) v
+..\kern-0.27779
+..\tenrm (+10) o
+..\tenrm (+10) r
+..\tenrm (+10) i
+..\tenrm (+10) t
+..\tenrm (+10) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+10) p
+..\tenrm (+10) l
+..\tenrm (+10) a
+..\kern-0.27779
+..\tenrm (+10) y
+..\tenrm (+10) t
+..\tenrm (+10) h
+..\tenrm (+10) i
+..\tenrm (+10) n
+..\tenrm (+10) g
+..\tenrm (+10) .
+..\glue 4.44444 plus 4.99997 minus 0.37036
+..\tenrm (+10) \ (ligature ``)
+..\tenrm (+10) H
+..\tenrm (+10) u
+..\tenrm (+10) s
+..\tenrm (+10) h
+..\tenrm (+10) ,
+..\tenrm (+10) " (ligature '')
+..\glue 3.33333 plus 2.08331 minus 0.88889
+..\tenrm (+10) s
+..\tenrm (+10) a
+..\tenrm (+10) i
+..\tenrm (+10) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+10) t
+..\tenrm (+10) h
+..\tenrm (+10) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+10) f
+..\tenrm (+10) r
+..\tenrm (+10) o
+..\tenrm (+10) g
+..\tenrm (+10) { (ligature --)
+..\tenrm (+10) \ (ligature ``)
+..\tenrm (+10) b
+..\kern0.27779
+..\tenrm (+10) e
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x200.0, glue set 0.12718
+..\tenrm (+20) q
+..\tenrm (+20) u
+..\tenrm (+20) i
+..\tenrm (+20) e
+..\tenrm (+20) t
+..\tenrm (+20) ,
+..\glue 3.33333 plus 2.08331 minus 0.88889
+..\tenrm (+20) a
+..\tenrm (+20) n
+..\tenrm (+20) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) d
+..\tenrm (+20) o
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) n
+..\tenrm (+20) o
+..\tenrm (+20) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+18) w
+..\kern-0.27779
+..\tenrm (+20) e
+..\tenrm (+20) e
+..\tenrm (+20) p
+..\tenrm (+20) ;
+..\glue 3.33333 plus 2.49998 minus 0.74074
+..\tenrm (+20) I
+..\glue 3.33333 plus 1.66498 minus 1.11221
+..\tenrm (+20) c
+..\tenrm (+20) a
+..\tenrm (+20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) h
+..\tenrm (+20) e
+..\tenrm (+20) l
+..\tenrm (+20) p
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) y
+..\kern-0.27779
+..\tenrm (+20) o
+..\tenrm (+20) u
+..\tenrm (+20) ,
+..\tenrm (+20) " (ligature '')
+..\glue 3.33333 plus 2.08331 minus 0.88889
+..\tenrm (+20) b
+..\tenrm (+20) u
+..\tenrm (+20) t
+..\kern-0.7 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x200.0, glue set - 0.16557
+..\kern-0.5 (left margin)
+..\tenrm (-18) w
+..\tenrm (-20) h
+..\tenrm (-20) a
+..\tenrm (-20) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-18) w
+..\tenrm (-20) i
+..\tenrm (-20) l
+..\tenrm (-20) l
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) y
+..\kern-0.27779
+..\tenrm (-20) o
+..\tenrm (-20) u
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) g
+..\tenrm (-20) i
+..\tenrm (-20) v
+..\kern-0.27779
+..\tenrm (-20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-14) m
+..\tenrm (-20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) i
+..\tenrm (-20) f
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) I
+..\glue 3.33333 plus 1.66498 minus 1.11221
+..\tenrm (-20) b
+..\tenrm (-20) r
+..\tenrm (-20) i
+..\tenrm (-20) n
+..\tenrm (-20) g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) y
+..\kern-0.27779
+..\tenrm (-20) o
+..\tenrm (-20) u
+..\tenrm (-20) r
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) p
+..\tenrm (-20) l
+..\tenrm (-20) a
+..\kern-0.27779
+..\tenrm (-20) y
+..\tenrm (-20) t
+..\tenrm (-20) h
+..\tenrm (-20) i
+..\tenrm (-20) n
+..\tenrm (-20) g
+..\glue(\rightskip) 0.0
+.\penalty 150
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x200.0, glue set 158.4999fil
+..\tenrm u
+..\tenrm p
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm a
+..\tenrm g
+..\tenrm a
+..\tenrm i
+..\tenrm n
+..\tenrm ?
+..\penalty 10000
+..\kern-1.0 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+l.43 ...chars=2 \pdfadjustspacing=2 \try \showbox1
+Overfull \hbox (8.79626pt too wide) in paragraph at lines 44--44
+[]\tenrm (-20) In ol
+den ti\tenrm (-14) m\tenrm (-20) es, \tenrm (-18) w\tenrm (-20) hen \tenrm (-18
+) w\tenrm (-20) is
+\hbox(6.94444+1.94444)x120.0, glue set - 1.0
+.\hbox(0.0+0.0)x20.0
+.\tenrm (-20) I
+.\tenrm (-20) n
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) o
+.\tenrm (-20) l
+.\discretionary
+..\tenrm (-20)
+.\tenrm (-20) d
+.\tenrm (-20) e
+.\tenrm (-20) n
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) t
+.\tenrm (-20) i
+.\tenrm (-14) m
+.\tenrm (-20) e
+.\tenrm (-20) s
+.\tenrm (-20) ,
+.\glue 3.33333 plus 2.08331 minus 0.88889
+.\tenrm (-18) w
+.\tenrm (-20) h
+.\tenrm (-20) e
+.\tenrm (-20) n
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-18) w
+.\tenrm (-20) i
+.\tenrm (-20) s
+.\discretionary
+.\tenrm (-20)
+.\glue(\rightskip) 0.0
+Overfull \hbox (0.86351pt too wide) in paragraph at lines 44--44
+\tenrm (-20) the king's child \tenrm (-18) w\tenrm (-20) ent out into
+\hbox(6.94444+1.94444)x120.0, glue set - 1.0
+.\tenrm (-20) t
+.\tenrm (-20) h
+.\tenrm (-20) e
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) k
+.\tenrm (-20) i
+.\tenrm (-20) n
+.\tenrm (-20) g
+.\tenrm (-20) '
+.\tenrm (-20) s
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) c
+.\kern-0.27779
+.\tenrm (-20) h
+.\tenrm (-20) i
+.\tenrm (-20) l
+.\tenrm (-20) d
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-18) w
+.\kern-0.27779
+.\tenrm (-20) e
+.\tenrm (-20) n
+.\kern-0.27779
+.\tenrm (-20) t
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) o
+.\tenrm (-20) u
+.\tenrm (-20) t
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) i
+.\tenrm (-20) n
+.\kern-0.27779
+.\tenrm (-20) t
+.\tenrm (-20) o
+.\glue(\rightskip) 0.0
+Overfull \hbox (7.3271pt too wide) in paragraph at lines 44--44
+\tenrm (-20) vo
+rite playth
+ing. ``Hush,'' said
+\hbox(6.94444+1.94444)x120.0, glue set - 1.0
+.\kern-0.5 (left margin)
+.\tenrm (-20) v
+.\kern-0.27779
+.\tenrm (-20) o
+.\discretionary
+..\tenrm (-20)
+.\tenrm (-20) r
+.\tenrm (-20) i
+.\tenrm (-20) t
+.\tenrm (-20) e
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) p
+.\tenrm (-20) l
+.\tenrm (-20) a
+.\kern-0.27779
+.\tenrm (-20) y
+.\tenrm (-20) t
+.\tenrm (-20) h
+.\discretionary
+..\tenrm (-20)
+.\tenrm (-20) i
+.\tenrm (-20) n
+.\tenrm (-20) g
+.\tenrm (-20) .
+.\glue 4.44444 plus 4.99997 minus 0.37036
+.\tenrm (-20) \ (ligature ``)
+.\tenrm (-20) H
+.\tenrm (-20) u
+.\tenrm (-20) s
+.\tenrm (-20) h
+.\tenrm (-20) ,
+.\tenrm (-20) " (ligature '')
+.\glue 3.33333 plus 2.08331 minus 0.88889
+.\tenrm (-20) s
+.\tenrm (-20) a
+.\tenrm (-20) i
+.\tenrm (-20) d
+.\glue(\rightskip) 0.0
+[0] [0] [0] [0] [0]
+Overfull \hbox (9.76903pt too wide) in paragraph at lines 46--46
+[]\tenrm (-20) In ol
+den ti\tenrm (-14) m\tenrm (-20) es, \tenrm (-18) w\tenrm (-20) hen
+\hbox(6.94444+1.94444)x97.0, glue set - 1.0
+.\hbox(0.0+0.0)x20.0
+.\tenrm (-20) I
+.\tenrm (-20) n
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) o
+.\tenrm (-20) l
+.\discretionary
+..\tenrm (-20)
+.\tenrm (-20) d
+.\tenrm (-20) e
+.\tenrm (-20) n
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) t
+.\tenrm (-20) i
+.\tenrm (-14) m
+.\tenrm (-20) e
+.\tenrm (-20) s
+.\tenrm (-20) ,
+.\glue 3.33333 plus 2.08331 minus 0.88889
+.\tenrm (-18) w
+.\tenrm (-20) h
+.\tenrm (-20) e
+.\tenrm (-20) n
+.\glue(\rightskip) 0.0
+Overfull \hbox (2.62958pt too wide) in paragraph at lines 46--46
+\tenrm (-20) there lived a king \tenrm (-18) w\tenrm (-20) hose
+\hbox(6.94444+1.94444)x97.0, glue set - 1.0
+.\tenrm (-20) t
+.\tenrm (-20) h
+.\tenrm (-20) e
+.\tenrm (-20) r
+.\tenrm (-20) e
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) l
+.\tenrm (-20) i
+.\tenrm (-20) v
+.\kern-0.27779
+.\tenrm (-20) e
+.\tenrm (-20) d
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) k
+.\tenrm (-20) i
+.\tenrm (-20) n
+.\tenrm (-20) g
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-18) w
+.\tenrm (-20) h
+.\tenrm (-20) o
+.\tenrm (-20) s
+.\tenrm (-20) e
+.\glue(\rightskip) 0.0
+Overfull \hbox (7.64847pt too wide) in paragraph at lines 46--46
+\tenrm (-20) daugh
+ters \tenrm (-18) w\tenrm (-20) ere all beau
+\hbox(6.94444+1.94444)x97.0, glue set - 1.0
+.\tenrm (-20) d
+.\tenrm (-20) a
+.\tenrm (-20) u
+.\tenrm (-20) g
+.\discretionary replacing 2
+..\tenrm (-20) h
+..\tenrm (-20)
+.\tenrm (-20) h
+.\kern-0.27779
+.\tenrm (-20) t
+.\tenrm (-20) e
+.\tenrm (-20) r
+.\tenrm (-20) s
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-18) w
+.\kern-0.27779
+.\tenrm (-20) e
+.\tenrm (-20) r
+.\tenrm (-20) e
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) a
+.\tenrm (-20) l
+.\tenrm (-20) l
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) b
+.\kern0.27779
+.\tenrm (-20) e
+.\tenrm (-20) a
+.\tenrm (-20) u
+.\discretionary
+.\tenrm (-20)
+.\glue(\rightskip) 0.0
+Overfull \hbox (2.66125pt too wide) in paragraph at lines 46--46
+\tenrm (-20) the sun it
+self, \tenrm (-18) w\tenrm (-20) hich has
+\hbox(6.94444+1.94444)x97.0, glue set - 1.0
+.\tenrm (-20) t
+.\tenrm (-20) h
+.\tenrm (-20) e
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) s
+.\tenrm (-20) u
+.\tenrm (-20) n
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) i
+.\tenrm (-20) t
+.\discretionary
+..\tenrm (-20)
+.\tenrm (-20) s
+.\tenrm (-20) e
+.\tenrm (-20) l
+.\tenrm (-20) f
+.\tenrm (-20) ,
+.\glue 3.33333 plus 2.08331 minus 0.88889
+.\tenrm (-18) w
+.\tenrm (-20) h
+.\tenrm (-20) i
+.\tenrm (-20) c
+.\kern-0.27779
+.\tenrm (-20) h
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) h
+.\tenrm (-20) a
+.\tenrm (-20) s
+.\glue(\rightskip) 0.0
+Overfull \hbox (15.9785pt too wide) in paragraph at lines 46--46
+\tenrm (-20) to
+n
+is
+hed \tenrm (-18) w\tenrm (-20) henever it shone
+\hbox(6.94444+0.0)x97.0, glue set - 1.0
+.\tenrm (-20) t
+.\tenrm (-20) o
+.\discretionary
+..\tenrm (-20)
+.\tenrm (-20) n
+.\discretionary
+..\tenrm (-20)
+.\tenrm (-20) i
+.\tenrm (-20) s
+.\discretionary
+..\tenrm (-20)
+.\tenrm (-20) h
+.\tenrm (-20) e
+.\tenrm (-20) d
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-18) w
+.\tenrm (-20) h
+.\tenrm (-20) e
+.\tenrm (-20) n
+.\tenrm (-20) e
+.\tenrm (-20) v
+.\kern-0.27779
+.\tenrm (-20) e
+.\tenrm (-20) r
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) i
+.\tenrm (-20) t
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) s
+.\tenrm (-20) h
+.\tenrm (-20) o
+.\tenrm (-20) n
+.\tenrm (-20) e
+.\glue(\rightskip) 0.0
+Overfull \hbox (7.67963pt too wide) in paragraph at lines 46--46
+\tenrm (-20) the side of the cool foun
+\hbox(6.94444+0.0)x97.0, glue set - 1.0
+.\tenrm (-20) t
+.\tenrm (-20) h
+.\tenrm (-20) e
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) s
+.\tenrm (-20) i
+.\tenrm (-20) d
+.\tenrm (-20) e
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) o
+.\tenrm (-20) f
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) t
+.\tenrm (-20) h
+.\tenrm (-20) e
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) c
+.\tenrm (-20) o
+.\kern0.27779
+.\tenrm (-20) o
+.\tenrm (-20) l
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) f
+.\tenrm (-20) o
+.\tenrm (-20) u
+.\discretionary
+.\tenrm (-20) n
+.\tenrm (-20)
+.\glue(\rightskip) 0.0
+Overfull \hbox (14.06708pt too wide) in paragraph at lines 46--46
+\tenrm (-20) fa
+vo
+rite playth
+ing. ``Hush,''
+\hbox(6.94444+1.94444)x97.0, glue set - 1.0
+.\tenrm (-20) f
+.\discretionary replacing 2
+..\tenrm (-20) a
+..\tenrm (-20)
+.\tenrm (-20) a
+.\kern-0.27779
+.\tenrm (-20) v
+.\kern-0.27779
+.\tenrm (-20) o
+.\discretionary
+..\tenrm (-20)
+.\tenrm (-20) r
+.\tenrm (-20) i
+.\tenrm (-20) t
+.\tenrm (-20) e
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) p
+.\tenrm (-20) l
+.\tenrm (-20) a
+.\kern-0.27779
+.\tenrm (-20) y
+.\tenrm (-20) t
+.\tenrm (-20) h
+.\discretionary
+..\tenrm (-20)
+.\tenrm (-20) i
+.\tenrm (-20) n
+.\tenrm (-20) g
+.\tenrm (-20) .
+.\glue 4.44444 plus 4.99997 minus 0.37036
+.\tenrm (-20) \ (ligature ``)
+.\tenrm (-20) H
+.\tenrm (-20) u
+.\tenrm (-20) s
+.\tenrm (-20) h
+.\tenrm (-20) ,
+.\tenrm (-20) " (ligature '')
+.\kern-5.00002 (right margin)
+.\glue(\rightskip) 0.0
+Overfull \hbox (4.14572pt too wide) in paragraph at lines 46--46
+\tenrm (-20) help you,'' but \tenrm (-18) w\tenrm (-20) hat \tenrm (-18) w\tenr
+m (-20) ill
+\hbox(6.94444+1.94444)x97.0, glue set - 1.0
+.\tenrm (-20) h
+.\tenrm (-20) e
+.\tenrm (-20) l
+.\tenrm (-20) p
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-20) y
+.\kern-0.27779
+.\tenrm (-20) o
+.\tenrm (-20) u
+.\tenrm (-20) ,
+.\tenrm (-20) " (ligature '')
+.\glue 3.33333 plus 2.08331 minus 0.88889
+.\tenrm (-20) b
+.\tenrm (-20) u
+.\tenrm (-20) t
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-18) w
+.\tenrm (-20) h
+.\tenrm (-20) a
+.\tenrm (-20) t
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (-18) w
+.\tenrm (-20) i
+.\tenrm (-20) l
+.\tenrm (-20) l
+.\glue(\rightskip) 0.0
+[0]
+> \box1=
+\vbox(368.88889+0.0)x97.0
+.\hbox(6.94444+1.94444)x97.0, glue set - 1.0
+..\hbox(0.0+0.0)x20.0
+..\tenrm (-20) I
+..\tenrm (-20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) o
+..\tenrm (-20) l
+..\discretionary
+...\tenrm (-20)
+..\tenrm (-20) d
+..\tenrm (-20) e
+..\tenrm (-20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) t
+..\tenrm (-20) i
+..\tenrm (-14) m
+..\tenrm (-20) e
+..\tenrm (-20) s
+..\tenrm (-20) ,
+..\glue 3.33333 plus 2.08331 minus 0.88889
+..\tenrm (-18) w
+..\tenrm (-20) h
+..\tenrm (-20) e
+..\tenrm (-20) n
+..\glue(\rightskip) 0.0
+.\penalty 150
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x97.0, glue set - 0.30038
+..\kern-0.5 (left margin)
+..\tenrm (-18) w
+..\tenrm (-20) i
+..\tenrm (-20) s
+..\discretionary
+...\tenrm (-20)
+..\tenrm (-20) h
+..\discretionary
+...\tenrm (-20)
+..\tenrm (-20) i
+..\tenrm (-20) n
+..\tenrm (-20) g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) s
+..\tenrm (-20) t
+..\tenrm (-20) i
+..\tenrm (-20) l
+..\tenrm (-20) l
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) h
+..\tenrm (-20) e
+..\tenrm (-20) l
+..\tenrm (-20) p
+..\kern0.27779
+..\tenrm (-20) e
+..\tenrm (-20) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) o
+..\tenrm (-20) n
+..\tenrm (-20) e
+..\tenrm (-20) ,
+..\kern-5.00002 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x97.0, glue set - 1.0
+..\tenrm (-20) t
+..\tenrm (-20) h
+..\tenrm (-20) e
+..\tenrm (-20) r
+..\tenrm (-20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) l
+..\tenrm (-20) i
+..\tenrm (-20) v
+..\kern-0.27779
+..\tenrm (-20) e
+..\tenrm (-20) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) k
+..\tenrm (-20) i
+..\tenrm (-20) n
+..\tenrm (-20) g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-18) w
+..\tenrm (-20) h
+..\tenrm (-20) o
+..\tenrm (-20) s
+..\tenrm (-20) e
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x97.0, glue set - 1.0
+..\tenrm (-20) d
+..\tenrm (-20) a
+..\tenrm (-20) u
+..\tenrm (-20) g
+..\discretionary replacing 2
+...\tenrm (-20) h
+...\tenrm (-20)
+..\tenrm (-20) h
+..\kern-0.27779
+..\tenrm (-20) t
+..\tenrm (-20) e
+..\tenrm (-20) r
+..\tenrm (-20) s
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-18) w
+..\kern-0.27779
+..\tenrm (-20) e
+..\tenrm (-20) r
+..\tenrm (-20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) a
+..\tenrm (-20) l
+..\tenrm (-20) l
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) b
+..\kern0.27779
+..\tenrm (-20) e
+..\tenrm (-20) a
+..\tenrm (-20) u
+..\discretionary
+..\tenrm (-20)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x97.0, glue set - 0.00029
+..\tenrm (-17) t
+..\tenrm (-17) i
+..\discretionary
+...\tenrm (-17)
+..\tenrm (-17) f
+..\tenrm (-17) u
+..\tenrm (-17) l
+..\tenrm (-17) ;
+..\glue 3.33333 plus 2.49998 minus 0.74074
+..\tenrm (-17) a
+..\tenrm (-17) n
+..\tenrm (-17) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-17) t
+..\tenrm (-17) h
+..\tenrm (-17) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-17) y
+..\kern-0.27779
+..\tenrm (-17) o
+..\tenrm (-17) u
+..\tenrm (-17) n
+..\tenrm (-17) g
+..\tenrm (-17) e
+..\tenrm (-17) s
+..\tenrm (-17) t
+..\kern-0.7 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x97.0, glue set 0.90352
+..\kern-0.5 (left margin)
+..\tenrm (+18) w
+..\kern-0.27779
+..\tenrm (+20) a
+..\tenrm (+20) s
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) s
+..\tenrm (+20) o
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) b
+..\kern0.27779
+..\tenrm (+20) e
+..\tenrm (+20) a
+..\tenrm (+20) u
+..\discretionary
+...\tenrm (+20)
+..\tenrm (+20) t
+..\tenrm (+20) i
+..\discretionary
+...\tenrm (+20)
+..\tenrm (+20) f
+..\tenrm (+20) u
+..\tenrm (+20) l
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) t
+..\tenrm (+20) h
+..\tenrm (+20) a
+..\tenrm (+20) t
+..\kern-0.7 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x97.0, glue set - 1.0
+..\tenrm (-20) t
+..\tenrm (-20) h
+..\tenrm (-20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) s
+..\tenrm (-20) u
+..\tenrm (-20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) i
+..\tenrm (-20) t
+..\discretionary
+...\tenrm (-20)
+..\tenrm (-20) s
+..\tenrm (-20) e
+..\tenrm (-20) l
+..\tenrm (-20) f
+..\tenrm (-20) ,
+..\glue 3.33333 plus 2.08331 minus 0.88889
+..\tenrm (-18) w
+..\tenrm (-20) h
+..\tenrm (-20) i
+..\tenrm (-20) c
+..\kern-0.27779
+..\tenrm (-20) h
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) h
+..\tenrm (-20) a
+..\tenrm (-20) s
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x97.0, glue set 0.00525
+..\tenrm (-11) s
+..\tenrm (-11) e
+..\tenrm (-11) e
+..\tenrm (-11) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-11) s
+..\tenrm (-11) o
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-7) m
+..\kern-0.27779
+..\tenrm (-11) u
+..\tenrm (-11) c
+..\kern-0.27779
+..\tenrm (-11) h
+..\tenrm (-11) ,
+..\glue 3.33333 plus 2.08331 minus 0.88889
+..\tenrm (-10) w
+..\kern-0.27779
+..\tenrm (-11) a
+..\tenrm (-11) s
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-11) a
+..\tenrm (-11) s
+..\discretionary
+..\tenrm (-11)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x97.0, glue set - 1.0
+..\tenrm (-20) t
+..\tenrm (-20) o
+..\discretionary
+...\tenrm (-20)
+..\tenrm (-20) n
+..\discretionary
+...\tenrm (-20)
+..\tenrm (-20) i
+..\tenrm (-20) s
+..\discretionary
+...\tenrm (-20)
+..\tenrm (-20) h
+..\tenrm (-20) e
+..\tenrm (-20) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-18) w
+..\tenrm (-20) h
+..\tenrm (-20) e
+..\tenrm (-20) n
+..\tenrm (-20) e
+..\tenrm (-20) v
+..\kern-0.27779
+..\tenrm (-20) e
+..\tenrm (-20) r
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) i
+..\tenrm (-20) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) s
+..\tenrm (-20) h
+..\tenrm (-20) o
+..\tenrm (-20) n
+..\tenrm (-20) e
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x97.0, glue set 0.5815
+..\tenrm (+20) i
+..\tenrm (+20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) h
+..\tenrm (+20) e
+..\tenrm (+20) r
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) f
+..\tenrm (+20) a
+..\tenrm (+20) c
+..\tenrm (+20) e
+..\tenrm (+20) .
+..\glue 4.44444 plus 4.99997 minus 0.37036
+..\tenrm (+20) C
+..\tenrm (+20) l
+..\tenrm (+20) o
+..\tenrm (+20) s
+..\tenrm (+20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) b
+..\kern-0.27779
+..\tenrm (+20) y
+..\kern-0.7 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x97.0, glue set 0.07964
+..\tenrm (+20) t
+..\tenrm (+20) h
+..\tenrm (+20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) k
+..\tenrm (+20) i
+..\tenrm (+20) n
+..\tenrm (+20) g
+..\tenrm (+20) '
+..\tenrm (+20) s
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) c
+..\tenrm (+20) a
+..\tenrm (+20) s
+..\discretionary
+...\tenrm (+20)
+..\tenrm (+20) t
+..\tenrm (+20) l
+..\tenrm (+20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) l
+..\tenrm (+20) a
+..\kern-0.27779
+..\tenrm (+20) y
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) a
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x97.0, glue set 0.02919
+..\tenrm (+20) g
+..\tenrm (+20) r
+..\tenrm (+20) e
+..\tenrm (+20) a
+..\tenrm (+20) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) d
+..\tenrm (+20) a
+..\tenrm (+20) r
+..\tenrm (+20) k
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) f
+..\tenrm (+20) o
+..\discretionary
+...\tenrm (+20)
+..\tenrm (+20) r
+..\tenrm (+20) e
+..\tenrm (+20) s
+..\tenrm (+20) t
+..\tenrm (+20) ,
+..\glue 3.33333 plus 2.08331 minus 0.88889
+..\tenrm (+20) a
+..\tenrm (+20) n
+..\tenrm (+20) d
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x97.0, glue set - 0.00734
+..\tenrm (-3) u
+..\tenrm (-3) n
+..\discretionary
+...\tenrm (-3)
+..\tenrm (-3) d
+..\tenrm (-3) e
+..\tenrm (-3) r
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-3) a
+..\tenrm (-3) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-3) o
+..\tenrm (-3) l
+..\tenrm (-3) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-3) l
+..\tenrm (-3) i
+..\tenrm (-2) m
+..\tenrm (-3) e
+..\tenrm (-3) -
+..\tenrm (-3) t
+..\tenrm (-3) r
+..\tenrm (-3) e
+..\tenrm (-3) e
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x97.0, glue set - 0.00471
+..\tenrm (-20) i
+..\tenrm (-20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) t
+..\tenrm (-20) h
+..\tenrm (-20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) f
+..\tenrm (-20) o
+..\discretionary
+...\tenrm (-20)
+..\tenrm (-20) r
+..\tenrm (-20) e
+..\tenrm (-20) s
+..\tenrm (-20) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-18) w
+..\kern-0.27779
+..\tenrm (-20) a
+..\tenrm (-20) s
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-18) w
+..\kern-0.27779
+..\tenrm (-20) e
+..\tenrm (-20) l
+..\tenrm (-20) l
+..\tenrm (-20) ,
+..\kern-5.00002 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x97.0, glue set 0.00351
+..\tenrm (-7) a
+..\tenrm (-7) n
+..\tenrm (-7) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-6) w
+..\tenrm (-7) h
+..\tenrm (-7) e
+..\tenrm (-7) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-7) t
+..\tenrm (-7) h
+..\tenrm (-7) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-7) d
+..\tenrm (-7) a
+..\kern-0.27779
+..\tenrm (-7) y
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-6) w
+..\kern-0.27779
+..\tenrm (-7) a
+..\tenrm (-7) s
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x97.0, glue set 0.18889
+..\kern-0.5 (left margin)
+..\tenrm (+20) v
+..\kern-0.27779
+..\tenrm (+20) e
+..\tenrm (+20) r
+..\tenrm (+20) y
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+18) w
+..\kern-0.27779
+..\tenrm (+20) a
+..\tenrm (+20) r
+..\tenrm (+14) m
+..\tenrm (+20) ,
+..\glue 3.33333 plus 2.08331 minus 0.88889
+..\tenrm (+20) t
+..\tenrm (+20) h
+..\tenrm (+20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) k
+..\tenrm (+20) i
+..\tenrm (+20) n
+..\tenrm (+20) g
+..\tenrm (+20) '
+..\tenrm (+20) s
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x97.0, glue set - 0.28328
+..\tenrm (-20) c
+..\kern-0.27779
+..\tenrm (-20) h
+..\tenrm (-20) i
+..\tenrm (-20) l
+..\tenrm (-20) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-18) w
+..\kern-0.27779
+..\tenrm (-20) e
+..\tenrm (-20) n
+..\kern-0.27779
+..\tenrm (-20) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) o
+..\tenrm (-20) u
+..\tenrm (-20) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) i
+..\tenrm (-20) n
+..\kern-0.27779
+..\tenrm (-20) t
+..\tenrm (-20) o
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) t
+..\tenrm (-20) h
+..\tenrm (-20) e
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x97.0, glue set - 0.1589
+..\tenrm (-20) f
+..\tenrm (-20) o
+..\discretionary
+...\tenrm (-20)
+..\tenrm (-20) r
+..\tenrm (-20) e
+..\tenrm (-20) s
+..\tenrm (-20) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) a
+..\tenrm (-20) n
+..\tenrm (-20) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) s
+..\tenrm (-20) a
+..\tenrm (-20) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) d
+..\tenrm (-20) o
+..\kern-0.27779
+..\tenrm (-18) w
+..\tenrm (-20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) b
+..\kern-0.27779
+..\tenrm (-20) y
+..\kern-0.7 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+0.0)x97.0, glue set - 1.0
+..\tenrm (-20) t
+..\tenrm (-20) h
+..\tenrm (-20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) s
+..\tenrm (-20) i
+..\tenrm (-20) d
+..\tenrm (-20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) o
+..\tenrm (-20) f
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) t
+..\tenrm (-20) h
+..\tenrm (-20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) c
+..\tenrm (-20) o
+..\kern0.27779
+..\tenrm (-20) o
+..\tenrm (-20) l
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) f
+..\tenrm (-20) o
+..\tenrm (-20) u
+..\discretionary
+..\tenrm (-20) n
+..\tenrm (-20)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 5.05556
+.\hbox(6.94444+1.94444)x97.0, glue set - 0.81113
+..\tenrm (-20) t
+..\tenrm (-20) a
+..\tenrm (-20) i
+..\tenrm (-20) n
+..\tenrm (-20) ;
+..\glue 3.33333 plus 2.49998 minus 0.74074
+..\tenrm (-20) a
+..\tenrm (-20) n
+..\tenrm (-20) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-18) w
+..\tenrm (-20) h
+..\tenrm (-20) e
+..\tenrm (-20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) s
+..\tenrm (-20) h
+..\tenrm (-20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-18) w
+..\kern-0.27779
+..\tenrm (-20) a
+..\tenrm (-20) s
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x97.0, glue set 0.00462
+..\tenrm (+18) b
+..\kern0.27779
+..\tenrm (+18) o
+..\discretionary
+...\tenrm (+18)
+..\tenrm (+18) r
+..\tenrm (+18) e
+..\tenrm (+18) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+18) s
+..\tenrm (+18) h
+..\tenrm (+18) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+18) t
+..\tenrm (+18) o
+..\kern0.27779
+..\tenrm (+18) o
+..\tenrm (+18) k
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+18) a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+18) g
+..\tenrm (+18) o
+..\tenrm (+18) l
+..\discretionary
+..\tenrm (+18)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x97.0, glue set 0.0686
+..\tenrm (+20) d
+..\tenrm (+20) e
+..\tenrm (+20) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) b
+..\tenrm (+20) a
+..\tenrm (+20) l
+..\tenrm (+20) l
+..\tenrm (+20) ,
+..\glue 3.33333 plus 2.08331 minus 0.88889
+..\tenrm (+20) a
+..\tenrm (+20) n
+..\tenrm (+20) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) t
+..\tenrm (+20) h
+..\discretionary
+...\tenrm (+20)
+..\tenrm (+20) r
+..\tenrm (+20) e
+..\tenrm (+18) w
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) i
+..\tenrm (+20) t
+..\kern-0.7 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x97.0, glue set - 0.00066
+..\tenrm (-17) u
+..\tenrm (-17) p
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-17) o
+..\tenrm (-17) n
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-17) h
+..\tenrm (-17) i
+..\tenrm (-17) g
+..\tenrm (-17) h
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-17) a
+..\tenrm (-17) n
+..\tenrm (-17) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-17) c
+..\tenrm (-17) a
+..\tenrm (-17) u
+..\tenrm (-17) g
+..\tenrm (-17) h
+..\kern-0.27779
+..\tenrm (-17) t
+..\kern-0.7 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x97.0, glue set - 0.9762
+..\tenrm (-20) i
+..\tenrm (-20) t
+..\tenrm (-20) ;
+..\glue 3.33333 plus 2.49998 minus 0.74074
+..\tenrm (-20) a
+..\tenrm (-20) n
+..\tenrm (-20) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) t
+..\tenrm (-20) h
+..\tenrm (-20) i
+..\tenrm (-20) s
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) b
+..\tenrm (-20) a
+..\tenrm (-20) l
+..\tenrm (-20) l
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-18) w
+..\kern-0.27779
+..\tenrm (-20) a
+..\tenrm (-20) s
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) h
+..\tenrm (-20) e
+..\tenrm (-20) r
+..\kern-0.5 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x97.0, glue set - 1.0
+..\tenrm (-20) f
+..\discretionary replacing 2
+...\tenrm (-20) a
+...\tenrm (-20)
+..\tenrm (-20) a
+..\kern-0.27779
+..\tenrm (-20) v
+..\kern-0.27779
+..\tenrm (-20) o
+..\discretionary
+...\tenrm (-20)
+..\tenrm (-20) r
+..\tenrm (-20) i
+..\tenrm (-20) t
+..\tenrm (-20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) p
+..\tenrm (-20) l
+..\tenrm (-20) a
+..\kern-0.27779
+..\tenrm (-20) y
+..\tenrm (-20) t
+..\tenrm (-20) h
+..\discretionary
+...\tenrm (-20)
+..\tenrm (-20) i
+..\tenrm (-20) n
+..\tenrm (-20) g
+..\tenrm (-20) .
+..\glue 4.44444 plus 4.99997 minus 0.37036
+..\tenrm (-20) \ (ligature ``)
+..\tenrm (-20) H
+..\tenrm (-20) u
+..\tenrm (-20) s
+..\tenrm (-20) h
+..\tenrm (-20) ,
+..\tenrm (-20) " (ligature '')
+..\kern-5.00002 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x97.0, glue set - 0.00743
+..\tenrm (-12) s
+..\tenrm (-12) a
+..\tenrm (-12) i
+..\tenrm (-12) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-12) t
+..\tenrm (-12) h
+..\tenrm (-12) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-12) f
+..\tenrm (-12) r
+..\tenrm (-12) o
+..\tenrm (-12) g
+..\tenrm (-12) { (ligature --)
+..\tenrm (-12) \ (ligature ``)
+..\tenrm (-12) b
+..\kern0.27779
+..\tenrm (-12) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-12) q
+..\tenrm (-12) u
+..\tenrm (-12) i
+..\tenrm (-12) e
+..\tenrm (-12) t
+..\tenrm (-12) ,
+..\kern-5.00002 (right margin)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x97.0, glue set - 0.3638
+..\tenrm (-20) a
+..\tenrm (-20) n
+..\tenrm (-20) d
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) d
+..\tenrm (-20) o
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) n
+..\tenrm (-20) o
+..\tenrm (-20) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-18) w
+..\kern-0.27779
+..\tenrm (-20) e
+..\tenrm (-20) e
+..\tenrm (-20) p
+..\tenrm (-20) ;
+..\glue 3.33333 plus 2.49998 minus 0.74074
+..\tenrm (-20) I
+..\glue 3.33333 plus 1.66498 minus 1.11221
+..\tenrm (-20) c
+..\tenrm (-20) a
+..\tenrm (-20) n
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x97.0, glue set - 1.0
+..\tenrm (-20) h
+..\tenrm (-20) e
+..\tenrm (-20) l
+..\tenrm (-20) p
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-20) y
+..\kern-0.27779
+..\tenrm (-20) o
+..\tenrm (-20) u
+..\tenrm (-20) ,
+..\tenrm (-20) " (ligature '')
+..\glue 3.33333 plus 2.08331 minus 0.88889
+..\tenrm (-20) b
+..\tenrm (-20) u
+..\tenrm (-20) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-18) w
+..\tenrm (-20) h
+..\tenrm (-20) a
+..\tenrm (-20) t
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (-18) w
+..\tenrm (-20) i
+..\tenrm (-20) l
+..\tenrm (-20) l
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x97.0, glue set 1.04846
+..\kern-0.5 (left margin)
+..\tenrm (+20) y
+..\kern-0.27779
+..\tenrm (+20) o
+..\tenrm (+20) u
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) g
+..\tenrm (+20) i
+..\tenrm (+20) v
+..\kern-0.27779
+..\tenrm (+20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+14) m
+..\tenrm (+20) e
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) i
+..\tenrm (+20) f
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) I
+..\glue 3.33333 plus 1.66498 minus 1.11221
+..\tenrm (+20) b
+..\tenrm (+20) r
+..\discretionary
+..\tenrm (+20)
+..\glue(\rightskip) 0.0
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x97.0, glue set 0.05205
+..\tenrm (+20) i
+..\tenrm (+20) n
+..\tenrm (+20) g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) y
+..\kern-0.27779
+..\tenrm (+20) o
+..\tenrm (+20) u
+..\tenrm (+20) r
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) p
+..\tenrm (+20) l
+..\tenrm (+20) a
+..\kern-0.27779
+..\tenrm (+20) y
+..\tenrm (+20) t
+..\tenrm (+20) h
+..\discretionary
+...\tenrm (+20)
+..\tenrm (+20) i
+..\tenrm (+20) n
+..\tenrm (+20) g
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\tenrm (+20) u
+..\tenrm (+20) p
+..\glue(\rightskip) 0.0
+.\penalty 150
+.\glue(\baselineskip) 3.11111
+.\hbox(6.94444+1.94444)x97.0, glue set 69.94437fil
+..\tenrm a
+..\tenrm g
+..\tenrm a
+..\tenrm i
+..\tenrm n
+..\tenrm ?
+..\penalty 10000
+..\kern-1.0 (right margin)
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\glue(\rightskip) 0.0
+! OK.
+l.46 ...protrudechars=2 \hsize=97pt \try \showbox1
+[0]
+Overfull \hbox (5.83292pt too wide) in paragraph at lines 47--47
+[]\sevenrm (-20) In ol
+den ti\sevenrm (-14) m\sevenrm (-20) es, \sevenrm (-18) w\sevenrm (-20) hen \se
+venrm (-18) w\sevenrm (-20) is
+h
+ing still helped
+\hbox(4.8611+1.3611)x150.0, glue set - 1.0
+.\hbox(0.0+0.0)x20.0
+.\sevenrm (-20) I
+.\sevenrm (-20) n
+.\glue 2.69446 plus 1.29167 minus 0.86111
+.\sevenrm (-20) o
+.\sevenrm (-20) l
+.\discretionary
+..\sevenrm (-20)
+.\sevenrm (-20) d
+.\sevenrm (-20) e
+.\sevenrm (-20) n
+.\glue 2.69446 plus 1.29167 minus 0.86111
+.\sevenrm (-20) t
+.\sevenrm (-20) i
+.\sevenrm (-14) m
+.\sevenrm (-20) e
+.\sevenrm (-20) s
+.\sevenrm (-20) ,
+.\glue 2.69446 plus 1.61458 minus 0.68889
+.\sevenrm (-18) w
+.\sevenrm (-20) h
+.\sevenrm (-20) e
+.\sevenrm (-20) n
+.\glue 2.69446 plus 1.29167 minus 0.86111
+.\sevenrm (-18) w
+.\sevenrm (-20) i
+.\sevenrm (-20) s
+.\discretionary
+..\sevenrm (-20)
+.\sevenrm (-20) h
+.\discretionary
+..\sevenrm (-20)
+.\sevenrm (-20) i
+.\sevenrm (-20) n
+.\sevenrm (-20) g
+.\glue 2.69446 plus 1.29167 minus 0.86111
+.\sevenrm (-20) s
+.\sevenrm (-20) t
+.\sevenrm (-20) i
+.\sevenrm (-20) l
+.\sevenrm (-20) l
+.\glue 2.69446 plus 1.29167 minus 0.86111
+.\sevenrm (-20) h
+.\sevenrm (-20) e
+.\sevenrm (-20) l
+.\sevenrm (-20) p
+.\kern0.21527
+.\sevenrm (-20) e
+.\sevenrm (-20) d
+.\glue(\rightskip) 0.0
+[0] [0] )
+Output written on micro_book.dvi (12 pages, 14560 bytes).
+MD5 of the DVI file: 1b0b3d1e26bbb9fe74cb7d800bec0edb

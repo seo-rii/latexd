@@ -1,0 +1,64 @@
+(./micro_error_paragraph_step.tex
+Loose \hbox (badness 2) in paragraph at lines 8--8
+\tenrm (+20) a \sevenrm (+20) a a
+\hbox(4.30554+0.0)x20.0, glue set 0.2503
+.\tenrm (+20) a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\sevenrm (+20) a
+.\glue 2.69446 plus 1.29167 minus 0.86111
+.\sevenrm (+20) a
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(4.30554+0.0)x20.0
+.\hbox(4.30554+0.0)x20.0, glue set 0.2503
+..\tenrm (+20) a
+..\glue 3.33333 plus 1.66666 minus 1.11111
+..\sevenrm (+20) a
+..\glue 2.69446 plus 1.29167 minus 0.86111
+..\sevenrm (+20) a
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+! OK.
+l.8 ...box{\noindent a \sevenrm a a\par}\showbox1
+                                                  \tracingparagraphs=1 \pdfa...
+@firstpass
+@secondpass
+\tenrm a
+@ via @@0 b=10000 p=0 d=100000000
+@@1: line 1.0 t=100000000 -> @@0
+[]
+@\par via @@0 b=10000 p=-10000 d=100000000
+@\par via @@1 b=10000 p=-10000 d=100000000
+@@2: line 1.0- t=100000000 -> @@0
+Underfull \hbox (badness 10000) in paragraph at lines 9--9
+\tenrm (+20) a []
+\hbox(4.30554+0.0)x20.0, glue set 4.54834
+.\tenrm (+20) a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\hbox(3.01389+0.0)x3.98613
+..\sevenrm a
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+@firstpass
+@secondpass
+\sevenrm a
+@\par via @@0 b=10000 p=-10000 d=*
+@@1: line 1.0- t=0 -> @@0
+Underfull \hbox (badness 10000) in paragraph at lines 9--9
+\sevenrm (+20) a
+\hbox(3.01389+0.0)x20.0
+.\sevenrm (+20) a
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+@firstpass
+! pdfTeX error (font expansion): using fonts with different step of expansion i
+n one paragraph is not allowed.
+l.10 ...nt a \discretionary{}{}{\sevenrm a}a a\par
+                                                  }\showbox1
+No pages of output.
+MD5 of the DVI file: none

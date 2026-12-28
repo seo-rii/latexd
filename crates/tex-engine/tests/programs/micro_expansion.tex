@@ -1,0 +1,43 @@
+% Expanded fonts: the choice of the ratio for lines and its effect on breakpoints.
+\catcode`\{=1 \catcode`\}=2 \catcode`\$=3 \catcode`\&=4 \catcode`\#=6 \catcode`\^=7
+\font\tenrm=cmr10 \font\sevenrm=cmr7 \font\fiverm=cmr5
+\font\teni=cmmi10 \font\tensy=cmsy10 \font\tenex=cmex10
+\showboxbreadth=1000 \showboxdepth=100 \tenrm
+\hsize=60pt \parindent=0pt \parfillskip=0pt plus1fil \baselineskip=12pt
+\hbadness=100 \hfuzz=0pt \tolerance=9999 \pretolerance=-1 \hyphenpenalty=50
+\exhyphenpenalty=50 \tracingparagraphs=1 \hyphenchar\sevenrm=`-
+\lccode`a=`a \lccode`A=`a \lccode`v=`v \lccode`V=`v \lccode`e=`e \lccode`f=`f \lccode`i=`i
+\lccode`n=`n \lccode`o=`o \lccode`t=`t \lccode`T=`t \lccode`s=`s
+\patterns{a1v v1a f1f f1i n1t t1o i1o 1ta}
+\lefthyphenmin=1 \righthyphenmin=1
+\pdffontexpand\tenrm 30 40 10 autoexpand
+\pdffontexpand\sevenrm=30 40 10 autoexpand
+\efcode\tenrm`a=500 \efcode\tenrm`V=0 \efcode\tenrm12=700
+\def\text{AVAta finite ({\sevenrm AVA}) offion, aVi soft\discretionary{-}{f}{f-}fit
+ a\kern1pt AV\/ \hbox{Va}Tone\hskip 3pt plus 2pt minus 2ptVAtaion Tomato Avatar.}
+\def\try{\setbox1\vbox{\noindent\text\par}\showbox1 }
+\pdfadjustspacing=0 \try
+\pdfadjustspacing=1 \try \hsize=45pt \try
+\pdfadjustspacing=2 \try \hsize=60pt \try \hsize=100pt \try
+% Lines that are almost right, too short and too long
+\pdfadjustspacing=1 \tracingparagraphs=0 \parfillskip=0pt
+\def\line#1{\setbox1\vbox{\hsize=#1\noindent nn A\par}\showbox1 }
+\setbox2\hbox{nn A}\dimen2=\wd2 \line{\dimen2}
+\advance\dimen2 by 1sp \line{\dimen2} \advance\dimen2 by-2sp \line{\dimen2}
+\advance\dimen2 by .3pt \line{\dimen2} \advance\dimen2 by 1pt \line{\dimen2}
+\advance\dimen2 by-2pt \line{\dimen2} \advance\dimen2 by-2pt \line{\dimen2}
+{\parfillskip=0pt plus1fil \line{100pt}}{\parfillskip=0pt plus-1fil \line{100pt}}
+% Lines with expanded fonts in another paragraph and in a box
+\pdfadjustspacing=2 \hsize=40pt
+\setbox1\vbox{\noindent nono nn n\par\unskip\unpenalty\global\setbox2\lastbox}
+\setbox3\hbox{\unhcopy2 AV}\showbox3 \showthe\wd3
+\setbox1\vbox{\noindent\unhbox2 VA nono\par}\showbox1
+% Only one direction
+\pdfcopyfont\onlywide\tenrm \pdffontexpand\onlywide 20 0 5 autoexpand
+\pdfcopyfont\onlynarrow\tenrm \pdffontexpand\onlynarrow 0 20 5 autoexpand
+\setbox1\vbox{\onlywide\noindent non nono non no\par}\showbox1
+\setbox1\vbox{\onlynarrow\noindent non nono non no\par}\showbox1
+% The widths of an instance are in the DVI file
+\pdfadjustspacing=1 \hsize=52pt
+\shipout\vbox{\noindent nono AV nontofi non\par}
+\end
