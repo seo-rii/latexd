@@ -237,10 +237,21 @@ impl TfmMetrics {
                 self.width_em(byte)?
             };
             if let Some(next) = bytes.get(index + 1).copied() {
-                advance += self.kern_em(byte, next).unwrap_or(0.0);
+                advance += self.text_kern_em(byte, next);
             }
         }
         Some(advance)
+    }
+
+    /// The kern between two codes of encoded text.
+    ///
+    /// Code 32 stands for interword glue there, so the font's kerns for that
+    /// slot do not apply. CMR10 has large ones for its Polish l.
+    pub fn text_kern_em(&self, left: u8, right: u8) -> f32 {
+        if left == b' ' || right == b' ' {
+            return 0.0;
+        }
+        self.kern_em(left, right).unwrap_or(0.0)
     }
 
     pub fn width_em(&self, code: u8) -> Option<f32> {
@@ -337,8 +348,7 @@ pub fn shape_text(face: TexFontFace, text: &str, size_pt: f32) -> Option<ShapedT
         };
         let kern_em = encoded
             .get(glyph_index + 1)
-            .and_then(|next| font.metrics.kern_em(code, *next))
-            .unwrap_or(0.0);
+            .map_or(0.0, |next| font.metrics.text_kern_em(code, *next));
         let advance_pt = (width_em + kern_em) * size_pt;
         glyphs.push(PositionedGlyph {
             glyph_id: u32::from(code),
@@ -844,7 +854,7 @@ fn parse_pfb(bytes: &[u8]) -> Option<Type1Program> {
 mod tests {
     use tex_render_model::{FontFamilyRequest, FontRequest, FontRole, FontSeries, FontShape};
 
-    use super::{TexFontFace, encode_text, face_for_request, resolve_font};
+    use super::{TexFontFace, encode_text, face_for_request, resolve_font, shape_text};
 
     #[test]
     fn text_encoding_normalizes_all_whitespace_to_the_tex_space_slot() {
@@ -864,6 +874,24 @@ mod tests {
         assert!(font.metrics.advance_em("The following").unwrap() > 5.0);
         assert!(font.type1.length1 > 0);
         assert!(font.type1.length2 > 0);
+    }
+
+    #[test]
+    fn interword_space_does_not_take_the_kerns_of_the_glyph_in_its_slot() {
+        let Some(font) = resolve_font(TexFontFace::Roman10) else {
+            return;
+        };
+        assert!(font.metrics.kern_em(b' ', b'l').unwrap() < -0.2);
+
+        let advance = |text: &str| font.metrics.advance_em(text).unwrap();
+        for word in ["learning", "Lemma"] {
+            let phrase = format!("of {word}");
+            let separate = advance("of") + advance(" ") + advance(word);
+            assert!((advance(&phrase) - separate).abs() < 0.000_01, "{phrase}");
+
+            let shaped = shape_text(TexFontFace::Roman10, &phrase, 1.0).unwrap();
+            assert!((shaped.advance_pt - separate).abs() < 0.000_01, "{phrase}");
+        }
     }
 
     #[test]

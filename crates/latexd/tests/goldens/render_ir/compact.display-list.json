@@ -1,6 +1,6 @@
 [
   {
-    "page_id": "d6f534dfdfaee79109f15813177cebe7d5e5fb377b2b883b796bc16bb9675b50",
+    "page_id": "6888c7841250d2a6ab8dd7457401b13ea0953f4fe5bc5876706fb4aa333944c9",
     "width_pt": 612.0,
     "height_pt": 792.0,
     "ops": [
@@ -72,7 +72,7 @@
       {
         "kind": "text_run",
         "origin": {
-          "x": 275.59714,
+          "x": 273.84018,
           "y": 100.0
         },
         "text": "Ada Lovelace",
@@ -84,7 +84,7 @@
           "role": "body"
         },
         "size_pt": 11.0,
-        "approximate_advance_pt": 60.805733,
+        "approximate_advance_pt": 64.31963,
         "resolved_font": {
           "face_id": "cmr10",
           "postscript_name": "CMR10",
@@ -118,7 +118,7 @@
           },
           {
             "glyph_id": 32,
-            "advance_pt": 0.15277195,
+            "advance_pt": 3.6666737,
             "offset": {
               "x": 19.861172,
               "y": 0.0
@@ -128,7 +128,7 @@
             "glyph_id": 76,
             "advance_pt": 6.875021,
             "offset": {
-              "x": 20.013943,
+              "x": 23.527845,
               "y": 0.0
             }
           },
@@ -136,7 +136,7 @@
             "glyph_id": 111,
             "advance_pt": 5.194456,
             "offset": {
-              "x": 26.888964,
+              "x": 30.402866,
               "y": 0.0
             }
           },
@@ -144,7 +144,7 @@
             "glyph_id": 118,
             "advance_pt": 5.500021,
             "offset": {
-              "x": 32.08342,
+              "x": 35.59732,
               "y": 0.0
             }
           },
@@ -152,7 +152,7 @@
             "glyph_id": 101,
             "advance_pt": 4.8889017,
             "offset": {
-              "x": 37.583443,
+              "x": 41.097343,
               "y": 0.0
             }
           },
@@ -160,7 +160,7 @@
             "glyph_id": 108,
             "advance_pt": 3.0555649,
             "offset": {
-              "x": 42.472343,
+              "x": 45.986244,
               "y": 0.0
             }
           },
@@ -168,7 +168,7 @@
             "glyph_id": 97,
             "advance_pt": 5.500021,
             "offset": {
-              "x": 45.52791,
+              "x": 49.04181,
               "y": 0.0
             }
           },
@@ -176,7 +176,7 @@
             "glyph_id": 99,
             "advance_pt": 4.8889017,
             "offset": {
-              "x": 51.02793,
+              "x": 54.541832,
               "y": 0.0
             }
           },
@@ -184,7 +184,7 @@
             "glyph_id": 101,
             "advance_pt": 4.8889017,
             "offset": {
-              "x": 55.916832,
+              "x": 59.430733,
               "y": 0.0
             }
           }
@@ -2188,6 +2188,6 @@
         "end_utf8": 284
       }
     ],
-    "content_hash": "acc03e266d9d912899c92260a95266bbe55b174611127a3765de8498b24c4849"
+    "content_hash": "8d2a219c923abc83ab6c3553f8aed34ba2b425bf17363d6349dac8084283e58d"
   }
 ]
