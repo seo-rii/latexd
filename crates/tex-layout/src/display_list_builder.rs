@@ -711,9 +711,20 @@ impl PageDisplayListOptions {
     }
 }
 
+/// The lengths of the page. They keep their value inside of the boxes on it,
+/// except for the text width, which a minipage sets to its own width.
+#[derive(Debug, Clone, Copy)]
+struct PageLengths {
+    text_width_pt: f32,
+    text_height_pt: f32,
+    paper_width_pt: f32,
+    paper_height_pt: f32,
+}
+
 fn parse_table_width_spec_pt(
     width_spec: &str,
     content_width_pt: f32,
+    page: PageLengths,
     options: &PageDisplayListOptions,
 ) -> Option<f32> {
     let normalized_width = width_spec
@@ -725,10 +736,14 @@ fn parse_table_width_spec_pt(
     let reference_widths = [
         ("\\hsize", content_width_pt),
         ("\\linewidth", content_width_pt),
-        ("\\textwidth", content_width_pt),
+        ("\\textwidth", page.text_width_pt),
         ("\\columnwidth", content_width_pt),
-        ("\\paperwidth", options.page_width_pt),
-        ("\\pagewidth", options.page_width_pt),
+        ("\\paperwidth", page.paper_width_pt),
+        ("\\pagewidth", page.paper_width_pt),
+        ("\\vsize", page.text_height_pt),
+        ("\\textheight", page.text_height_pt),
+        ("\\paperheight", page.paper_height_pt),
+        ("\\pageheight", page.paper_height_pt),
         ("\\tabcolsep", 6.0),
         ("\\arraycolsep", 5.0),
     ];
@@ -923,6 +938,7 @@ fn build_logical_container(
     source: SourceProvenance,
     options: &PageDisplayListOptions,
     layout: Option<&tex_render_model::DocumentLayoutIntent>,
+    page_lengths: PageLengths,
     deferred_top_float: bool,
     requires_top_placement: bool,
     full_width: bool,
@@ -940,8 +956,15 @@ fn build_logical_container(
         ..options.clone()
     };
     let mut nested_document = DocumentIr::new(children);
-    nested_document.layout = layout.cloned();
-    let nested_pages = build_page_display_lists(&nested_document, nested_options);
+    // The container has its own width, not the one of the page.
+    nested_document.layout = layout
+        .cloned()
+        .map(|layout| tex_render_model::DocumentLayoutIntent {
+            text_width_pt_milli: None,
+            ..layout
+        });
+    let nested_pages =
+        build_page_display_lists_in(&nested_document, nested_options, Some(page_lengths));
     let mut ops = Vec::new();
     let mut source_spans = Vec::new();
     let mut content_height = 0.0_f32;
@@ -1009,7 +1032,16 @@ fn build_logical_container(
 
 pub fn build_page_display_lists(
     document_ir: &DocumentIr,
+    options: PageDisplayListOptions,
+) -> Vec<PageDisplayList> {
+    build_page_display_lists_in(document_ir, options, None)
+}
+
+/// Lays out a document, or with `enclosing_page` the content of a box on it.
+fn build_page_display_lists_in(
+    document_ir: &DocumentIr,
     mut options: PageDisplayListOptions,
+    enclosing_page: Option<PageLengths>,
 ) -> Vec<PageDisplayList> {
     let mut state = PageSequence {
         pages: Vec::new(),
@@ -1049,6 +1081,7 @@ pub fn build_page_display_lists(
                 &document_ir.blocks[start..index],
                 options.clone(),
                 text_width,
+                enclosing_page,
                 Some(&boundary.source),
                 &mut state,
             );
@@ -1061,6 +1094,7 @@ pub fn build_page_display_lists(
         &document_ir.blocks[start..],
         options,
         text_width,
+        enclosing_page,
         None,
         &mut state,
     );
@@ -1078,9 +1112,18 @@ fn layout_column_run(
     blocks: &[IrBlock],
     options: PageDisplayListOptions,
     page_content_width_pt: f32,
+    enclosing_page: Option<PageLengths>,
     boundary: Option<&SourceProvenance>,
     state: &mut PageSequence,
 ) {
+    let content_height_pt =
+        (options.page_height_pt - options.margin_top_pt - options.margin_bottom_pt).max(1.0);
+    let page_lengths = enclosing_page.unwrap_or(PageLengths {
+        text_width_pt: page_content_width_pt,
+        text_height_pt: content_height_pt,
+        paper_width_pt: options.page_width_pt,
+        paper_height_pt: options.page_height_pt,
+    });
     let (width_pt, height_pt) = options.output_media(document_ir);
     let mut page_hash_seed = format!("options:{options:?}:font-metrics:basic-v1");
     if (width_pt, height_pt) != (options.page_width_pt, options.page_height_pt) {
@@ -1945,18 +1988,18 @@ fn layout_column_run(
                 }));
             }
             IrBlock::LayoutContainer(block) => {
-                let width_pt =
-                    parse_table_width_spec_pt(&block.width_spec, column_width_pt, &options)
-                        .unwrap_or(column_width_pt)
-                        .clamp(1.0, column_width_pt);
+                let width_pt = parse_table_width_spec_pt(
+                    &block.width_spec,
+                    column_width_pt,
+                    page_lengths,
+                    &options,
+                )
+                .unwrap_or(column_width_pt)
+                .clamp(1.0, column_width_pt);
                 let declared_height_pt = block.height_spec.as_deref().and_then(|height_spec| {
-                    parse_table_width_spec_pt(
-                        height_spec,
-                        (options.page_height_pt - options.margin_top_pt - options.margin_bottom_pt)
-                            .max(1.0),
-                        &options,
-                    )
+                    parse_table_width_spec_pt(height_spec, column_width_pt, page_lengths, &options)
                 });
+                let is_algorithm = matches!(block.name.as_str(), "algorithm" | "algorithm*");
                 logical_items.push(LogicalItem::Container(build_logical_container(
                     block.name.clone(),
                     width_pt,
@@ -1967,7 +2010,15 @@ fn layout_column_run(
                     block.source.clone(),
                     &options,
                     document_ir.layout.as_ref(),
-                    matches!(block.name.as_str(), "algorithm" | "algorithm*"),
+                    PageLengths {
+                        text_width_pt: if is_algorithm {
+                            page_lengths.text_width_pt
+                        } else {
+                            width_pt
+                        },
+                        ..page_lengths
+                    },
+                    is_algorithm,
                     false,
                     false,
                 )));
@@ -2006,6 +2057,7 @@ fn layout_column_run(
                     block.source.clone(),
                     &options,
                     document_ir.layout.as_ref(),
+                    page_lengths,
                     !matches!(block.placement, FloatPlacement::Here),
                     !matches!(block.placement, FloatPlacement::Here),
                     block.full_width,
@@ -2535,9 +2587,12 @@ fn layout_column_run(
                     vec![0usize; column_widths.len().saturating_sub(1)];
                 let mut requested_table_width_pt = None;
                 if let Some(width_spec) = block.width_spec.as_deref() {
-                    if let Some(table_width_pt) =
-                        parse_table_width_spec_pt(width_spec, table_area_width_pt, &options)
-                        && !column_widths.is_empty()
+                    if let Some(table_width_pt) = parse_table_width_spec_pt(
+                        width_spec,
+                        table_area_width_pt,
+                        page_lengths,
+                        &options,
+                    ) && !column_widths.is_empty()
                     {
                         let table_width_pt = table_width_pt.clamp(1.0, table_area_width_pt);
                         requested_table_width_pt = Some(table_width_pt);
@@ -3592,8 +3647,6 @@ fn layout_column_run(
             options.page_height_pt - options.margin_bottom_pt - reserved_height
         }
     };
-    let content_height_pt =
-        (options.page_height_pt - options.margin_top_pt - options.margin_bottom_pt).max(1.0);
     let parse_graphic_dimension_pt =
         |raw_value: &str, allow_zero: bool, full_width: bool| -> Option<f32> {
             let accepts_dimension = |dimension: f32| {
@@ -3617,14 +3670,14 @@ fn layout_column_run(
             let reference_dimensions = [
                 ("\\hsize", line_width_pt),
                 ("\\linewidth", line_width_pt),
-                ("\\textwidth", page_content_width_pt),
+                ("\\textwidth", page_lengths.text_width_pt),
                 ("\\columnwidth", line_width_pt),
-                ("\\paperwidth", options.page_width_pt),
-                ("\\pagewidth", options.page_width_pt),
-                ("\\vsize", content_height_pt),
-                ("\\textheight", content_height_pt),
-                ("\\paperheight", options.page_height_pt),
-                ("\\pageheight", options.page_height_pt),
+                ("\\paperwidth", page_lengths.paper_width_pt),
+                ("\\pagewidth", page_lengths.paper_width_pt),
+                ("\\vsize", page_lengths.text_height_pt),
+                ("\\textheight", page_lengths.text_height_pt),
+                ("\\paperheight", page_lengths.paper_height_pt),
+                ("\\pageheight", page_lengths.paper_height_pt),
                 ("\\fboxsep", 3.0),
             ];
             let unit_dimensions = [
@@ -5765,13 +5818,14 @@ mod tests {
         ImageViewport, InlineNode, IrBlock, LabelDefinitionIr, LayoutAlignment,
         LayoutContainerBlock, LinkInline, ListBlock, ListItemIr, ListKind, MathAtomKind,
         MathLargeOperator, MathNode, MathScriptPlacement, PageBreakBlock, PageBreakKind,
-        ParagraphBlock, Point, ProvenanceSpan, ReferenceInline, SourceProvenance, SourceSpan,
-        TableBlock, TableCell, TableColumnAlignment, TableColumnSpec, TableRow, TableRuleSpan,
-        TextCluster, TitleBlock,
+        PageDisplayList, ParagraphBlock, Point, ProvenanceSpan, ReferenceInline, SourceProvenance,
+        SourceSpan, TableBlock, TableCell, TableColumnAlignment, TableColumnSpec, TableRow,
+        TableRuleSpan, TextCluster, TitleBlock,
     };
 
     use super::{
-        A4_PAPER_PT, PageDisplayListOptions, build_page_display_lists, parse_table_width_spec_pt,
+        A4_PAPER_PT, PageDisplayListOptions, PageLengths, build_page_display_lists,
+        parse_table_width_spec_pt,
     };
     use crate::font_metrics::text_advance_pt;
 
@@ -7011,15 +7065,26 @@ mod tests {
     fn parses_simple_table_width_dimexpr_specs() {
         let options = PageDisplayListOptions::default();
         let content_width_pt = options.page_width_pt - options.margin_left_pt * 2.0;
+        let page = PageLengths {
+            text_width_pt: content_width_pt,
+            text_height_pt: 600.0,
+            paper_width_pt: options.page_width_pt,
+            paper_height_pt: options.page_height_pt,
+        };
 
         assert_eq!(
-            parse_table_width_spec_pt("\\textwidth", content_width_pt, &options),
+            parse_table_width_spec_pt("\\textwidth", content_width_pt, page, &options),
             Some(content_width_pt)
+        );
+        assert_eq!(
+            parse_table_width_spec_pt("0.5\\textheight", content_width_pt, page, &options),
+            Some(300.0)
         );
         assert_eq!(
             parse_table_width_spec_pt(
                 "\\dimexpr\\textwidth-36pt\\relax",
                 content_width_pt,
+                page,
                 &options,
             ),
             Some(content_width_pt - 36.0)
@@ -7028,10 +7093,177 @@ mod tests {
             parse_table_width_spec_pt(
                 "\\dimexpr\\textwidth-2\\tabcolsep\\relax",
                 content_width_pt,
+                page,
                 &options,
             ),
             Some(content_width_pt - 12.0)
         );
+    }
+
+    /// Two columns of 230pt in a text block of 480pt by 600pt.
+    fn two_column_pages(blocks: Vec<IrBlock>) -> Vec<PageDisplayList> {
+        let mut document = DocumentIr::new(blocks);
+        document.layout = Some(DocumentLayoutIntent {
+            text_width_pt_milli: Some(480_000),
+            ..DocumentLayoutIntent::default()
+        });
+        build_page_display_lists(
+            &document,
+            PageDisplayListOptions {
+                page_width_pt: 612.0,
+                page_height_pt: 792.0,
+                margin_left_pt: 66.0,
+                margin_top_pt: 96.0,
+                margin_bottom_pt: 96.0,
+                column_count: 2,
+                column_gap_pt: 20.0,
+                max_chars_per_line: usize::MAX,
+                ..PageDisplayListOptions::default()
+            },
+        )
+    }
+
+    fn two_column_float(children: Vec<IrBlock>) -> IrBlock {
+        IrBlock::Float(FloatBlock {
+            kind: FloatKind::Figure,
+            placement: FloatPlacement::Top,
+            full_width: false,
+            children,
+            caption: Some("caption ".repeat(60)),
+            caption_source: None,
+            source: SourceProvenance::file("main.tex", 0, 64),
+        })
+    }
+
+    fn two_column_minipage(height: Option<&str>, children: Vec<IrBlock>) -> IrBlock {
+        IrBlock::LayoutContainer(LayoutContainerBlock {
+            name: "minipage".to_string(),
+            width_spec: "0.3\\textwidth".to_string(),
+            alignment: None,
+            height_spec: height.map(ToOwned::to_owned),
+            inner_alignment: None,
+            children,
+            source: SourceProvenance::file("main.tex", 0, 64),
+        })
+    }
+
+    fn sized_graphic(options: &str) -> IrBlock {
+        IrBlock::Graphic(GraphicBlock {
+            path: "plot.pdf".to_string(),
+            options: Some(options.to_string()),
+            page_selection: None,
+            asset_format: None,
+            asset_hash: None,
+            asset_dimensions: Some(GraphicAssetDimensions {
+                width_px: 100,
+                height_px: 100,
+                density: None,
+                natural_width_pt_milli: Some(100_000),
+                natural_height_pt_milli: Some(100_000),
+            }),
+            caption: None,
+            caption_source: None,
+            source: SourceProvenance::file("main.tex", 0, 64),
+        })
+    }
+
+    fn image_sizes(pages: &[PageDisplayList]) -> Vec<(f32, f32)> {
+        pages
+            .iter()
+            .flat_map(|page| &page.ops)
+            .filter_map(|op| match op {
+                DrawOp::Image(image) => Some((image.rect.width, image.rect.height)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn boxes_on_a_page_have_their_own_width() {
+        let words = |prefix: &str| {
+            IrBlock::Paragraph(ParagraphBlock {
+                content: vec![InlineNode::Text {
+                    text: format!("{prefix} ").repeat(60),
+                    source: SourceProvenance::file("main.tex", 0, 64),
+                }],
+                source: SourceProvenance::file("main.tex", 0, 64),
+            })
+        };
+        let pages = two_column_pages(vec![
+            two_column_float(vec![
+                sized_graphic("width=2\\linewidth"),
+                two_column_minipage(None, vec![words("narrow")]),
+            ]),
+            words("body"),
+        ]);
+        let extent = |word: &str| {
+            let (left, right) = pages[0]
+                .ops
+                .iter()
+                .filter_map(|op| match op {
+                    DrawOp::TextRun(run) if run.text.starts_with(word) => {
+                        Some((run.origin.x, run.origin.x + run.approximate_advance_pt))
+                    }
+                    _ => None,
+                })
+                .fold((f32::MAX, f32::MIN), |(left, right), run| {
+                    (left.min(run.0), right.max(run.1))
+                });
+            right - left
+        };
+        for (word, width) in [("body", 230.0), ("caption", 230.0), ("narrow", 144.0)] {
+            assert!(
+                (0.75 * width..=width + 0.01).contains(&extent(word)),
+                "{word}: {} for {width}",
+                extent(word)
+            );
+        }
+        assert!((image_sizes(&pages)[0].0 - 230.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn lengths_of_the_page_keep_their_value_in_a_float() {
+        for (options, size) in [
+            ("width=0.25\\textwidth", 120.0),
+            ("width=0.5\\linewidth", 115.0),
+            ("width=0.5\\columnwidth", 115.0),
+            ("height=0.1\\textheight", 60.0),
+            ("height=0.1\\paperheight", 79.2),
+            ("width=0.25\\paperwidth", 153.0),
+        ] {
+            let sizes = image_sizes(&two_column_pages(vec![
+                sized_graphic(options),
+                two_column_float(vec![sized_graphic(options)]),
+            ]));
+            assert_eq!(sizes.len(), 2);
+            for (width, height) in sizes {
+                assert!((width - size).abs() < 0.01, "{options}: {width}");
+                assert!((height - size).abs() < 0.01, "{options}: {height}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_minipage_is_the_text_width_of_its_content() {
+        let pages = two_column_pages(vec![two_column_float(vec![two_column_minipage(
+            Some("0.5\\textheight"),
+            vec![
+                sized_graphic("width=0.5\\textwidth"),
+                sized_graphic("height=0.1\\textheight"),
+            ],
+        )])]);
+        let sizes = image_sizes(&pages);
+        assert!((sizes[0].0 - 72.0).abs() < 0.01, "{sizes:?}");
+        assert!((sizes[1].1 - 60.0).abs() < 0.01, "{sizes:?}");
+        let caption_y = pages[0]
+            .ops
+            .iter()
+            .find_map(|op| match op {
+                DrawOp::TextRun(run) if run.text.starts_with("caption") => Some(run.origin.y),
+                _ => None,
+            })
+            .expect("caption");
+        assert!(caption_y > 96.0 + 300.0, "{caption_y}");
     }
 
     #[test]
