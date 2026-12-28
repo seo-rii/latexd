@@ -43,11 +43,11 @@ impl Engine {
             self.cur_list.mode = MMODE;
             self.eq_word_define(INT_BASE + CUR_FAM_CODE, -1)?;
             self.eq_word_define(DIMEN_BASE + PRE_DISPLAY_SIZE_CODE, w)?;
-            self.eq_word_define(DIMEN_BASE + DISPLAY_WIDTH_CODE, l)?;
-            self.eq_word_define(DIMEN_BASE + DISPLAY_INDENT_CODE, s)?;
             if self.config.extended {
                 self.eq_word_define(INT_BASE + PRE_DISPLAY_DIRECTION_CODE, direction)?;
             }
+            self.eq_word_define(DIMEN_BASE + DISPLAY_WIDTH_CODE, l)?;
+            self.eq_word_define(DIMEN_BASE + DISPLAY_INDENT_CODE, s)?;
             if self.every_display() != NULL {
                 self.begin_token_list(self.every_display(), EVERY_DISPLAY_TEXT)?;
             }

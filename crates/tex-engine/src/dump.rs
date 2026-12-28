@@ -22,7 +22,7 @@ use crate::strings::EMPTY_STRING;
 const MAGIC: &[u8; 8] = b"texfmt\r\n";
 
 /// Must grow with every change of the layout below.
-const VERSION: i32 = 1;
+const VERSION: i32 = 2;
 
 /// 1307: constants that both engines must have in common.
 const LAYOUT: [i32; 18] = [

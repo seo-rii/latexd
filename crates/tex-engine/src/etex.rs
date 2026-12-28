@@ -84,9 +84,8 @@ impl Engine {
     /// `\lastnodetype`: -1 for an empty list, 0 for a character, else one more
     /// than the type of the node. All math items count as one type.
     fn current_node_type(&self) -> i32 {
-        let ListState {
-            mode, head, tail, ..
-        } = self.cur_list;
+        let ListState { mode, head, .. } = self.cur_list;
+        let tail = self.last_item();
         if mode == 0 {
             -1
         } else if tail == head {

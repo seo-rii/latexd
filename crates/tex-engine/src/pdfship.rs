@@ -140,7 +140,7 @@ impl Engine {
         self.pdf.matrix = IDENTITY;
         self.pdf.saved_matrices.clear();
         self.pdf.shipping = true;
-        let result = self.box_out(p);
+        let result = self.page_out(p);
         self.pdf.shipping = false;
         result?;
         let mut page = std::mem::take(&mut self.pdf.page);
@@ -206,7 +206,7 @@ impl Engine {
         self.ship.cur_h = 0;
         self.ship.cur_v = total.wrapping_sub(depth);
         self.ship.cur_s = -1;
-        let result = self.box_out(list);
+        let result = self.page_out(list);
 
         let contents = std::mem::replace(&mut self.pdf.page, outer_page);
         self.pdf.place = outer_place;

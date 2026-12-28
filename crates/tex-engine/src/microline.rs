@@ -741,19 +741,6 @@ impl Engine {
         Ok(())
     }
 
-    /// The parameters for the dimensions of lines are "not set" at first.
-    pub(crate) fn set_initial_line_dimensions(&mut self) {
-        for code in [
-            PDF_FIRST_LINE_HEIGHT_CODE,
-            PDF_LAST_LINE_DEPTH_CODE,
-            PDF_EACH_LINE_HEIGHT_CODE,
-            PDF_EACH_LINE_DEPTH_CODE,
-            PDF_IGNORED_DIMEN_CODE,
-        ] {
-            self.set_equiv(DIMEN_BASE + code, IGNORE_DEPTH);
-        }
-    }
-
     /// Sets the height and depth of the line `just_box` to the values of
     /// `\pdfeachlineheight` and its relatives.
     pub(crate) fn set_line_dimensions(&mut self, is_first: bool, is_last: bool) {
