@@ -616,8 +616,10 @@ pub struct Engine {
     pub stop_requested: bool,
     /// Counts the calls of `Engine::poll`, which asks the host now and then.
     pub poll_count: u32,
-    /// Nesting of `expand` and `scan_something_internal`, checked against a limit.
+    /// Nesting of `expand` and of expressions, checked against a limit.
     pub expand_depth: i32,
+    /// Nesting of `scan_something_internal`, checked against the same limit.
+    pub quantity_depth: i32,
     pub main_f: i32,
     pub main_i: Word,
     pub main_j: Word,

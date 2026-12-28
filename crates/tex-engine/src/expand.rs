@@ -12,7 +12,7 @@ const PARAM_SIZE: i32 = 20_000;
 /// `expand` calls itself, for example for `\csname`. This stops before the native
 /// stack is full; the engine must run on a thread with enough stack (see
 /// `Engine::run`).
-const EXPAND_DEPTH: i32 = 10_000;
+pub(crate) const EXPAND_DEPTH: i32 = 10_000;
 
 /// How a parameter ended (section 389).
 enum Arguments {
@@ -81,7 +81,7 @@ impl Engine {
         q
     }
 
-    /// Counts the calls on the native stack that can contain each other without end.
+    /// Counts the calls that pdfTeX counts, those of `expand` and of expressions.
     #[inline(always)]
     pub(crate) fn enter_expansion(&mut self) -> R {
         self.expand_depth += 1;
@@ -351,6 +351,8 @@ impl Engine {
 
     /// 379
     pub fn insert_relax(&mut self) -> R {
+        // `\if\expanded{\else` comes here again and again.
+        self.poll()?;
         self.cur_tok = CS_TOKEN_FLAG + self.cur_cs;
         self.back_input()?;
         self.cur_tok = CS_TOKEN_FLAG + FROZEN_RELAX;

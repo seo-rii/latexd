@@ -190,6 +190,7 @@ impl Engine {
             stop_requested: false,
             poll_count: 0,
             expand_depth: 0,
+            quantity_depth: 0,
             main_f: 0,
             main_i: Word::ZERO,
             main_j: Word::ZERO,

@@ -113,8 +113,10 @@ impl Engine {
         self.begin_diagnostic();
         self.print_s("{entering ");
         self.print_group(self.innermost_group());
-        self.print_s(" at line ");
-        self.print_int(self.line);
+        if self.line != 0 {
+            self.print_s(" at line ");
+            self.print_int(self.line);
+        }
         self.print_char(i32::from(b'}'));
         self.end_diagnostic(false);
     }

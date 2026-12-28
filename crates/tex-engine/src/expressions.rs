@@ -222,6 +222,7 @@ impl Engine {
     /// Scans an expression of type `kind` (`INT_VAL` to `MU_VAL`), together with
     /// the `\relax` that ends it.
     pub(crate) fn scan_expression(&mut self, kind: i32) -> R<Quantity> {
+        self.enter_expansion()?;
         let mut overflow = false;
         let mut open: Vec<Level> = Vec::new();
         let mut level = Level::new(kind);
@@ -257,6 +258,7 @@ impl Engine {
                 }
             }
         };
+        self.expand_depth -= 1;
         if self.cur_cmd != RELAX {
             self.back_input()?;
         }

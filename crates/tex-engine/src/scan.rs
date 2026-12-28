@@ -2,6 +2,7 @@
 //! rule sizes and the internal quantities behind `\the`.
 
 use crate::constants::*;
+use crate::expand::EXPAND_DEPTH;
 use crate::extcodes::*;
 use crate::state::*;
 
@@ -93,12 +94,15 @@ impl Engine {
         self.error()
     }
 
-    /// 413. A quantity can need another one, as in `\count\count1`, so the depth is
-    /// limited like that of `expand`.
+    /// 413. A quantity can need another one, as in `\count\count1`. The depth is
+    /// limited because an endless macro would exhaust the native stack.
     pub fn scan_something_internal(&mut self, level: i32, negative: bool) -> R {
-        self.enter_expansion()?;
+        self.quantity_depth += 1;
+        if self.quantity_depth >= EXPAND_DEPTH {
+            return self.overflow("expansion depth", EXPAND_DEPTH);
+        }
         self.scan_quantity(level, negative)?;
-        self.expand_depth -= 1;
+        self.quantity_depth -= 1;
         Ok(())
     }
 
