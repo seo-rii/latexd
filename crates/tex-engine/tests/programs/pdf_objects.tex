@@ -1,0 +1,27 @@
+% Files in raw objects, names of glyphs, and destinations.
+\catcode`\{=1 \catcode`\}=2 \pdfoutput=1 \scrollmode
+\immediate\openout1=pdf_o.txt \immediate\write1{(text)}\immediate\closeout1
+\message{a}\immediate\pdfobj stream file {pdf_o.txt}\message{b}
+\pdfobj stream attr {/A 1} file {pdf_o.txt}\count1=\pdflastobj
+\pdfobj file {pdf_o.txt}\setbox0\hbox{\pdfrefobj\pdflastobj}\pdfxform0
+\pdfobj {(abc)}\count2=\pdflastobj
+\message{c}\shipout\hbox{\pdfrefxform\pdflastxform \pdfrefobj\count2 \pdfrefobj\count1 }
+\shipout\hbox{\pdfrefobj\count1 }
+\pdfglyphtounicode{t_t}{00740074}
+\pdfglyphtounicode{x}{0074 0075}
+\pdfglyphtounicode{y}{10FFFF}
+\pdfglyphtounicode{z}{110000}
+\pdfglyphtounicode{w}{zz}
+\pdfglyphtounicode{v}{}
+\pdfglyphtounicode{u}{12 zz}
+\pdfglyphtounicode{s}{12 110000}
+\setbox1\hbox{\pdfdest name {here} xyz\pdfdest num 3 fit}
+\shipout\copy1
+\shipout\copy1
+\pdfsuppresswarningdupdest=1 \shipout\copy1 \setbox1\hbox{\pdfdest num 3 fit}\showbox1
+\pdfsuppresswarningdupdest=0 \setbox1\hbox{\pdfdest num 3 fit\pdfdest name {here} fit}
+\showboxdepth9 \showboxbreadth99 \showbox1
+\special{1234567890123456789012345678901234567890123456789012345678901234567890}
+\shipout\hbox{\special{12345678901234567890123456789012345678901234567890123456789012345}%
+\special{123456789012345678901234567890123456789012345678901234567890123456}}
+\end

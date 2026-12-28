@@ -1,6 +1,6 @@
 //! Images: natural size, and conversion to PDF image or form objects.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 use std::sync::Arc;
 
@@ -60,7 +60,21 @@ pub struct ImageInfo {
     pub bbox: [f64; 4],
     /// `/Rotate` of a PDF page.
     pub rotate: i32,
+    /// Major and minor version in the first line of a PDF file.
+    pub version: (i32, i32),
+    /// The page group that an image brings to the page which uses it first.
+    pub group: Option<GroupKind>,
+    /// A PNG file whose data can be used as it is.
+    pub copied: bool,
     document: Option<Arc<lopdf::Document>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupKind {
+    /// `/Group` of an included page.
+    Page,
+    /// Transparent bitmaps need a group in which colors are blended.
+    Bitmap,
 }
 
 impl std::fmt::Debug for ImageInfo {
@@ -162,10 +176,68 @@ fn jpeg_header(data: &[u8]) -> Option<JpegHeader> {
     }
 }
 
+/// Reads a file, also one with wrong offsets in its table of objects.
+fn load_document(data: &[u8]) -> Result<lopdf::Document, lopdf::Error> {
+    lopdf::Document::load_mem(data).or_else(|error| {
+        with_new_table(data)
+            .and_then(|repaired| lopdf::Document::load_mem(&repaired).ok())
+            .ok_or(error)
+    })
+}
+
+/// Finds the objects of a file by their text `N G obj` and writes a new table of them
+/// at its end. The last object with a number counts.
+fn with_new_table(data: &[u8]) -> Option<Vec<u8>> {
+    let digits_before = |end: usize| {
+        let start = data[..end]
+            .iter()
+            .rposition(|byte| !byte.is_ascii_digit())
+            .map_or(0, |at| at + 1);
+        let number = std::str::from_utf8(&data[start..end]).ok()?.parse::<u32>();
+        Some((start, number.ok()?))
+    };
+    let mut offsets = BTreeMap::new();
+    for at in 0..data.len().saturating_sub(4) {
+        if data[at..].starts_with(b" obj")
+            && let Some((middle, generation)) = digits_before(at)
+            && let Some(before) = middle.checked_sub(1)
+            && data[before] == b' '
+            && let Some((start, number)) = digits_before(before)
+        {
+            offsets.insert(number, (start, generation));
+        }
+    }
+    let text = |from: usize| data[from..].windows(5).position(|text| text == b"/Root");
+    let trailer = data.windows(7).rposition(|text| text == b"trailer")?;
+    let root = trailer + text(trailer)?;
+    let root: Vec<&str> = std::str::from_utf8(data.get(root + 5..data.len().min(root + 40))?)
+        .ok()?
+        .split_ascii_whitespace()
+        .take(2)
+        .collect();
+    let mut repaired = data.to_vec();
+    repaired.push(b'\n');
+    let table = repaired.len();
+    repaired.extend_from_slice(b"xref\n0 1\n0000000000 65535 f \n");
+    for (number, (start, generation)) in &offsets {
+        let entry = format!("{number} 1\n{start:010} {generation:05} n \n");
+        repaired.extend_from_slice(entry.as_bytes());
+    }
+    let size = offsets.keys().last()? + 1;
+    let end = format!(
+        "trailer\n<< /Size {size} /Root {} R >>\nstartxref\n{table}\n%%EOF\n",
+        root.join(" ")
+    );
+    repaired.extend_from_slice(end.as_bytes());
+    Some(repaired)
+}
+
 fn number_of(document: &lopdf::Document, object: &lopdf::Object) -> Option<f64> {
     match document.dereference(object).ok()?.1 {
         lopdf::Object::Integer(value) => Some(*value as f64),
-        lopdf::Object::Real(value) => Some(f64::from(*value)),
+        // `lopdf` has only `f32`; the shortest text for such a value is the original
+        // number, if that has at most seven digits.
+        lopdf::Object::Real(value) => value.to_string().parse().ok(),
         _ => None,
     }
 }
@@ -187,6 +259,19 @@ fn page_entry<'a>(
     None
 }
 
+/// The version in `%PDF-1.5`.
+fn pdf_version(data: &[u8]) -> (i32, i32) {
+    let start = &data[..data.len().min(1024)];
+    let digits = start
+        .windows(5)
+        .position(|text| text == b"%PDF-")
+        .and_then(|at| std::str::from_utf8(start.get(at + 5..at + 8)?).ok())
+        .and_then(|text| text.split_once('.'));
+    digits
+        .and_then(|(major, minor)| Some((major.parse().ok()?, minor.parse().ok()?)))
+        .unwrap_or((1, 4))
+}
+
 fn page_rectangle(
     document: &lopdf::Document,
     page: lopdf::ObjectId,
@@ -199,6 +284,60 @@ fn page_rectangle(
     }
     let [a, b, c, d] = values;
     Some([a.min(c), b.min(d), a.max(c), b.max(d)])
+}
+
+/// Finds a rectangle in the text of the file, where its numbers have all digits.
+fn with_all_digits(rectangle: [f64; 4], data: &[u8], key: &[u8]) -> Option<[f64; 4]> {
+    let short = |values: [f64; 4]| values.map(|value| value as f32);
+    let mut at = 0;
+    while let Some(found) = data[at..].windows(key.len()).position(|text| text == key) {
+        at += found + key.len();
+        let rest = &data[at..data.len().min(at + 200)];
+        let numbers = rest
+            .split(|&byte| byte == b']')
+            .next()
+            .and_then(|text| std::str::from_utf8(text).ok())
+            .map(|text| text.trim_start().trim_start_matches('['));
+        let mut values = [0.0_f64; 4];
+        let mut words = numbers.unwrap_or_default().split_ascii_whitespace();
+        if values.iter_mut().all(|slot| {
+            words
+                .next()
+                .and_then(|word| word.parse().ok())
+                .map(|value| *slot = value)
+                .is_some()
+        }) {
+            let [a, b, c, d] = values;
+            let exact = [a.min(c), b.min(d), a.max(c), b.max(d)];
+            if short(exact) == short(rectangle) {
+                return Some(exact);
+            }
+        }
+    }
+    None
+}
+
+/// The same for a file whose objects may be in compressed streams.
+fn exact_rectangle(
+    rectangle: [f64; 4],
+    document: &lopdf::Document,
+    data: &[u8],
+    key: &[u8],
+) -> [f64; 4] {
+    let digits = |value: &f64| value.to_string().bytes().filter(u8::is_ascii_digit).count();
+    if rectangle.iter().all(|value| digits(value) < 7) {
+        return rectangle;
+    }
+    let in_stream = |object: &lopdf::Object| {
+        let stream = object.as_stream().ok()?;
+        if !stream.dict.has_type(b"ObjStm") {
+            return None;
+        }
+        with_all_digits(rectangle, &stream.decompressed_content().ok()?, key)
+    };
+    with_all_digits(rectangle, data, key)
+        .or_else(|| document.objects.values().find_map(in_stream))
+        .unwrap_or(rectangle)
 }
 
 impl ImageInfo {
@@ -222,6 +361,9 @@ impl ImageInfo {
             page,
             bbox: [0.0; 4],
             rotate: 0,
+            version: (0, 0),
+            group: None,
+            copied: false,
             document: None,
         };
         if data.starts_with(b"\x89PNG\r\n\x1a\n") {
@@ -264,11 +406,18 @@ impl ImageInfo {
                 _ => {}
             }
         }
+        let header = data.get(16..29)?;
+        let (bits, color, interlace) = (header[8], header[9], header[12]);
+        self.group = matches!(color, 4 | 6).then_some(GroupKind::Bitmap);
+        self.copied = matches!(color, 0 | 2)
+            && interlace == 0
+            && bits <= 16
+            && !png_chunks(&data).any(|(kind, _)| kind == b"tRNS" || kind == b"gAMA");
         (self.width > 0.0).then_some(())
     }
 
     fn read_pdf(&mut self, page_box: PageBox) -> Result<(), String> {
-        let document = lopdf::Document::load_mem(&self.data)
+        let document = load_document(&self.data)
             .map_err(|error| format!("reading PDF image failed: {error}"))?;
         let pages = document.get_pages();
         self.pages = pages.len() as i32;
@@ -276,12 +425,16 @@ impl ImageInfo {
             .ok()
             .and_then(|page| pages.get(&page))
             .ok_or("required page does not exist")?;
-        let media = page_rectangle(&document, id, b"MediaBox").unwrap_or([0.0, 0.0, 612.0, 792.0]);
-        let crop = page_rectangle(&document, id, b"CropBox").unwrap_or(media);
+        let rectangle = |key: &[u8]| {
+            page_rectangle(&document, id, key)
+                .map(|found| exact_rectangle(found, &document, &self.data, key))
+        };
+        let media = rectangle(b"MediaBox").unwrap_or([0.0, 0.0, 612.0, 792.0]);
+        let crop = rectangle(b"CropBox").unwrap_or(media);
         let chosen = match page_box {
             PageBox::Media => media,
             PageBox::Crop => crop,
-            _ => page_rectangle(&document, id, page_box.key()).unwrap_or(crop),
+            _ => rectangle(page_box.key()).unwrap_or(crop),
         };
         // A box cannot reach beyond the medium.
         let clipped = [
@@ -298,13 +451,62 @@ impl ImageInfo {
         self.rotate = page_entry(&document, id, b"Rotate")
             .and_then(|value| number_of(&document, value))
             .map_or(0, |angle| (angle as i32).rem_euclid(360));
-        self.width = self.bbox[2] - self.bbox[0];
-        self.height = self.bbox[3] - self.bbox[1];
+        // pdfTeX keeps the size, but not the box, in single precision.
+        self.width = f64::from((self.bbox[2] - self.bbox[0]) as f32);
+        self.height = f64::from((self.bbox[3] - self.bbox[1]) as f32);
         if self.rotate % 180 == 90 {
             std::mem::swap(&mut self.width, &mut self.height);
         }
+        self.version = pdf_version(&self.data);
+        self.group = page_entry(&document, id, b"Group")
+            .is_some_and(|group| group.as_dict().is_ok())
+            .then_some(GroupKind::Page);
         self.document = Some(Arc::new(document));
         Ok(())
+    }
+
+    /// Entries of the resources of an included page that are no dictionaries, with
+    /// the names of their types.
+    pub fn odd_resources(&self) -> Vec<(String, &'static str)> {
+        let entries = self.document.as_ref().and_then(|document| {
+            let id = *document.get_pages().get(&(self.page as u32))?;
+            let resources = page_entry(document, id, b"Resources")?.as_dict().ok()?;
+            let odd = |(key, value): (&Vec<u8>, &lopdf::Object)| {
+                let kind = match document.dereference(value).map(|(_, value)| value) {
+                    Ok(lopdf::Object::Dictionary(_)) => return None,
+                    Ok(lopdf::Object::Boolean(_)) => "boolean",
+                    Ok(lopdf::Object::Integer(_)) => "integer",
+                    Ok(lopdf::Object::Real(_)) => "real",
+                    Ok(lopdf::Object::String(..)) => "string",
+                    Ok(lopdf::Object::Name(_)) => "name",
+                    Ok(lopdf::Object::Array(_)) => "array",
+                    Ok(lopdf::Object::Stream(_)) => "stream",
+                    _ => "null",
+                };
+                (key != b"ProcSet" && key != b"Font")
+                    .then(|| (String::from_utf8_lossy(key).into_owned(), kind))
+            };
+            Some(resources.iter().filter_map(odd).collect())
+        });
+        entries.unwrap_or_default()
+    }
+
+    /// Writes the group of `group` as an object.
+    pub fn write_group(
+        &self,
+        writer: &mut PdfWriter,
+        copies: &mut HashMap<usize, CopiedObjects>,
+    ) -> Option<usize> {
+        let mut body = b"<< /Type /Group /S /Transparency /I true /CS /DeviceRGB >>".to_vec();
+        if self.group? == GroupKind::Page {
+            let document = self.document.as_ref()?;
+            let id = *document.get_pages().get(&(self.page as u32))?;
+            let group = page_entry(document, id, b"Group")?;
+            let copied = copies.entry(self.data.as_ptr() as usize).or_default();
+            body.clear();
+            copied.write_value(document, group, writer, &mut body, 0);
+        }
+        Some(writer.add(body))
     }
 
     /// The matrix that maps the unit square (bitmaps) or the page box (PDF) to a
@@ -589,6 +791,17 @@ fn write_name(name: &[u8], out: &mut Vec<u8>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn page_boxes_keep_all_digits() {
+        let data = b"/MediaBox[0 0 1 2] /MediaBox [ 0.0 0 1234.56789 20.1234567 ]";
+        let read = [0.0, 0.0, f64::from(1234.5679_f32), f64::from(20.123457_f32)];
+        assert_eq!(
+            with_all_digits(read, data, b"MediaBox"),
+            Some([0.0, 0.0, 1234.56789, 20.1234567])
+        );
+        assert_eq!(with_all_digits(read, b"/MediaBox [", b"MediaBox"), None);
+    }
 
     fn png(color: image::DynamicImage) -> Arc<[u8]> {
         let mut out = std::io::Cursor::new(Vec::new());

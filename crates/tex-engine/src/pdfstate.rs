@@ -1,6 +1,6 @@
 //! State of the e-TeX and pdfTeX extensions.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
 use crate::chunked::Chunked;
@@ -96,6 +96,8 @@ pub struct RawObject {
     /// `Some` for a stream, with its extra dictionary entries.
     pub stream: Option<Bytes>,
     pub data: Bytes,
+    /// The name of the file that `data` comes from.
+    pub file: Option<Arc<str>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -199,8 +201,13 @@ pub struct PdfState {
     pub pages: Chunked<Arc<Page>>,
     /// Object numbers of pages, also of pages that do not exist yet.
     pub page_objects: BTreeMap<i32, i32>,
+    /// Identifiers of all destinations so far.
+    pub dests: Arc<HashSet<DestId>>,
     /// Raw objects that must be written.
     pub referenced: Arc<BTreeSet<i32>>,
+    /// Images and raw objects that an earlier page or `\immediate` has put into the
+    /// file.
+    pub written: Arc<BTreeSet<i32>>,
     pub color_stacks: Vec<ColorStack>,
     pub outlines: Chunked<i32>,
     pub form_count: i32,
@@ -266,6 +273,8 @@ impl Default for PdfState {
             objects: Chunked::default(),
             pages: Chunked::default(),
             page_objects: BTreeMap::new(),
+            dests: Arc::default(),
+            written: Arc::default(),
             referenced: Arc::default(),
             color_stacks: vec![ColorStack {
                 mode: LiteralMode::Direct,

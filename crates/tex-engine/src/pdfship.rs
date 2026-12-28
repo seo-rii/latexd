@@ -11,15 +11,19 @@ use crate::host::FileKind;
 use crate::micro::per_mille;
 use crate::pdf::fontmap::FontMap;
 use crate::pdf::identity::PageDigests;
+use crate::pdf::image::{GroupKind, ImageInfo};
 use crate::pdf::output::{Document, EngineFont, OutputParams, write_pdf, write_single_pages};
 use crate::pdf::page::{
-    Bytes, DestKind, LiteralMode, Page, PageOp, PageRect, PlacedAnnotation, PlacedDest,
+    Bytes, DestId, DestKind, LiteralMode, Page, PageOp, PageRect, PlacedAnnotation, PlacedDest,
 };
 use crate::pdfstate::*;
 use crate::state::*;
 
 /// 1 inch, the origin of DVI pages.
 const DVI_ORIGIN: Scaled = 4_736_286;
+
+/// Length of a `\special` in the message that it is ignored.
+const SHOWN_SPECIAL: usize = 65;
 
 const WRONG_LEVEL: &str = "\\pdfendlink ended up in different nesting level than \\pdfstartlink";
 
@@ -139,7 +143,8 @@ impl Engine {
         let result = self.box_out(p);
         self.pdf.shipping = false;
         result?;
-        let page = std::mem::take(&mut self.pdf.page);
+        let mut page = std::mem::take(&mut self.pdf.page);
+        page.group = self.write_used(&page);
         self.ship.total_pages += 1;
         self.ship.cur_s = -1;
         let number = self.ship.total_pages;
@@ -215,11 +220,107 @@ impl Engine {
             stack.saved = saved;
         }
         result?;
+        self.write_used(&contents);
         if let Some(Object::Form(form)) = self.pdf.object_mut(object) {
             Arc::make_mut(form).contents = Some(Arc::new(contents));
         }
         self.flush_node_list(list);
         Ok(())
+    }
+
+    /// Reports the files that `page` is the first to use, as they are written after
+    /// it, and gives the image that determines the transparency group of the page.
+    fn write_used(&mut self, page: &Page) -> Option<i32> {
+        for &object in &page.objects {
+            self.write_raw(object);
+        }
+        let mut group = None;
+        for op in &page.ops {
+            let PageOp::Object { object, .. } = *op else {
+                continue;
+            };
+            if let Some(Object::Image(image)) = self.pdf.object(object) {
+                let info = image.info.clone();
+                let taken = group.is_some_and(|(_, kind)| kind == GroupKind::Page);
+                if self.write_image(object, &info, taken)
+                    && group.is_none()
+                    && let Some(kind) = info.group
+                {
+                    group = Some((object, kind));
+                }
+            }
+        }
+        group.map(|(object, _)| object)
+    }
+
+    /// Reports the file of a raw object that is written now.
+    pub(crate) fn write_raw(&mut self, object: i32) {
+        if let Some(Object::Raw(raw)) = self.pdf.object(object)
+            && let Some(name) = raw.file.clone()
+            && Arc::make_mut(&mut self.pdf.written).insert(object)
+        {
+            self.print_s(&format!("<<{name}>>"));
+        }
+    }
+
+    /// Reports that an image is written now, unless that has happened before.
+    /// `has_group`: the page already has the group of another included page.
+    pub(crate) fn write_image(&mut self, object: i32, info: &ImageInfo, has_group: bool) -> bool {
+        if !Arc::make_mut(&mut self.pdf.written).insert(object) {
+            return false;
+        }
+        self.print_s(" <");
+        self.print_s(&info.path);
+        if info.copied {
+            self.print_s(" (PNG copy)");
+        }
+        if has_group
+            && info.group == Some(GroupKind::Page)
+            && self.pdf_suppress_warning_page_group() <= 0
+        {
+            self.warn_about_file(
+                info,
+                "multiple pdfs with page group included in a single page",
+            );
+        }
+        for (key, kind) in info.odd_resources() {
+            self.warn_about_file(
+                info,
+                &format!(
+                    "invalid other resource which is no dict (key '{key}', type <{kind}>); ignored."
+                ),
+            );
+        }
+        self.print_s(">");
+        true
+    }
+
+    fn warn_about_file(&mut self, info: &ImageInfo, message: &str) {
+        let message = format!("(file {}): PDF inclusion: {message}", info.path);
+        self.program_warning(&message, " ");
+    }
+
+    /// `pdfTeX warning: pdflatex: ...` after an empty line. `mark` stands between the
+    /// name of the program and the message.
+    pub(crate) fn program_warning(&mut self, message: &str, mark: &str) {
+        self.print_ln();
+        self.print_ln();
+        self.print_s("pdfTeX warning: ");
+        let name = self.program_name();
+        self.print_s(&name);
+        self.print_s(mark);
+        self.print_s(message);
+        self.print_ln();
+    }
+
+    /// The name of the format is that of the program that uses it.
+    pub(crate) fn program_name(&self) -> String {
+        let format = self.str_text(self.format_ident);
+        let name = format
+            .split_once("format=")
+            .and_then(|(_, rest)| rest.split([' ', ')']).next())
+            .unwrap_or("pdftex");
+        name.to_owned()
     }
 
     fn token_register_bytes(&mut self, location: i32) -> Option<Bytes> {
@@ -298,7 +399,10 @@ impl Engine {
 
     fn end_link(&mut self) -> R {
         let Some(link) = self.pdf.open_links.pop() else {
-            return self.pdf_error("ext4", WRONG_LEVEL);
+            return self.pdf_error(
+                "ext4",
+                "pdf_link_stack empty, \\pdfendlink used without \\pdfstartlink?",
+            );
         };
         if link.level != self.ship.cur_s {
             self.pdf_error("ext4", WRONG_LEVEL)?;
@@ -501,6 +605,10 @@ impl Engine {
                     }
                 };
                 let rect = self.transformed(rect);
+                if !Arc::make_mut(&mut self.pdf.dests).insert(id.clone()) {
+                    self.warn_about_destination(&id);
+                    return Ok(());
+                }
                 self.pdf.page.dests.push(PlacedDest { id, kind, rect });
             }
         }
@@ -565,8 +673,11 @@ impl Engine {
         if !starts_with(&data, b"pdf:") {
             self.print_nl("Non-PDF special ignored!");
             self.print_nl("<special> ");
-            for &byte in &*data {
+            for &byte in data.iter().take(SHOWN_SPECIAL) {
                 self.print(i32::from(byte));
+            }
+            if data.len() > SHOWN_SPECIAL {
+                self.print_s("...");
             }
             self.print_ln();
             return;
@@ -588,6 +699,22 @@ impl Engine {
         self.print_s("pdfTeX warning ");
         self.print_s(message);
         self.print_ln();
+    }
+
+    /// The first destination of a name counts.
+    pub(crate) fn warn_about_destination(&mut self, id: &DestId) {
+        if self.int_par(PDF_SUPPRESS_WARNING_DUP_DEST_CODE) > 0 {
+            return;
+        }
+        let name = match id {
+            DestId::Number(number) => format!("num{number}"),
+            DestId::Name(name) => format!("name{{{}}}", String::from_utf8_lossy(name)),
+        };
+        self.print_pdf_warning(&format!(
+            "(ext4): destination with the same identifier ({name}) has been already used, \
+             duplicate ignored"
+        ));
+        self.show_context();
     }
 
     // --- the end of the job -------------------------------------------------------

@@ -1,0 +1,46 @@
+(./pdf_objects.tex
+\openout1 = `pdf_o.txt'.
+a<<pdf_o.txt>> b c [0.2.5<<pdf_o.txt>><<pdf_o.txt>>] [0.2.5]
+pdfTeX warning: pdftex: ToUnicode: value out of range [0,10FFFF]: 740074
+pdfTeX warning: pdftex: ToUnicode: value out of range [0,10FFFF]: 110000
+pdfTeX warning: pdftex: ToUnicode: invalid parameter(s): `w' => `zz'
+pdfTeX warning: pdftex: ToUnicode: invalid parameter(s): `v' => `'
+pdfTeX warning: pdftex: ToUnicode: invalid parameter(s): `u' => `12 zz'
+[0.2.5] [0.2.5
+pdfTeX warning (ext4): destination with the same identifier (name{here}) has be
+en already used, duplicate ignored
+l.20 \shipout\copy1
+pdfTeX warning (ext4): destination with the same identifier (num3) has been alr
+eady used, duplicate ignored
+l.20 \shipout\copy1
+                   ] [0.2.5]
+> \box1=
+\hbox(0.0+0.0)x0.0
+! OK.
+l.21 ...\setbox1\hbox{\pdfdest num 3 fit}\showbox1
+pdfTeX warning (ext4): destination with the same identifier (num3) has been alr
+eady used, duplicate ignored
+<to be read again>
+                   \pdfdest
+l.22 ...0 \setbox1\hbox{\pdfdest num 3 fit\pdfdest
+                                                   name {here} fit}
+pdfTeX warning (ext4): destination with the same identifier (name{here}) has be
+en already used, duplicate ignored
+<to be read again>
+                   }
+l.22 ...pdfdest num 3 fit\pdfdest name {here} fit}
+> \box1=
+\hbox(0.0+0.0)x0.0
+! OK.
+l.23 \showboxdepth9 \showboxbreadth99 \showbox1
+[0.2.5
+Non-PDF special ignored!
+<special> 12345678901234567890123456789012345678901234567890123456789012345
+Non-PDF special ignored!
+<special> 12345678901234567890123456789012345678901234567890123456789012345...
+] [0.2.5
+Non-PDF special ignored!
+<special> 12345678901234567890123456789012345678901234567890123456789012345...
+] )
+Output written on pdf_objects.pdf (7 pages
+MD5 of the DVI file: none

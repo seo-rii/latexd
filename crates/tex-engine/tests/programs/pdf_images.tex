@@ -1,0 +1,28 @@
+% Included pages: versions, transparency groups, odd resources, and messages about them.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\pdfoutput=1 \pdfminorversion=5 \newlinechar=`\| \tracingonline=1
+\begingroup \catcode`\%=12 \gdef\percent{%}\endgroup
+% The programs repair the table of objects.
+\def\file#1#2#3#4{\immediate\openout1=#1.pdf
+  \immediate\write1{\percent PDF-#2|%
+1 0 obj|<< /Type /Catalog /Pages 2 0 R >>|endobj|%
+2 0 obj|<< /Type /Pages /Kids [3 0 R] /Count 1 >>|endobj|%
+3 0 obj|<< /Type /Page /Parent 2 0 R /MediaBox [0 0 #3] /Contents 4 0 R #4 >>|endobj|%
+4 0 obj|<< /Length 12 >>|stream|0 0 9 9 re f|endstream|endobj|%
+xref|0 1|0000000000 65535 f |trailer|<< /Size 5 /Root 1 0 R >>|%
+startxref|0|\percent\percent EOF}\immediate\closeout1 }
+\def\group{/Group << /S /Transparency /CS /DeviceRGB >>}
+\file{pdf_a}{1.4}{100.123456 50}{\group /Resources << /ProcSets [/PDF] /Foo 7 >>}
+\file{pdf_b}{1.7}{200 50.5}{\group /Resources << >>}
+\file{pdf_c}{1.5}{30 40}{/Resources << >>}
+\def\use#1{\pdfximage{#1.pdf}\setbox0\hbox{\pdfrefximage\pdflastximage}\showbox0 }
+\showboxdepth9 \showboxbreadth99 \hbadness10000
+\use{pdf_a}\count1=\pdflastximage \shipout\copy0
+\use{pdf_b}\shipout\hbox{\pdfrefximage\count1 \unhcopy0 }
+\use{pdf_a}\setbox1\box0 \use{pdf_b}\shipout\hbox{\unhbox1 \unhbox0 }
+\use{pdf_c}\setbox1\box0 \use{pdf_b}\shipout\hbox{\unhbox1 \unhbox0 }
+\pdfsuppresswarningpagegroup=1
+\use{pdf_a}\setbox1\box0 \pdfinclusionerrorlevel=-1 \use{pdf_b}\shipout\hbox{\unhbox1 \unhbox0 }
+\pdfsuppresswarningpagegroup=0
+\immediate\pdfximage{pdf_c.pdf}\immediate\pdfximage{pdf_a.pdf}
+\end

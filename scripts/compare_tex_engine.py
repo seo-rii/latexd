@@ -40,12 +40,14 @@ def normalized(log: bytes) -> list[str]:
     result = []
     skipping = False
     for line in lines[1:]:
-        if line.startswith("Here is how much of"):
+        if line.startswith("Here is how much of") or line == "PDF statistics:":
             skipping = True
         elif skipping and not line.startswith(" "):
             skipping = False
         if not skipping and line.strip() != "":
-            result.append(line.rstrip())
+            # The size of a PDF file differs.
+            size = re.match(r"(Output written on .*\.pdf \(.*), \d+ bytes\)\.$", line)
+            result.append(size[1] if size else line.rstrip())
     return result
 
 

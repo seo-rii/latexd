@@ -131,6 +131,8 @@ pub struct Page {
     pub dests: Vec<PlacedDest>,
     /// Objects that `\pdfrefobj` asked for on this page.
     pub objects: Vec<i32>,
+    /// The image that determines the transparency group of the page.
+    pub group: Option<i32>,
     /// `\pdfpageattr` and `\pdfpageresources`.
     pub attr: Option<Bytes>,
     pub resources: Option<Bytes>,

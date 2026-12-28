@@ -440,9 +440,40 @@ impl Engine {
                 let glyph = self.scan_pdf_text()?;
                 let value = self.scan_pdf_text()?;
                 let text = |bytes: &Bytes| String::from_utf8_lossy(bytes).trim().to_owned();
-                Arc::make_mut(&mut self.pdf.glyph_to_unicode).insert(text(&glyph), text(&value));
+                let (glyph, value) = (text(&glyph), text(&value));
+                let place = "ToUnicode: ";
+                match Self::check_unicode(&value) {
+                    Ok(()) => {
+                        Arc::make_mut(&mut self.pdf.glyph_to_unicode).insert(glyph, value);
+                    }
+                    Err(Some(code)) => self.program_warning(
+                        &format!("{place}value out of range [0,10FFFF]: {code:X}"),
+                        ": ",
+                    ),
+                    Err(None) => self.program_warning(
+                        &format!("{place}invalid parameter(s): `{glyph}' => `{value}'"),
+                        ": ",
+                    ),
+                }
             }
             _ => return self.confusion("ext1"),
+        }
+        Ok(())
+    }
+
+    /// Checks the value of `\pdfglyphtounicode`: hexadecimal numbers. The range counts
+    /// only for a single one.
+    fn check_unicode(value: &str) -> Result<(), Option<u32>> {
+        let code = |word: &str| u32::from_str_radix(word, 16).map_err(|_| None);
+        let mut words = value.split_ascii_whitespace();
+        let first = code(words.next().ok_or(None)?)?;
+        let mut single = true;
+        for word in words {
+            code(word)?;
+            single = false;
+        }
+        if single && first > 0x0010_FFFF {
+            return Err(Some(first));
         }
         Ok(())
     }
@@ -466,6 +497,12 @@ impl Engine {
         if code == PDF_XFORM_CODE {
             self.ship_form(object)?;
         }
+        if let Some(Object::Image(image)) = self.pdf.object(object) {
+            let info = image.info.clone();
+            // There is no page that could have the group.
+            self.write_image(object, &info, true);
+        }
+        self.write_raw(object);
         Ok(())
     }
 
@@ -496,8 +533,10 @@ impl Engine {
         };
         let is_file = self.scan_keyword("file")?;
         let mut data = self.scan_pdf_text()?;
+        let mut source = None;
         if is_file {
             let name = String::from_utf8_lossy(&data).trim().to_owned();
+            source = Some(Arc::from(name.as_str()));
             match self.host_file(&name, FileKind::Tex) {
                 Some(file) => data = file.data,
                 None => {
@@ -507,7 +546,11 @@ impl Engine {
             }
         }
         if let Some(object) = self.pdf.object_mut(number) {
-            *object = Object::Raw(Arc::new(RawObject { stream, data }));
+            *object = Object::Raw(Arc::new(RawObject {
+                stream,
+                data,
+                file: source,
+            }));
         }
         self.pdf.last_obj = number;
         Ok(())
@@ -579,6 +622,26 @@ impl Engine {
             Ok(info) => info,
             Err(error) => return self.pdf_error("ext1", &format!("file {name}: {error}")),
         };
+        let level = self.int_par(PDF_INCLUSION_ERRORLEVEL_CODE);
+        let highest = (self.pdf_major_version(), self.pdf_minor_version());
+        if info.version > highest && level >= 0 {
+            let name = self.program_name();
+            let message = format!(
+                "(file {}): PDF inclusion: found PDF version <{}.{}>, but at most version \
+                 <{}.{}> allowed",
+                info.path, info.version.0, info.version.1, highest.0, highest.1
+            );
+            if level == 0 {
+                self.program_warning(&message, " ");
+            } else {
+                self.print_err("pdfTeX error: ");
+                self.print_s(&name);
+                self.print_s(" ");
+                self.print_s(&message);
+                self.help(&["The file is included nevertheless."]);
+                self.error()?;
+            }
+        }
         let (width, height) = self.natural_size(&info);
         let size = scaled_to_rule(rule, width, height);
         self.pdf.image_count += 1;
@@ -612,7 +675,8 @@ impl Engine {
         {
             return Ok(info.clone());
         }
-        let info = Arc::new(ImageInfo::read(file.path, file.data, page, page_box)?);
+        let path = Self::shown_path(&file.path).into();
+        let info = Arc::new(ImageInfo::read(path, file.data, page, page_box)?);
         self.pdf.images.insert(key, info.clone());
         Ok(info)
     }
@@ -679,7 +743,12 @@ impl Engine {
             // A space may follow, as after a number.
             self.scan_optional_space()?;
         }
-        self.append_pdf_node(PDF_DEST_NODE, size, Spec::Dest { id, kind }, origin);
+        // One that was shipped before keeps this node out of the list.
+        if self.pdf.dests.contains(&id) {
+            self.warn_about_destination(&id);
+        } else {
+            self.append_pdf_node(PDF_DEST_NODE, size, Spec::Dest { id, kind }, origin);
+        }
         Ok(())
     }
 

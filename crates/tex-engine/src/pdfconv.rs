@@ -602,11 +602,7 @@ impl Engine {
         let regex = match Regex::new(&pattern, ignore_case) {
             Ok(regex) => regex,
             Err(error) => {
-                self.print_ln();
-                self.print_ln();
-                self.print_s("pdfTeX warning: pdftex: \\pdfmatch: ");
-                self.print_s(error.message());
-                self.print_ln();
+                self.program_warning(&format!("\\pdfmatch: {}", error.message()), ": ");
                 return Ok(decimal(-1));
             }
         };

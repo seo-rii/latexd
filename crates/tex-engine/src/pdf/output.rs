@@ -779,6 +779,15 @@ impl<'a> Output<'a> {
             dictionary.push('\n');
         }
         let _ = writeln!(dictionary, "/Parent {tree} 0 R");
+        let image = page
+            .group
+            .and_then(|image| self.document.state.object(image));
+        if let Some(Object::Image(image)) = image
+            && !has_key(attr, "/Group")
+            && let Some(group) = image.info.write_group(&mut self.writer, &mut self.copies)
+        {
+            let _ = writeln!(dictionary, "/Group {group} 0 R");
+        }
         if !page.annotations.is_empty() {
             let mut list = Vec::new();
             for annotation in &page.annotations {
@@ -1459,6 +1468,7 @@ mod tests {
         let raw = state.new_object(Object::Raw(Arc::new(crate::pdfstate::RawObject {
             stream: None,
             data: Arc::from(*b"[ 1 2 ]"),
+            file: None,
         })));
         state.refer(raw);
 

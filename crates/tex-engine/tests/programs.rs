@@ -39,13 +39,17 @@ fn normalized(log: &[u8]) -> Vec<String> {
         .skip_while(|line| !line.starts_with("**"))
         .skip(1)
     {
-        if line.starts_with("Here is how much of") {
+        if line.starts_with("Here is how much of") || line == "PDF statistics:" {
             skipping = true;
         } else if skipping && !line.starts_with(' ') {
             skipping = false;
         }
         if !skipping && !line.trim().is_empty() {
-            out.push(line.trim_end().to_owned());
+            // The size of a PDF file differs.
+            let size = line.starts_with("Output written on") && line.contains(".pdf (");
+            let end = if size { line.rfind(", ") } else { None };
+            let line = end.map_or(line.trim_end().to_owned(), |end| line[..end].to_owned());
+            out.push(line);
         }
     }
     out

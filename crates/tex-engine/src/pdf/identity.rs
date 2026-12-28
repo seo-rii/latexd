@@ -202,6 +202,9 @@ impl<'a> PageDigests<'a> {
         for &object in &page.objects {
             out.object(object);
         }
+        if let Some(image) = page.group {
+            out.object(image);
+        }
         out.optional_code(page.attr.as_deref());
         out.optional_code(page.resources.as_deref());
     }
@@ -306,6 +309,7 @@ mod tests {
         let inner = state.new_object(Object::Raw(Arc::new(RawObject {
             stream: None,
             data: resource.as_bytes().into(),
+            file: None,
         })));
         let link = state.new_object(Object::Reserved);
         let spec = state.specs.push(Spec::Link {

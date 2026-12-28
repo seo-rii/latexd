@@ -85,6 +85,12 @@ impl Engine {
         file
     }
 
+    /// TeX Live finds project files through the path entry `.`.
+    pub(crate) fn shown_path(path: &str) -> String {
+        let in_project = !path.starts_with(['/', '.']);
+        format!("{}{path}", if in_project { "./" } else { "" })
+    }
+
     /// The contents of a file of this job. For a file that is still open, these
     /// are the bytes written so far.
     pub(crate) fn own_file(&self, name: &str) -> Option<Arc<[u8]>> {
@@ -594,9 +600,7 @@ impl Engine {
             has_extension = self.ask_for_file_name("input file name", ".tex")?;
         };
         if self.config.extended {
-            // TeX Live finds project files through the path entry `.`.
-            let in_project = !file.path.starts_with(['/', '.']);
-            self.name_of_file = format!("{}{}", if in_project { "./" } else { "" }, file.path);
+            self.name_of_file = Self::shown_path(&file.path);
         }
         let index = self.cur_input.index;
         self.input_file[index as usize] = Some(file);
