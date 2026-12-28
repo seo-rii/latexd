@@ -807,6 +807,23 @@ fn read_graphic_asset(root: &Utf8Path, asset_ref: &str) -> Option<Vec<u8>> {
     fs::read(resolved_path.as_std_path()).ok()
 }
 
+// Fragment replay resumes with a different allocation cursor. The renderer
+// renumbers every event in stream order in expand_included_pdf_events below.
+// Compare everything except that local cursor, without mutating VM snapshots.
+fn same_ordered_render_events(left: &[RenderEventEnvelope], right: &[RenderEventEnvelope]) -> bool {
+    fn key(envelope: &RenderEventEnvelope) -> impl Eq + '_ {
+        let tex_render_model::EventMeta {
+            sequence: _,
+            source,
+            mode_hint,
+            confidence,
+            producer,
+        } = &envelope.meta;
+        (&envelope.event, source, mode_hint, confidence, producer)
+    }
+    left.len() == right.len() && left.iter().map(key).eq(right.iter().map(key))
+}
+
 fn expand_included_pdf_events(events: &mut RenderEventStream, root: &Utf8Path) {
     let mut expanded = Vec::with_capacity(events.events.len());
     for envelope in std::mem::take(&mut events.events) {
@@ -1990,7 +2007,9 @@ impl CompilerDriver {
                                 let converged = &final_build.as_ref().expect("converged aux pass").run;
                                 match replayed_build {
                                     Ok(replayed) if replayed.run.output == converged.output
-                                        && replayed.run.render_events == converged.render_events
+                                        && same_ordered_render_events(
+                                            &replayed.run.render_events, &converged.render_events
+                                        )
                                         && replayed.run.diagnostics == converged.diagnostics =>
                                     {
                                         replay_plan = Some(plan.clone());
@@ -5235,6 +5254,39 @@ mod tests {
         select_shipout_replay_plan, select_shipout_replay_plan_with_spans,
         shift_shipout_source_offset, should_capture_shipout_checkpoints,
     };
+
+    #[test]
+    fn replay_checks_render_order_payload_and_provenance_but_not_allocator_position() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.set_entry_source_path("main.tex");
+        vm.enable_render_event_capture();
+        let clean = vm
+            .run_plain(r"\begin{document}First Second\end{document}")
+            .render_events;
+        assert!(clean.len() >= 3);
+        let mut replay = clean.clone();
+        for e in &mut replay {
+            e.meta.sequence += 2304;
+        }
+        assert!(super::same_ordered_render_events(&clean, &replay));
+        assert!(!super::same_ordered_render_events(&clean, &replay[1..]));
+        replay.swap(0, 1);
+        assert!(!super::same_ordered_render_events(&clean, &replay));
+        replay.swap(0, 1);
+        let mut moved = replay.clone();
+        moved[0].meta.source = SourceProvenance::file("other.tex", 0, 5);
+        assert!(!super::same_ordered_render_events(&clean, &moved));
+        let text = replay
+            .iter_mut()
+            .find_map(|event| match &mut event.event {
+                RenderEvent::Text(text) => Some(text),
+                _ => None,
+            })
+            .unwrap();
+        text.text.push('!');
+        assert!(!super::same_ordered_render_events(&clean, &replay));
+    }
 
     #[test]
     fn checkpoint_write_failure_artifact_preserves_typed_reason() {
