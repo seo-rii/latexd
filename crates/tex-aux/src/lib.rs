@@ -7,8 +7,8 @@ use anyhow::{Context, Result, bail};
 use camino::{Utf8Path, Utf8PathBuf};
 use serde::{Deserialize, Serialize};
 use tex_render_model::{
-    AuxView, BibliographyRecordView, CitationLabel, CitationLabelForm, CitationStyleHint,
-    FloatCaptionView, LabelTargetView,
+    AuxView, BibliographyRecordView, CitationLabel, CitationLabelForm, CitationStyleHint, DrawOp,
+    FloatCaptionView, LabelTargetView, PageDisplayList,
 };
 use tex_world::{normalize_relative_path, read_tex_source_lossy};
 use unicode_normalization::UnicodeNormalization;
@@ -1626,6 +1626,41 @@ fn materialize_project_for(
         rewrite_spans,
         tracked_inputs,
     })
+}
+
+/// Derives the aux state from the pages that the preview shows.
+pub fn derive_aux_from_display_pages(scan: &ProjectScan, pages: &[PageDisplayList]) -> SemanticAux {
+    let slices = pages
+        .iter()
+        .enumerate()
+        .map(|(index, page)| PageSourceSlice {
+            page_index: index,
+            source_spans: page
+                .source_spans
+                .iter()
+                .map(|span| SourceSpan {
+                    file: span.path.clone(),
+                    start_utf8: span.start_utf8,
+                    end_utf8: span.end_utf8,
+                })
+                .collect(),
+        })
+        .collect::<Vec<_>>();
+    let mut aux = derive_semantic_aux(scan, &slices);
+    // Explicit emitted destinations override source-range heuristics, including
+    // labels just before a page break whose following content ships later.
+    for (index, page) in pages.iter().enumerate() {
+        for op in &page.ops {
+            if let DrawOp::NamedDestination(destination) = op {
+                for label in &mut aux.labels {
+                    if label.key == destination.name {
+                        label.page = index as u32 + 1;
+                    }
+                }
+            }
+        }
+    }
+    aux
 }
 
 pub fn derive_semantic_aux(scan: &ProjectScan, pages: &[PageSourceSlice]) -> SemanticAux {

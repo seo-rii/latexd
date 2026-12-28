@@ -11,10 +11,9 @@ use anyhow::Context;
 use camino::{Utf8Path, Utf8PathBuf};
 use hmr_protocol::{Diagnostic, DiagnosticLevel, PageAnchors, PagePatchOp, PagePreviewArtifact};
 use tex_aux::{
-    MaterializedProject, MaterializedRewriteSpan, PageSourceSlice, SemanticAux, SourceSpan,
-    derive_semantic_aux, derive_semantic_aux_index, materialize_project_for_vm,
-    parse_concrete_semantic_aux, scan_project,
-    serialize_concrete_semantic_aux_backdated_with_previous,
+    MaterializedProject, MaterializedRewriteSpan, SemanticAux, derive_aux_from_display_pages,
+    derive_semantic_aux_index, materialize_project_for_vm, parse_concrete_semantic_aux,
+    scan_project, serialize_concrete_semantic_aux_backdated_with_previous,
     serialize_semantic_aux_backdated_with_previous,
 };
 use tex_bootstrap::{
@@ -435,43 +434,6 @@ fn capture_internal_render_ir_from_project_run_with_asset_cache(
         Some(prepared_asset_cache_root.as_ref()),
         export_full_pdf,
     ))
-}
-
-fn derive_aux_from_display_pages(
-    scan: &tex_aux::ProjectScan,
-    pages: &[PageDisplayList],
-) -> SemanticAux {
-    let slices = pages
-        .iter()
-        .enumerate()
-        .map(|(index, page)| PageSourceSlice {
-            page_index: index,
-            source_spans: page
-                .source_spans
-                .iter()
-                .map(|span| SourceSpan {
-                    file: span.path.clone(),
-                    start_utf8: span.start_utf8,
-                    end_utf8: span.end_utf8,
-                })
-                .collect(),
-        })
-        .collect::<Vec<_>>();
-    let mut aux = derive_semantic_aux(scan, &slices);
-    // Explicit emitted destinations override source-range heuristics, including
-    // labels just before a page break whose following content ships later.
-    for (index, page) in pages.iter().enumerate() {
-        for op in &page.ops {
-            if let DrawOp::NamedDestination(destination) = op {
-                for label in &mut aux.labels {
-                    if label.key == destination.name {
-                        label.page = index as u32 + 1;
-                    }
-                }
-            }
-        }
-    }
-    aux
 }
 
 fn remap_render_event_provenance(
