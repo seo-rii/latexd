@@ -171,6 +171,34 @@ fn class_file_stem(lowercase_name: &str) -> &str {
     name.strip_suffix(".cls").unwrap_or(name)
 }
 
+/// Whether the margins are the ones of `\textheight` in the class, with the
+/// top margin at the baseline of the first line. The other layouts are close to
+/// their class, and leave a whole line free at the end of a page.
+fn text_block_is_exact(document: &DocumentIr) -> bool {
+    if let Some(layout) = &document.layout {
+        if let Some(profile) = &layout.profile {
+            return profile.trim().eq_ignore_ascii_case("nips_2014");
+        }
+        if layout.margin_top_pt_milli.is_some() || layout.text_height_pt_milli.is_some() {
+            return false;
+        }
+    }
+    let Some(class) = &document.document_class else {
+        return false;
+    };
+    let name = class.name.trim().to_ascii_lowercase();
+    match class_file_stem(&name) {
+        "elsart" | "bioinfo" | "aa" => true,
+        "elsarticle" => class.options.iter().any(|option| {
+            matches!(
+                option.trim().to_ascii_lowercase().as_str(),
+                "1p" | "3p" | "5p"
+            )
+        }),
+        _ => matches!(name.as_str(), "article" | "llncs") || is_jhep_class(&name),
+    }
+}
+
 // A fixed text block can have different left and right margins. Never
 // reconstruct its width from twice the left margin in the line fitter.
 fn fixed_text_width_pt(document: &DocumentIr, columns: usize) -> Option<f32> {
@@ -218,6 +246,8 @@ fn jhep_explicit_paper(options: &[String]) -> Option<(f32, f32)> {
 }
 
 impl PageDisplayListOptions {
+    /// Sets a text height of one \topskip and `lines` whole lines, which has
+    /// room for `lines + 1` baselines.
     fn set_whole_line_height(&mut self, lines: usize) {
         // Match the line fitter's successive f32 additions at the boundary.
         let bottom = (0..lines).fold(self.margin_top_pt, |y, _| y + self.line_height_pt);
@@ -1116,6 +1146,7 @@ fn layout_column_run(
     boundary: Option<&SourceProvenance>,
     state: &mut PageSequence,
 ) {
+    let text_block_is_exact = text_block_is_exact(document_ir);
     let content_height_pt =
         (options.page_height_pt - options.margin_top_pt - options.margin_bottom_pt).max(1.0);
     let page_lengths = enclosing_page.unwrap_or(PageLengths {
@@ -3452,9 +3483,17 @@ fn layout_column_run(
                     .copied()
                     .unwrap_or(0.0);
                 let top = options.page_height_pt - options.margin_bottom_pt - reserved_height;
+                let first_baseline_y = top + 6.0 + footnote_font_size_pt;
                 let rule = Rect {
                     x: column_left_pt,
-                    y: top,
+                    y: if text_block_is_exact {
+                        // The last line of the text can be at the top of the
+                        // notes. \footnoterule is 3pt above their first line,
+                        // which has the height of \footnotesep.
+                        first_baseline_y - footnote_font_size_pt * 0.83 - 3.0
+                    } else {
+                        top
+                    },
                     width: column_width_pt * 0.4,
                     height: 0.4,
                 };
@@ -3464,7 +3503,7 @@ fn layout_column_run(
                     rule.x, rule.y, rule.width, rule.height
                 ));
                 pending.ops.push(DrawOp::Rule(rule));
-                top + 6.0 + footnote_font_size_pt
+                first_baseline_y
             };
             for note_id in note_ids {
                 let Some(footnote) = prepared_footnotes.get(note_id) else {
@@ -4178,10 +4217,17 @@ fn layout_column_run(
                     + layout.ascent_pt
                     + layout.descent_pt
                     + logical.gap_after_pt;
-                if y + required_height_pt
-                    > page_content_bottom_pt(pages.len(), &pending, column_index)
-                    && !pending.ops.is_empty()
-                {
+                let formula_overflows = if text_block_is_exact {
+                    const MAX_DEPTH_PT: f32 = 5.0;
+                    y + logical.gap_before_pt
+                        + layout.ascent_pt
+                        + (layout.descent_pt - MAX_DEPTH_PT).max(0.0)
+                        > page_content_bottom_pt(pages.len(), &pending, column_index) + 0.05
+                } else {
+                    y + required_height_pt
+                        > page_content_bottom_pt(pages.len(), &pending, column_index)
+                };
+                if formula_overflows && !pending.ops.is_empty() {
                     if column_index + 1 < column_count {
                         column_index += 1;
                         place_deferred_top_container_rows_in_current_column!();
@@ -4695,11 +4741,17 @@ fn layout_column_run(
                         column_index,
                         &line_footnote_ids,
                     );
-                    if y + line_advance_pt
-                        > page_content_bottom_pt(pages.len(), &pending, column_index)
-                            - prospective_footnote_height
-                        && !pending.ops.is_empty()
-                    {
+                    let bottom_pt = page_content_bottom_pt(pages.len(), &pending, column_index)
+                        - prospective_footnote_height;
+                    let line_overflows = if text_block_is_exact {
+                        // A line fits when its baseline does. Its depth goes
+                        // below the text block, as far as \maxdepth allows. A
+                        // table rule stays with the row above it.
+                        y + line_advance_pt - logical.line_height_pt > bottom_pt + 0.05
+                    } else {
+                        y + line_advance_pt > bottom_pt
+                    };
+                    if line_overflows && !pending.ops.is_empty() {
                         if !full_width && column_index + 1 < column_count {
                             column_index += 1;
                             place_deferred_top_container_rows_in_current_column!();
@@ -10077,6 +10129,169 @@ mod tests {
             }),
             Vec::new(),
         )
+    }
+
+    /// Lays out one paragraph that is longer than two pages.
+    fn long_paragraph_pages(
+        mut document: DocumentIr,
+        footnotes: Vec<FootnoteIr>,
+    ) -> (Vec<PageDisplayList>, PageDisplayListOptions) {
+        let source = SourceProvenance::file("main.tex", 0, 64);
+        let mut content = footnotes
+            .iter()
+            .map(|footnote| {
+                InlineNode::FootnoteAnchor(FootnoteAnchor {
+                    note_id: footnote.note_id,
+                    marker: footnote.marker.clone(),
+                    draw_reference: true,
+                    source: source.clone(),
+                })
+            })
+            .collect::<Vec<_>>();
+        content.push(InlineNode::Text {
+            text: "word ".repeat(6_000),
+            source: source.clone(),
+        });
+        document
+            .blocks
+            .push(IrBlock::Paragraph(ParagraphBlock { content, source }));
+        document.footnotes = footnotes;
+        let options = PageDisplayListOptions::for_document_ir(&document);
+        (
+            build_page_display_lists(&document, options.clone()),
+            options,
+        )
+    }
+
+    /// The baselines of the text in the first column of a page.
+    fn column_baselines(page: &PageDisplayList, options: &PageDisplayListOptions) -> Vec<f32> {
+        let mut baselines = Vec::new();
+        for op in &page.ops {
+            if let DrawOp::TextRun(run) = op
+                && run.text.contains("word")
+                && run.origin.x < options.margin_left_pt + 30.0
+                && !baselines.contains(&run.origin.y)
+            {
+                baselines.push(run.origin.y);
+            }
+        }
+        baselines
+    }
+
+    #[test]
+    fn a_page_has_as_many_lines_as_in_tex() {
+        // Lines on the second page of one long paragraph, as pdfTeX sets it.
+        for (class, args, lines) in [
+            ("article", vec![], 46),
+            ("article", vec!["11pt"], 40),
+            ("article", vec!["12pt"], 38),
+            ("article", vec!["twocolumn"], 46),
+            ("elsart", vec![], 45),
+            ("elsart", vec!["doublespacing"], 27),
+            ("elsarticle", vec!["1p"], 47),
+            ("elsarticle", vec!["3p"], 52),
+            ("elsarticle", vec!["3p", "12pt"], 43),
+            ("elsarticle", vec!["5p"], 57),
+            ("bioinfo", vec![], 59),
+            ("aa", vec![], 64),
+            ("aa", vec!["referee"], 43),
+            ("llncs", vec![], 45),
+            ("JHEP3", vec![], 43),
+            ("JHEP3", vec!["12pt", "letterpaper"], 38),
+        ] {
+            let (pages, options) = long_paragraph_pages(journal_document(class, &args), Vec::new());
+            let baselines = column_baselines(&pages[1], &options);
+            assert_eq!(baselines.len(), lines, "{class} {args:?}");
+            assert_eq!(baselines[0], options.margin_top_pt, "{class} {args:?}");
+            let last = *baselines.last().expect("last line");
+            let bottom = options.page_height_pt - options.margin_bottom_pt;
+            assert!(last <= bottom + 0.05, "{class} {args:?}: {last} {bottom}");
+            assert!(last + options.line_height_pt > bottom, "{class} {args:?}");
+        }
+
+        let mut nips = journal_document("article", &[]);
+        nips.layout = Some(DocumentLayoutIntent {
+            profile: Some("nips_2014".to_string()),
+            text_height_pt_milli: Some(638_038),
+            margin_top_pt_milli: Some(91_824),
+            line_height_pt_milli: Some(10_959),
+            body_font_size_pt_milli: Some(9_963),
+            ..DocumentLayoutIntent::default()
+        });
+        let (pages, options) = long_paragraph_pages(nips, Vec::new());
+        assert_eq!(column_baselines(&pages[1], &options).len(), 59);
+    }
+
+    #[test]
+    fn the_last_line_of_an_article_page_is_550pt_below_the_text_top() {
+        const PT: f32 = 72.0 / 72.27;
+        for args in [vec!["10pt", "letterpaper"], vec!["10pt", "twocolumn"]] {
+            let (pages, options) =
+                long_paragraph_pages(journal_document("article", &args), Vec::new());
+            let text_top = options.margin_top_pt - 10.0 * PT;
+            for page in &pages[..2] {
+                let baselines = column_baselines(page, &options);
+                let last = baselines.last().expect("last line");
+                assert!((last - text_top - 550.0 * PT).abs() < 0.05, "{last}");
+            }
+        }
+    }
+
+    #[test]
+    fn layouts_close_to_a_class_leave_a_line_free() {
+        let (pages, options) = long_paragraph_pages(journal_document("IEEEtran", &[]), Vec::new());
+        let last = *column_baselines(&pages[1], &options)
+            .last()
+            .expect("last line");
+        let bottom = options.page_height_pt - options.margin_bottom_pt;
+        assert!(last + options.line_height_pt <= bottom, "{last} {bottom}");
+        assert!(last + 2.0 * options.line_height_pt > bottom);
+    }
+
+    #[test]
+    fn the_last_line_of_an_article_page_is_clear_of_the_footnote_rule() {
+        let source = SourceProvenance::file("main.tex", 0, 64);
+        for args in [vec!["10pt"], vec!["11pt"], vec!["12pt"]] {
+            for notes in 1..12 {
+                let footnotes = (0..notes)
+                    .map(|index| FootnoteIr {
+                        note_id: index + 1,
+                        marker: (index + 1).to_string(),
+                        command: FootnoteCommandKind::Footnote,
+                        content: vec![InlineNode::Text {
+                            text: "note".to_string(),
+                            source: source.clone(),
+                        }],
+                        source: source.clone(),
+                    })
+                    .collect();
+                let (pages, options) =
+                    long_paragraph_pages(journal_document("article", &args), footnotes);
+                let rule_y = pages[0]
+                    .ops
+                    .iter()
+                    .find_map(|op| match op {
+                        DrawOp::Rule(rule) => Some(rule.y),
+                        _ => None,
+                    })
+                    .expect("footnote rule");
+                let first_note_y = pages[0]
+                    .ops
+                    .iter()
+                    .find_map(|op| match op {
+                        DrawOp::TextRun(run) if run.text == "note" => Some(run.origin.y),
+                        _ => None,
+                    })
+                    .expect("first footnote");
+                let last = *column_baselines(&pages[0], &options)
+                    .last()
+                    .expect("last line");
+                // The depth of the text and the height of the note.
+                assert!(rule_y - last > 3.5, "{args:?} {notes}: {last} {rule_y}");
+                assert!(first_note_y - rule_y > 8.0);
+                assert!(rule_y - last < options.line_height_pt + 5.0);
+            }
+        }
     }
 
     #[test]
