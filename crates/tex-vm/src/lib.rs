@@ -4306,21 +4306,18 @@ impl<'i> Vm<'i> {
                                 {
                                     index = after_width;
                                 }
-                                if let Some(next_item) = source[index..].find("\\bibitem") {
-                                    let next_item_start = index + next_item;
-                                    let end_bibliography = source[index..]
-                                        .find("\\end{thebibliography}")
-                                        .map(|end| index + end);
-                                    if match end_bibliography {
-                                        Some(end) => next_item_start < end,
-                                        None => true,
-                                    } {
-                                        index = next_item_start;
+                                let next_item = find_uncommented_source(source, index, "\\bibitem");
+                                let end_bibliography = find_uncommented_source(
+                                    source,
+                                    index,
+                                    "\\end{thebibliography}",
+                                );
+                                if let Some(next_item) = next_item {
+                                    if end_bibliography.is_none_or(|end| next_item < end) {
+                                        index = next_item;
                                     }
-                                } else if let Some(end_bibliography) =
-                                    source[index..].find("\\end{thebibliography}")
-                                {
-                                    index += end_bibliography;
+                                } else if let Some(end_bibliography) = end_bibliography {
+                                    index = end_bibliography;
                                 }
                                 self.emit_render_event(
                                     RenderEvent::BeginBlock(BeginBlockEvent {
@@ -11585,14 +11582,13 @@ impl<'i> Vm<'i> {
                         read_braced_source_argument(source, index)
                     {
                         let item_start = after;
-                        let next_bibitem = source[item_start..].find("\\bibitem");
-                        let end_bibliography = source[item_start..].find("\\end{thebibliography}");
-                        let item_end = match (next_bibitem, end_bibliography) {
-                            (Some(left), Some(right)) => item_start + left.min(right),
-                            (Some(left), None) => item_start + left,
-                            (None, Some(right)) => item_start + right,
-                            (None, None) => source.len(),
-                        };
+                        let item_end = ["\\bibitem", "\\end{thebibliography}"]
+                            .iter()
+                            .filter_map(|terminator| {
+                                find_uncommented_source(source, item_start, terminator)
+                            })
+                            .min()
+                            .unwrap_or(source.len());
                         self.emit_render_event(
                             RenderEvent::BibliographyItem(BibliographyItemEvent {
                                 key: key.trim().to_string(),
@@ -29393,6 +29389,14 @@ fn is_commented_source_index(source: &str, index: usize) -> bool {
     false
 }
 
+/// The offset of the first `needle` at or after `start` that no comment hides.
+fn find_uncommented_source(source: &str, start: usize, needle: &str) -> Option<usize> {
+    source[start..]
+        .match_indices(needle)
+        .map(|(offset, _)| start + offset)
+        .find(|&index| !is_commented_source_index(source, index))
+}
+
 fn find_latex_environment_end(
     source: &str,
     body_start: usize,
@@ -40801,6 +40805,40 @@ Fallback text.
         assert!(!item_text.contains("sec:intro"));
         assert!(!item_text.contains("cite"));
         assert!(!item_text.contains("ref"));
+    }
+
+    #[test]
+    fn commented_bibitems_define_no_entries() {
+        let source = "\\begin{document}\\begin{thebibliography}{1}\n\
+            % \\bibitem{before} Commented.\n\
+            \\bibitem{alpha} Alpha entry.\n\
+            %\\bibitem{between} Commented.\n\
+            \\bibitem{beta} Beta \\% entry.\n\
+            % \\bibitem{after} Commented.\n\
+            \\end{thebibliography}\\end{document}";
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.set_entry_source_path("main.tex");
+        vm.enable_render_event_capture();
+        let outcome = vm.run_plain(source);
+        let items = outcome
+            .render_events
+            .iter()
+            .filter_map(|event| match &event.event {
+                RenderEvent::BibliographyItem(item) => {
+                    Some((item.key.as_str(), item.text.as_str()))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            items,
+            [("alpha", "Alpha entry."), ("beta", "Beta % entry.")]
+        );
+        assert!(!outcome.render_events.iter().any(|event| matches!(
+            &event.event,
+            RenderEvent::Text(text) if text.text.contains("omment")
+        )));
     }
 
     #[test]

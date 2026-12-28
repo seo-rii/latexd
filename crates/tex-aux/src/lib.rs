@@ -6854,11 +6854,18 @@ fn bibliography_text_by_file(scan: &ProjectScan) -> BTreeMap<Utf8PathBuf, String
     bibliography
 }
 
+/// The offset of the next `\bibitem` that is not commented out.
+fn next_bibitem(source: &str, start: usize) -> Option<usize> {
+    source[start..]
+        .match_indices("\\bibitem")
+        .map(|(offset, _)| start + offset)
+        .find(|&index| !is_commented(source, index))
+}
+
 fn parse_bibliography_entries(path: &Utf8Path, source: &str) -> Vec<ParsedBibliographyEntry> {
     let mut entries = Vec::new();
     let mut index = 0usize;
-    while let Some(command_rel) = source[index..].find("\\bibitem") {
-        let command_start = index + command_rel;
+    while let Some(command_start) = next_bibitem(source, index) {
         let Some((command_end, _)) = read_command_name(source, command_start) else {
             break;
         };
@@ -6872,11 +6879,13 @@ fn parse_bibliography_entries(path: &Utf8Path, source: &str) -> Vec<ParsedBiblio
             index = command_end;
             continue;
         };
-        let next_start = source[item_end..]
-            .find("\\bibitem")
-            .map(|next| item_end + next)
-            .unwrap_or(source.len());
-        let raw_entry = &source[item_end..next_start];
+        let next_start = next_bibitem(source, item_end).unwrap_or(source.len());
+        // A percent sign inside a line can belong to a URL.
+        let raw_entry = source[item_end..next_start]
+            .split_inclusive('\n')
+            .filter(|line| !line.trim_start().starts_with('%'))
+            .collect::<String>();
+        let raw_entry = raw_entry.as_str();
         let mut fields = Vec::new();
         let mut field_scan_index = 0usize;
         while let Some(command_rel) = raw_entry[field_scan_index..].find('\\') {
@@ -10075,6 +10084,22 @@ mod tests {
                 assert_eq!(project.files[path], expected, "{source}");
             }
         }
+    }
+
+    #[test]
+    fn commented_bibitems_define_no_entries() {
+        let entries = parse_bibliography_entries(
+            Utf8Path::new("refs.bbl"),
+            "% \\bibitem{before} Hidden.\n\\bibitem{alpha} Alpha entry.\n%\\bibitem{between} Hidden.\n\\bibitem{beta} Beta entry.\n% \\bibitem{after} Hidden.\n",
+        );
+        let entries: Vec<_> = entries
+            .iter()
+            .map(|entry| (entry.key.as_str(), entry.text.as_str()))
+            .collect();
+        assert_eq!(
+            entries,
+            [("alpha", "Alpha entry."), ("beta", "Beta entry.")]
+        );
     }
 
     #[test]
