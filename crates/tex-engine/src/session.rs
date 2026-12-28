@@ -501,6 +501,31 @@ mod tests {
     }
 
     #[test]
+    fn errors_are_recorded_with_their_place() {
+        with_stack(|| {
+            let host = Shared::default();
+            host.set(
+                "main.tex",
+                "\\catcode`\\{=1 \\catcode`\\}=2\n\\input part \\end\n",
+            );
+            host.set("part.tex", "\\relax\n\\hbox{\\nothing here}\n");
+            let mut session = session(&host);
+            let outcome = session.run(&mut |_| {});
+            assert_eq!(outcome.history, 2);
+            let errors = &session.engine().errors;
+            assert_eq!(errors[0].message, "Undefined control sequence");
+            assert!(errors[0].context.starts_with("l.2 \\hbox{\\nothing"));
+            assert_eq!(
+                (errors[0].file.as_deref(), errors[0].line),
+                (Some("part.tex"), 2)
+            );
+            host.set("part.tex", "\\relax\n");
+            session.run(&mut |_| {});
+            assert!(session.engine().errors.is_empty());
+        });
+    }
+
+    #[test]
     fn a_cancelled_run_leaves_a_usable_session() {
         with_stack(|| {
             let host = Shared::default();

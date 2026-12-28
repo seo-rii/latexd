@@ -66,6 +66,7 @@ mod print;
 mod scan;
 pub mod session;
 pub mod ship;
+pub mod sourcemap;
 mod strings;
 mod toklist;
 mod tokshow;

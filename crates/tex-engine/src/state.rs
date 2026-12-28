@@ -223,6 +223,18 @@ pub struct Font {
     pub micro: Option<Arc<FontMicro>>,
 }
 
+/// An error message, for a program that shows it to the user.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ErrorRecord {
+    /// The message without `!`, in one line.
+    pub message: String,
+    /// The lines of input that follow it in the transcript.
+    pub context: String,
+    /// The innermost open file, or `None` for the terminal.
+    pub file: Option<Arc<str>>,
+    pub line: i32,
+}
+
 /// Per-font codes of the pdfTeX microtypography primitives.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct FontMicro {
@@ -399,6 +411,10 @@ pub struct Engine {
     pub set_box_allowed: bool,
     pub history: i32,
     pub error_count: i32,
+    /// All error messages of the job.
+    pub errors: Vec<ErrorRecord>,
+    /// Length of the transcript when the last error message began.
+    pub message_start: usize,
     pub help_line: Vec<&'static str>,
     pub use_err_help: bool,
     pub ok_to_interrupt: bool,

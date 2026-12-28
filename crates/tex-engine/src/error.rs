@@ -27,8 +27,10 @@ impl Engine {
         if self.history < ERROR_MESSAGE_ISSUED {
             self.history = ERROR_MESSAGE_ISSUED;
         }
+        let end = self.log_file.len();
         self.print_char(i32::from(b'.'));
         self.show_context();
+        self.record_error(end);
         if self.interaction == ERROR_STOP_MODE {
             return self.get_users_advice();
         }
@@ -59,6 +61,27 @@ impl Engine {
         }
         self.print_ln();
         Ok(())
+    }
+
+    /// Remembers the message that ends at `end` in the transcript.
+    fn record_error(&mut self, end: usize) {
+        let text = |bytes: Option<&[u8]>| -> String {
+            String::from_utf8_lossy(bytes.unwrap_or_default()).into_owned()
+        };
+        let message = text(self.log_file.get(self.message_start..end));
+        let words: Vec<&str> = message.split_whitespace().skip(1).collect();
+        let context = text(self.log_file.get(end + 1..));
+        let file = self
+            .input_file
+            .get(self.in_open as usize)
+            .and_then(|file| file.as_ref())
+            .map(|file| file.path.clone());
+        self.errors.push(ErrorRecord {
+            message: words.join(" "),
+            context: context.trim().to_owned(),
+            file,
+            line: self.line,
+        });
     }
 
     /// 83

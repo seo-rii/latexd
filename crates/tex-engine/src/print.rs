@@ -279,7 +279,9 @@ impl Engine {
 
     /// 73: starts an error message.
     pub fn print_err(&mut self, s: &str) {
-        self.print_nl("! ");
+        self.print_nl("");
+        self.message_start = self.log_file.len();
+        self.print_s("! ");
         self.print_s(s);
     }
 
