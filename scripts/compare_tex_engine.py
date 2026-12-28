@@ -34,7 +34,7 @@ EPOCH = "1000000000"
 
 def normalized(log: bytes) -> list[str]:
     """The transcript without what depends on the program and its memory."""
-    lines = log.decode("latin-1").splitlines()
+    lines = log.decode("latin-1").split("\n")
     while lines and not lines[0].startswith("**"):
         del lines[0]
     result = []
@@ -119,7 +119,11 @@ def run_reference(source: Path, out: Path, form: str, pdf: bool) -> None:
     command = ["pdftex", "-interaction=nonstopmode", "-no-shell-escape"]
     if not pdf:
         command.append("-output-format=dvi")
-    command += ["-ini", "-etex"] if form == "none" else [f"-fmt={reference_format(form)}"]
+    if form == "none":
+        # The formats of TeX Live print 8-bit characters in this way, too.
+        command += ["-ini", "-etex", "-translate-file=cp227.tcx"]
+    else:
+        command += [f"-fmt={reference_format(form)}"]
     environment = dict(os.environ, SOURCE_DATE_EPOCH=EPOCH, FORCE_SOURCE_DATE="1")
     # A program that does not end is an error in the program.
     subprocess.run(

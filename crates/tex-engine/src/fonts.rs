@@ -490,9 +490,26 @@ impl Engine {
         Ok(f)
     }
 
-    /// 581
-    pub fn char_warning(&mut self, f: i32, c: i32) {
-        if self.tracing_lost_chars() > 0 {
+    /// 581. With the extensions, `\tracinglostchars=2` always shows the warning on
+    /// the terminal as well, and a greater value makes it an error.
+    pub fn char_warning(&mut self, f: i32, c: i32) -> R {
+        let extended = self.config.extended;
+        let importance = self.tracing_lost_chars();
+        if extended && importance > 2 {
+            self.print_err("Missing character: There is no ");
+            self.print(c);
+            self.print_s(" (");
+            self.print_hex(c);
+            self.print_s(") in font ");
+            self.slow_print(self.fnt(f).name);
+            self.help(&[]);
+            return self.error();
+        }
+        if importance > 0 {
+            let old_setting = self.tracing_online();
+            if extended && importance > 1 {
+                self.set_int_par(TRACING_ONLINE_CODE, 1);
+            }
             self.begin_diagnostic();
             self.print_nl("Missing character: There is no ");
             self.print(c);
@@ -500,7 +517,9 @@ impl Engine {
             self.slow_print(self.fnt(f).name);
             self.print_char(i32::from(b'!'));
             self.end_diagnostic(false);
+            self.set_int_par(TRACING_ONLINE_CODE, old_setting);
         }
+        Ok(())
     }
 
     /// Does the character `c` exist in the font?
@@ -512,15 +531,15 @@ impl Engine {
 
     /// 582: a character node, or `NULL` with a warning if the font does not have
     /// the character.
-    pub fn new_character(&mut self, f: i32, c: i32) -> i32 {
+    pub fn new_character(&mut self, f: i32, c: i32) -> R<Ptr> {
         if self.font_has_char(f, c) {
             let p = self.get_avail();
             self.set_font(p, f);
             self.set_character(p, c);
-            return p;
+            return Ok(p);
         }
-        self.char_warning(f, c);
-        NULL
+        self.char_warning(f, c)?;
+        Ok(NULL)
     }
 }
 

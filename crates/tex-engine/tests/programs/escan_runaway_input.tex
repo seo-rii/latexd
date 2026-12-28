@@ -1,0 +1,41 @@
+\catcode`\%=14 % a file ends inside of a text, a name in braces
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\%=14 \endlinechar=13 \showboxbreadth=100 \showboxdepth=100
+\def\f#1#2{\immediate\openout3=#1.tex \immediate\write3{#2}\immediate\closeout3 }
+{\catcode`\<1 \catcode`\>2 \catcode`\{12 \catcode`\}12 \catcode`\|0 |catcode`|\12
+|f<ra><\unexpanded{ab>
+|f<rb><\detokenize{ab>
+|f<rc><\scantokens{ab>
+|f<rd><\expanded{ab>
+|f<re><\showtokens{ab>
+|f<rf><\input{ab>
+|f<rg><\everyeof{ab>
+|f<rh><\iftrue\iffalse ab>
+|f<ri><\message{a\detokenize{b{c>
+|f<rj><\message{a\expanded{b{c>
+|f<rk><\csname a>
+|f<rl><\edef\x{\unexpanded{b>
+|f<rm><\hbox{\ifcsname a>
+|f<rn><\iffalse\iftrue\else a\ifnum>
+|f<ro><\input{ra\iffalse>
+|f<rp><\openin3={abc>
+|f<rq><\mark\expanded\scantokens{abc>>
+\immediate\write16{}
+\message{\input ra }}
+\message{\input rb }}
+\input rc
+\input rd
+\input re
+\input rf
+}\input rg
+\input rh
+\fi\fi\input ri
+\input rj
+\input rk
+\endcsname\input rl
+\input rm
+\endcsname\fi}\input rn
+\else1>2 \fi\fi
+\input ro
+}\fi\input rp
+}\input rq
+\end

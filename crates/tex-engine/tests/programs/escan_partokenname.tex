@@ -1,0 +1,47 @@
+\catcode`\%=14 % \partokenname and \partokencontext
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\%=14 \endlinechar=13 \showboxbreadth=100 \showboxdepth=100
+\hsize=100pt \font\tenrm=cmr10 \tenrm \textfont0\tenrm \font\s=cmsy10 \textfont2\s \scriptfont2\s \scriptscriptfont2\s \font\e=cmex10 \textfont3\e
+\let\endgraf\par \showthe\partokencontext
+\def\mypar{(P)\immediate\write16{par \the\inputlineno}\endgraf}
+\partokenname\mypar
+a
+
+b\par c
+
+\def\par{Q}
+{\partokenname\foo a
+
+}
+\foo \show\foo
+\let\foo\mypar
+\vbox{a}\vtop{b}\vbox{\halign{#\cr\noalign{a}\cr}}\setbox1\vsplit1 to 0pt
+\tracingcommands=2 \tracingonline=1
+\def\test{\setbox1\vbox{a}\setbox1\vtop{a}\setbox1\vbox{}\setbox1\vbox{a\endgraf}$\vcenter{a}$
+\insert200{a}\vadjust{a}\halign{##\cr\noalign{a}b\cr\noalign{}}\setbox1\vbox{\valign{##\cr a\cr\noalign{b}\vfill\cr\omit c\cr}}
+\setbox1\vbox{\halign{\vbox{##}\cr a\cr}}\discretionary{a}{}{}\hbox{a}\setbox1\hbox{\valign{##\cr a\cr b&c\span d\cr}}}
+\test
+\partokencontext1 \test
+\partokencontext2 \test
+\partokencontext3 \test
+\endgraf\penalty-10000
+\output{\shipout\box255 a}
+\partokencontext0 \hbox{}\endgraf\penalty-10000
+\partokencontext2 \hbox{}\endgraf\penalty-10000
+\partokencontext-1 \setbox1\vbox{a}
+\tracingcommands0
+\partokencontext1 \partokenname\undefd \setbox1\vbox{a}\showbox1
+\partokencontext1 \partokenname\relax \setbox1\vbox{a}
+\partokenname\par
+\def\par{\endgraf}\setbox1\vbox{a}
+{\partokenname\mypar}\def\a#1{} \a b
+
+c \a
+
+d
+\outer\def\oo{\endgraf}\partokenname\oo
+
+\a
+
+{\input nofile.a
+
+\end

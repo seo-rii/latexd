@@ -59,10 +59,12 @@ impl Engine {
         true
     }
 
-    /// 49
+    /// 49. The exceptions are those of the TeX Live table `cp227.tcx`.
     fn cannot_be_printed(&self, k: i32) -> bool {
-        let (space, tilde) = (i32::from(b' '), i32::from(b'~'));
-        k < space || k == INVALID_CODE || (k > tilde && !self.config.eight_bit)
+        let (tab, vertical_tab) = (9, 11);
+        let visible = i32::from(b' ')..=i32::from(b'~');
+        let raw = self.config.eight_bit && (k > INVALID_CODE || (tab..=vertical_tab).contains(&k));
+        !visible.contains(&k) && !raw
     }
 }
 

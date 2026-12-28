@@ -1,0 +1,415 @@
+(./escan_scantokens_more.tex
+\openout3 = `ra.tex'.
+\openout3 = `rb.tex'.
+\openout3 = `rc.tex'.
+\openout3 = `rd.tex'.
+Runaway argument?
+! File ended while scanning use of \a.
+<inserted text>
+                \par
+l.12 \message{\scantokens{\a b}
+                               }
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+Runaway argument?
+! File ended while scanning use of \a.
+<inserted text>
+                \par
+l.13 \message{\scantokens{\a b}
+                               c}
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+c
+Runaway text?
+(b;e)
+! File ended while scanning text of \message.
+<inserted text>
+                }
+l.15 \message{\scantokens{\a b}
+                               }
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+(b;e)
+! Too many }'s.
+l.15 \message{\scantokens{\a b}}
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+Runaway definition?
+->(b;c)
+! File ended while scanning definition of \x.
+<inserted text>
+                }
+l.17 \edef\x{\scantokens{\a bc}
+                               }\show\x
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+! Too many }'s.
+l.17 \edef\x{\scantokens{\a bc}}
+                                \show\x
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+> \x=macro:
+->(b;c) .
+l.17 \edef\x{\scantokens{\a bc}}\show\x
+> \x=macro:
+->(b;c) .
+l.18 ...oexpand}\edef\x{\scantokens{\a bc}}\show\x
+> \x=macro:
+->(b;c)d .
+l.19 \edef\x{\scantokens{\a bcd}}\show\x
+(./rc.tex)
+> \x=macro:
+->one two .
+l.20 \edef\x{\input rc }\show\x
+                                \edef\x{\input rd }\show\x
+(./rd.tex)
+> \x=macro:
+->\par .
+l.20 ...put rc }\show\x \edef\x{\input rd }\show\x
+(./rc.tex)
+Runaway definition?
+->one two
+! File ended while scanning definition of \x.
+<inserted text>
+                }
+l.21 \everyeof{}\edef\x{\input rc
+                                  }\show\x
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+! Too many }'s.
+l.21 \everyeof{}\edef\x{\input rc }
+                                   \show\x
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+> \x=macro:
+->one two .
+l.21 \everyeof{}\edef\x{\input rc }\show\x
+! Too many }'s.
+l.22 }
+      \everyeof{}
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+(./rb.tex (./ra.tex in ra in st
+! Undefined control sequence.
+l.1 \message {in st}\foo
+                         \par \endinput
+l.3  \endinput}
+               \message{after}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+after
+! Undefined control sequence.
+l.4 \foo
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+) last)
+> \x=macro:
+->a_b .
+\v ...xpand }\xdef \x {\scantokens {#1}}}\show \x
+l.26 \v{a_b~ c}
+               \v{a@relax\@relax}\v{  a  b  }\v{}\v{#}\v{##}\v{\a}\v{\a  b}\...
+! Undefined control sequence.
+l.1 a@relax\@
+             relax
+\v ...ryeof {\noexpand }\xdef \x {\scantokens {#1}
+                                                  }}\show \x
+l.26 \v{a_b~ c}\v{a@relax\@relax}
+                                 \v{  a  b  }\v{}\v{#}\v{##}\v{\a}\v{\a  b}\...
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+> \x=macro:
+->a\relax relax.
+\v ...xpand }\xdef \x {\scantokens {#1}}}\show \x
+l.26 \v{a_b~ c}\v{a@relax\@relax}
+                                 \v{  a  b  }\v{}\v{#}\v{##}\v{\a}\v{\a  b}\...
+> \x=macro:
+->a b.
+\v ...xpand }\xdef \x {\scantokens {#1}}}\show \x
+l.26 \v{a_b~ c}\v{a@relax\@relax}\v{  a  b  }
+                                             \v{}\v{#}\v{##}\v{\a}\v{\a  b}\...
+> \x=macro:
+->.
+\v ...xpand }\xdef \x {\scantokens {#1}}}\show \x
+l.26 \v{a_b~ c}\v{a@relax\@relax}\v{  a  b  }\v{}
+                                                 \v{#}\v{##}\v{\a}\v{\a  b}\...
+> \x=macro:
+->##.
+\v ...xpand }\xdef \x {\scantokens {#1}}}\show \x
+l.26 ... c}\v{a@relax\@relax}\v{  a  b  }\v{}\v{#}
+                                                  \v{##}\v{\a}\v{\a  b}\v{\~ b}
+> \x=macro:
+->####.
+\v ...xpand }\xdef \x {\scantokens {#1}}}\show \x
+l.26 ...a@relax\@relax}\v{  a  b  }\v{}\v{#}\v{##}
+                                                  \v{\a}\v{\a  b}\v{\~ b}
+Runaway argument?
+! File ended while scanning use of \a.
+<inserted text>
+                \par
+\v ...ryeof {\noexpand }\xdef \x {\scantokens {#1}
+                                                  }}\show \x
+l.26 ...x\@relax}\v{  a  b  }\v{}\v{#}\v{##}\v{\a}
+                                                  \v{\a  b}\v{\~ b}^^M
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+> \x=macro:
+->.
+\v ...xpand }\xdef \x {\scantokens {#1}}}\show \x
+l.26 ...x\@relax}\v{  a  b  }\v{}\v{#}\v{##}\v{\a}
+                                                  \v{\a  b}\v{\~ b}
+Runaway definition?
+->(b;)
+! File ended while scanning definition of \x.
+<inserted text>
+                }
+\v ...ryeof {\noexpand }\xdef \x {\scantokens {#1}
+                                                  }}\show \x
+l.26 ...\v{  a  b  }\v{}\v{#}\v{##}\v{\a}\v{\a  b}
+                                                  \v{\~ b}^^M
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+! Too many }'s.
+\v ...eof {\noexpand }\xdef \x {\scantokens {#1}}}
+                                                  \show \x
+l.26 ...\v{  a  b  }\v{}\v{#}\v{##}\v{\a}\v{\a  b}
+                                                  \v{\~ b}
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+> \x=macro:
+->(b;).
+\v ...xpand }\xdef \x {\scantokens {#1}}}\show \x
+l.26 ...\v{  a  b  }\v{}\v{#}\v{##}\v{\a}\v{\a  b}
+                                                  \v{\~ b}
+! Undefined control sequence.
+l.1 \~
+       b
+\v ...ryeof {\noexpand }\xdef \x {\scantokens {#1}
+                                                  }}\show \x
+l.26 ...b  }\v{}\v{#}\v{##}\v{\a}\v{\a  b}\v{\~ b}
+                                                  ^^M
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+> \x=macro:
+-> b.
+\v ...xpand }\xdef \x {\scantokens {#1}}}\show \x
+l.26 ...b  }\v{}\v{#}\v{##}\v{\a}\v{\a  b}\v{\~ b}
+Runaway argument?
+{a
+! Paragraph ended before \v was complete.
+<to be read again>
+                   \par
+l.28
+I suspect you've forgotten a `}', causing me to apply this
+control sequence to too much text. How can we recover?
+My plan is to forget the whole thing and hope for the best.
+! Too many }'s.
+l.29 }
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+> \x=macro:
+->abc.
+\v ...xpand }\xdef \x {\scantokens {#1}}}\show \x
+l.30 {\newlinechar=`\
+\v{a
+b
+c}
+                                \newlinechar=-1 \v{a
+b}\newlinechar=`\\\v{a\...
+> \x=macro:
+->a|b.
+\v ...xpand }\xdef \x {\scantokens {#1}}}\show \x
+l.30 ...echar=`\|\v{a|b||c}\newlinechar=-1 \v{a|b}
+                                                  \newlinechar=`\\\v{a\relax...
+>
+x=macro:
+->arelax b.
+v ...expand }
+xdef
+x {
+scantokens {#1}}}
+show
+x
+l.30 ...ar=-1
+v{a|b}
+newlinechar=`
+v{a
+relax b}
+                                                  }
+> x=macro:
+->relax a.
+v ...f {noexpand }xdef x {scantokens {#1}}}show x
+l.31 {\escapechar=-1 \v{\relax\a}
+                                 \escapechar=`\|\v{\relax}}
+> |x=macro:
+->|relax.
+|v ...xpand }|xdef |x {|scantokens {#1}}}|show |x
+l.31 ...r=-1 \v{\relax\a}\escapechar=`\|\v{\relax}
+                                                  }
+> \x=macro:
+->a
+b!.
+l.32 ...char=`\!\edef\x{\scantokens{a^^Jb}}\show\x
+                                                  \endlinechar=300 \edef\x{\...
+> \x=macro:
+->a
+b.
+l.32 ...har=300 \edef\x{\scantokens{a^^Jb}}\show\x
+                                                  }^^M
+Runaway text?
+33/1/
+1/
+! File ended while scanning text of \message.
+<inserted text>
+                }
+l.33 ...umber\inputlineno/^^J\number\inputlineno/}
+                                                  \number\inputlineno}
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+33/1/
+1/
+! Too many }'s.
+l.33 ...J\number\inputlineno/}\number\inputlineno}
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+! Undefined control sequence.
+l.1 \foo
+l.1 \scantokens {\foo }
+                       \foo
+l.1 \scantokens {\scantokens {\foo }\foo }
+                                          \foo
+l.34 ...ns{\scantokens{\scantokens{\foo}\foo}\foo}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+l.1 \scantokens {\foo }\foo
+l.1 \scantokens {\scantokens {\foo }\foo }
+                                          \foo
+l.34 ...ns{\scantokens{\scantokens{\foo}\foo}\foo}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+l.1 \scantokens {\scantokens {\foo }\foo }\foo
+l.34 ...ns{\scantokens{\scantokens{\foo}\foo}\foo}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+> \y=macro:
+->A.
+l.2 \show \y
+l.36 ...w\y
+\errmessage{E}^^Jx\hbox to 200000pt{}}
+! E.
+l.3 \errmessage {E}
+l.36 ...w\y
+\errmessage{E}^^Jx\hbox to 200000pt{}}
+This error message was generated by an \errmessage
+command, so I can't give any explicit help.
+Pretend that you're Hercule Poirot: Examine all clues,
+and deduce the truth by order and method.
+! Dimension too large.
+<to be read again>
+                   {
+l.4 x\hbox to 200000pt{
+                       }
+l.36 ...w\y
+\errmessage{E}^^Jx\hbox to 200000pt{}}
+I can't work with sizes bigger than about 19 feet.
+Continue and I'll use the largest value I can.
+> \box1=
+\hbox(6.94444+0.0)x19.44449
+.\tenrm a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm b
+.\tenrm b
+! OK.
+l.37 ...eof{\relax}\scantokens{b\unskip}}\showbox1
+! You can't use `macro parameter character #' in horizontal mode.
+l.1 ab#
+       #c\par
+l.40 ...#c\par}\scantokens\expandafter{\the\toks0}
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+! You can't use `macro parameter character #' in horizontal mode.
+l.1 ab##
+        c\par
+l.40 ...#c\par}\scantokens\expandafter{\the\toks0}
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+Underfull \hbox (badness 10000) in paragraph at lines 33--1
+[]\tenrm 33
+\hbox(6.44444+0.0)x200.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm 3
+.\tenrm 3
+.\glue(\rightskip) 0.0
+Overfull \hbox (16189.27779pt too wide) in paragraph at lines 33--1
+\tenrm x[]
+\hbox(4.30554+0.0)x200.0
+.\tenrm x
+.\hbox(0.0+0.0)x16383.99998
+.\glue(\rightskip) 0.0
+Underfull \hbox (badness 10000) in paragraph at lines 33--1
+\tenrm |relax   abc
+\hbox(6.94444+0.0)x200.0, glue set 28.71683
+.\tenrm |
+.\tenrm r
+.\tenrm e
+.\tenrm l
+.\tenrm a
+.\tenrm x
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm a
+.\tenrm b
+.\tenrm c
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+[0] [0]
+! Emergency stop.
+<read *>
+l.41 \readline-1 to \y
+*** (cannot \read from terminal in nonstop modes)
+Output written on escan_scantokens_more.dvi (2 pages, 232 bytes).
+MD5 of the DVI file: bc70bec729474b2f210b75a5acdced2c

@@ -389,18 +389,25 @@ impl Engine {
 
     // 526
     pub fn scan_file_name(&mut self) -> R {
-        self.name_in_progress = true;
-        self.begin_name();
+        self.scan_file_name_for(0)
+    }
+
+    /// The control sequence `command` is named if the file ends inside of a name in
+    /// braces. pdfTeX knows it only for `\input`.
+    fn scan_file_name_for(&mut self, command: Ptr) -> R {
         if self.config.extended {
+            // Another `\input` is still possible here.
             self.next_non_blank_non_relax()?;
             if self.cur_cmd == LEFT_BRACE {
                 self.back_input()?;
-                self.scan_file_name_in_braces()?;
-                self.end_name();
-                self.name_in_progress = false;
-                return Ok(());
+                self.cur_cs = command;
+                return self.scan_file_name_in_braces();
             }
+            self.name_in_progress = true;
+            self.begin_name();
         } else {
+            self.name_in_progress = true;
+            self.begin_name();
             self.next_non_blank()?;
         }
         loop {
@@ -428,7 +435,6 @@ impl Engine {
 
     /// A name in braces may contain spaces. Quotes disappear.
     fn scan_file_name_in_braces(&mut self) -> R {
-        self.cur_cs = self.warning_index;
         let (head, _) = self.scan_general_text(true)?;
         let old_setting = self.selector;
         self.selector = NEW_STRING;
@@ -438,11 +444,13 @@ impl Engine {
         let name = self.str_pool.as_slice()[start as usize..self.pool_ptr as usize].to_vec();
         self.pool_ptr = start;
         self.flush_list(head);
+        self.begin_name();
         self.quoted_filename = true;
         for c in name.into_iter().filter(|&c| c != b'"') {
             self.more_name(i32::from(c));
         }
         self.quoted_filename = false;
+        self.end_name();
         Ok(())
     }
 
@@ -572,7 +580,7 @@ impl Engine {
 
     // 537
     pub fn start_input(&mut self) -> R {
-        self.scan_file_name()?;
+        self.scan_file_name_for(self.cur_cs)?;
         let mut has_extension = self.cur_ext != EMPTY_STRING;
         let file = loop {
             self.begin_file_reading()?;

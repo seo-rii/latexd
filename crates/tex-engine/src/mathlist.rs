@@ -132,7 +132,7 @@ impl Engine {
                 NULL_CHARACTER
             };
             if !self.char_exists(self.cur_i) {
-                self.char_warning(self.cur_f, self.cur_c);
+                self.char_warning(self.cur_f, self.cur_c)?;
                 self.set_math_type(a, EMPTY);
                 self.cur_i = NULL_CHARACTER;
             }
@@ -939,7 +939,7 @@ impl Engine {
                 self.fetch(nucleus)?;
                 if self.char_exists(self.cur_i) {
                     delta = self.char_italic(self.cur_f, self.cur_i);
-                    let p = self.new_character(self.cur_f, self.cur_c);
+                    let p = self.new_character(self.cur_f, self.cur_c)?;
                     self.set_origin(p, self.origin(nucleus));
                     if self.math_type(nucleus) == MATH_TEXT_CHAR && self.space(self.cur_f) != 0 {
                         delta = 0;

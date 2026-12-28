@@ -1,0 +1,246 @@
+(./escan_texts.tex
+> 5.
+l.3 \count300=5 \showthe\count300
+                                  \count32767=3 \count32768=3 \countdef\x300...
+! Bad register code (32768).
+<to be read again>
+                   =
+l.3 ...showthe\count300 \count32767=3 \count32768=
+                                                  3 \countdef\x300 \show\x \...
+A register number must be between 0 and 32767.
+I changed this one to zero.
+> \x=\count300.
+l.3 ...2767=3 \count32768=3 \countdef\x300 \show\x
+                                                   \showthe\x\toks400{a}\sho...
+> 5.
+l.3 ...nt32768=3 \countdef\x300 \show\x \showthe\x
+                                                  \toks400{a}\showthe\toks40...
+> a.
+l.3 ...ow\x \showthe\x\toks400{a}\showthe\toks400
+                                                  \toksdef\y400 \show\y\show...
+> \y=\toks400.
+l.3 ...00{a}\showthe\toks400 \toksdef\y400 \show\y
+                                                  \showthe\y\setbox300\hbox{...
+> a.
+l.3 ...the\toks400 \toksdef\y400 \show\y\showthe\y
+                                                  \setbox300\hbox{}\showbox3...
+> \box300=
+\hbox(0.0+0.0)x0.0
+! OK.
+l.3 ...ow\y\showthe\y\setbox300\hbox{}\showbox300
+                                                  \skip300=1pt\skipdef\z300\...
+> \z=\skip300.
+l.3 ...showbox300 \skip300=1pt\skipdef\z300\show\z
+                                                  \showthe\z\muskipdef\z300\...
+> 1.0pt.
+l.3 ... \skip300=1pt\skipdef\z300\show\z\showthe\z
+                                                  \muskipdef\z300\show\z\dim...
+> \z=\muskip300.
+l.3 ...z300\show\z\showthe\z\muskipdef\z300\show\z
+                                                  \dimendef\z300\show\z
+> \z=\dimen300.
+l.3 ...\muskipdef\z300\show\z\dimendef\z300\show\z
+{into \tracingassigns=1}
+{reassigning \count300=5}
+{globally changing \count301=3}
+{into \count301=3}
+{changing \count301=3}
+{into \count301=4}
+{changing \toks300=}
+{into \toks300=a}
+{changing \box300=
+\hbox(0.0+0.0)x0.0}
+{into \box300=
+\hbox(0.0+0.0)x0.0}
+{changing \skip300=1.0pt}
+{into \skip300=1.0pt}
+! Bad register code (300).
+<to be read again>
+                   {
+l.5 \insert300{
+               }
+A register number must be between 0 and 255.
+I changed this one to zero.
+! You can't \insert255.
+<to be read again>
+                   {
+l.6 \insert255{
+               }
+I'm changing to \insert0; box 255 is special.
+### vertical mode entered at line 0
+### current page:
+\insert0, natural size 0.0; split(0.0,0.0); float cost 0
+\insert0, natural size 0.0; split(0.0,0.0); float cost 0
+\insert254, natural size 0.0; split(0.0,0.0); float cost 0
+.\hbox(0.0+0.0)x0.0
+total height 0.0
+ goal height 0.0
+\insert0 adds 0.0
+\insert254 adds 0.0
+prevdepth ignored
+! OK.
+l.7 \insert254{\hbox{}}\showlists
+{restoring \skip500=0.0pt}
+> a##b####c \a \b c\par ~.
+l.10 \showtokens{a#b##c \a\b c\par ~}
+> 3.
+<recently read> }
+l.11 \showtokens\expandafter{\number3}
+                                      \showtokens{}\showtokens a}
+> .
+l.11 ...wtokens\expandafter{\number3}\showtokens{}
+                                                  \showtokens a}
+! Missing { inserted.
+<to be read again>
+                   a
+l.11 ...dafter{\number3}\showtokens{}\showtokens a
+                                                  }
+A left brace was mandatory here, so I've put one in.
+You might want to delete and/or insert some corrections
+so that I will find a matching right brace soon.
+(If you're confused by all this, try typing `I}' now.)
+> a.
+l.11 ...after{\number3}\showtokens{}\showtokens a}
+> \a=macro:
+->a ##\b \c d.
+l.12 \edef\a{\detokenize{a #\b\c d}}\show\a
+> a=macro:
+->a ##b c d{.
+l.13 ...1 \edef\a{\detokenize{a #\b\c d\{}}\show\a
+                                                  \escapechar=300 \show\a\es...
+> a=macro:
+->a ##b c d{.
+l.13 ... #\b\c d\{}}\show\a\escapechar=300 \show\a
+                                                  \escapechar=32 \show\a\ede...
+>  a=macro:
+->a ##b c d{.
+l.13 ...capechar=300 \show\a\escapechar=32 \show\a
+                                                  \edef\a{\detokenize{\b\c d...
+>  a=macro:
+-> b  c d {.
+l.13 ...how\a\edef\a{\detokenize{\b\c d\{}}\show\a
+                                                  }
+\a ##1####2
+> \a=macro:
+->##1####.
+l.14 ...\a#1##2}}\edef\a{\unexpanded{#1##}}\show\a
+> \a=macro:
+#1->####1##1.
+l.15 \edef\a#1{\unexpanded{##1#1}}\show\a
+> \a=macro:
+->##1\a ##1\a .
+l.16 ...unexpanded\expandafter{\the\toks1}}\show\a
+[3
+\a ####
+]
+! Undefined control sequence.
+<inserted text> a\b
+                    \c x
+l.18 ...d{a\noexpand\b\unexpanded{\c}\iftrue x\fi}
+                                                  }
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> a\b \c
+                       x
+l.18 ...d{a\noexpand\b\unexpanded{\c}\iftrue x\fi}
+                                                  }
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+ax
+> \d=macro:
+->c.
+l.19 ...b{c}\edef\d{\expanded{\noexpand\a}}\show\d
+> \d=macro:
+->c.
+l.20 ...\edef\d{\expanded{\unexpanded{\a}}}\show\d
+                                                   \edef\d{\unexpanded\expan...
+> \d=macro:
+->\a .
+l.20 ...unexpanded\expanded{{\noexpand\a}}}\show\d
+a
+> \a=macro:
+#1->x#1.
+l.21 ...{\message{a}\def\noexpand\a#1{x#1}}\show\a
+> \a=macro:
+->x.
+l.22 ...ter\def\expandafter\a\expanded{{x}}\show\a
+> \a=macro:
+->~ \~~.
+l.23 ...~\relax \edef\a{\detokenize{~ \~~}}\show\a
+                                                  }
+> \a=macro:
+->	ÿ.
+l.24 \edef\a{\detokenize{^^I^^ff^^00}}\show\a
+                                              \message{\a}
+	ÿ
+! You can't use `\relax' after \the.
+<inserted text> \relax
+l.25 \the\unexpanded{\relax}
+I'm forgetting what you said and using zero instead.
+! You can't use `the character a' after \the.
+<inserted text> a
+l.26 \the\detokenize{a}
+I'm forgetting what you said and using zero instead.
+> 34.
+l.27 ...nexpanded{3}\detokenize{4} \showthe\count1
+! Missing number, treated as zero.
+<to be read again>
+                   a
+l.28 \count1=\detokenize{a}
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+! You can't use `the letter a' after \the.
+<inserted text> a
+l.30 \showthe\unexpanded{a}
+I'm forgetting what you said and using zero instead.
+> 0.
+<inserted text> a
+l.30 \showthe\unexpanded{a}
+! You can't use `the character a' after \the.
+<inserted text> a
+l.31 \showthe\detokenize{a}
+I'm forgetting what you said and using zero instead.
+> 0.
+<inserted text> a
+l.31 \showthe\detokenize{a}
+> 7.
+<to be read again>
+                   \showthe
+l.33 \showthe
+             \eTeXrevision\showthe\eTeXversion\the\eTeXrevision\message{\eTe...
+! You can't use `the character .' after \the.
+<inserted text> .
+                 6
+l.33 \showthe\eTeXrevision
+                          \showthe\eTeXversion\the\eTeXrevision\message{\eTe...
+I'm forgetting what you said and using zero instead.
+> 0.
+<inserted text> .
+                 6
+l.33 \showthe\eTeXrevision
+                          \showthe\eTeXversion\the\eTeXrevision\message{\eTe...
+> 2.
+l.33 \showthe\eTeXrevision\showthe\eTeXversion
+                                              \the\eTeXrevision\message{\eTe...
+! You can't use `the character .' after \the.
+<inserted text> .
+                 6
+l.33 ...ision\showthe\eTeXversion\the\eTeXrevision
+                                                  \message{\eTeXrevision}\sh...
+I'm forgetting what you said and using zero instead.
+.6
+> \eTeXrevision=\eTeXrevision.
+l.33 ...n\message{\eTeXrevision}\show\eTeXrevision
+[3
+\a ##
+] )
+Output written on escan_texts.dvi (2 pages, 176 bytes).
+MD5 of the DVI file: e2b55c048d966c5d7de11d2fbbba1bf9

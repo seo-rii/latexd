@@ -352,7 +352,7 @@ impl Engine {
                     // 915
                     let mut minor_tail = NULL;
                     self.set_pre_break(r, NULL);
-                    let hyf_node = self.new_character(hf, hyf_char);
+                    let hyf_node = self.new_character(hf, hyf_char)?;
                     let mut saved = (0, 0);
                     if hyf_node != NULL {
                         i += 1;

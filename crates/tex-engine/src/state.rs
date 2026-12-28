@@ -329,7 +329,8 @@ pub struct Config {
     pub interaction: i32,
     /// `\shellescape` status: 0 disabled, 1 enabled, 2 restricted.
     pub shell_escape: i32,
-    /// Print characters 128 to 255 as they are instead of in `^^` notation.
+    /// Print tabs and the characters 128 to 255 as they are instead of in `^^`
+    /// notation, like the formats of TeX Live.
     pub eight_bit: bool,
     /// Stop after this many `\shipout`s without an end (0: no limit).
     pub max_pages: i32,
@@ -610,7 +611,7 @@ pub struct Engine {
     pub stop_requested: bool,
     /// Counts the calls of `Engine::poll`, which asks the host now and then.
     pub poll_count: u32,
-    /// Nesting of `expand`, checked against a limit.
+    /// Nesting of `expand` and `scan_something_internal`, checked against a limit.
     pub expand_depth: i32,
     pub main_f: i32,
     pub main_i: Word,

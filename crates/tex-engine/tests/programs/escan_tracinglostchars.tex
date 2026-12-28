@@ -1,0 +1,15 @@
+\catcode`\%=14 % \tracinglostchars above 1, 8-bit characters
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\%=14 \endlinechar=13 \showboxbreadth=100 \showboxdepth=100
+\font\tenrm=cmr10 \tenrm \hsize=100pt \tracinglostchars=3 
+\char200 a\message{^^c8}\setbox1\hbox{\char200\char1}\message{\string^^c8}
+\nullfont a\char1
+\tracingonline1 \nullfont ab
+\tenrm\setbox1\hbox{^^c8a^^c8^^c8b}
+\def\a{^^c8}\a
+\tracinglostchars4 \nullfont a
+\tracinglostchars2 \nullfont a\message{\the\tracingonline}\tracingonline0 b
+\tracinglostchars1\accent200 a\accent1\char200
+\tenrm\tracinglostchars=3\hyphenchar\font=200 a\-b\discretionary{^^c8}{}{}
+\textfont0\tenrm\scriptfont0\tenrm\scriptscriptfont0\tenrm\font\s=cmsy10 \textfont2\s\scriptfont2\s\scriptscriptfont2\s \font\e=cmex10 \textfont3\e\scriptfont3\e\scriptscriptfont3\e $\mathchar200\mathaccent200 b$
+\message{^^c8^^A^^?^^I^^K^^L^^80^^ff^^~^^J}
+\end

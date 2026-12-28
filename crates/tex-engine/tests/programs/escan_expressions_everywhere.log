@@ -1,0 +1,146 @@
+(./escan_expressions_everywhere.tex
+> 16.
+l.5 ...ide\count1 \numexpr5-3\relax\showthe\count1
+> 21.
+l.6 ...t\numexpr 1\relax\numexpr 5 \showthe\count1
+> 33.0pt.
+l.7 ...ly\dimen1 by\numexpr 3\relax\showthe\dimen1
+10.0pt,-7.5pt,5.0pt
+> 33.0pt plus 9.0fill minus 12.0pt.
+l.9 ...iply\skip1 by\numexpr 3\relax\showthe\skip1
+> -5.0pt plus -3.0fil minus -4.0pt.
+l.10 ...s 3fil minus 4pt+3pt\relax \showthe\skip1
+                                                  \skip1=\dimexpr 3pt\relax ...
+> 3.0pt plus 4.0pt minus 10.0pt.
+l.10 ...\relax minus \dimexpr 5pt*2 \showthe\skip1
+> 4.0pt plus 1.0fil.
+l.11 ...l minus 4pt\relax plus 1fil \showthe\skip1
+> 0.0mu.
+l.12 ... 3mu plus 1fil\relax\relax\showthe\muskip1
+> 65536.
+l.13 \count1=\dimexpr 1pt\relax \showthe\count1
+                                                \count1=\glueexpr 1pt plus 1...
+> 65536.
+l.13 ...t1=\glueexpr 1pt plus 1pt \showthe\count1
+                                                  \count1=\muexpr 1mu\relax\...
+! Incompatible glue units.
+<recently read> \relax
+l.13 ... \showthe\count1 \count1=\muexpr 1mu\relax
+                                                  \showthe\count1
+I'm going to assume that 1mu=1pt when they're mixed.
+> 65536.
+l.13 ...1 \count1=\muexpr 1mu\relax\showthe\count1
+> 1.0pt.
+l.14 ...lueexpr 1pt plus 1pt\relax\showthe\dimen1
+                                                  \dimen1=\numexpr 3\relax p...
+> 3.0pt.
+l.14 ...imen1=\numexpr 3\relax pt \showthe\dimen1
+                                                  \dimen1=\muexpr 1mu\relax ...
+! Incompatible glue units.
+<recently read> \relax
+l.14 ... \showthe\dimen1 \dimen1=\muexpr 1mu\relax
+                                                   \showthe\dimen1
+I'm going to assume that 1mu=1pt when they're mixed.
+> 1.0pt.
+l.14 ... \dimen1=\muexpr 1mu\relax \showthe\dimen1
+> 6.0pt.
+l.15 ... 3\relax\dimexpr 2pt\relax \showthe\dimen1
+! Incompatible glue units.
+<recently read> \relax
+l.16 \skip1=\muexpr 1mu\relax
+                             \showthe\skip1 \muskip1=\glueexpr 1pt\relax \sh...
+I'm going to assume that 1mu=1pt when they're mixed.
+> 1.0pt.
+l.16 \skip1=\muexpr 1mu\relax\showthe\skip1
+                                            \muskip1=\glueexpr 1pt\relax \sh...
+! Incompatible glue units.
+<recently read> \relax
+l.16 ...showthe\skip1 \muskip1=\glueexpr 1pt\relax
+                                                   \showthe\muskip1 \skip1=\...
+I'm going to assume that 1mu=1pt when they're mixed.
+> 1.0mu.
+l.16 ...kip1=\glueexpr 1pt\relax \showthe\muskip1
+                                                  \skip1=\numexpr 3\relax pt...
+> 3.0pt plus 3.0fil.
+l.16 ...pt plus\numexpr 3\relax fil \showthe\skip1
+! Missing number, treated as zero.
+<to be read again>
+                   a
+l.17 \count1=\ifnum\numexpr 1+1\relax<\numexpr 3 a
+                                                  \else b\fi c
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+a b odd b yes
+> 13.
+l.21 ...elax=\numexpr 6+7\relax\showthe\catcode`b
+                                                  \catcode`b=11
+Underfull \hbox (badness 10000) in paragraph at lines 17--22
+[]\tenrm ac []|
+\hbox(4.30554+0.0)x100.0, glue set 44.5336
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\tenrm c
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\hbox(0.0+0.0)x7.0
+.\kern 3.0
+.\rule(1.33333+*)x3.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+> \box1=
+\vbox(4.0+0.0)x0.0
+.\hbox(0.0+0.0)x0.0
+.\glue 3.0 plus 1.0fil
+.\penalty 3
+.\rule(1.0+0.0)x*
+! OK.
+l.23 ... 3\relax\hrule height\dimexpr1pt}\showbox1
+> \box1=
+\hbox(6.94444+0.0)x2.98413, glue set -0.42856fil
+.\tenrm b
+.\glue -3.0 plus -1.0fil
+.\hbox(0.0+0.0)x0.0, shifted -1.5
+.\discretionary
+! OK.
+l.24 ...3pt/2\hbox{}\discretionary{}{}{}}\showbox1
+> \x=\char"7.
+l.25 \chardef\x\numexpr 3+4\relax\show\x
+                                         \message{\number\numexpr\x*\x\relax...
+49,vii. y,195,119 13 31a\relax
+! Missing number, treated as zero.
+<to be read again>
+                   (
+l.29 \message{\the\numexpr -(
+                             3+4)\relax}
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+0(3+4)\relax  1,-1
+! Illegal unit of measure (pt inserted).
+<to be read again>
+                   *
+l.31 ...pr (1pt+2pt)*3/(2+1)\relax,\the\dimexpr 3*
+                                                  2pt\relax,}
+Dimensions can be in units of em, ex, in, pt, pc,
+cm, mm, dd, cc, nd, nc, bp, or sp; but yours is a new one!
+I'll assume that you meant to say pt, for printer's points.
+To recover gracefully from this error, it's best to
+delete the erroneous units; e.g., type `2' to delete
+two letters. (See Chapter 27 of The TeXbook.)
+3.0pt,6.0ptpt\relax , 3.0pt,66.66664pt,50.0pt,3.0pt plus 3.0fil
+5\par +3\relax  33\relax ,4
+! Arithmetic overflow.
+<to be read again>
+                   .
+l.35 \message{\the\dimexpr 5pt/0.
+                                 5\relax}
+I can't evaluate this expression,
+since the result is out of range.
+0.0pt.5\relax  5.0pt.5\relax  10(3)\relax  1
+> \q=macro:
+->5\relax .
+l.39 ...numexpr 5\unexpanded{\relax}\relax}\show\q
+[0.1] )
+Output written on escan_expressions_everywhere.dvi (1 page, 192 bytes).
+MD5 of the DVI file: edf00b0cce12a86563553d9eb0c6db86

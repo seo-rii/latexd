@@ -93,8 +93,16 @@ impl Engine {
         self.error()
     }
 
-    // 413
+    /// 413. A quantity can need another one, as in `\count\count1`, so the depth is
+    /// limited like that of `expand`.
     pub fn scan_something_internal(&mut self, level: i32, negative: bool) -> R {
+        self.enter_expansion()?;
+        self.scan_quantity(level, negative)?;
+        self.expand_depth -= 1;
+        Ok(())
+    }
+
+    fn scan_quantity(&mut self, level: i32, negative: bool) -> R {
         let mut m = self.cur_chr;
         match self.cur_cmd {
             LAST_ITEM if (PDFTEX_VERSION_CODE..=PDF_LAST_LINK_CODE).contains(&m) => {
@@ -130,7 +138,7 @@ impl Engine {
             }
             IGNORE_SPACES if m == PRIMITIVE_MARK_CODE => {
                 self.get_marked_primitive()?;
-                return self.scan_something_internal(level, negative);
+                return self.scan_quantity(level, negative);
             }
             ASSIGN_INT => self.scanned_result(self.equiv(m), INT_VAL),
             ASSIGN_DIMEN => self.scanned_result(self.equiv(m), DIMEN_VAL),

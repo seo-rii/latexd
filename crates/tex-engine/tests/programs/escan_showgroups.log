@@ -1,0 +1,768 @@
+(./escan_showgroups.tex{entering simple group (level 1) at line 14}
+{entering semi simple group (level 2) at line 14}
+{leaving semi simple group (level 2) entered at line 14}
+{leaving simple group (level 1) entered at line 14}
+{entering adjusted hbox group (level 1) at line 15}
+{entering vbox group (level 2) at line 15}
+{entering vtop group (level 3) at line 15}
+{leaving vtop group (level 3) entered at line 15}
+{leaving vbox group (level 2) entered at line 15}
+{leaving adjusted hbox group (level 1) entered at line 15}
+{entering hbox group (level 1) at line 15}
+{leaving hbox group (level 1) entered at line 15}
+Overfull \hbox (2.00002pt too wide) detected at line 15
+\tenrm a
+\hbox(4.30554+0.0)x3.0 []
+{entering hbox group (level 1) at line 15}
+{leaving hbox group (level 1) entered at line 15}
+Underfull \hbox (badness 10000) detected at line 15
+\tenrm a
+\hbox(4.30554+0.0)x8.00002 []
+{entering adjusted hbox group (level 1) at line 15}
+{entering hbox group (level 2) at line 15}
+{leaving hbox group (level 2) entered at line 15}
+{leaving adjusted hbox group (level 1) entered at line 15}
+{entering align group (level 1) at line 16}
+{entering align group (level 2) at line 16}
+{entering no align group (level 3) at line 16}
+{leaving no align group (level 3) entered at line 16}
+! Misplaced \noalign.
+<template> \noalign
+                    {}
+...
+l.16 \halign{\noalign{}#\cr\noalign{}a
+                                      \cr\omit a\cr}
+I expect to see \noalign only after the \cr of
+an alignment. Proceed, and I'll ignore this case.
+{entering simple group (level 3) at line 16}
+{leaving simple group (level 3) entered at line 16}
+{leaving align group (level 2) entered at line 16}
+{entering align group (level 2) at line 16}
+{leaving align group (level 2) entered at line 16}
+{entering align group (level 2) at line 16}
+{leaving align group (level 2) entered at line 16}
+{leaving align group (level 1) entered at line 16}
+[0] [0] [0]{entering math shift group (level 1) at line 17}
+{entering math group (level 2) at line 17}
+{leaving math group (level 2) entered at line 17}
+{entering hbox group (level 2) at line 17}
+{leaving hbox group (level 2) entered at line 17}
+{entering math left group (level 2) at line 17}
+{leaving math left group (level 2) entered at line 17}
+{entering vcenter group (level 2) at line 17}
+{leaving vcenter group (level 2) entered at line 17}
+{entering math choice group (level 2) at line 17}
+{leaving math choice group (level 2) entered at line 17}
+{entering math choice group (level 2) at line 17}
+{leaving math choice group (level 2) entered at line 17}
+{entering math choice group (level 2) at line 17}
+{leaving math choice group (level 2) entered at line 17}
+{entering math choice group (level 2) at line 17}
+{leaving math choice group (level 2) entered at line 17}
+{leaving math shift group (level 1) entered at line 17}
+Underfull \hbox (badness 10000) in paragraph at lines 17--18
+[]$\tenmi ab[] [] []$
+\hbox(7.5+2.5)x300.0 []
+{entering math shift group (level 1) at line 18}
+{leaving math shift group (level 1) entered at line 18}
+[0] [0]{entering disc group (level 1) at line 19}
+{leaving disc group (level 1) entered at line 19}
+{entering disc group (level 1) at line 19}
+{leaving disc group (level 1) entered at line 19}
+{entering disc group (level 1) at line 19}
+{leaving disc group (level 1) entered at line 19}
+{entering insert group (level 1) at line 19}
+{leaving insert group (level 1) entered at line 19}
+{entering insert group (level 1) at line 19}
+{leaving insert group (level 1) entered at line 19}
+! \vsplit needs a \vbox.
+l.20 \setbox1\vsplit1to 3pt
+The box you are trying to split is an \hbox.
+I can't split such a box, so I'll leave it alone.
+Underfull \hbox (badness 10000) in paragraph at lines 18--23
+\tenrm ab
+\hbox(0.0+0.0)x300.0, glue set 88.00053 []
+Underfull \hbox (badness 10000) in paragraph at lines 18--23
+\hbox(0.0+0.0)x300.0 []
+### bottom level
+! OK.
+l.24 \showgroups
+{entering simple group (level 1) at line 25}
+{entering semi simple group (level 2) at line 25}
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.25 {\begingroup\showgroups
+! Undefined control sequence.
+l.26 \setbox2\hbox to 4pt\bgroup
+                                 \showgroups \setbox3\vbox spread -3pt{\show...
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+{entering hbox group (level 3) at line 26}
+! Missing { inserted.
+<to be read again>
+                   \showgroups
+l.26 \setbox2\hbox to 4pt\bgroup \showgroups
+                                             \setbox3\vbox spread -3pt{\show...
+A left brace was mandatory here, so I've put one in.
+You might want to delete and/or insert some corrections
+so that I will find a matching right brace soon.
+(If you're confused by all this, try typing `I}' now.)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+<recently read> \showgroups
+l.26 \setbox2\hbox to 4pt\bgroup \showgroups
+                                             \setbox3\vbox spread -3pt{\show...
+{entering vbox group (level 4) at line 26}
+### vbox group (level 4) entered at line 26 (\setbox3=\vbox spread-3.0pt{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.26 ...oups \setbox3\vbox spread -3pt{\showgroups
+                                                  }
+{leaving vbox group (level 4) entered at line 26}
+{entering vtop group (level 4) at line 27}
+{entering adjusted hbox group (level 5) at line 27}
+### adjusted hbox group (level 5) entered at line 27 (\hbox{)
+### vtop group (level 4) entered at line 27 (\setbox4=\vtop{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.27 \setbox4=\vtop{\hbox{\showgroups
+                                     }}\moveright 3pt\vbox{\raise 3pt\hbox t...
+{leaving adjusted hbox group (level 5) entered at line 27}
+{leaving vtop group (level 4) entered at line 27}
+! You can't use `\moveright' in restricted horizontal mode.
+l.27 \setbox4=\vtop{\hbox{\showgroups}}\moveright
+                                                  3pt\vbox{\raise 3pt\hbox t...
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+{entering vbox group (level 4) at line 27}
+! You can't use `\raise' in internal vertical mode.
+l.27 ...ox{\showgroups}}\moveright 3pt\vbox{\raise
+                                                   3pt\hbox to 3pt{\lower 3p...
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+{entering hbox group (level 5) at line 27}
+{entering vtop group (level 6) at line 27}
+! Undefined control sequence.
+l.27 ...lower 3pt\vtop{\global\setbox3\hbox\bgroup
+                                                  \showgroups\egroup}}}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+{entering hbox group (level 7) at line 27}
+! Missing { inserted.
+<to be read again>
+                   \showgroups
+l.27 ...top{\global\setbox3\hbox\bgroup\showgroups
+                                                  \egroup}}}
+A left brace was mandatory here, so I've put one in.
+You might want to delete and/or insert some corrections
+so that I will find a matching right brace soon.
+(If you're confused by all this, try typing `I}' now.)
+### hbox group (level 7) entered at line 27 (\global\setbox3=\hbox{)
+### vtop group (level 6) entered at line 27 (\lower3.0pt\vtop{)
+### hbox group (level 5) entered at line 27 (\hbox to3.0pt{)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+<recently read> \showgroups
+l.27 ...top{\global\setbox3\hbox\bgroup\showgroups
+                                                  \egroup}}}
+! Undefined control sequence.
+l.27 ...obal\setbox3\hbox\bgroup\showgroups\egroup
+                                                  }}}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+{leaving hbox group (level 7) entered at line 27}
+{leaving vtop group (level 6) entered at line 27}
+{leaving hbox group (level 5) entered at line 27}
+Underfull \hbox (badness 10000) detected at line 27
+[]
+\hbox(0.0+3.0)x3.0 []
+{entering hbox group (level 5) at line 28}
+### hbox group (level 5) entered at line 28 (\leaders\hbox{)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.28 \leaders\hbox{\showgroups
+                              }\hfil \cleaders\vbox{\showgroups}\hfil \xlead...
+{leaving hbox group (level 5) entered at line 28}
+{entering vbox group (level 5) at line 28}
+### vbox group (level 5) entered at line 28 (\cleaders\vbox{)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.28 ...howgroups}\hfil \cleaders\vbox{\showgroups
+                                                  }\hfil \xleaders\hbox{\sho...
+{leaving vbox group (level 5) entered at line 28}
+{entering hbox group (level 5) at line 28}
+### hbox group (level 5) entered at line 28 (\xleaders\hbox{)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.28 ...howgroups}\hfil \xleaders\hbox{\showgroups
+                                                  }\hfil
+{leaving hbox group (level 5) entered at line 28}
+{entering hbox group (level 5) at line 29}
+{entering hbox group (level 6) at line 29}
+### hbox group (level 6) entered at line 29 (\shipout\hbox{)
+### hbox group (level 5) entered at line 29 (\hbox{)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.29 \hbox{\shipout\hbox{\showgroups
+                                    }}
+{leaving hbox group (level 6) entered at line 29}
+[0]{leaving hbox group (level 5) entered at line 29}
+{entering hbox group (level 5) at line 30}
+{entering hbox group (level 6) at line 30}
+{entering vbox group (level 7) at line 30}
+{entering vbox group (level 8) at line 30}
+### vbox group (level 8) entered at line 30 (\moveright3.0pt\vbox{)
+### vbox group (level 7) entered at line 30 (\vbox{)
+### hbox group (level 6) entered at line 30 (\raise3.0pt\hbox{)
+### hbox group (level 5) entered at line 30 (\hbox{)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.30 ...hbox{\vbox{\moveleft -3pt\vbox{\showgroups
+                                                  }}}}
+{leaving vbox group (level 8) entered at line 30}
+{leaving vbox group (level 7) entered at line 30}
+{leaving hbox group (level 6) entered at line 30}
+{leaving hbox group (level 5) entered at line 30}
+! Undefined control sequence.
+l.31 \egroup
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+{entering align group (level 5) at line 32}
+{entering align group (level 6) at line 32}
+{entering no align group (level 7) at line 32}
+### no align group (level 7) entered at line 32 (\noalign{)
+### align group (level 6) entered at line 32 (\cr)
+### align group (level 5) entered at line 32 (\halign to5.0pt{)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.32 \halign to 5pt{#\cr\noalign{\showgroups
+                                            }\showgroups\cr\omit\showgroups\cr}
+{leaving no align group (level 7) entered at line 32}
+### align group (level 6) entered at line 32 (align entry)
+### align group (level 5) entered at line 32 (\halign to5.0pt{)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+<recently read> \showgroups
+l.32 ...o 5pt{#\cr\noalign{\showgroups}\showgroups
+                                                  \cr\omit\showgroups\cr}
+{leaving align group (level 6) entered at line 32}
+{entering align group (level 6) at line 32}
+### align group (level 6) entered at line 32 (align entry)
+### align group (level 5) entered at line 32 (\halign to5.0pt{)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.32 ...\showgroups}\showgroups\cr\omit\showgroups
+                                                  \cr}
+{leaving align group (level 6) entered at line 32}
+{entering align group (level 6) at line 32}
+{leaving align group (level 6) entered at line 32}
+{leaving align group (level 5) entered at line 32}
+Underfull \hbox (badness 10000) in alignment at lines 32--32
+[]
+\hbox(0.0+0.0)x5.0 []
+{entering align group (level 5) at line 33}
+{entering align group (level 6) at line 33}
+{entering no align group (level 7) at line 33}
+### no align group (level 7) entered at line 33 (\noalign{)
+### align group (level 6) entered at line 33 (\cr)
+### align group (level 5) entered at line 33 (\valign spread5.0pt{)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.33 \valign spread 5pt{#\cr\noalign{\showgroups
+                                                }\showgroups\cr\omit\showgro...
+{leaving no align group (level 7) entered at line 33}
+### align group (level 6) entered at line 33 (align entry)
+### align group (level 5) entered at line 33 (\valign spread5.0pt{)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+<recently read> \showgroups
+l.33 ...d 5pt{#\cr\noalign{\showgroups}\showgroups
+                                                  \cr\omit\showgroups\cr}
+{leaving align group (level 6) entered at line 33}
+{entering align group (level 6) at line 33}
+### align group (level 6) entered at line 33 (align entry)
+### align group (level 5) entered at line 33 (\valign spread5.0pt{)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.33 ...\showgroups}\showgroups\cr\omit\showgroups
+                                                  \cr}
+{leaving align group (level 6) entered at line 33}
+{entering align group (level 6) at line 33}
+{leaving align group (level 6) entered at line 33}
+{leaving align group (level 5) entered at line 33}
+Underfull \vbox (badness 10000) in alignment at lines 33--33
+\vbox(5.0+0.0)x0.0 []
+{entering math shift group (level 5) at line 34}
+{entering math group (level 6) at line 34}
+### math group (level 6) entered at line 34 ({)
+### math shift group (level 5) entered at line 34 ($)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.34 $a{b\showgroups
+                    }\hbox{a\showgroups}\left(a\showgroups\right)\vcenter to...
+{leaving math group (level 6) entered at line 34}
+{entering hbox group (level 6) at line 34}
+### hbox group (level 6) entered at line 34 (\hbox{)
+### math shift group (level 5) entered at line 34 ($)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.34 $a{b\showgroups}\hbox{a\showgroups
+                                       }\left(a\showgroups\right)\vcenter to...
+{leaving hbox group (level 6) entered at line 34}
+{entering math left group (level 6) at line 34}
+### math left group (level 6) entered at line 34 (\left)
+### math shift group (level 5) entered at line 34 ($)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.34 ...oups}\hbox{a\showgroups}\left(a\showgroups
+                                                  \right)\vcenter to 5pt{\sh...
+{leaving math left group (level 6) entered at line 34}
+{entering vcenter group (level 6) at line 34}
+### vcenter group (level 6) entered at line 34 (\vcenter to5.0pt{)
+### math shift group (level 5) entered at line 34 ($)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.34 ...owgroups\right)\vcenter to 5pt{\showgroups
+                                                  }\mathchoice{\showgroups}{...
+{leaving vcenter group (level 6) entered at line 34}
+{entering math choice group (level 6) at line 34}
+### math choice group (level 6) entered at line 34 (\mathchoice{)
+### math shift group (level 5) entered at line 34 ($)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.34 ...to 5pt{\showgroups}\mathchoice{\showgroups
+                                                  }{\showgroups}{\showgroups...
+{leaving math choice group (level 6) entered at line 34}
+{entering math choice group (level 6) at line 34}
+### math choice group (level 6) entered at line 34 (\mathchoice{}{)
+### math shift group (level 5) entered at line 34 ($)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.34 ...roups}\mathchoice{\showgroups}{\showgroups
+                                                  }{\showgroups}{\showgroups}$
+{leaving math choice group (level 6) entered at line 34}
+{entering math choice group (level 6) at line 34}
+### math choice group (level 6) entered at line 34 (\mathchoice{}{}{)
+### math shift group (level 5) entered at line 34 ($)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.34 ...oice{\showgroups}{\showgroups}{\showgroups
+                                                  }{\showgroups}$
+{leaving math choice group (level 6) entered at line 34}
+{entering math choice group (level 6) at line 34}
+### math choice group (level 6) entered at line 34 (\mathchoice{}{}{}{)
+### math shift group (level 5) entered at line 34 ($)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.34 ...ups}{\showgroups}{\showgroups}{\showgroups
+                                                  }$
+{leaving math choice group (level 6) entered at line 34}
+{leaving math shift group (level 5) entered at line 34}
+Underfull \hbox (badness 10000) in paragraph at lines 33--35
+[][][] $\tenmi ab[] [] []$
+\hbox(7.5+2.5)x300.0, glue set 161.41624 []
+{entering math shift group (level 5) at line 35}
+### math shift group (level 5) entered at line 35 ($$)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.35 $$x\showgroups
+                   $$ $$\halign{#\cr\showgroups\cr}$$ $$\eqno{\showgroups}\s...
+{leaving math shift group (level 5) entered at line 35}
+{entering math shift group (level 5) at line 35}
+{entering align group (level 6) at line 35}
+{entering align group (level 7) at line 35}
+### align group (level 7) entered at line 35 (align entry)
+### align group (level 6) entered at line 35 (\halign{)
+### math shift group (level 5) entered at line 35 ($$)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+<recently read> \showgroups
+l.35 $$x\showgroups$$ $$\halign{#\cr\showgroups
+                                               \cr}$$ $$\eqno{\showgroups}\s...
+{leaving align group (level 7) entered at line 35}
+{entering align group (level 7) at line 35}
+{leaving align group (level 7) entered at line 35}
+{leaving align group (level 6) entered at line 35}
+{leaving math shift group (level 5) entered at line 35}
+{entering math shift group (level 5) at line 35}
+{entering math shift group (level 6) at line 35}
+{entering math group (level 7) at line 35}
+### math group (level 7) entered at line 35 ({)
+### math shift group (level 6) entered at line 35 (\eqno)
+### math shift group (level 5) entered at line 35 ($$)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.35 ...{#\cr\showgroups\cr}$$ $$\eqno{\showgroups
+                                                  }\showgroups$$
+{leaving math group (level 7) entered at line 35}
+### math shift group (level 6) entered at line 35 (\eqno)
+### math shift group (level 5) entered at line 35 ($$)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.35 ...oups\cr}$$ $$\eqno{\showgroups}\showgroups
+                                                  $$
+{leaving math shift group (level 6) entered at line 35}
+{leaving math shift group (level 5) entered at line 35}
+{entering disc group (level 5) at line 36}
+### disc group (level 5) entered at line 36 (\discretionary{)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.36 a\discretionary{a\showgroups
+                                 }{b\showgroups}{\showgroups}\insert3{\showg...
+{leaving disc group (level 5) entered at line 36}
+{entering disc group (level 5) at line 36}
+### disc group (level 5) entered at line 36 (\discretionary{}{)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.36 a\discretionary{a\showgroups}{b\showgroups
+                                               }{\showgroups}\insert3{\showg...
+{leaving disc group (level 5) entered at line 36}
+{entering disc group (level 5) at line 36}
+### disc group (level 5) entered at line 36 (\discretionary{}{}{)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.36 ...ry{a\showgroups}{b\showgroups}{\showgroups
+                                                  }\insert3{\showgroups}\vad...
+{leaving disc group (level 5) entered at line 36}
+{entering insert group (level 5) at line 36}
+### insert group (level 5) entered at line 36 (\insert0{)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.36 ...owgroups}{\showgroups}\insert3{\showgroups
+                                                  }\vadjust{\showgroups}\par
+{leaving insert group (level 5) entered at line 36}
+{entering insert group (level 5) at line 36}
+### insert group (level 5) entered at line 36 (\insert0{)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.36 ...}\insert3{\showgroups}\vadjust{\showgroups
+                                                  }\par
+{leaving insert group (level 5) entered at line 36}
+Underfull \hbox (badness 10000) in paragraph at lines 35--36
+\tenrm aab
+\hbox(4.30554+0.0)x300.0 []
+{entering adjusted hbox group (level 5) at line 38}
+{leaving adjusted hbox group (level 5) entered at line 38}
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.39 \showgroups
+{entering math shift group (level 5) at line 40}
+{entering math left group (level 6) at line 40}
+{entering math left group (level 7) at line 40}
+### math left group (level 7) entered at line 40 (\left)
+### math left group (level 6) entered at line 40 (\left)
+### math shift group (level 5) entered at line 40 ($)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.40 $\left(\left(\showgroups
+                             \showgroups\right.\right.$
+### math left group (level 7) entered at line 40 (\left)
+### math left group (level 6) entered at line 40 (\left)
+### math shift group (level 5) entered at line 40 ($)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.40 $\left(\left(\showgroups\showgroups
+                                        \right.\right.$
+{leaving math left group (level 7) entered at line 40}
+{leaving math left group (level 6) entered at line 40}
+{leaving math shift group (level 5) entered at line 40}
+{entering math shift group (level 5) at line 41}
+{entering math group (level 6) at line 41}
+### math group (level 6) entered at line 41 ({)
+### math shift group (level 5) entered at line 41 ($)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.41 $_{\showgroups
+                   }^{\showgroups}\sqrt{\showgroups}\over{\showgroups}\matho...
+{leaving math group (level 6) entered at line 41}
+{entering math group (level 6) at line 41}
+### math group (level 6) entered at line 41 ({)
+### math shift group (level 5) entered at line 41 ($)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.41 $_{\showgroups}^{\showgroups
+                                 }\sqrt{\showgroups}\over{\showgroups}\matho...
+{leaving math group (level 6) entered at line 41}
+! Undefined control sequence.
+l.41 $_{\showgroups}^{\showgroups}\sqrt
+                                       {\showgroups}\over{\showgroups}\matho...
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+{entering math group (level 6) at line 41}
+### math group (level 6) entered at line 41 ({)
+### math shift group (level 5) entered at line 41 ($)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.41 ...showgroups}^{\showgroups}\sqrt{\showgroups
+                                                  }\over{\showgroups}\mathop...
+{leaving math group (level 6) entered at line 41}
+{entering math group (level 6) at line 41}
+### math group (level 6) entered at line 41 ({)
+### math shift group (level 5) entered at line 41 ($)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.41 ...groups}\sqrt{\showgroups}\over{\showgroups
+                                                  }\mathop{\showgroups}\unde...
+{leaving math group (level 6) entered at line 41}
+{entering math group (level 6) at line 41}
+### math group (level 6) entered at line 41 ({)
+### math shift group (level 5) entered at line 41 ($)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.41 ...oups}\over{\showgroups}\mathop{\showgroups
+                                                  }\underline{\showgroups}\r...
+{leaving math group (level 6) entered at line 41}
+{entering math group (level 6) at line 41}
+### math group (level 6) entered at line 41 ({)
+### math shift group (level 5) entered at line 41 ($)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.41 ...\mathop{\showgroups}\underline{\showgroups
+                                                  }\radical3{\showgroups}$
+{leaving math group (level 6) entered at line 41}
+{entering math group (level 6) at line 41}
+### math group (level 6) entered at line 41 ({)
+### math shift group (level 5) entered at line 41 ($)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.41 ...nderline{\showgroups}\radical3{\showgroups
+                                                  }$
+{leaving math group (level 6) entered at line 41}
+{leaving math shift group (level 5) entered at line 41}
+{entering simple group (level 5) at line 42}
+### simple group (level 5) entered at line 42 ({)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.42 \accent3 a {\catcode`a=3 \showgroups
+                                          }\setbox3\hbox{\showgroups}\noinde...
+{leaving simple group (level 5) entered at line 42}
+{entering hbox group (level 5) at line 42}
+### hbox group (level 5) entered at line 42 (\setbox3=\hbox{)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.42 ...a=3 \showgroups }\setbox3\hbox{\showgroups
+                                                  }\noindent{\showgroups}
+{leaving hbox group (level 5) entered at line 42}
+{entering simple group (level 5) at line 42}
+### simple group (level 5) entered at line 42 ({)
+### vbox group (level 4) entered at line 27 (\vbox{)
+### hbox group (level 3) entered at line 26 (\setbox2=\hbox to4.0pt{)
+### semi simple group (level 2) entered at line 25 (\begingroup)
+### simple group (level 1) entered at line 25 ({)
+### bottom level
+! OK.
+l.42 ...ox3\hbox{\showgroups}\noindent{\showgroups
+                                                  }
+{leaving simple group (level 5) entered at line 42}
+{entering semi simple group (level 5) at line 43}
+{entering simple group (level 6) at line 43}
+Underfull \hbox (badness 10000) in paragraph at lines 40--44
+[]$[]$ $[]$ \tenrm ^^Ca
+\hbox(10.6159+14.26646)x300.0, glue set 40.04192 []
+! You can't use `\end' in internal vertical mode.
+<recently read> \end
+l.44 \end
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+)
+! Emergency stop.
+<*> escan_showgroups.tex
+*** (job aborted, no legal \end found)
+Output written on escan_showgroups.dvi (6 pages, 508 bytes).
+MD5 of the DVI file: ce20cec00ef5d941148f5ce3dd02f73a

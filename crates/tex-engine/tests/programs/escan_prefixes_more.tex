@@ -1,0 +1,35 @@
+\catcode`\%=14 % \unless, \protected and \everyeof in many places
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\%=14 \endlinechar=13 \showboxbreadth=100 \showboxdepth=100
+\show\pdfprimitive \show\unless\show\protected\let\x\protected\show\x
+\unless\relax
+\unless\ifcase1 a\fi
+\unless a
+\unless\fi
+\unless\undefd a
+\unless\unless\iftrue\fi
+\def\x{\iffalse}\unless\x a\else b\fi
+\outer\def\x{}\unless\x
+\tracingcommands3 \unless\iftrue a\fi\unless\iffalse a\fi
+\tracingcommands3 \long\global\def\a{x}\long\relax\par\global\long a\protected\outer\show\relax\tracingcommands0
+\protected\protected\def\a{x}\show\a\long\outer\protected\global\gdef\a#1#{\iftrue}\show\a
+\protected\count1=3
+\long\count1=3
+\protected\let\a=\b
+\protected\chardef\a=3
+\global\par
+\protected a
+\outer\hbox{}
+\everyeof{x}\global\everyeof{\a}\showthe\everyeof
+\everyeof{}\tracingmacros2 \protected\def\a#1{x#1}\a2
+\protected\def\a{x}\edef\b{\a\noexpand\a\expandafter\a\a}\show\b \message{\a}\mark{\a}\write-1{\a}\shipout\hbox{\write-1{\a}}
+\protected\def\a{x}\protected\def\b{x}\def\c{x}\message{\ifx\a\b y\else n\fi\ifx\a\c y\else n\fi}
+\protected\def\a{3}\count1=\a \showthe\count1 \count1=4\a\showthe\count1
+\protected\def\a{pt}\dimen1=3\a \showthe\dimen1
+\protected\def\a{}\message{\if\a b\a c y\else n\fi}
+\protected\def\a{ab}\message{\number`\a}
+\protected\def\a{ab}\expandafter\show\csname\a\endcsname
+\protected\def\a{}\uppercase\a{a}\toks1=\a{b}\showthe\toks1
+\protected\def\a{}\romannumeral\a 3\relax\lowercase{\a}
+\protected\long\def\a{}\message{\meaning\a}
+\let\a\protected\a\def\b{}\show\b
+\end

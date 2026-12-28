@@ -224,7 +224,7 @@ impl Engine {
                         main_i = self.char_info(main_f, self.cur_l);
                     }
                     if !in_range || !self.char_exists(main_i) {
-                        self.char_warning(main_f, self.cur_chr);
+                        self.char_warning(main_f, self.cur_chr)?;
                         self.free_avail(self.lig_stack);
                         return Ok(Next::BigSwitch);
                     }

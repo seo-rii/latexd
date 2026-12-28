@@ -1,0 +1,9 @@
+(./escan_expansion_depth.tex
+! TeX capacity exceeded, sorry [expansion depth=10000].
+<recently read> \numexpr
+...
+l.3 \def\a{\numexpr(1+\a}\count1=\a
+If you really absolutely need more capacity,
+you can ask a wizard to enlarge me.
+No pages of output.
+MD5 of the DVI file: none

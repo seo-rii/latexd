@@ -1,0 +1,10 @@
+(./escan_input_input.tex
+! I can't find file `nofile'.
+l.3 ...\input\iffalse\fi\iftrue\relax\relax nofile
+(Press Enter to retry, or Control-D to exit)
+Please type another input file name
+! Emergency stop.
+l.3 ...\input\iffalse\fi\iftrue\relax\relax nofile
+*** (job aborted, file error in nonstop mode)
+No pages of output.
+MD5 of the DVI file: none

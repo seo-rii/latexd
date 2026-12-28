@@ -1,6 +1,7 @@
 (./escan_scantokens_errors.tex
 Runaway definition?
-->a^^Jb
+->a
+b
 ! File ended while scanning definition of \a.
 <inserted text>
                 }
@@ -16,7 +17,8 @@ l.17 \newlinechar=-1 \edef\a{\scantokens{a^^Jb}}
 You've closed more groups than you opened.
 Such booboos are generally harmless, so keep going.
 > \a=macro:
-->a^^Jb .
+->a
+b .
 l.17 ...char=-1 \edef\a{\scantokens{a^^Jb}}\show\a
                                                    \newlinechar=10
 ! You can't use `macro parameter character #' in horizontal mode.

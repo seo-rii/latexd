@@ -1,0 +1,222 @@
+(./escan_runaway.tex
+\openout3 = `ra.tex'.
+\openout3 = `rb.tex'.
+\openout3 = `rc.tex'.
+\openout3 = `rd.tex'.
+\openout3 = `re.tex'.
+\openout3 = `rf.tex'.
+\openout3 = `rg.tex'.
+\openout3 = `rh.tex'.
+\openout3 = `ri.tex'.
+\openout3 = `rj.tex'.
+\openout3 = `rk.tex'.
+\openout3 = `rl.tex'.
+\openout3 = `rm.tex'.
+\openout3 = `rn.tex'.
+\openout3 = `ro.tex'.
+\openout3 = `rp.tex'.
+\openout3 = `rq.tex'.
+(./ra.tex)
+Runaway text?
+ab
+! File ended while scanning text of \unexpanded.
+<inserted text>
+                }
+l.23 \message{\input ra
+                        }}
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+ab
+! Too many }'s.
+l.23 \message{\input ra }}
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+(./rb.tex)
+Runaway text?
+ab
+! File ended while scanning text of \detokenize.
+<inserted text>
+                }
+l.24 \message{\input rb
+                        }}
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+ab
+! Too many }'s.
+l.24 \message{\input rb }}
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+(./rc.tex)
+Runaway text?
+ab
+! File ended while scanning text of \scantokens.
+<inserted text>
+                }
+l.25 \input rc
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+(./rd.tex)
+Runaway text?
+ab
+! File ended while scanning text of \expanded.
+<inserted text>
+                }
+l.26 \input rd
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+(./re.tex)
+Runaway text?
+ab
+! File ended while scanning text of \showtokens.
+<inserted text>
+                }
+l.27 \input re
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+> ab .
+<inserted text> }
+l.27 \input re
+(./rg.tex)
+Runaway text?
+ab
+! File ended while scanning text of \everyeof.
+<inserted text>
+                }
+l.28 \input rg
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+(./rh.tex)
+! Incomplete \iffalse; all text was ignored after line 1.
+<inserted text>
+                \fi
+l.29 \input rh
+The file ended while I was skipping conditional text.
+This kind of error happens when you say `\if...' and forget
+the matching `\fi'. I've inserted a `\fi'; this might work.
+! Extra \fi.
+l.30 \fi\fi
+           \input ri
+I'm ignoring this; it doesn't match any \if.
+(./ri.tex)
+Runaway text?
+b{c ab
+! File ended while scanning text of \detokenize.
+<inserted text>
+                }
+l.30 \fi\fi\input ri
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+(./rn.tex)
+! Incomplete \iffalse; all text was ignored after line 1.
+<inserted text>
+                \fi
+l.35 \endcsname\fi}\input rn
+The file ended while I was skipping conditional text.
+This kind of error happens when you say `\if...' and forget
+the matching `\fi'. I've inserted a `\fi'; this might work.
+(./ro.tex)
+! Incomplete \iffalse; all text was ignored after line 1.
+<inserted text>
+                \fi
+l.37 \input ro
+The file ended while I was skipping conditional text.
+This kind of error happens when you say `\if...' and forget
+the matching `\fi'. I've inserted a `\fi'; this might work.
+(./ra.tex)
+Runaway text?
+ab ab
+! File ended while scanning text of \unexpanded.
+<inserted text>
+                }
+l.38 }
+      \fi\input rp
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+! Extra \fi.
+l.38 }\fi
+         \input rp
+I'm ignoring this; it doesn't match any \if.
+(./rp.tex)
+Runaway text?
+ab{c ab }\input rj \input rk \endcsname \input rl \input rm \endcsnam\ETC.
+! File ended while scanning text of \message.
+<inserted text>
+                }
+l.38 }\fi\input rp
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+ab{c ab }\input rj \input rk \endcsname \input rl \input rm \endcsname \fi ab a
+b \openin 3={abc ab } (./rq.tex)
+Runaway text?
+abc ab
+! File ended while scanning text of \scantokens.
+<inserted text>
+                }
+l.39 }\input rq
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+! Missing { inserted.
+<to be read again>
+                   a
+...
+l.39 }\input rq
+A left brace was mandatory here, so I've put one in.
+You might want to delete and/or insert some corrections
+so that I will find a matching right brace soon.
+(If you're confused by all this, try typing `I}' now.)
+Runaway text?
+abc ab ab
+! File ended while scanning text of \expanded.
+<inserted text>
+                }
+...
+l.39 }\input rq
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+! Missing { inserted.
+<to be read again>
+                   a
+...
+l.39 }\input rq
+A left brace was mandatory here, so I've put one in.
+You might want to delete and/or insert some corrections
+so that I will find a matching right brace soon.
+(If you're confused by all this, try typing `I}' now.)
+)
+Runaway text?
+abc ab ab \end ab
+! File ended while scanning text of \mark.
+<inserted text>
+                }
+<*> escan_runaway.tex
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+! Emergency stop.
+<*> escan_runaway.tex
+*** (job aborted, no legal \end found)
+No pages of output.
+MD5 of the DVI file: none

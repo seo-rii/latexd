@@ -1,0 +1,34 @@
+\catcode`\%=14 % texts that are not expanded, registers above 255
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\%=14 \endlinechar=13 \showboxbreadth=100 \showboxdepth=100
+\count300=5 \showthe\count300 \count32767=3 \count32768=3 \countdef\x300 \show\x \showthe\x\toks400{a}\showthe\toks400 \toksdef\y400 \show\y\showthe\y\setbox300\hbox{}\showbox300 \skip300=1pt\skipdef\z300\show\z\showthe\z\muskipdef\z300\show\z\dimendef\z300\show\z
+{\count300=5\global\count301=3 }{\tracingassigns1{\count300=5\global\count301=3 \count301=4 \toks300{a}\setbox300\hbox{}\skip300=1pt}}
+\insert300{}
+\insert255{}
+\insert254{\hbox{}}\showlists
+{\tracingrestores1{\count300=5\global\count301=3 \skip500=3pt}}
+\detokenize{a#b##c \a\b c\par ~}
+\showtokens{a#b##c \a\b c\par ~}
+\showtokens\expandafter{\number3}\showtokens{}\showtokens a}
+\edef\a{\detokenize{a #\b\c d}}\show\a
+{\escapechar=-1 \edef\a{\detokenize{a #\b\c d\{}}\show\a\escapechar=300 \show\a\escapechar=32 \show\a\edef\a{\detokenize{\b\c d\{}}\show\a}
+\message{\unexpanded{\a#1##2}}\edef\a{\unexpanded{#1##}}\show\a
+\edef\a#1{\unexpanded{##1#1}}\show\a
+\toks1{#1\a}\edef\a{\the\toks1 \unexpanded\expandafter{\the\toks1}}\show\a
+\write-1{\unexpanded{\a#}}\shipout\hbox{\write-1{\unexpanded{\a#}\detokenize{#}}}
+\message{\expanded{a\noexpand\b\unexpanded{\c}\iftrue x\fi}}
+\def\a{\b}\def\b{c}\edef\d{\expanded{\noexpand\a}}\show\d
+\def\a{\b}\def\b{c}\edef\d{\expanded{\unexpanded{\a}}}\show\d \edef\d{\unexpanded\expanded{{\noexpand\a}}}\show\d
+\expanded{\message{a}\def\noexpand\a#1{x#1}}\show\a
+\expandafter\def\expandafter\a\expanded{{x}}\show\a
+{\catcode`\~=13 \let~\relax \edef\a{\detokenize{~ \~~}}\show\a}
+\edef\a{\detokenize{^^I^^ff^^00}}\show\a \message{\a}
+\the\unexpanded{\relax}
+\the\detokenize{a}
+\count1=\unexpanded{3}\detokenize{4} \showthe\count1
+\count1=\detokenize{a}
+\number\detokenize{12 }3
+\showthe\unexpanded{a}
+\showthe\detokenize{a}
+\showthe\numexpr3+4
+\showthe\eTeXrevision\showthe\eTeXversion\the\eTeXrevision\message{\eTeXrevision}\show\eTeXrevision
+\end

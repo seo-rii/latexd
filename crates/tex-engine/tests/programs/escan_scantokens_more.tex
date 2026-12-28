@@ -1,0 +1,42 @@
+\catcode`\%=14 % \scantokens and files inside of definitions, arguments and messages
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\%=14 \endlinechar=13 \showboxbreadth=100 \showboxdepth=100
+\errorcontextlines=9 \font\tenrm=cmr10 \tenrm \hsize=200pt
+\def\f#1#2{\immediate\openout3=#1.tex \immediate\write3{#2}\immediate\closeout3 }
+{\catcode`\<1 \catcode`\>2 \catcode`\{12 \catcode`\}12 \catcode`\|0 |catcode`|\12 |newlinechar`|? |catcode`|#12
+|f<ra><\message{in ra}\scantokens{\message{in st}\foo?? \endinput}\message{after}?\foo>
+|f<rb><\scantokens{\input ra }\message{last}>
+|f<rc><one two>
+|f<rd><>>
+\immediate\write16{}
+\def\a#1#2{(#1;#2)}
+\message{\scantokens{\a b}}
+\message{\scantokens{\a b}c}
+\everyeof{e}
+\message{\scantokens{\a b}}
+\everyeof{}
+\edef\x{\scantokens{\a bc}}\show\x
+\everyeof{\noexpand}\edef\x{\scantokens{\a bc}}\show\x
+\edef\x{\scantokens{\a bcd}}\show\x
+\edef\x{\input rc }\show\x \edef\x{\input rd }\show\x
+\everyeof{}\edef\x{\input rc }\show\x
+}\everyeof{}
+\input rb
+\catcode`\~=13 \catcode`\_=8 \catcode`\@=11
+\def\v#1{{\catcode`\_=12 \catcode`\@=0 \catcode`\~=5 \endlinechar=-1 \everyeof{\noexpand}\xdef\x{\scantokens{#1}}}\show\x}
+\v{a_b~ c}\v{a@relax\@relax}\v{  a  b  }\v{}\v{#}\v{##}\v{\a}\v{\a  b}\v{\~ b}
+\v{a^^Mb^^?}\v{^^41}\v{\par}\v{
+
+}
+{\newlinechar=`\|\v{a|b||c}\newlinechar=-1 \v{a|b}\newlinechar=`\\\v{a\relax b}}
+{\escapechar=-1 \v{\relax\a}\escapechar=`\|\v{\relax}}
+{\everyeof{\noexpand}\endlinechar=`\!\edef\x{\scantokens{a^^Jb}}\show\x\endlinechar=300 \edef\x{\scantokens{a^^Jb}}\show\x}
+\message{\number\inputlineno/\scantokens{\number\inputlineno/^^J\number\inputlineno/}\number\inputlineno}
+\scantokens{\scantokens{\scantokens{\foo}\foo}\foo}
+\newlinechar=10
+\scantokens{\def\y{A}^^J\show\y^^J\errmessage{E}^^Jx\hbox to 200000pt{}}
+\setbox1\hbox{\scantokens{a}\scantokens{b\unskip}\everyeof{\relax}\scantokens{b\unskip}}\showbox1
+\scantokens\expandafter{\x}
+\def\w{\scantokens{\w}}
+\toks0={ab#c\par}\scantokens\expandafter{\the\toks0}
+\readline-1 to \y
+\end

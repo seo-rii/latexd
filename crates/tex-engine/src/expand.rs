@@ -81,12 +81,19 @@ impl Engine {
         q
     }
 
-    /// 366
-    pub fn expand(&mut self) -> R {
+    /// Counts the calls on the native stack that can contain each other without end.
+    #[inline(always)]
+    pub(crate) fn enter_expansion(&mut self) -> R {
         self.expand_depth += 1;
-        if self.expand_depth > EXPAND_DEPTH {
+        if self.expand_depth >= EXPAND_DEPTH {
             return self.overflow("expansion depth", EXPAND_DEPTH);
         }
+        Ok(())
+    }
+
+    /// 366
+    pub fn expand(&mut self) -> R {
+        self.enter_expansion()?;
         let cv_backup = self.cur_val;
         let cvl_backup = self.cur_val_level;
         let radix_backup = self.radix;

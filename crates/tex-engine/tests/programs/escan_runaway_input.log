@@ -1,0 +1,110 @@
+(./escan_runaway_input.tex
+\openout3 = `ra.tex'.
+\openout3 = `rb.tex'.
+\openout3 = `rc.tex'.
+\openout3 = `rd.tex'.
+\openout3 = `re.tex'.
+\openout3 = `rf.tex'.
+\openout3 = `rg.tex'.
+\openout3 = `rh.tex'.
+\openout3 = `ri.tex'.
+\openout3 = `rj.tex'.
+\openout3 = `rk.tex'.
+\openout3 = `rl.tex'.
+\openout3 = `rm.tex'.
+\openout3 = `rn.tex'.
+\openout3 = `ro.tex'.
+\openout3 = `rp.tex'.
+\openout3 = `rq.tex'.
+(./ra.tex)
+Runaway text?
+ab
+! File ended while scanning text of \unexpanded.
+<inserted text>
+                }
+l.23 \message{\input ra
+                        }}
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+ab
+! Too many }'s.
+l.23 \message{\input ra }}
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+(./rb.tex)
+Runaway text?
+ab
+! File ended while scanning text of \detokenize.
+<inserted text>
+                }
+l.24 \message{\input rb
+                        }}
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+ab
+! Too many }'s.
+l.24 \message{\input rb }}
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+(./rc.tex)
+Runaway text?
+ab
+! File ended while scanning text of \scantokens.
+<inserted text>
+                }
+l.25 \input rc
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+(./rd.tex)
+Runaway text?
+ab
+! File ended while scanning text of \expanded.
+<inserted text>
+                }
+l.26 \input rd
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+(./re.tex)
+Runaway text?
+ab
+! File ended while scanning text of \showtokens.
+<inserted text>
+                }
+l.27 \input re
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+> ab .
+<inserted text> }
+l.27 \input re
+(./rf.tex)
+Runaway text?
+ab
+! File ended while scanning text of \input.
+<inserted text>
+                }
+l.28 \input rf
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+! I can't find file `"ab "'.
+<inserted text> }
+l.28 \input rf
+(Press Enter to retry, or Control-D to exit)
+Please type another input file name
+! Emergency stop.
+<inserted text> }
+l.28 \input rf
+*** (job aborted, file error in nonstop mode)
+No pages of output.
+MD5 of the DVI file: none

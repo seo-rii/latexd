@@ -740,7 +740,7 @@ impl Engine {
             let f = self.cur_font();
             let c = self.fnt(f).hyphen_char;
             if (0..256).contains(&c) {
-                let q = self.new_character(f, c);
+                let q = self.new_character(f, c)?;
                 if q != NULL {
                     self.set_origin(q, self.cur_org);
                 }
@@ -849,7 +849,7 @@ impl Engine {
         let org = self.cur_org;
         self.scan_char_num()?;
         let mut f = self.cur_font();
-        let mut p = self.new_character(f, self.cur_val);
+        let mut p = self.new_character(f, self.cur_val)?;
         if p != NULL {
             self.set_origin(p, org);
             let x = self.x_height(f);
@@ -861,10 +861,10 @@ impl Engine {
             f = self.cur_font();
             let org = self.cur_org;
             if matches!(self.cur_cmd, LETTER | OTHER_CHAR | CHAR_GIVEN) {
-                q = self.new_character(f, self.cur_chr);
+                q = self.new_character(f, self.cur_chr)?;
             } else if self.cur_cmd == CHAR_NUM {
                 self.scan_char_num()?;
-                q = self.new_character(f, self.cur_val);
+                q = self.new_character(f, self.cur_val)?;
             } else {
                 self.back_input()?;
             }

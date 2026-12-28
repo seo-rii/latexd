@@ -1,0 +1,21 @@
+\catcode`\%=14 % misplaced parts of conditionals and the messages at the end of the job
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\%=14 \endlinechar=13 \showboxbreadth=100 \showboxdepth=100
+\fi
+\else
+\or
+\iftrue\or\fi
+\iftrue\else\else\fi
+\iftrue\else\or\fi
+\ifcase1\else\or\fi
+\ifcase0 \else\or\fi
+\iftrue\relax\fi\fi
+\halign{\span\iftrue#\cr\else\fi\cr}
+\showtokens{a}\showbox1\showlists\showgroups\showifs
+\tracingonline=1\showtokens{a}\showbox1\showlists\showgroups\showifs
+\scrollmode\showtokens{a}\showgroups
+\message{\the\interactionmode}\interactionmode0 \message{a}\show\relax\interactionmode1 \message{b}
+\begingroup}
+\hbox{\endgroup}
+\iffalse\else{\ifcase1\or\ifx aa
+\hbox{\ifcase3 \or\or\or\ifodd1 \else\fi\bgroup
+\end

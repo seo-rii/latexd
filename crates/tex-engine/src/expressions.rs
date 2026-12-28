@@ -15,6 +15,9 @@ const SLASH: i32 = OTHER_TOKEN + b'/' as i32;
 const OPEN_PAREN: i32 = OTHER_TOKEN + b'(' as i32;
 const CLOSE_PAREN: i32 = OTHER_TOKEN + b')' as i32;
 
+/// More of them count as an exhausted memory.
+const MAX_OPEN_PARENS: usize = 500_000;
+
 /// The result has left the range of its type.
 struct Overflow;
 
@@ -225,6 +228,9 @@ impl Engine {
         let result = 'expression: loop {
             self.next_non_blank()?;
             if self.cur_tok == OPEN_PAREN {
+                if open.len() == MAX_OPEN_PARENS {
+                    return self.overflow("main memory size", MEM_END_MAX);
+                }
                 let inner = Level::new(level.factor_kind());
                 open.push(std::mem::replace(&mut level, inner));
                 continue;

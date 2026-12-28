@@ -1,0 +1,110 @@
+(./escan_tracinglostchars.tex
+! Missing character: There is no È ("C8) in font cmr10.
+l.4 \char200
+             a\message{^^c8}\setbox1\hbox{\char200\char1}\message{\string^^c8}
+È
+! Missing character: There is no È ("C8) in font cmr10.
+<to be read again>
+                   \char
+l.4 ... a\message{^^c8}\setbox1\hbox{\char200\char
+                                                  1}\message{\string^^c8}
+È
+! Missing character: There is no a ("61) in font nullfont.
+l.5 \nullfont a
+               \char1
+! Missing character: There is no ^^A ("1) in font nullfont.
+l.5 \nullfont a\char1
+! Missing character: There is no a ("61) in font nullfont.
+l.6 \tracingonline1 \nullfont a
+                               b
+! Missing character: There is no b ("62) in font nullfont.
+l.6 \tracingonline1 \nullfont ab
+! Missing character: There is no È ("C8) in font cmr10.
+l.7 \tenrm\setbox1\hbox{^^c8
+                            a^^c8^^c8b}
+! Missing character: There is no È ("C8) in font cmr10.
+l.7 \tenrm\setbox1\hbox{^^c8a^^c8
+                                 ^^c8b}
+! Missing character: There is no È ("C8) in font cmr10.
+l.7 \tenrm\setbox1\hbox{^^c8a^^c8^^c8
+                                     b}
+! Missing character: There is no È ("C8) in font cmr10.
+\a ->È
+l.8 \def\a{^^c8}\a
+! Missing character: There is no a ("61) in font nullfont.
+l.9 \tracinglostchars4 \nullfont a
+Missing character: There is no a in font nullfont!
+1
+Missing character: There is no b in font nullfont!
+Missing character: There is no È in font nullfont!
+Missing character: There is no a in font nullfont!
+Missing character: There is no ^^A in font nullfont!
+Missing character: There is no È in font nullfont!
+! Missing character: There is no È ("C8) in font cmr10.
+l.12 ...tracinglostchars=3\hyphenchar\font=200 a\-
+                                                  b\discretionary{^^c8}{}{}
+! Missing character: There is no È ("C8) in font cmr10.
+l.12 ...yphenchar\font=200 a\-b\discretionary{^^c8
+                                                  }{}{}
+! Missing $ inserted.
+<inserted text>
+                $
+...
+l.13 ...riptfont3\e\scriptscriptfont3\e $\mathchar
+                                                  200\mathaccent200 b$
+I've inserted a begin-math/end-math symbol since I think
+you left one out. Proceed, with fingers crossed.
+! Text line contains an invalid character.
+l.14 \message{^^c8^^A^^?
+                        ^^I^^K^^L^^80^^ff^^~^^J}
+A funny symbol that I can't read has just been input.
+Continue, and I'll forget that it ever happened.
+È^^A	^^L€ÿ>
+! Missing $ inserted.
+<inserted text>
+                $
+...
+l.15 \end
+I've inserted a begin-math/end-math symbol since I think
+you left one out. Proceed, with fingers crossed.
+! Missing character: There is no È ("C8) in font cmr10.
+<inserted text> $
+...
+l.15 \end
+! Missing character: There is no È ("C8) in font cmr10.
+<inserted text> $
+...
+l.15 \end
+! \textfont 1 is undefined (character b).
+<inserted text> $
+...
+l.15 \end
+Somewhere in the math formula just ended, you used the
+stated character from an undefined font family. For example,
+plain TeX doesn't allow \it or \sl in subscripts. Proceed,
+and I'll try to forget that I needed that character.
+Underfull \hbox (badness 10000) in paragraph at lines 4--15
+[]\tenrm a     ab $$$$
+\hbox(7.5+0.55554)x100.0, glue set 12.88896
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\glue 0.0
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\glue 0.0
+.\glue 0.0
+.\tenrm a
+.\discretionary
+.\tenrm b
+.\discretionary
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm $
+.\mathon
+.\tenrm $
+.\mathoff
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+[0] )
+Output written on escan_tracinglostchars.dvi (1 page, 192 bytes).
+MD5 of the DVI file: 5ca9ab02589a12ab23c8e283d76183e1

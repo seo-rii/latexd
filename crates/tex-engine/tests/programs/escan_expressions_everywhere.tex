@@ -1,0 +1,40 @@
+\catcode`\%=14 % expressions wherever a number, a dimension or glue may stand
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\%=14 \endlinechar=13 \showboxbreadth=100 \showboxdepth=100
+\hsize=100pt \tracingonline=1 \font\tenrm=cmr10 \tenrm
+% every place that accepts a number, a dimension or glue
+\count1=\numexpr 2+3\relax \advance\count1 by \numexpr2*3\relax \multiply\count1 by\numexpr 3\relax \divide\count1 \numexpr5-3\relax\showthe\count1
+\advance\count\numexpr 1\relax\numexpr 5 \showthe\count1
+\dimen1=\dimexpr 2pt+3pt\relax \advance\dimen1 \dimexpr2pt*3\relax \multiply\dimen1 by\numexpr 3\relax\showthe\dimen1
+\dimen1=2\dimexpr 2pt+3pt\relax \dimen2=-1.5\dimexpr 2pt+3pt\relax \dimen3=- -\dimexpr 5pt\relax \message{\the\dimen1,\the\dimen2,\the\dimen3}
+\skip1=\glueexpr 2pt plus 3fil minus 4pt+3pt\relax \advance\skip1 \glueexpr2pt plus 1fill*3\relax \multiply\skip1 by\numexpr 3\relax\showthe\skip1
+\skip1=-\glueexpr 2pt plus 3fil minus 4pt+3pt\relax \showthe\skip1 \skip1=\dimexpr 3pt\relax plus \dimexpr 4pt\relax minus \dimexpr 5pt*2 \showthe\skip1
+\skip1=2\glueexpr 2pt plus 3fil minus 4pt\relax plus 1fil \showthe\skip1
+\muskip1=\muexpr 3mu plus 1fil\relax \advance\muskip1 -\muexpr 3mu plus 1fil\relax\relax\showthe\muskip1
+\count1=\dimexpr 1pt\relax \showthe\count1 \count1=\glueexpr 1pt plus 1pt \showthe\count1 \count1=\muexpr 1mu\relax\showthe\count1
+\dimen1=\glueexpr 1pt plus 1pt\relax\showthe\dimen1 \dimen1=\numexpr 3\relax pt \showthe\dimen1 \dimen1=\muexpr 1mu\relax \showthe\dimen1
+\dimen1=\numexpr 3\relax\dimexpr 2pt\relax \showthe\dimen1 
+\skip1=\muexpr 1mu\relax\showthe\skip1 \muskip1=\glueexpr 1pt\relax \showthe\muskip1 \skip1=\numexpr 3\relax pt plus\numexpr 3\relax fil \showthe\skip1
+\count1=\ifnum\numexpr 1+1\relax<\numexpr 3 a\else b\fi c
+\count1=1\ifnum\numexpr 1+1<3 \message{a}\else\message{b}\fi \ifdim\dimexpr1pt+1pt>\dimexpr 2pt \message{a}\else\message{b}\fi
+\ifodd\numexpr 3\relax\message{odd}\fi\ifcase\numexpr 3-2 a\or \message{b}\fi
+\ifdim\numexpr1+1\relax pt=2pt \message{yes}\else\message{no}\fi
+\catcode\numexpr`a+1\relax=\numexpr 6+7\relax\showthe\catcode`b \catcode`b=11
+\hbox to\dimexpr 3pt+4pt\relax{}\kern\dimexpr 3pt\relax\vrule width\dimexpr 3pt\relax height\dimexpr 4pt/3\relax\par
+\setbox1\vbox{\hbox{}\vskip\glueexpr 3pt plus 1fil\relax\penalty\numexpr 3\relax\hrule height\dimexpr1pt}\showbox1
+\setbox1\hbox spread\dimexpr1pt/7*3{\char\numexpr`a+1\hskip-\glueexpr 3pt plus 1fil\relax\raise\dimexpr 3pt/2\hbox{}\discretionary{}{}{}}\showbox1
+\chardef\x\numexpr 3+4\relax\show\x \message{\number\numexpr\x*\x\relax,\romannumeral\numexpr 3+4 .}
+\message{\ifnum`a=\numexpr`a\relax y\else n\fi,\the\numexpr`a+`b\relax,\the\numexpr`a +"A+'12+\count1*\dimen1/\skip1\relax}
+\message{\the\numexpr\ifnum1<2 3\else 4\fi+\iftrue5\fi*(\iffalse3\fi 2)\relax}
+\def\y{+4}\def\z{(}\message{\the\numexpr 3\y*\z 2\y)\y a\relax}
+\message{\the\numexpr -(3+4)\relax}
+\message{\the\numexpr - 3+4\relax,\the\numexpr --3+-+4\relax}
+\message{\the\dimexpr (1pt+2pt)*3/(2+1)\relax,\the\dimexpr 3*2pt\relax,}
+\message{\the\dimexpr .5\dimexpr3pt\relax*2\relax,\the\dimexpr\hsize/3*2-\count1sp\relax,\the\dimexpr.5\hsize\relax,\the\glueexpr\skip1*\count1\relax}
+\message{\the\numexpr 5\par+3\relax}
+\message{\the\numexpr 1+2 3\relax,\the\numexpr 1 + 2 * 3 / 2 \relax}
+\message{\the\dimexpr 5pt/0.5\relax}
+\message{\the\dimexpr 5pt*1.5\relax}
+\message{\the\numexpr 5*(2)(3)\relax}
+\message{\the\numexpr ((((((((((((1))))))))))))\relax}
+\edef\q{\the\numexpr 5\unexpanded{\relax}\relax}\show\q
+\end

@@ -1,0 +1,2550 @@
+(./escan_partokenname.tex
+> 0.
+l.4 \let\endgraf\par \showthe\partokencontext
+par 8
+Underfull \hbox (badness 10000) in paragraph at lines 7--8
+[]\tenrm a (P)
+\hbox(7.5+2.5)x100.0, glue set 46.25026
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+[0]
+Underfull \hbox (badness 10000) in paragraph at lines 9--9
+[]\tenrm b
+\hbox(6.94444+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm b
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+[0]
+par 10
+Underfull \hbox (badness 10000) in paragraph at lines 9--10
+[]\tenrm c (P)
+\hbox(7.5+2.5)x100.0, glue set 46.5836
+.\hbox(0.0+0.0)x0.0
+.\tenrm c
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+[0]
+! Undefined control sequence.
+l.13
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+l.15 \foo
+          \show\foo
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+> \foo=undefined.
+l.15 \foo \show\foo
+Underfull \hbox (badness 10000) in paragraph at lines 17--17
+[]\tenrm a
+\hbox(4.30554+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+Underfull \hbox (badness 10000) in paragraph at lines 17--17
+[]\tenrm b
+\hbox(6.94444+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm b
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+Underfull \hbox (badness 10000) in paragraph at lines 17--17
+[]\tenrm a
+\hbox(4.30554+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{horizontal mode: \tracingonline}
+{\def}
+{blank space  }
+{\setbox}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+Underfull \hbox (badness 10000) in paragraph at lines 22--22
+[]\tenrm a
+\hbox(4.30554+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{\setbox}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+Underfull \hbox (badness 10000) in paragraph at lines 22--22
+[]\tenrm a
+\hbox(4.30554+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{\setbox}
+{internal vertical mode: end-group character }}
+{horizontal mode: \setbox}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 22--22
+[]\tenrm a
+\hbox(4.30554+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end-group character }}
+{horizontal mode: the character $}
+{\vcenter}
+! Missing $ inserted.
+<inserted text>
+                $
+...
+l.22 \test
+I've inserted a begin-math/end-math symbol since I think
+you left one out. Proceed, with fingers crossed.
+{math shift character $}
+{math mode: \vcenter}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+Underfull \hbox (badness 10000) in paragraph at lines 22--22
+[]\tenrm a
+\hbox(4.30554+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{math mode: the character $}
+{blank space  }
+{\insert}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+Underfull \hbox (badness 10000) in paragraph at lines 22--22
+[]\tenrm a
+\hbox(4.30554+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{math mode: \vadjust}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+Underfull \hbox (badness 10000) in paragraph at lines 22--22
+[]\tenrm a
+\hbox(4.30554+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{math mode: \halign}
+! You can't use `\halign' in math mode.
+\test ...r {a}$ \insert 200{a}\vadjust {a}\halign
+                                                  {##\cr \noalign {a}b\cr \n...
+l.22 \test
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+{begin-group character {}
+{macro parameter character #}
+! You can't use `macro parameter character #' in math mode.
+\test ...a}$ \insert 200{a}\vadjust {a}\halign {##
+                                                  \cr \noalign {a}b\cr \noal...
+l.22 \test
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+{\cr}
+! Misplaced \cr.
+\test ...\insert 200{a}\vadjust {a}\halign {##\cr
+                                                  \noalign {a}b\cr \noalign ...
+l.22 \test
+I can't figure out why you would want to use a tab mark
+or \cr or \span just now. If something like a right brace
+up above has ended a previous alignment prematurely,
+you're probably due for more error messages, and you
+might try typing `S' now just to see what is salvageable.
+{\noalign}
+! Misplaced \noalign.
+\test ...00{a}\vadjust {a}\halign {##\cr \noalign
+                                                  {a}b\cr \noalign {}}\setbo...
+l.22 \test
+I expect to see \noalign only after the \cr of
+an alignment. Proceed, and I'll ignore this case.
+{begin-group character {}
+{the letter a}
+{end-group character }}
+{the letter b}
+{\cr}
+! Misplaced \cr.
+\test ...djust {a}\halign {##\cr \noalign {a}b\cr
+                                                  \noalign {}}\setbox 1\vbox...
+l.22 \test
+I can't figure out why you would want to use a tab mark
+or \cr or \span just now. If something like a right brace
+up above has ended a previous alignment prematurely,
+you're probably due for more error messages, and you
+might try typing `S' now just to see what is salvageable.
+{\noalign}
+! Misplaced \noalign.
+\test ...\halign {##\cr \noalign {a}b\cr \noalign
+                                                  {}}\setbox 1\vbox {\valign...
+l.22 \test
+I expect to see \noalign only after the \cr of
+an alignment. Proceed, and I'll ignore this case.
+{begin-group character {}
+{end-group character }}
+{end-group character }}
+{\setbox}
+{internal vertical mode: \valign}
+{horizontal mode: \valign}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end of alignment template}
+Underfull \hbox (badness 10000) in paragraph at lines 22--22
+[]\tenrm a
+\hbox(4.30554+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{restricted horizontal mode: the letter b}
+{end-group character }}
+{internal vertical mode: \vfill}
+{end of alignment template}
+{the letter c}
+{horizontal mode: the letter c}
+{end of alignment template}
+Underfull \hbox (badness 10000) in paragraph at lines 22--22
+[]\tenrm c
+\hbox(4.30554+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm c
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{end-group character }}
+Overfull \hbox (105.55557pt too wide) in paragraph at lines 22--22
+[][]\tenrm b[][]
+\hbox(6.94444+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\vbox(4.30554+0.0)x100.0
+..\glue(\tabskip) 0.0
+..\vbox(4.30554+0.0)x100.0
+...\hbox(4.30554+0.0)x100.0
+....\hbox(0.0+0.0)x0.0
+....\tenrm a
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+..\glue(\tabskip) 0.0
+.\tenrm b
+.\vbox(4.30554+0.0)x0.0
+..\glue(\tabskip) 0.0
+..\vbox(4.30554+0.0)x0.0, glue set 4.30554fill
+...\glue 0.0 plus 1.0fill
+..\glue(\tabskip) 0.0
+.\vbox(4.30554+0.0)x100.0
+..\glue(\tabskip) 0.0
+..\vbox(4.30554+0.0)x100.0
+...\hbox(4.30554+0.0)x100.0
+....\hbox(0.0+0.0)x0.0
+....\tenrm c
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+..\glue(\tabskip) 0.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{math mode: blank space  }
+{\setbox}
+{internal vertical mode: \halign}
+{restricted horizontal mode: \vbox}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+Underfull \hbox (badness 10000) in paragraph at lines 22--22
+[]\tenrm a
+\hbox(4.30554+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{restricted horizontal mode: end of alignment template}
+{internal vertical mode: end-group character }}
+{math mode: \discretionary}
+{restricted horizontal mode: the letter a}
+{end-group character }}
+{end-group character }}
+{end-group character }}
+{math mode: \hbox}
+{restricted horizontal mode: the letter a}
+{end-group character }}
+{math mode: \setbox}
+{restricted horizontal mode: \valign}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end of alignment template}
+Underfull \hbox (badness 10000) in paragraph at lines 22--22
+[]\tenrm a
+\hbox(4.30554+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: the letter b}
+{horizontal mode: the letter b}
+{end of alignment template}
+Underfull \hbox (badness 10000) in paragraph at lines 22--22
+[]\tenrm b&c
+\hbox(6.94444+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm b
+.\tenrm &
+.\tenrm c
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+! Extra alignment tab has been changed to \cr.
+<recently read> \endtemplate
+...
+l.22 \test
+You have given more \span or & marks than there were
+in the preamble to the \halign or \valign now in progress.
+So I'll assume that you meant to type \cr instead.
+{internal vertical mode: the letter d}
+{horizontal mode: the letter d}
+{end of alignment template}
+Underfull \hbox (badness 10000) in paragraph at lines 22--22
+[]\tenrm d
+\hbox(6.94444+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm d
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{restricted horizontal mode: end-group character }}
+{math mode: \partokencontext}
+{\setbox}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+{the character (}
+{\immediate}
+par 23
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 23--23
+[]\tenrm a(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end-group character }}
+{math mode: \setbox}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+{the character (}
+{\immediate}
+par 23
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 23--23
+[]\tenrm a(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end-group character }}
+{math mode: \setbox}
+{internal vertical mode: end-group character }}
+{math mode: \setbox}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 23--23
+[]\tenrm a
+\hbox(4.30554+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end-group character }}
+{math mode: the character $}
+{\vcenter}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+{the character (}
+{\immediate}
+par 23
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 23--23
+[]\tenrm a(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end-group character }}
+{math mode: the character $}
+{blank space  }
+{\insert}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+Underfull \hbox (badness 10000) in paragraph at lines 23--23
+[]\tenrm a
+\hbox(4.30554+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{math mode: \vadjust}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+Underfull \hbox (badness 10000) in paragraph at lines 23--23
+[]\tenrm a
+\hbox(4.30554+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{math mode: \halign}
+! You can't use `\halign' in math mode.
+\test ...r {a}$ \insert 200{a}\vadjust {a}\halign
+                                                  {##\cr \noalign {a}b\cr \n...
+l.23 \partokencontext1 \test
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+{begin-group character {}
+{macro parameter character #}
+! You can't use `macro parameter character #' in math mode.
+\test ...a}$ \insert 200{a}\vadjust {a}\halign {##
+                                                  \cr \noalign {a}b\cr \noal...
+l.23 \partokencontext1 \test
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+{\cr}
+! Misplaced \cr.
+\test ...\insert 200{a}\vadjust {a}\halign {##\cr
+                                                  \noalign {a}b\cr \noalign ...
+l.23 \partokencontext1 \test
+I can't figure out why you would want to use a tab mark
+or \cr or \span just now. If something like a right brace
+up above has ended a previous alignment prematurely,
+you're probably due for more error messages, and you
+might try typing `S' now just to see what is salvageable.
+{\noalign}
+! Misplaced \noalign.
+\test ...00{a}\vadjust {a}\halign {##\cr \noalign
+                                                  {a}b\cr \noalign {}}\setbo...
+l.23 \partokencontext1 \test
+I expect to see \noalign only after the \cr of
+an alignment. Proceed, and I'll ignore this case.
+{begin-group character {}
+{the letter a}
+{end-group character }}
+{the letter b}
+{\cr}
+! Misplaced \cr.
+\test ...djust {a}\halign {##\cr \noalign {a}b\cr
+                                                  \noalign {}}\setbox 1\vbox...
+l.23 \partokencontext1 \test
+I can't figure out why you would want to use a tab mark
+or \cr or \span just now. If something like a right brace
+up above has ended a previous alignment prematurely,
+you're probably due for more error messages, and you
+might try typing `S' now just to see what is salvageable.
+{\noalign}
+! Misplaced \noalign.
+\test ...\halign {##\cr \noalign {a}b\cr \noalign
+                                                  {}}\setbox 1\vbox {\valign...
+l.23 \partokencontext1 \test
+I expect to see \noalign only after the \cr of
+an alignment. Proceed, and I'll ignore this case.
+{begin-group character {}
+{end-group character }}
+{end-group character }}
+{\setbox}
+{internal vertical mode: \valign}
+{horizontal mode: \valign}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end of alignment template}
+Underfull \hbox (badness 10000) in paragraph at lines 23--23
+[]\tenrm a
+\hbox(4.30554+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{restricted horizontal mode: the letter b}
+{end-group character }}
+{internal vertical mode: \vfill}
+{end of alignment template}
+{the letter c}
+{horizontal mode: the letter c}
+{end of alignment template}
+Underfull \hbox (badness 10000) in paragraph at lines 23--23
+[]\tenrm c
+\hbox(4.30554+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm c
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{end-group character }}
+{the character (}
+{\immediate}
+par 23
+{\par}
+Overfull \hbox (120.13895pt too wide) in paragraph at lines 23--23
+[][]\tenrm b[][](P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\vbox(4.30554+0.0)x100.0
+..\glue(\tabskip) 0.0
+..\vbox(4.30554+0.0)x100.0
+...\hbox(4.30554+0.0)x100.0
+....\hbox(0.0+0.0)x0.0
+....\tenrm a
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+..\glue(\tabskip) 0.0
+.\tenrm b
+.\vbox(4.30554+0.0)x0.0
+..\glue(\tabskip) 0.0
+..\vbox(4.30554+0.0)x0.0, glue set 4.30554fill
+...\glue 0.0 plus 1.0fill
+..\glue(\tabskip) 0.0
+.\vbox(4.30554+0.0)x100.0
+..\glue(\tabskip) 0.0
+..\vbox(4.30554+0.0)x100.0
+...\hbox(4.30554+0.0)x100.0
+....\hbox(0.0+0.0)x0.0
+....\tenrm c
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+..\glue(\tabskip) 0.0
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end-group character }}
+{math mode: blank space  }
+{\setbox}
+{internal vertical mode: \halign}
+{restricted horizontal mode: \vbox}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+{the character (}
+{\immediate}
+par 23
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 23--23
+[]\tenrm a(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end-group character }}
+{restricted horizontal mode: end of alignment template}
+{internal vertical mode: end-group character }}
+{math mode: \discretionary}
+{restricted horizontal mode: the letter a}
+{end-group character }}
+{end-group character }}
+{end-group character }}
+{math mode: \hbox}
+{restricted horizontal mode: the letter a}
+{end-group character }}
+{math mode: \setbox}
+{restricted horizontal mode: \valign}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end of alignment template}
+Underfull \hbox (badness 10000) in paragraph at lines 23--23
+[]\tenrm a
+\hbox(4.30554+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: the letter b}
+{horizontal mode: the letter b}
+{end of alignment template}
+Underfull \hbox (badness 10000) in paragraph at lines 23--23
+[]\tenrm b&c
+\hbox(6.94444+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm b
+.\tenrm &
+.\tenrm c
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+! Extra alignment tab has been changed to \cr.
+<recently read> \endtemplate
+...
+l.23 \partokencontext1 \test
+You have given more \span or & marks than there were
+in the preamble to the \halign or \valign now in progress.
+So I'll assume that you meant to type \cr instead.
+{internal vertical mode: the letter d}
+{horizontal mode: the letter d}
+{end of alignment template}
+Underfull \hbox (badness 10000) in paragraph at lines 23--23
+[]\tenrm d
+\hbox(6.94444+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm d
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{restricted horizontal mode: end-group character }}
+{math mode: \partokencontext}
+{\setbox}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+{the character (}
+{\immediate}
+par 24
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+[]\tenrm a(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end-group character }}
+{math mode: \setbox}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+{the character (}
+{\immediate}
+par 24
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+[]\tenrm a(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end-group character }}
+{math mode: \setbox}
+{internal vertical mode: end-group character }}
+{math mode: \setbox}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+[]\tenrm a
+\hbox(4.30554+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end-group character }}
+{math mode: the character $}
+{\vcenter}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+{the character (}
+{\immediate}
+par 24
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+[]\tenrm a(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end-group character }}
+{math mode: the character $}
+{blank space  }
+{\insert}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+{the character (}
+{\immediate}
+par 24
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+[]\tenrm a(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end-group character }}
+{math mode: \vadjust}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+{the character (}
+{\immediate}
+par 24
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+[]\tenrm a(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end-group character }}
+{math mode: \halign}
+! You can't use `\halign' in math mode.
+\test ...r {a}$ \insert 200{a}\vadjust {a}\halign
+                                                  {##\cr \noalign {a}b\cr \n...
+l.24 \partokencontext2 \test
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+{begin-group character {}
+{macro parameter character #}
+! You can't use `macro parameter character #' in math mode.
+\test ...a}$ \insert 200{a}\vadjust {a}\halign {##
+                                                  \cr \noalign {a}b\cr \noal...
+l.24 \partokencontext2 \test
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+{\cr}
+! Misplaced \cr.
+\test ...\insert 200{a}\vadjust {a}\halign {##\cr
+                                                  \noalign {a}b\cr \noalign ...
+l.24 \partokencontext2 \test
+I can't figure out why you would want to use a tab mark
+or \cr or \span just now. If something like a right brace
+up above has ended a previous alignment prematurely,
+you're probably due for more error messages, and you
+might try typing `S' now just to see what is salvageable.
+{\noalign}
+! Misplaced \noalign.
+\test ...00{a}\vadjust {a}\halign {##\cr \noalign
+                                                  {a}b\cr \noalign {}}\setbo...
+l.24 \partokencontext2 \test
+I expect to see \noalign only after the \cr of
+an alignment. Proceed, and I'll ignore this case.
+{begin-group character {}
+{the letter a}
+{end-group character }}
+{the letter b}
+{\cr}
+! Misplaced \cr.
+\test ...djust {a}\halign {##\cr \noalign {a}b\cr
+                                                  \noalign {}}\setbox 1\vbox...
+l.24 \partokencontext2 \test
+I can't figure out why you would want to use a tab mark
+or \cr or \span just now. If something like a right brace
+up above has ended a previous alignment prematurely,
+you're probably due for more error messages, and you
+might try typing `S' now just to see what is salvageable.
+{\noalign}
+! Misplaced \noalign.
+\test ...\halign {##\cr \noalign {a}b\cr \noalign
+                                                  {}}\setbox 1\vbox {\valign...
+l.24 \partokencontext2 \test
+I expect to see \noalign only after the \cr of
+an alignment. Proceed, and I'll ignore this case.
+{begin-group character {}
+{end-group character }}
+{end-group character }}
+{\setbox}
+{internal vertical mode: \valign}
+{horizontal mode: \valign}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end of alignment template}
+{the character (}
+{\immediate}
+par 24
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+[]\tenrm a(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end of alignment template}
+{restricted horizontal mode: the letter b}
+{end-group character }}
+{internal vertical mode: \vfill}
+{end of alignment template}
+{the letter c}
+{horizontal mode: the letter c}
+{end of alignment template}
+{the character (}
+{\immediate}
+par 24
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+[]\tenrm c(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm c
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end of alignment template}
+{horizontal mode: end-group character }}
+{the character (}
+{\immediate}
+par 24
+{\par}
+Overfull \hbox (120.13895pt too wide) in paragraph at lines 24--24
+[][]\tenrm b[][](P)
+\hbox(10.0+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\vbox(10.0+0.0)x100.0
+..\glue(\tabskip) 0.0
+..\vbox(10.0+0.0)x100.0
+...\hbox(7.5+2.5)x100.0
+....\hbox(0.0+0.0)x0.0
+....\tenrm a
+....\tenrm (
+....\tenrm P
+....\tenrm )
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+..\glue(\tabskip) 0.0
+.\tenrm b
+.\vbox(10.0+0.0)x0.0
+..\glue(\tabskip) 0.0
+..\vbox(10.0+0.0)x0.0, glue set 10.0fill
+...\glue 0.0 plus 1.0fill
+..\glue(\tabskip) 0.0
+.\vbox(10.0+0.0)x100.0
+..\glue(\tabskip) 0.0
+..\vbox(10.0+0.0)x100.0
+...\hbox(7.5+2.5)x100.0
+....\hbox(0.0+0.0)x0.0
+....\tenrm c
+....\tenrm (
+....\tenrm P
+....\tenrm )
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+..\glue(\tabskip) 0.0
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end-group character }}
+{math mode: blank space  }
+{\setbox}
+{internal vertical mode: \halign}
+{restricted horizontal mode: \vbox}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+{the character (}
+{\immediate}
+par 24
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+[]\tenrm a(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end-group character }}
+{restricted horizontal mode: end of alignment template}
+{internal vertical mode: end-group character }}
+{math mode: \discretionary}
+{restricted horizontal mode: the letter a}
+{end-group character }}
+{end-group character }}
+{end-group character }}
+{math mode: \hbox}
+{restricted horizontal mode: the letter a}
+{end-group character }}
+{math mode: \setbox}
+{restricted horizontal mode: \valign}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end of alignment template}
+{the character (}
+{\immediate}
+par 24
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+[]\tenrm a(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end of alignment template}
+{the letter b}
+{horizontal mode: the letter b}
+{end of alignment template}
+{the character (}
+{\immediate}
+par 24
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+[]\tenrm b&c(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm b
+.\tenrm &
+.\tenrm c
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end of alignment template}
+! Extra alignment tab has been changed to \cr.
+<recently read> \endtemplate
+...
+l.24 \partokencontext2 \test
+You have given more \span or & marks than there were
+in the preamble to the \halign or \valign now in progress.
+So I'll assume that you meant to type \cr instead.
+{the letter d}
+{horizontal mode: the letter d}
+{end of alignment template}
+{the character (}
+{\immediate}
+par 24
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+[]\tenrm d(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm d
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end of alignment template}
+{restricted horizontal mode: end-group character }}
+{math mode: \partokencontext}
+{\setbox}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+{the character (}
+{\immediate}
+par 25
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 25--25
+[]\tenrm a(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end-group character }}
+{math mode: \setbox}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+{the character (}
+{\immediate}
+par 25
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 25--25
+[]\tenrm a(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end-group character }}
+{math mode: \setbox}
+{internal vertical mode: end-group character }}
+{math mode: \setbox}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 25--25
+[]\tenrm a
+\hbox(4.30554+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end-group character }}
+{math mode: the character $}
+{\vcenter}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+{the character (}
+{\immediate}
+par 25
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 25--25
+[]\tenrm a(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end-group character }}
+{math mode: the character $}
+{blank space  }
+{\insert}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+{the character (}
+{\immediate}
+par 25
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 25--25
+[]\tenrm a(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end-group character }}
+{math mode: \vadjust}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+{the character (}
+{\immediate}
+par 25
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 25--25
+[]\tenrm a(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end-group character }}
+{math mode: \halign}
+! You can't use `\halign' in math mode.
+\test ...r {a}$ \insert 200{a}\vadjust {a}\halign
+                                                  {##\cr \noalign {a}b\cr \n...
+l.25 \partokencontext3 \test
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+{begin-group character {}
+{macro parameter character #}
+! You can't use `macro parameter character #' in math mode.
+\test ...a}$ \insert 200{a}\vadjust {a}\halign {##
+                                                  \cr \noalign {a}b\cr \noal...
+l.25 \partokencontext3 \test
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+{\cr}
+! Misplaced \cr.
+\test ...\insert 200{a}\vadjust {a}\halign {##\cr
+                                                  \noalign {a}b\cr \noalign ...
+l.25 \partokencontext3 \test
+I can't figure out why you would want to use a tab mark
+or \cr or \span just now. If something like a right brace
+up above has ended a previous alignment prematurely,
+you're probably due for more error messages, and you
+might try typing `S' now just to see what is salvageable.
+{\noalign}
+! Misplaced \noalign.
+\test ...00{a}\vadjust {a}\halign {##\cr \noalign
+                                                  {a}b\cr \noalign {}}\setbo...
+l.25 \partokencontext3 \test
+I expect to see \noalign only after the \cr of
+an alignment. Proceed, and I'll ignore this case.
+{begin-group character {}
+{the letter a}
+{end-group character }}
+{the letter b}
+{\cr}
+! Misplaced \cr.
+\test ...djust {a}\halign {##\cr \noalign {a}b\cr
+                                                  \noalign {}}\setbox 1\vbox...
+l.25 \partokencontext3 \test
+I can't figure out why you would want to use a tab mark
+or \cr or \span just now. If something like a right brace
+up above has ended a previous alignment prematurely,
+you're probably due for more error messages, and you
+might try typing `S' now just to see what is salvageable.
+{\noalign}
+! Misplaced \noalign.
+\test ...\halign {##\cr \noalign {a}b\cr \noalign
+                                                  {}}\setbox 1\vbox {\valign...
+l.25 \partokencontext3 \test
+I expect to see \noalign only after the \cr of
+an alignment. Proceed, and I'll ignore this case.
+{begin-group character {}
+{end-group character }}
+{end-group character }}
+{\setbox}
+{internal vertical mode: \valign}
+{horizontal mode: \valign}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end of alignment template}
+{the character (}
+{\immediate}
+par 25
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 25--25
+[]\tenrm a(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end of alignment template}
+{restricted horizontal mode: the letter b}
+{end-group character }}
+{internal vertical mode: \vfill}
+{end of alignment template}
+{the letter c}
+{horizontal mode: the letter c}
+{end of alignment template}
+{the character (}
+{\immediate}
+par 25
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 25--25
+[]\tenrm c(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm c
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end of alignment template}
+{horizontal mode: end-group character }}
+{the character (}
+{\immediate}
+par 25
+{\par}
+Overfull \hbox (120.13895pt too wide) in paragraph at lines 25--25
+[][]\tenrm b[][](P)
+\hbox(10.0+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\vbox(10.0+0.0)x100.0
+..\glue(\tabskip) 0.0
+..\vbox(10.0+0.0)x100.0
+...\hbox(7.5+2.5)x100.0
+....\hbox(0.0+0.0)x0.0
+....\tenrm a
+....\tenrm (
+....\tenrm P
+....\tenrm )
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+..\glue(\tabskip) 0.0
+.\tenrm b
+.\vbox(10.0+0.0)x0.0
+..\glue(\tabskip) 0.0
+..\vbox(10.0+0.0)x0.0, glue set 10.0fill
+...\glue 0.0 plus 1.0fill
+..\glue(\tabskip) 0.0
+.\vbox(10.0+0.0)x100.0
+..\glue(\tabskip) 0.0
+..\vbox(10.0+0.0)x100.0
+...\hbox(7.5+2.5)x100.0
+....\hbox(0.0+0.0)x0.0
+....\tenrm c
+....\tenrm (
+....\tenrm P
+....\tenrm )
+....\penalty 10000
+....\glue(\parfillskip) 0.0
+....\glue(\rightskip) 0.0
+..\glue(\tabskip) 0.0
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end-group character }}
+{math mode: blank space  }
+{\setbox}
+{internal vertical mode: \halign}
+{restricted horizontal mode: \vbox}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+{the character (}
+{\immediate}
+par 25
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 25--25
+[]\tenrm a(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end-group character }}
+{restricted horizontal mode: end of alignment template}
+{internal vertical mode: end-group character }}
+{math mode: \discretionary}
+{restricted horizontal mode: the letter a}
+{end-group character }}
+{end-group character }}
+{end-group character }}
+{math mode: \hbox}
+{restricted horizontal mode: the letter a}
+{end-group character }}
+{math mode: \setbox}
+{restricted horizontal mode: \valign}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end of alignment template}
+{the character (}
+{\immediate}
+par 25
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 25--25
+[]\tenrm a(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end of alignment template}
+{the letter b}
+{horizontal mode: the letter b}
+{end of alignment template}
+{the character (}
+{\immediate}
+par 25
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 25--25
+[]\tenrm b&c(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm b
+.\tenrm &
+.\tenrm c
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end of alignment template}
+! Extra alignment tab has been changed to \cr.
+<recently read> \endtemplate
+...
+l.25 \partokencontext3 \test
+You have given more \span or & marks than there were
+in the preamble to the \halign or \valign now in progress.
+So I'll assume that you meant to type \cr instead.
+{the letter d}
+{horizontal mode: the letter d}
+{end of alignment template}
+{the character (}
+{\immediate}
+par 25
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 25--25
+[]\tenrm d(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm d
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end of alignment template}
+{restricted horizontal mode: end-group character }}
+{math mode: \par}
+! Missing $ inserted.
+<inserted text>
+                $
+...
+l.26 \endgraf
+             \penalty-10000
+I've inserted a begin-math/end-math symbol since I think
+you left one out. Proceed, with fingers crossed.
+{math shift character $}
+! Math formula deleted: Insufficient extension fonts.
+<inserted text> $
+...
+l.26 \endgraf
+             \penalty-10000
+Sorry, but I can't typeset math unless \textfont 3
+and \scriptfont 3 and \scriptscriptfont 3 have all
+the \fontdimen values needed in math extension fonts.
+{horizontal mode: \par}
+Underfull \hbox (badness 10000) in paragraph at lines 12--26
+[]\tenrm a
+\hbox(4.30554+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\glue(\rightskip) 0.0
+Overfull \hbox (200.0pt too wide) in paragraph at lines 12--26
+[][][]
+\hbox(6.94444+0.0)x100.0
+.\vbox(4.30554+0.0)x100.0
+..\hbox(4.30554+0.0)x100.0
+...\hbox(0.0+0.0)x0.0
+...\tenrm a
+...\penalty 10000
+...\glue(\parfillskip) 0.0
+...\glue(\rightskip) 0.0
+.\vbox(6.94444+0.0)x100.0
+..\hbox(6.94444+0.0)x100.0
+...\hbox(0.0+0.0)x0.0
+...\tenrm b
+...\penalty 10000
+...\glue(\parfillskip) 0.0
+...\glue(\rightskip) 0.0
+.\vbox(4.30554+0.0)x100.0
+..\hbox(4.30554+0.0)x100.0
+...\hbox(0.0+0.0)x0.0
+...\tenrm a
+...\penalty 10000
+...\glue(\parfillskip) 0.0
+...\glue(\rightskip) 0.0
+..\glue(\baselineskip) 0.0
+..\hbox(0.0+0.0)x0.0
+...\glue(\tabskip) 0.0
+...\hbox(0.0+0.0)x0.0
+...\glue(\tabskip) 0.0
+.\glue(\rightskip) 0.0
+Underfull \hbox (badness 10000) in paragraph at lines 12--26
+\tenrm $$$
+\hbox(7.5+0.55554)x100.0
+.\tenrm $
+.\mathon
+.\mathoff
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+[0] [0]
+{vertical mode: \penalty}
+[0]
+{\output}
+{blank space  }
+{\partokencontext}
+{\hbox}
+{restricted horizontal mode: end-group character }}
+{vertical mode: \par}
+{\penalty}
+{internal vertical mode: \shipout}
+[0]
+{the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]\tenrm a
+\hbox(4.30554+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{vertical mode: \partokencontext}
+{\hbox}
+{restricted horizontal mode: end-group character }}
+{vertical mode: \par}
+{\penalty}
+{internal vertical mode: \shipout}
+[0]
+{the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+{the character (}
+{\immediate}
+par 29
+{\par}
+Underfull \hbox (badness 10000) has occurred while \output is active
+[]\tenrm a(P)
+\hbox(7.5+2.5)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\tenrm (
+.\tenrm P
+.\tenrm )
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{internal vertical mode: end-group character }}
+{vertical mode: \partokencontext}
+{\setbox}
+{internal vertical mode: the letter a}
+{horizontal mode: the letter a}
+{end-group character }}
+Underfull \hbox (badness 10000) in paragraph at lines 30--30
+[]\tenrm a
+\hbox(4.30554+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\tenrm a
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{vertical mode: blank space  }
+{\tracingcommands}
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+<inserted text> \undefd
+...
+l.32 ...ext1 \partokenname\undefd \setbox1\vbox{a}
+                                                  \showbox1
+(That makes 100 errors; please try again.)
+Output written on escan_partokenname.dvi (8 pages, 584 bytes).
+MD5 of the DVI file: fb06f41ee3965379ca213dedd2ad1448

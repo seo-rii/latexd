@@ -1,0 +1,44 @@
+\catcode`\%=14 % \showgroups in every kind of group, \tracinggroups
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\&=4 \catcode`\^=7
+\catcode`\~=13 \newlinechar=10
+\hsize=300pt \parindent=0pt \maxdepth=2pt \tracingonline=1
+\def\msg{\immediate\write16}
+\font\tenrm=cmr10 \font\tenmi=cmmi10 \font\tensy=cmsy10 \font\tenex=cmex10
+\textfont0=\tenrm \textfont1=\tenmi \textfont2=\tensy \textfont3=\tenex
+\delcode`(="028300 \delcode`)="029301 \scriptfont3=\tenex \scriptscriptfont3=\tenex
+\def\L{\message{\the\lastnodetype}}
+\scriptfont0=\tenrm \scriptfont1=\tenmi \scriptfont2=\tensy
+\scriptscriptfont0=\tenrm \scriptscriptfont1=\tenmi \scriptscriptfont2=\tensy
+\tenrm
+\tracinggroups=1
+{\begingroup\endgroup}
+\hbox{\vbox{\vtop{}}}\setbox1\hbox to 3pt{a}\setbox1\hbox spread 3pt{a}\hbox{\hbox{}}
+\halign{\noalign{}#\cr\noalign{}a\cr\omit a\cr}
+$a{b}\hbox{a}\left(a\right)\vcenter{}\mathchoice{}{}{}{}$
+$$x$$
+\discretionary{a}{b}{}\insert3{}\vadjust{}
+\setbox1\vsplit1to 3pt
+\output={\setbox3\box255 }
+\penalty-10000
+\par
+\showgroups
+{\begingroup\showgroups
+\setbox2\hbox to 4pt\bgroup \showgroups \setbox3\vbox spread -3pt{\showgroups}
+\setbox4=\vtop{\hbox{\showgroups}}\moveright 3pt\vbox{\raise 3pt\hbox to 3pt{\lower 3pt\vtop{\global\setbox3\hbox\bgroup\showgroups\egroup}}}
+\leaders\hbox{\showgroups}\hfil \cleaders\vbox{\showgroups}\hfil \xleaders\hbox{\showgroups}\hfil
+\hbox{\shipout\hbox{\showgroups}}
+\hbox{\lower -3pt\hbox{\vbox{\moveleft -3pt\vbox{\showgroups}}}}
+\egroup
+\halign to 5pt{#\cr\noalign{\showgroups}\showgroups\cr\omit\showgroups\cr}
+\valign spread 5pt{#\cr\noalign{\showgroups}\showgroups\cr\omit\showgroups\cr}
+$a{b\showgroups}\hbox{a\showgroups}\left(a\showgroups\right)\vcenter to 5pt{\showgroups}\mathchoice{\showgroups}{\showgroups}{\showgroups}{\showgroups}$
+$$x\showgroups$$ $$\halign{#\cr\showgroups\cr}$$ $$\eqno{\showgroups}\showgroups$$
+a\discretionary{a\showgroups}{b\showgroups}{\showgroups}\insert3{\showgroups}\vadjust{\showgroups}\par
+\output={\showgroups\setbox3\box255 }
+\hbox{}\penalty-10000
+\showgroups
+$\left(\left(\showgroups\showgroups\right.\right.$
+$_{\showgroups}^{\showgroups}\sqrt{\showgroups}\over{\showgroups}\mathop{\showgroups}\underline{\showgroups}\radical3{\showgroups}$
+\accent3 a {\catcode`a=3 \showgroups }\setbox3\hbox{\showgroups}\noindent{\showgroups} 
+\begingroup {
+\end
