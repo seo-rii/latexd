@@ -669,6 +669,23 @@
   - expected failure message뿐 아니라 failure kind/classification까지 고정
   - recovery revision에서 reused/rebuilt page metadata 변화까지 고정
 
+### A4. Open Preview Defects
+
+`2026-12-28`에 `8a140464`의 release binary로 재현한 결함이다. 고친 항목은 지운다.
+
+- 본문 줄 뒤의 comment 줄이 다음 빈 줄의 문단 나눔을 없앤다
+  - `Para one.` / `% c` / 빈 줄 / `Text one.`이 한 문단이 된다. 줄 끝 comment 뒤의 빈 줄도 같다. pdfLaTeX은 두 문단으로 조판한다
+  - `render-ir`과 daemon 모두에서 나타난다. licensed corpus 100편 중 53편에 이 형태가 있다(정규식 집계)
+- `.tex` 파일 안에 쓴 `thebibliography`의 citation이 풀리지 않는다
+  - `\cite{k1}`이 `[?]`로 남는다. `tex-aux`는 외부 bibliography 파일만 읽는다
+- 일부 two-column 논문의 첫 page에 제목과 저자만 남고 본문은 둘째 page에서 시작한다
+  - 첫 page 단어 수가 `2302.13971`은 47개(arXiv PDF 629개), `1810.04805`는 21개(543개)다
+  - `1602.05629`, `1607.04606`, `1801.01203`, `1801.01207`, `1902.01046`의 첫 page도 14~120단어로 arXiv PDF의 5분의 1보다 적다
+- display math가 있는 page는 comment만 추가해도 다시 그려진다
+  - `display_list_builder.rs`의 page hash가 수식 op의 `Debug` 출력을 넣어서 source offset까지 포함한다. nightly edit sweep의 `comment_insert`에서 7 page 중 3 page가 재사용되지 않는다
+- 오류가 난 edit을 되돌려 마지막 성공 source와 같아지면 오류가 화면에 남는다
+  - daemon이 input hash가 같다고 build를 생략해서 `last_build_succeeded`가 `false`로 남고 diagnostics도 지워지지 않는다
+
 ## B. Renderer / Preview Hardening
 
 ### B1. Long-Lived Renderer Session
