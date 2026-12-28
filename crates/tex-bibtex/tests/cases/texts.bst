@@ -151,3 +151,14 @@ FUNCTION {list} { cite$ " " * title missing$ { "-" } 'title if$ * show }
 
 ITERATE {list}
 REVERSE {list}
+
+% After a comma that is one too many, the separator comes from the names before.
+FUNCTION {separators}
+{ "Last, Jr, First,Second" #1 "{ff}" format.name$ show
+  "One-Two-Three-Four-Five" #1 "{ll}" format.name$ show
+  "Last, Jr, First,Second" #1 "{ff}" format.name$ show
+  "Last, Jr, First~,Second" #1 "{ff}" format.name$ show
+  "Last, Jr, First,-Second" #1 "{ff}" format.name$ show
+}
+
+EXECUTE {separators}

@@ -46,6 +46,8 @@ pub struct Machine<'a> {
     pub steps: u64,
     /// See [`strings::change_case`].
     after_colon: bool,
+    /// See [`names::format_name`].
+    separators: Vec<u8>,
     output: Output<'a>,
     entries: Vec<Entry>,
     /// The entries in the order of `SORT`.
@@ -65,6 +67,7 @@ impl<'a> Machine<'a> {
             limits,
             steps: 0,
             after_colon: false,
+            separators: Vec::new(),
             output: Output::new(bbl),
             entries: Vec::new(),
             order: Vec::new(),
@@ -644,8 +647,11 @@ impl Run<'_, '_> {
         if self.check_limits().is_err() {
             return None;
         }
+        let mut separators = std::mem::take(&mut self.machine.separators);
         let report = &mut |severity, text: &[&[u8]]| self.note(severity, &text.concat());
-        Some(names::format_name(&list, number, &format, report))
+        let text = names::format_name(&list, number, &format, &mut separators, report);
+        self.machine.separators = separators;
+        Some(text)
     }
 
     fn substring(&mut self) -> Option<Vec<u8>> {

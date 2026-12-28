@@ -89,4 +89,12 @@ Warning--"}x" isn't a brace-balanced string for entry six
 while executing--line 147 of file texts.bst
 128 isn't valid ASCII for entry six
 while executing---line 147 of file texts.bst
-(There were 6 error messages)
+Too many commas in name 1 of "Last, Jr, First,Second"
+while executing---line 164 of file texts.bst
+Too many commas in name 1 of "Last, Jr, First,Second"
+while executing---line 164 of file texts.bst
+Too many commas in name 1 of "Last, Jr, First~,Second"
+while executing---line 164 of file texts.bst
+Too many commas in name 1 of "Last, Jr, First,-Second"
+while executing---line 164 of file texts.bst
+(There were 10 error messages)

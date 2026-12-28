@@ -108,9 +108,12 @@ struct Name {
 /// and the number of braces that are open after the last word.
 /// `unclosed` is the number of braces that are open at the end of the name. For BibTeX
 /// they are open at its start as well, but it sees this only in the first group.
+/// `separators` has what was before each word of the names so far. It stays for a word
+/// after a comma that is one too many.
 fn split_words(
     name: &[u8],
     unclosed: usize,
+    separators: &mut Vec<u8>,
     number: i32,
     list: &[u8],
     report: &mut Report<'_>,
@@ -131,20 +134,19 @@ fn split_words(
     }
     let mut words: Vec<Word> = Vec::new();
     let mut commas = Vec::new();
-    let mut before = b' ';
     let mut in_word = false;
     let mut in_group = false;
     let mut depth = unclosed;
     for &byte in name {
         if !in_group && (is_gap(byte) || byte == b',') {
-            if byte == b',' {
-                match commas.len() {
-                    2 => error("Too many commas in name", "of", b"\""),
-                    _ => commas.push(words.len()),
-                }
+            let extra = byte == b',' && commas.len() == 2;
+            if extra {
+                error("Too many commas in name", "of", b"\"");
+            } else if byte == b',' {
+                commas.push(words.len());
             }
-            if in_word || byte == b',' {
-                before = byte;
+            if !extra && (in_word || byte == b',') {
+                set_separator(separators, words.len(), byte);
             }
             in_word = false;
             continue;
@@ -153,7 +155,7 @@ fn split_words(
             in_word = true;
             words.push(Word {
                 text: Vec::new(),
-                before,
+                before: separators.get(words.len()).copied().unwrap_or(b' '),
             });
         }
         match byte {
@@ -176,6 +178,13 @@ fn split_words(
         }
     }
     (words, commas, depth)
+}
+
+fn set_separator(separators: &mut Vec<u8>, word: usize, byte: u8) {
+    if separators.len() <= word {
+        separators.resize(word + 1, b' ');
+    }
+    separators[word] = byte;
 }
 
 /// True if the first letter outside of braces is lower case. Special characters count.
@@ -264,7 +273,14 @@ impl Name {
 }
 
 /// Formats name `number` of a list. Returns what there is even if there are problems.
-pub fn format_name(list: &[u8], number: i32, format: &[u8], report: &mut Report<'_>) -> Vec<u8> {
+/// `separators` is for the next call.
+pub fn format_name(
+    list: &[u8],
+    number: i32,
+    format: &[u8],
+    separators: &mut Vec<u8>,
+    report: &mut Report<'_>,
+) -> Vec<u8> {
     let mut names = NameList::new(list);
     let mut range = 0..0;
     let mut found = 0;
@@ -284,7 +300,8 @@ pub fn format_name(list: &[u8], number: i32, format: &[u8], report: &mut Report<
         };
         report(Severity::Error, &[start.as_bytes(), list, b"\""]);
     }
-    let (words, commas, mut depth) = split_words(&list[range], names.depth, number, list, report);
+    let (words, commas, mut depth) =
+        split_words(&list[range], names.depth, separators, number, list, report);
     let name = Name::new(words, &commas);
     let mut result = Vec::new();
     let mut rest = format;
