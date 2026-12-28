@@ -6,8 +6,12 @@ import { rasterSize, type PdfDocumentImages } from "./included-pdf.ts";
 // executed IncludePdf event. The decoder never receives a URL for the input.
 let library: Promise<PDFiumLibrary> | undefined;
 
+export function loadPdfium() {
+  return library ??= PDFiumLibrary.init({ wasmUrl });
+}
+
 export async function rasterizePdf(bytes: Uint8Array, pagesLeft: number, pixelsLeft: number) {
-  const pdfium = await (library ??= PDFiumLibrary.init({ wasmUrl }));
+  const pdfium = await loadPdfium();
   const document = await pdfium.loadDocument(bytes);
   try {
     const count = document.getPageCount();

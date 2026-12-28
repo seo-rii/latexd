@@ -1,0 +1,373 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { initialCompilerChoice, rememberCompilerChoice, withoutCompilerChoice } from "../src/lib/compiler-choice.ts";
+import { engineRunAt, engineSourceSelection } from "../src/lib/engine-source.ts";
+import { drawingSize } from "../src/lib/engine-drawing.ts";
+import { TexEngineClient, type EngineAssets, type EngineTimes, type EngineWorkerHandle } from "../src/lib/tex-engine-client.ts";
+import { TexEngineCrash, type TexEngineHost } from "../src/lib/tex-engine-instance.ts";
+import type { EngineBuild, EngineReport, EngineRequest, EngineResponse } from "../src/lib/tex-engine-protocol.ts";
+import { TexEngineWorker, type EngineWorkerServices } from "../src/lib/tex-engine-worker.ts";
+import { findTexFile, parseTexFileIndex, texFileUrl, type TexFileIndex } from "../src/lib/tex-files.ts";
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+const text = (data: Uint8Array) => new TextDecoder().decode(data);
+const digest = (character: string) => character.repeat(32);
+const module = new WebAssembly.Module(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0));
+const turn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+const index: TexFileIndex = {
+  version: 1, format_key: "key", format: digest("0"),
+  dirs: ["tex/latex/base", "tex/latex/other/base", "fonts/tfm/cm"],
+  files: {
+    tex: { "a.sty": [0, digest("a"), 1, digest("b")] },
+    tfm: { "cmr10.tfm": [2, digest("c")] }
+  },
+  prefetch: [digest("a")]
+};
+
+test("TeX files are found by kind, name and the end of the directory", () => {
+  const found = (kind: string, name: string) => findTexFile(index, kind, name);
+  assert.deepEqual(found("tex", "a.sty"), { path: "/texmf/tex/latex/base/a.sty", digest: digest("a") });
+  assert.equal(found("image", "a.sty")?.digest, digest("a"));
+  assert.equal(found("tex", "other/base/a.sty")?.digest, digest("b"));
+  assert.equal(found("tfm", "a.sty"), null);
+  // `se` is only a part of a directory name.
+  assert.equal(found("tex", "se/a.sty"), null);
+  for (const name of ["", "../base/a.sty", "/a.sty", "base//a.sty", "./a.sty", "base\\a.sty", "a.sty\0",
+    "constructor", "__proto__", "x".repeat(2000)]) {
+    assert.equal(found("tex", name), null, name);
+  }
+  assert.equal(found("constructor", "name"), null);
+});
+
+test("a damaged index and unknown digests are refused", () => {
+  assert.equal(parseTexFileIndex(JSON.stringify(index)).format_key, "key");
+  assert.throws(() => parseTexFileIndex("<html>"), /not valid JSON/);
+  assert.throws(() => parseTexFileIndex("null"), /another version/);
+  assert.throws(() => parseTexFileIndex(JSON.stringify({ ...index, version: 9 })), /another version/);
+  assert.throws(() => parseTexFileIndex(JSON.stringify({ ...index, format: "../x" })), /damaged/);
+  const damaged = { ...index, files: { tex: { "a.sty": [0, "../../secret"] } } };
+  assert.throws(() => findTexFile(damaged, "tex", "a.sty"), /damaged/);
+  assert.equal(texFileUrl("/texmf", digest("a")), `/texmf/files/${digest("a")}.bin`);
+  assert.throws(() => texFileUrl("/texmf", "../x"), /digest/);
+});
+
+test("the engine is used only after an explicit choice", () => {
+  const values = new Map<string, string>();
+  const store = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, value); },
+    removeItem: (key: string) => { values.delete(key); }
+  };
+  const choice = (query: string) => initialCompilerChoice(new URL(`https://example.test/${query}`), store);
+  assert.equal(choice(""), "wasi");
+  assert.equal(choice("?compiler=other"), "wasi");
+  assert.equal(choice("?compiler=engine"), "engine");
+  assert.equal(choice(""), "engine");
+  assert.equal(choice("?compiler=wasi"), "wasi");
+  assert.equal(choice(""), "wasi");
+  rememberCompilerChoice("engine", store);
+  assert.equal(choice(""), "engine");
+  assert.equal(
+    withoutCompilerChoice(new URL("https://example.test/a?compiler=engine&b=1#c")).href,
+    "https://example.test/a?b=1#c"
+  );
+  const forbidden = () => { throw new Error("forbidden"); };
+  assert.equal(initialCompilerChoice(new URL("https://example.test/?compiler=engine"), {
+    getItem: forbidden, setItem: forbidden, removeItem: forbidden
+  }), "engine");
+});
+
+test("a point of a page leads to the text that made it", () => {
+  const map = { files: ["main.tex"], runs: [
+    [0, 0, 4, 10, 10, 30, 20], [0, 6, 9, 40, 10, 60, 20]
+  ] as [number, number, number, number, number, number, number][] };
+  assert.deepEqual([engineRunAt(map, 45, 15)?.start, engineRunAt(map, 32, 21)?.start], [6, 0]);
+  assert.equal(engineRunAt(map, 100, 100), null);
+  // The second character is one byte in the file and two in UTF-8.
+  const latin1 = Uint8Array.of(0x61, 0xe9, 0x62, 0x0a, 0x63, 0x64);
+  const selection = engineSourceSelection("main.tex", 4, 6, latin1);
+  assert.deepEqual([selection?.line, selection?.column, selection?.start_index, selection?.end_index], [2, 1, 4, 6]);
+  assert.equal(engineSourceSelection("missing.tex", 0, 1, undefined), null);
+});
+
+test("drawings keep the shape of the page and the limits of a bitmap", () => {
+  assert.deepEqual(drawingSize(600, 800, 900), { width: 900, height: 1200 });
+  const large = drawingSize(600, 800, 100_000);
+  assert.ok(large.width * large.height <= 8_000_000 && large.height <= 4096);
+  const strip = drawingSize(10, 10_000, 1000);
+  assert.ok(strip.height <= 4096 && strip.width >= 1);
+});
+
+// --- the worker ---
+
+const page = (id: string) => ({ id, width: 10, height: 20, new: true });
+const report = (ids: string[], change: Partial<EngineReport> = {}): EngineReport => ({
+  paused: false, pages: ids.map(page), diagnostics: [], passes: 1, resumed_pages: 0, settled: true, ...change
+});
+
+function workerFixture(build: (files: Map<string, string>, host: TexEngineHost) => EngineReport) {
+  const messages: EngineResponse[] = [];
+  const log: string[] = [];
+  const services: EngineWorkerServices = {
+    async start(_module, host) {
+      log.push("start");
+      const files = new Map<string, string>();
+      return {
+        formatKey: () => "key",
+        open: (entry: string) => { log.push(`open ${entry}`); },
+        setFile: (name: string, data: Uint8Array) => { files.set(name, text(data)); },
+        removeFile: (name: string) => { files.delete(name); },
+        build: () => build(files, host),
+        pageFiles: (ids: string[]) => ids.map((id) => { log.push(`pdf ${id}`); return bytes(id); }),
+        sourceMap: () => ({ files: ["main.tex"], runs: [] }),
+        documentFile: () => bytes("%PDF")
+      };
+    },
+    fetchFile: async (url) => { log.push(`fetch ${url}`); return bytes(url); },
+    readFile: (url) => { log.push(`read ${url}`); return bytes(url); },
+    draw: async (pdf, width) => ({ bitmap: { width } as ImageBitmap, text: text(pdf) }),
+    post: (message) => { messages.push(message); },
+    now: () => 0,
+    nextTask: turn
+  };
+  const worker = new TexEngineWorker(services);
+  const last = async (type: EngineResponse["type"], id: number) => {
+    for (let round = 0; round < 50; round++) {
+      const found = messages.find((message) => message.type === type && "id" in message && message.id === id);
+      if (found) return found as never;
+      await turn();
+    }
+    throw new Error(`No ${type} for ${id}: ${JSON.stringify(messages)}`);
+  };
+  const initialize = (cached = new Map<string, Uint8Array>()) =>
+    worker.handle({ type: "initialize", module, index, filesUrl: "/texmf", cached });
+  const send = (id: number, files: Record<string, string>, removed: string[] = [], entry = "main.tex") =>
+    worker.handle({
+      type: "build", id, entry, removed, epochSeconds: 0,
+      files: Object.fromEntries(Object.entries(files).map(([name, value]) => [name, bytes(value)]))
+    });
+  return { worker, messages, log, last, initialize, send };
+}
+
+test("the worker keeps the instance and makes the PDF of a page once", async () => {
+  const { worker, log, last, initialize, send } = workerFixture((files) =>
+    report([...files.get("main.tex")!].map((id) => id)));
+  send(1, { "main.tex": "ab" });
+  initialize();
+  const first: { build: EngineBuild } = await last("built", 1);
+  assert.equal(first.build.cold, true);
+  worker.handle({ type: "draw", id: 2, page: "a", width: 30 });
+  assert.equal((await last("drawn", 2) as { drawing: { text: string } }).drawing.text, "a");
+  send(3, { "main.tex": "ac" });
+  const second: { build: EngineBuild } = await last("built", 3);
+  assert.equal(second.build.cold, false);
+  for (const [id, name] of [[4, "a"], [5, "c"], [6, "b"]] as const) {
+    worker.handle({ type: "draw", id, page: name, width: 30 });
+  }
+  await last("drawn", 4);
+  await last("drawn", 5);
+  assert.match((await last("failed", 6) as { error: string }).error, /not there any more/);
+  worker.handle({ type: "document", id: 7 });
+  assert.equal(text((await last("document", 7) as { data: Uint8Array }).data), "%PDF");
+  assert.deepEqual(log, [
+    `fetch /texmf/files/${digest("a")}.bin`, `fetch /texmf/files/${digest("0")}.bin`,
+    "start", "open main.tex", "pdf a", "pdf c"
+  ]);
+});
+
+test("files are read once, and those of an earlier worker not at all", async () => {
+  const { messages, log, last, initialize, send } = workerFixture((_files, host) => {
+    assert.equal(host.find("tex", "missing.sty"), null);
+    assert.equal(host.find("tfm", "cmr10.tfm")?.path, "/texmf/fonts/tfm/cm/cmr10.tfm");
+    assert.ok(host.find("tfm", "cmr10.tfm"));
+    return report(["a"]);
+  });
+  initialize(new Map([[digest("0"), bytes("format")], [digest("a"), bytes("style")]]));
+  send(1, { "main.tex": "" });
+  await last("built", 1);
+  assert.deepEqual(log, ["start", "open main.tex", `read /texmf/files/${digest("c")}.bin`]);
+  assert.deepEqual(messages.filter(({ type }) => type === "file").map((message) => "digest" in message && message.digest), [digest("c")]);
+});
+
+test("a crash gives a message and the next build a new instance with all files", async () => {
+  const { log, last, initialize, send } = workerFixture((files) => {
+    if (files.get("main.tex") === "deep") throw new TexEngineCrash("nested too deeply");
+    return report([[...files.keys()].sort().join()]);
+  });
+  initialize();
+  send(1, { "main.tex": "deep", "part.tex": "" });
+  assert.match((await last("failed", 1) as { error: string }).error, /nested too deeply/);
+  send(2, { "main.tex": "fine", "other.tex": "" }, ["part.tex"]);
+  const { build }: { build: EngineBuild } = await last("built", 2);
+  assert.equal(build.pages[0].id, "main.tex,other.tex");
+  assert.deepEqual(log.filter((entry) => !entry.startsWith("fetch")), ["start", "open main.tex", "start", "open main.tex"]);
+});
+
+test("a paused build goes on, or ends when it is abandoned", async () => {
+  let parts = 0;
+  const { worker, messages, last, initialize, send } = workerFixture(() =>
+    ++parts < 3 ? report(["a"], { paused: true }) : report(["a", "b"]));
+  initialize();
+  send(1, { "main.tex": "" });
+  await last("built", 1);
+  assert.equal(messages.filter(({ type }) => type === "progress").length, 2);
+  parts = 0;
+  send(2, { "main.tex": "x" });
+  await last("progress", 2);
+  worker.handle({ type: "abandon", id: 2 });
+  // Pages without a PDF file wait for the next build.
+  worker.handle({ type: "draw", id: 3, page: "b", width: 1 });
+  await last("abandoned", 2);
+  assert.equal(messages.some((message) => message.type === "drawn"), false);
+  send(4, { "main.tex": "y" });
+  await last("built", 4);
+  await last("drawn", 3);
+});
+
+test("a document without pages and old TeX files are errors", async () => {
+  const empty = workerFixture(() => report([], {
+    diagnostics: [{ level: "error", file: "main.tex", line: 3, message: "Undefined control sequence" }]
+  }));
+  empty.initialize();
+  empty.send(1, { "main.tex": "" });
+  assert.equal((await empty.last("failed", 1) as { error: string }).error,
+    "The document has no pages: main.tex:3: Undefined control sequence");
+  const old = workerFixture(() => report(["a"]));
+  old.worker.handle({
+    type: "initialize", module, index: { ...index, format_key: "older" }, filesUrl: "/texmf", cached: new Map()
+  });
+  old.send(1, { "main.tex": "" });
+  assert.match((await old.last("failed", 1) as { error: string }).error, /build:tex-files/);
+});
+
+// --- the client ---
+
+class FakeWorker implements EngineWorkerHandle {
+  onmessage: EngineWorkerHandle["onmessage"] = null;
+  onerror: EngineWorkerHandle["onerror"] = null;
+  onmessageerror: EngineWorkerHandle["onmessageerror"] = null;
+  terminated = false;
+  requests: EngineRequest[] = [];
+  answerAbandon = true;
+  postMessage(request: EngineRequest) {
+    this.requests.push(request);
+    if (request.type === "abandon" && this.answerAbandon) this.send({ type: "abandoned", id: request.id });
+  }
+  terminate() { this.terminated = true; }
+  send(message: EngineResponse) { this.onmessage?.({ data: message } as MessageEvent<EngineResponse>); }
+  builds() {
+    return this.requests.filter((request) => request.type === "build");
+  }
+}
+
+function clientFixture(times: Partial<EngineTimes> = {}) {
+  const workers: FakeWorker[] = [];
+  const assets: EngineAssets = { module, index, filesUrl: "/texmf" };
+  const client = new TexEngineClient(() => {
+    const worker = new FakeWorker();
+    workers.push(worker);
+    return worker;
+  }, async () => assets, { timeoutMs: 1000, abandonAfterMs: 5, silenceMs: 20, ...times });
+  return { client, workers };
+}
+
+const built: EngineBuild = { ...report(["a"]), cold: true, engineMs: 1 };
+
+test("only changed files go to the worker", async () => {
+  const { client, workers } = clientFixture();
+  const [main, part] = [bytes("main"), bytes("part")];
+  const first = client.compile({ "main.tex": main, "part.tex": part }, "main.tex");
+  await turn();
+  const [worker] = workers;
+  assert.deepEqual(worker.requests.map(({ type }) => type).sort(), ["build", "initialize"]);
+  worker.send({ type: "built", id: worker.builds()[0].id, build: built });
+  assert.equal((await first).pages.length, 1);
+  assert.equal(main.byteLength, 4);
+  const second = client.compile({ "main.tex": main, "new.tex": part }, "main.tex");
+  await turn();
+  const request = worker.builds()[1];
+  assert.deepEqual([Object.keys(request.files), request.removed], [["new.tex"], ["part.tex"]]);
+  worker.send({ type: "built", id: request.id, build: built });
+  await second;
+  client.dispose();
+  assert.equal(worker.terminated, true);
+  await assert.rejects(client.compile({}, "main.tex"), /disposed/);
+});
+
+test("newer text ends a slow build but not the worker", async () => {
+  const { client, workers } = clientFixture();
+  const slow = client.compile({ "main.tex": bytes("1") }, "main.tex");
+  const middle = client.compile({ "main.tex": bytes("2") }, "main.tex");
+  const newest = client.compile({ "main.tex": bytes("3") }, "main.tex");
+  await assert.rejects(slow, { name: "AbortError" });
+  await assert.rejects(middle, { name: "AbortError" });
+  const [worker] = workers;
+  assert.equal(worker.terminated, false);
+  const requests = worker.builds();
+  assert.deepEqual(requests.map((request) => text(request.files["main.tex"])), ["1", "3"]);
+  worker.send({ type: "built", id: requests[1].id, build: built });
+  await newest;
+  client.dispose();
+});
+
+test("a build that ends soon after newer text is still used", async () => {
+  const { client, workers } = clientFixture({ abandonAfterMs: 500 });
+  const quick = client.compile({ "main.tex": bytes("1") }, "main.tex");
+  client.supersede();
+  await turn();
+  workers[0].send({ type: "built", id: workers[0].builds()[0].id, build: built });
+  assert.equal((await quick).pages.length, 1);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(workers[0].requests.some(({ type }) => type === "abandon"), false);
+  client.dispose();
+});
+
+test("a silent worker is replaced and the next one gets the TeX files", async () => {
+  const { client, workers } = clientFixture();
+  const endless = client.compile({ "main.tex": bytes("loop") }, "main.tex");
+  workers[0].answerAbandon = false;
+  await turn();
+  workers[0].send({ type: "file", digest: digest("a"), data: bytes("style") });
+  client.supersede();
+  await assert.rejects(endless, { name: "AbortError" });
+  assert.equal(workers[0].terminated, true);
+  const next = client.compile({ "main.tex": bytes("fine") }, "main.tex");
+  await turn();
+  const initialize = workers[1].requests.find(({ type }) => type === "initialize");
+  assert.ok(initialize?.type === "initialize");
+  assert.deepEqual([...initialize.cached.keys()], [digest("a")]);
+  const [request] = workers[1].builds();
+  workers[1].send({ type: "built", id: request.id, build: built });
+  await next;
+  client.dispose();
+});
+
+test("a build without an end is stopped after the time limit", async () => {
+  const { client, workers } = clientFixture({ timeoutMs: 10 });
+  const endless = client.compile({ "main.tex": bytes("loop") }, "main.tex");
+  await assert.rejects(endless, /timed out after 10 ms/);
+  assert.equal(workers[0].terminated, true);
+  await assert.rejects(client.draw("a", 10), /compiled first/);
+  client.dispose();
+});
+
+test("missing files of the engine are reported and loaded again later", async () => {
+  let ready = false;
+  const workers: FakeWorker[] = [];
+  const client = new TexEngineClient(() => {
+    workers.push(new FakeWorker());
+    return workers.at(-1)!;
+  }, async () => {
+    if (!ready) throw new Error("The TeX files were not built");
+    return { module, index, filesUrl: "/texmf" };
+  });
+  await assert.rejects(client.compile({}, "main.tex"), /not built/);
+  ready = true;
+  const build = client.compile({}, "main.tex");
+  await turn();
+  workers[1].send({ type: "built", id: workers[1].builds()[0].id, build: built });
+  await build;
+  client.dispose();
+});
