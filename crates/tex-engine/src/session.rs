@@ -9,7 +9,7 @@
 //! A run also ends early: when it reaches a state from which the last complete run
 //! went on in the same way, it takes over the rest. See [`crate::tail`].
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::constants::SPOTLESS;
@@ -21,6 +21,10 @@ use crate::tail;
 
 type Files = Arc<Mutex<BTreeMap<String, Arc<[u8]>>>>;
 
+fn plain_name(name: &str) -> &str {
+    name.strip_prefix("./").unwrap_or(name)
+}
+
 /// Gives the files that the last run wrote precedence over those of the host.
 struct WithWrittenFiles {
     host: Box<dyn Host + Send>,
@@ -29,7 +33,7 @@ struct WithWrittenFiles {
 
 impl Host for WithWrittenFiles {
     fn read(&mut self, name: &str, kind: FileKind) -> Option<HostFile> {
-        let plain = name.strip_prefix("./").unwrap_or(name);
+        let plain = plain_name(name);
         let written = self.written.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(data) = written.get(plain) {
             return Some(HostFile {
@@ -101,6 +105,10 @@ pub struct Session {
     first_line: String,
     options: SessionOptions,
     written: Files,
+    /// The files that the last complete run has written, and those of earlier runs that
+    /// it has not written again.
+    last_written: BTreeSet<String>,
+    leftovers: BTreeSet<String>,
     /// The engine before the first line of the document.
     start: Snapshot,
     /// In the order in which the run reached them.
@@ -142,6 +150,8 @@ impl Session {
             first_line: first_line.to_owned(),
             options,
             written,
+            last_written: BTreeSet::new(),
+            leftovers: BTreeSet::new(),
             start,
             snapshots: Vec::new(),
             complete: 0,
@@ -162,6 +172,8 @@ impl Session {
     /// Gives a file that is not on disk to the document, as if an earlier run had
     /// written it: the `.bbl` file of a bibliography program, for example.
     pub fn provide(&mut self, name: &str, data: Arc<[u8]>) {
+        self.last_written.remove(name);
+        self.leftovers.remove(name);
         let mut written = self.written.lock().unwrap_or_else(PoisonError::into_inner);
         written.insert(name.to_owned(), data);
     }
@@ -169,6 +181,7 @@ impl Session {
     /// Typesets the document again with the present contents of its files.
     /// `on_page` is called after each new page.
     pub fn run(&mut self, on_page: &mut dyn FnMut(&Engine)) -> Outcome {
+        self.drop_leftovers();
         let mut outcome = Outcome::default();
         while outcome.passes.len() < self.options.passes.max(1) {
             let (pass, result) = self.pass(on_page);
@@ -343,15 +356,43 @@ impl Session {
         let mut written = self.written.lock().unwrap_or_else(PoisonError::into_inner);
         let mut changed = false;
         for record in &self.engine.reads {
-            let name = record.name.strip_prefix("./").unwrap_or(&record.name);
-            if let Some(data) = self.engine.outputs.get(name) {
+            if let Some(data) = self.engine.outputs.get(plain_name(&record.name)) {
                 changed |= !record.is_still_valid(Some(data));
             }
         }
         for (name, data) in &self.engine.outputs {
             written.insert(name.clone(), data.clone());
         }
+        drop(written);
+        let names = self.engine.outputs.keys().cloned().collect();
+        let before = std::mem::replace(&mut self.last_written, names);
+        self.leftovers.extend(before);
+        self.leftovers
+            .retain(|name| !self.last_written.contains(name));
         changed
+    }
+
+    /// Some documents write a file only if there is none, for example with the
+    /// `filecontents` environment of LaTeX. A run that comes to this place again must
+    /// not find what an older text has written there.
+    fn drop_leftovers(&mut self) {
+        if self.leftovers.is_empty() {
+            return;
+        }
+        self.last_usable_snapshot();
+        let reads = self.snapshots.last().map_or(&[][..], Snapshot::reads);
+        let seen: BTreeSet<&str> = reads
+            .iter()
+            .map(|record| plain_name(&record.name))
+            .collect();
+        let mut written = self.written.lock().unwrap_or_else(PoisonError::into_inner);
+        self.leftovers.retain(|name| {
+            let stays = seen.contains(name.as_str());
+            if !stays {
+                written.remove(name);
+            }
+            stays
+        });
     }
 }
 
@@ -603,6 +644,36 @@ mod tests {
             let mut clean = super::tests::session(&host);
             clean.run(&mut |_| {});
             assert_same(&session, &clean, "new file");
+        });
+    }
+
+    #[test]
+    fn a_file_that_is_written_only_once_follows_the_text() {
+        with_stack(|| {
+            let host = Shared::default();
+            let text = |first: u32, bars: u32, last: u32| {
+                let once = format!(
+                    "\\openin3=once.tex \\ifeof3 \\immediate\\openout3=once.tex \\immediate\\write3{{\
+                     \\bars {bars} }}\\immediate\\closeout3 \\else \\closein3 \\fi \\input once\n\n"
+                )
+                .replace("{\\bars", "{\\string\\bars");
+                let mut paragraphs = [40; 30];
+                (paragraphs[0], paragraphs[29]) = (first, last);
+                document(&paragraphs).replacen("\\input part ", &once, 1)
+            };
+            host.set("main.tex", &text(40, 50, 40));
+            let mut session = session(&host);
+            assert!(session.run(&mut |_| {}).settled);
+            for (first, bars, last) in [(40, 70, 40), (40, 70, 41), (42, 70, 41)] {
+                host.set("main.tex", &text(first, bars, last));
+                let outcome = session.run(&mut |_| {});
+                assert!(outcome.settled);
+                // An edit after the file does not write it again.
+                assert_eq!(outcome.passes.len() == 1, (first, last) == (40, 41));
+                let mut clean = super::tests::session(&host);
+                clean.run(&mut |_| {});
+                assert_same(&session, &clean, &format!("{first} {bars} {last}"));
+            }
         });
     }
 
