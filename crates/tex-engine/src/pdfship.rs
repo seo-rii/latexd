@@ -9,7 +9,7 @@ use crate::constants::*;
 use crate::extcodes::*;
 use crate::host::FileKind;
 use crate::pdf::fontmap::FontMap;
-use crate::pdf::output::{Document, EngineFont, OutputParams, write_pdf};
+use crate::pdf::output::{Document, EngineFont, OutputParams, write_pdf, write_single_pages};
 use crate::pdf::page::{
     Bytes, DestKind, LiteralMode, Page, PageOp, PageRect, PlacedAnnotation, PlacedDest,
 };
@@ -592,33 +592,7 @@ impl Engine {
 
     /// Writes the PDF file with all pages so far and returns its length.
     pub fn write_pdf_file(&mut self) -> usize {
-        let fonts: Vec<EngineFont> = (0..=self.font_ptr)
-            .map(|f| {
-                let font = self.fnt(f);
-                let (area, name, size) = (font.area, font.name, font.size);
-                EngineFont {
-                    tfm: format!("{}{}", self.str_text(area), self.str_text(name)),
-                    size,
-                    expand: 0,
-                }
-            })
-            .collect();
-        let byte = |value: i32, or: u8| u8::try_from(value).unwrap_or(or);
-        let pages_attr = self.token_register_bytes(PDF_PAGES_ATTR_LOC);
-        let params = OutputParams {
-            compress_level: self.int_par(PDF_COMPRESS_LEVEL_CODE).clamp(0, 9) as u32,
-            object_streams: self.int_par(PDF_OBJCOMPRESSLEVEL_CODE) > 0,
-            version: (
-                byte(self.int_par(PDF_MAJOR_VERSION_CODE), 1).max(1),
-                byte(self.int_par(PDF_MINOR_VERSION_CODE), 4),
-            ),
-            decimal_digits: self.int_par(PDF_DECIMAL_DIGITS_CODE).clamp(0, 4) as usize,
-            to_unicode: self.int_par(PDF_GEN_TOUNICODE_CODE) > 0,
-            pages_attr: pages_attr.map(|bytes| bytes.to_vec()).unwrap_or_default(),
-            omit_info: self.int_par(PDF_OMIT_INFO_DICT_CODE) > 0,
-            creation_date: (self.int_par(PDF_INFO_OMIT_DATE_CODE) <= 0)
-                .then(|| pdf_date(self.config.epoch_seconds)),
-        };
+        let (fonts, params) = (self.output_fonts(), self.output_params());
         let map = self.font_map();
         // Forms and images that only `\immediate` or `\pdfrefobj` asked for are in
         // `referenced`, so the state is complete here.
@@ -637,6 +611,55 @@ impl Engine {
         let name = self.str_text(self.output_file_name);
         self.outputs.insert(name, output.data.into());
         length
+    }
+
+    /// PDF files with one page each, for the pages with these indices. Links to
+    /// other pages point to `whole_file`.
+    pub fn single_page_files(&mut self, indices: &[usize], whole_file: &str) -> Vec<Vec<u8>> {
+        let (fonts, params) = (self.output_fonts(), self.output_params());
+        let map = self.font_map();
+        let mut host = self.host.0.take();
+        let document = Document {
+            state: &self.pdf,
+            fonts: &fonts,
+            params,
+        };
+        let files = write_single_pages(&document, indices, whole_file, map, host.as_deref_mut());
+        self.host.0 = host;
+        files
+    }
+
+    fn output_fonts(&self) -> Vec<EngineFont> {
+        (0..=self.font_ptr)
+            .map(|f| {
+                let font = self.fnt(f);
+                let (area, name, size) = (font.area, font.name, font.size);
+                EngineFont {
+                    tfm: format!("{}{}", self.str_text(area), self.str_text(name)),
+                    size,
+                    expand: 0,
+                }
+            })
+            .collect()
+    }
+
+    fn output_params(&mut self) -> OutputParams {
+        let byte = |value: i32, or: u8| u8::try_from(value).unwrap_or(or);
+        let pages_attr = self.token_register_bytes(PDF_PAGES_ATTR_LOC);
+        OutputParams {
+            compress_level: self.int_par(PDF_COMPRESS_LEVEL_CODE).clamp(0, 9) as u32,
+            object_streams: self.int_par(PDF_OBJCOMPRESSLEVEL_CODE) > 0,
+            version: (
+                byte(self.int_par(PDF_MAJOR_VERSION_CODE), 1).max(1),
+                byte(self.int_par(PDF_MINOR_VERSION_CODE), 4),
+            ),
+            decimal_digits: self.int_par(PDF_DECIMAL_DIGITS_CODE).clamp(0, 4) as usize,
+            to_unicode: self.int_par(PDF_GEN_TOUNICODE_CODE) > 0,
+            pages_attr: pages_attr.map(|bytes| bytes.to_vec()).unwrap_or_default(),
+            omit_info: self.int_par(PDF_OMIT_INFO_DICT_CODE) > 0,
+            creation_date: (self.int_par(PDF_INFO_OMIT_DATE_CODE) <= 0)
+                .then(|| pdf_date(self.config.epoch_seconds)),
+        }
     }
 
     /// The default map file with the changes of `\pdfmapfile` and `\pdfmapline`.

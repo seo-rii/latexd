@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use super::fontmap::FontMap;
 use super::fonts::{Drawn, FontProgram, FontSet, Glyph};
-use super::page::{DestId, DestKind, LiteralMode, Page, PageOp, PageRect};
+use super::page::{DestId, DestKind, LiteralMode, Page, PageOp, PageRect, PlacedDest};
 use super::type1::subset_tag;
 use super::writer::{PdfWriter, number};
 use crate::host::Host;
@@ -72,6 +72,19 @@ struct Output<'a> {
     queue: Vec<i32>,
     copies: HashMap<usize, super::image::CopiedObjects>,
     warnings: Vec<String>,
+    places: Places,
+}
+
+/// Where actions can go.
+#[derive(Default)]
+struct Places {
+    /// Object of each page, by page number - 1. `None`: not in this file.
+    pages: Vec<Option<usize>>,
+    /// Objects of the destinations in this file.
+    dests: BTreeMap<DestId, usize>,
+    /// For a file with one page: the whole document and the pages and views of the
+    /// destinations that are only there.
+    whole: Option<(String, BTreeMap<DestId, (usize, String)>)>,
 }
 
 /// Resources of one content stream.
@@ -99,8 +112,85 @@ pub fn write_pdf<'a>(
         queue: Vec::new(),
         copies: HashMap::new(),
         warnings: Vec::new(),
+        places: Places::default(),
     };
     output.run()
+}
+
+/// Writes PDF files with one page each, for the pages with the given indices.
+/// Links to other pages go to `whole_file`, which should be the complete document.
+pub fn write_single_pages<'a>(
+    document: &'a Document<'a>,
+    indices: &[usize],
+    whole_file: &str,
+    map: FontMap,
+    host: Option<&'a mut (dyn Host + Send + 'static)>,
+) -> Vec<Vec<u8>> {
+    let mut elsewhere = BTreeMap::new();
+    for (index, page) in document.state.pages.iter().enumerate() {
+        for dest in &page.dests {
+            elsewhere
+                .entry(dest.id.clone())
+                .or_insert_with(|| (index, view(dest, page.height)));
+        }
+    }
+    let mut set = FontSet::new(host, map);
+    let mut files = Vec::new();
+    for &index in indices {
+        let params = &document.params;
+        let mut writer =
+            PdfWriter::new(params.compress_level, params.object_streams, params.version);
+        writer.reserve_through(document.state.objects.len());
+        let output = Output {
+            document,
+            writer,
+            set,
+            uses: Vec::new(),
+            use_index: HashMap::new(),
+            form_done: BTreeSet::new(),
+            queue: Vec::new(),
+            copies: HashMap::new(),
+            warnings: Vec::new(),
+            places: Places {
+                whole: Some((whole_file.to_owned(), elsewhere.clone())),
+                ..Places::default()
+            },
+        };
+        let (file, fonts) = output.run_one(index);
+        set = fonts;
+        files.push(file);
+    }
+    files
+}
+
+/// The view of a destination, without the page.
+fn view(dest: &PlacedDest, page_height: i32) -> String {
+    let left = number(bp(dest.rect.left), 3);
+    let top = number(bp(page_height - dest.rect.top), 3);
+    match dest.kind {
+        DestKind::Xyz { zoom } => {
+            let zoom = zoom.map_or("null".into(), |zoom| number(f64::from(zoom) / 1000.0, 3));
+            format!("/XYZ {left} {top} {zoom}")
+        }
+        DestKind::Fit => "/Fit".into(),
+        DestKind::FitB => "/FitB".into(),
+        DestKind::FitH => format!("/FitH {top}"),
+        DestKind::FitBh => format!("/FitBH {top}"),
+        DestKind::FitV => format!("/FitV {left}"),
+        DestKind::FitBv => format!("/FitBV {left}"),
+        DestKind::FitR => format!("/FitR {}", rectangle(dest.rect, page_height)),
+    }
+}
+
+fn rectangle(rect: PageRect, height: i32) -> String {
+    [
+        rect.left,
+        height - rect.bottom,
+        rect.right,
+        height - rect.top,
+    ]
+    .map(|value| number(bp(value), 3))
+    .join(" ")
 }
 
 fn text(bytes: &[u8]) -> String {
@@ -323,7 +413,7 @@ impl Content {
     }
 }
 
-impl Output<'_> {
+impl<'a> Output<'a> {
     fn run(mut self) -> PdfOutput {
         let state = self.document.state;
         let pages: Vec<Arc<Page>> = state.pages.iter().cloned().collect();
@@ -335,9 +425,12 @@ impl Output<'_> {
             .collect();
         let tree = self.writer.reserve();
 
-        let dests = self.write_dests(&pages, &page_objects);
+        self.places.pages = page_objects.iter().copied().map(Some).collect();
         for (page, &object) in pages.iter().zip(&page_objects) {
-            self.write_page(page, object, tree, &page_objects, &dests);
+            self.write_dests(page, object);
+        }
+        for (page, &object) in pages.iter().zip(&page_objects) {
+            self.write_page(page, object, tree);
         }
         let mut wanted: Vec<i32> = state.referenced.iter().copied().collect();
         wanted.extend(pages.iter().flat_map(|page| page.objects.iter().copied()));
@@ -369,7 +462,7 @@ impl Output<'_> {
                 kids.join(" ")
             )),
         );
-        let trailer = self.write_catalog(tree, &page_objects, &dests);
+        let trailer = self.write_catalog(tree);
         for tfm in &self.set.missing {
             self.warnings
                 .push(format!("(font): Font {tfm} has no font program"));
@@ -380,6 +473,44 @@ impl Output<'_> {
             data: self.writer.finish(&trailer),
             warnings: self.warnings,
         }
+    }
+
+    /// Writes the page `index` alone and gives the fonts back.
+    fn run_one(mut self, index: usize) -> (Vec<u8>, FontSet<'a>) {
+        let state = self.document.state;
+        let Some(page) = state.pages.get(index).cloned() else {
+            return (Vec::new(), self.set);
+        };
+        let number = index as i32 + 1;
+        let object = match state.page_objects.get(&number) {
+            Some(&object) => object as usize,
+            None => self.writer.reserve(),
+        };
+        let tree = self.writer.reserve();
+        self.places.pages = vec![None; index];
+        self.places.pages.push(Some(object));
+        self.write_dests(&page, object);
+        self.write_page(&page, object, tree);
+        self.queue.extend(page.objects.iter().copied());
+        while let Some(object) = self.queue.pop() {
+            self.write_object(object);
+        }
+        self.write_fonts();
+        let pages_attr = text(&self.document.params.pages_attr);
+        self.writer.set(
+            tree,
+            bytes_of(&format!(
+                "<<\n/Type /Pages\n{pages_attr}\n/Count 1\n/Kids [{object} 0 R]\n>>"
+            )),
+        );
+        let mut catalog = format!("<<\n/Type /Catalog\n/Pages {tree} 0 R\n");
+        if let Some(names) = self.write_names() {
+            let _ = writeln!(catalog, "/Names {names} 0 R");
+        }
+        catalog.push_str(">>");
+        let catalog = self.writer.add(catalog);
+        let trailer = format!("/Root {catalog} 0 R");
+        (self.writer.finish(&trailer), self.set)
     }
 
     /// The number of the font dictionary for a real font.
@@ -587,14 +718,7 @@ impl Output<'_> {
         object
     }
 
-    fn write_page(
-        &mut self,
-        page: &Page,
-        object: usize,
-        tree: usize,
-        page_objects: &[usize],
-        dests: &BTreeMap<DestId, usize>,
-    ) {
+    fn write_page(&mut self, page: &Page, object: usize, tree: usize) {
         let mut used = Used::default();
         let data = self.content(page, &mut used);
         let contents = self.writer.add_stream("", data);
@@ -628,15 +752,12 @@ impl Output<'_> {
                         let attr = attr.as_deref().map(text).unwrap_or_default();
                         match &**action {
                             Action::User(data) => format!("{attr}\n{}", text(data)),
-                            other => format!(
-                                "/Subtype /Link\n{attr}\n/A {}",
-                                self.action(other, page_objects, dests)
-                            ),
+                            other => format!("/Subtype /Link\n{attr}\n/A {}", self.action(other)),
                         }
                     }
                     _ => continue,
                 };
-                let rect = Self::rectangle(annotation.rect, page.height);
+                let rect = rectangle(annotation.rect, page.height);
                 self.writer.set(
                     annotation.object as usize,
                     bytes_of(&format!("<<\n/Type /Annot\n{body}\n/Rect [{rect}]\n>>")),
@@ -649,23 +770,7 @@ impl Output<'_> {
         self.writer.set(object, bytes_of(&dictionary));
     }
 
-    fn rectangle(rect: PageRect, height: i32) -> String {
-        [
-            rect.left,
-            height - rect.bottom,
-            rect.right,
-            height - rect.top,
-        ]
-        .map(|value| number(bp(value), 3))
-        .join(" ")
-    }
-
-    fn action(
-        &mut self,
-        action: &Action,
-        page_objects: &[usize],
-        dests: &BTreeMap<DestId, usize>,
-    ) -> String {
+    fn action(&mut self, action: &Action) -> String {
         let window = |new_window: &Option<bool>| match new_window {
             Some(new) => format!(" /NewWindow {new}"),
             None => String::new(),
@@ -690,36 +795,13 @@ impl Output<'_> {
             }
             Action::Goto {
                 file: None, target, ..
-            } => {
-                let dest = match target {
-                    Target::Dest(id) => {
-                        if !dests.contains_key(id) {
-                            self.warnings.push(match id {
-                                DestId::Name(name) => format!(
-                                    "(dest): name{{{}}} has been referenced but does not exist, replaced by a fixed one",
-                                    text(name)
-                                ),
-                                DestId::Number(id) => {
-                                    format!("(dest): num{id} has been referenced but does not exist, replaced by a fixed one")
-                                }
-                            });
-                        }
-                        match (id, dests.get(id)) {
-                            (DestId::Name(name), Some(_)) => string(name),
-                            (DestId::Number(_), Some(object)) => format!("{object} 0 R"),
-                            (_, None) => match page_objects.first() {
-                                Some(page) => format!("[{page} 0 R /Fit]"),
-                                None => "null".into(),
-                            },
-                        }
-                    }
-                    Target::Page(page, view) => match page_objects.get((*page - 1) as usize) {
-                        Some(object) => format!("[{object} 0 R {}]", text(view)),
-                        None => "null".into(),
-                    },
-                };
-                format!("<< /S /GoTo /D {dest} >>")
-            }
+            } => match self.place(target) {
+                Ok(dest) => format!("<< /S /GoTo /D {dest} >>"),
+                Err(dest) => {
+                    let file = self.places.whole.as_ref().map_or("", |whole| &whole.0);
+                    format!("<< /S /GoToR /F ({file}) /D {dest} >>")
+                }
+            },
             Action::Thread { file, id } => {
                 let thread = match id {
                     DestId::Name(name) => string(name),
@@ -733,45 +815,58 @@ impl Output<'_> {
         }
     }
 
-    /// Writes all destinations; the first one with a name wins.
-    fn write_dests(
-        &mut self,
-        pages: &[Arc<Page>],
-        page_objects: &[usize],
-    ) -> BTreeMap<DestId, usize> {
-        let mut dests = BTreeMap::new();
-        for (page, &object) in pages.iter().zip(page_objects) {
-            for dest in &page.dests {
-                if dests.contains_key(&dest.id) {
-                    continue;
+    /// A destination in this file, or `Err` with one in the whole document.
+    fn place(&mut self, target: &Target) -> Result<String, String> {
+        match target {
+            Target::Dest(id) => {
+                if let Some(object) = self.places.dests.get(id) {
+                    return Ok(match id {
+                        DestId::Name(name) => string(name),
+                        DestId::Number(_) => format!("{object} 0 R"),
+                    });
                 }
-                let left = number(bp(dest.rect.left), 3);
-                let top = number(bp(page.height - dest.rect.top), 3);
-                let view = match dest.kind {
-                    DestKind::Xyz { zoom } => {
-                        let zoom =
-                            zoom.map_or("null".into(), |zoom| number(f64::from(zoom) / 1000.0, 3));
-                        format!("/XYZ {left} {top} {zoom}")
-                    }
-                    DestKind::Fit => "/Fit".into(),
-                    DestKind::FitB => "/FitB".into(),
-                    DestKind::FitH => format!("/FitH {top}"),
-                    DestKind::FitBh => format!("/FitBH {top}"),
-                    DestKind::FitV => format!("/FitV {left}"),
-                    DestKind::FitBv => format!("/FitBV {left}"),
-                    DestKind::FitR => {
-                        format!("/FitR {}", Self::rectangle(dest.rect, page.height))
-                    }
+                if let Some((_, dests)) = &self.places.whole
+                    && let Some((page, view)) = dests.get(id)
+                {
+                    return Err(format!("[{page} {view}]"));
+                }
+                let name = match id {
+                    DestId::Name(name) => format!("name{{{}}}", text(name)),
+                    DestId::Number(id) => format!("num{id}"),
                 };
-                let array = format!("[{object} 0 R {view}]");
-                let number = self.writer.add(match &dest.id {
-                    DestId::Name(_) => format!("<< /D {array} >>"),
-                    DestId::Number(_) => array,
-                });
-                dests.insert(dest.id.clone(), number);
+                self.warnings.push(format!(
+                    "(dest): {name} has been referenced but does not exist, \
+                     replaced by a fixed one"
+                ));
+                match self.places.pages.iter().flatten().next() {
+                    Some(page) => Ok(format!("[{page} 0 R /Fit]")),
+                    None => Ok("null".into()),
+                }
+            }
+            Target::Page(page, view) => {
+                let index = (*page - 1).max(0) as usize;
+                match self.places.pages.get(index) {
+                    Some(Some(object)) => Ok(format!("[{object} 0 R {}]", text(view))),
+                    _ if self.places.whole.is_some() => Err(format!("[{index} {}]", text(view))),
+                    _ => Ok("null".into()),
+                }
             }
         }
-        dests
+    }
+
+    /// Writes the destinations of a page; the first one with a name wins.
+    fn write_dests(&mut self, page: &Page, object: usize) {
+        for dest in &page.dests {
+            if self.places.dests.contains_key(&dest.id) {
+                continue;
+            }
+            let array = format!("[{object} 0 R {}]", view(dest, page.height));
+            let number = self.writer.add(match &dest.id {
+                DestId::Name(_) => format!("<< /D {array} >>"),
+                DestId::Number(_) => array,
+            });
+            self.places.dests.insert(dest.id.clone(), number);
+        }
     }
 
     fn write_object(&mut self, number: i32) {
@@ -1002,11 +1097,7 @@ impl Output<'_> {
         (self.writer.add(bytes_of(&dictionary)), name)
     }
 
-    fn write_outlines(
-        &mut self,
-        page_objects: &[usize],
-        dests: &BTreeMap<DestId, usize>,
-    ) -> Option<usize> {
+    fn write_outlines(&mut self) -> Option<usize> {
         let state = self.document.state;
         let entries: Vec<_> = state
             .outlines
@@ -1054,7 +1145,7 @@ impl Output<'_> {
                 .position(|&other| other == index)
                 .unwrap_or(0);
             let parent = entries.get(parents[index]).map_or(root, |entry| entry.0);
-            let action = self.action(&outline.action, page_objects, dests);
+            let action = self.action(&outline.action);
             let mut body = format!(
                 "<<\n/Title {}\n/A {action}\n/Parent {parent} 0 R\n",
                 string(&outline.title)
@@ -1092,8 +1183,10 @@ impl Output<'_> {
         Some(root)
     }
 
-    fn write_names(&mut self, dests: &BTreeMap<DestId, usize>) -> Option<usize> {
-        let names: Vec<(&[u8], usize)> = dests
+    fn write_names(&mut self) -> Option<usize> {
+        let names: Vec<(&[u8], usize)> = self
+            .places
+            .dests
             .iter()
             .filter_map(|(id, &object)| match id {
                 DestId::Name(name) => Some((&**name, object)),
@@ -1129,22 +1222,17 @@ impl Output<'_> {
     }
 
     /// Writes catalog and information dictionary; returns the trailer entries.
-    fn write_catalog(
-        &mut self,
-        tree: usize,
-        page_objects: &[usize],
-        dests: &BTreeMap<DestId, usize>,
-    ) -> String {
+    fn write_catalog(&mut self, tree: usize) -> String {
         let state = self.document.state;
         let mut catalog = format!("<<\n/Type /Catalog\n/Pages {tree} 0 R\n");
-        if let Some(outlines) = self.write_outlines(page_objects, dests) {
+        if let Some(outlines) = self.write_outlines() {
             let _ = writeln!(catalog, "/Outlines {outlines} 0 R");
         }
-        if let Some(names) = self.write_names(dests) {
+        if let Some(names) = self.write_names() {
             let _ = writeln!(catalog, "/Names {names} 0 R");
         }
         if let Some(action) = &state.open_action {
-            let action = self.action(action, page_objects, dests);
+            let action = self.action(action);
             let _ = writeln!(catalog, "/OpenAction {action}");
         }
         catalog.push_str(&text(&state.catalog));
@@ -1172,7 +1260,7 @@ impl Output<'_> {
         }
         let id = match &state.trailer_id {
             Some(id) => md5(id),
-            None => md5(format!("{:?}{}", state.info, page_objects.len()).as_bytes()),
+            None => md5(format!("{:?}{}", state.info, self.places.pages.len()).as_bytes()),
         };
         let id = hex(&id);
         let _ = write!(trailer, "\n/ID [<{id}> <{id}>]\n{}", text(&state.trailer));
@@ -1259,7 +1347,7 @@ fn to_unicode_cmap(font: &FontUse, listed: &BTreeMap<String, String>) -> String 
 mod tests {
     use super::*;
     use crate::host::{FileKind, HostFile};
-    use crate::pdf::page::{PlacedAnnotation, PlacedDest};
+    use crate::pdf::page::PlacedAnnotation;
 
     struct Files;
 
@@ -1395,6 +1483,83 @@ mod tests {
             .unwrap();
         assert_eq!(link.get(b"Subtype").unwrap().as_name().unwrap(), b"Link");
         assert!(file.extract_text(&[1]).unwrap().contains("AV"));
+    }
+
+    #[test]
+    fn single_pages_point_to_the_whole_document() {
+        let mut state = PdfState::default();
+        let name = DestId::Name(Arc::from(*b"second"));
+        let link = state.new_object(Object::Reserved);
+        let spec = state.specs.push(Spec::Link {
+            object: link,
+            attr: None,
+            action: Arc::new(Action::Goto {
+                file: None,
+                target: Target::Dest(name.clone()),
+                new_window: None,
+            }),
+        });
+        for index in 0..2 {
+            let mut page = Page {
+                width: 200 << 16,
+                height: 100 << 16,
+                ..Page::default()
+            };
+            page.push_char(1, b'A' + index, 10 << 16, 50 << 16, 0);
+            if index == 0 {
+                page.annotations.push(PlacedAnnotation {
+                    object: link,
+                    rect: PageRect::default(),
+                    spec,
+                });
+            } else {
+                page.dests.push(PlacedDest {
+                    id: name.clone(),
+                    kind: DestKind::Fit,
+                    rect: PageRect::default(),
+                });
+            }
+            state.pages.push(Arc::new(page));
+        }
+        let fonts = [
+            EngineFont::default(),
+            EngineFont {
+                tfm: "cmr10".into(),
+                size: 10 << 16,
+                expand: 0,
+            },
+        ];
+        let document = Document {
+            state: &state,
+            fonts: &fonts,
+            params: OutputParams {
+                compress_level: 0,
+                object_streams: false,
+                version: (1, 5),
+                decimal_digits: 3,
+                to_unicode: false,
+                pages_attr: Vec::new(),
+                omit_info: false,
+                creation_date: None,
+            },
+        };
+        let mut host = Files;
+        let map = FontMap::new(b"cmr10 CMR10 <cmr10.pfb");
+        let files = write_single_pages(&document, &[0, 1], "paper.pdf", map, Some(&mut host));
+        assert_eq!(files.len(), 2);
+        for (index, data) in files.iter().enumerate() {
+            let file = lopdf::Document::load_mem(data).unwrap();
+            assert_eq!(file.get_pages().len(), 1);
+            let text = file.extract_text(&[1]).unwrap();
+            assert_eq!(text.trim(), ["A", "B"][index]);
+        }
+        let first = lopdf::Document::load_mem(&files[0]).unwrap();
+        let link = first.get_object((link as u32, 0)).unwrap();
+        let action = link.as_dict().unwrap().get(b"A").unwrap();
+        let action = action.as_dict().unwrap();
+        assert_eq!(action.get(b"S").unwrap().as_name().unwrap(), b"GoToR");
+        let dest = action.get(b"D").unwrap().as_array().unwrap();
+        assert_eq!(dest[0].as_i64().unwrap(), 1);
     }
 
     #[test]
