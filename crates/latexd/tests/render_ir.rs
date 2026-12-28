@@ -395,6 +395,111 @@ fn compact_display_list_pdf_text_is_extractable_when_pdftotext_is_available() {
     assert!(!extracted_text.contains("key"), "{extracted_text}");
 }
 
+/// Rasterizes the first page to 8-bit gray at 144 dpi, one row per item.
+fn rasterize_first_page(renderer: &str, pdf: &[u8]) -> Option<Vec<Vec<u8>>> {
+    let program = which::which(renderer).ok()?;
+    let tempdir = tempfile::tempdir().expect("tempdir");
+    let pdf_path = tempdir.path().join("page.pdf");
+    let image_path = tempdir.path().join("page.pgm");
+    fs::write(&pdf_path, pdf).expect("write PDF");
+    let output = match renderer {
+        "pdftoppm" => Command::new(program)
+            .args(["-r", "144", "-gray", "-singlefile"])
+            .arg(&pdf_path)
+            .arg(image_path.with_extension(""))
+            .output(),
+        "gs" => Command::new(program)
+            .args(["-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pgmraw"])
+            .args(["-r144", "-dGraphicsAlphaBits=4", "-dTextAlphaBits=4"])
+            .arg(format!("-sOutputFile={}", image_path.display()))
+            .arg(&pdf_path)
+            .output(),
+        other => panic!("unknown renderer {other}"),
+    }
+    .expect("run PDF renderer");
+    assert!(output.status.success(), "{renderer} failed: {output:?}");
+    // P5, width, height and 255, separated by white space; Ghostscript adds a
+    // comment line.
+    let image = fs::read(&image_path).expect("read page raster");
+    let mut header = Vec::new();
+    let mut start = 0;
+    while header.len() < 4 {
+        let end = start
+            + image[start..]
+                .iter()
+                .position(|byte| byte.is_ascii_whitespace())
+                .expect("raster header");
+        if image[start] == b'#' {
+            start += image[start..]
+                .iter()
+                .position(|byte| *byte == b'\n')
+                .expect("raster comment")
+                + 1;
+            continue;
+        }
+        header.push(String::from_utf8_lossy(&image[start..end]).into_owned());
+        start = end + 1;
+    }
+    assert_eq!((header[0].as_str(), header[3].as_str()), ("P5", "255"));
+    let width = header[1].parse::<usize>().expect("raster width");
+    Some(image[start..].chunks(width).map(<[u8]>::to_vec).collect())
+}
+
+#[test]
+fn computer_modern_words_have_no_ink_between_them() {
+    let capture_paragraph = |text: &str| {
+        let source =
+            format!(r"\documentclass{{article}}\begin{{document}}\noindent {text}\end{{document}}");
+        capture_internal_render_ir("main.tex", &source, &SemanticAux::default())
+    };
+    let capture = capture_paragraph("m m m m m");
+    let runs = capture.page_display_lists[0]
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            DrawOp::TextRun(run) if !run.text.trim().is_empty() => Some(run),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert!(runs.iter().all(|run| run.resolved_font.is_some()));
+    let baseline = runs[0].origin.y;
+
+    for renderer in ["pdftoppm", "gs"] {
+        let Some(rows) = rasterize_first_page(renderer, &capture.display_list_pdf) else {
+            continue;
+        };
+        // Two pixels per point: the line from its ascender to its descender.
+        let line = &rows[((baseline - 9.0) * 2.0) as usize..((baseline + 3.0) * 2.0) as usize];
+        let ink = (0..line[0].len())
+            .map(|x| line.iter().any(|row| row[x] < 200))
+            .collect::<Vec<_>>();
+        let words = ink
+            .chunk_by(|left, right| left == right)
+            .filter(|columns| columns[0])
+            .count();
+        assert_eq!(words, 5, "{renderer} draws something between the words");
+    }
+
+    let Ok(pdftotext) = which::which("pdftotext") else {
+        return;
+    };
+    let tempdir = tempfile::tempdir().expect("tempdir");
+    let pdf_path = tempdir.path().join("page.pdf");
+    let capture = capture_paragraph("of learning a large model");
+    fs::write(&pdf_path, &capture.display_list_pdf).expect("write PDF");
+    let output = Command::new(pdftotext)
+        .arg(&pdf_path)
+        .arg("-")
+        .output()
+        .expect("run pdftotext");
+    assert!(output.status.success(), "pdftotext failed: {output:?}");
+    let extracted = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        extracted.starts_with("of learning a large model\n"),
+        "{extracted}"
+    );
+}
+
 #[test]
 fn compact_title_ir_preserves_emit_and_metadata_provenance() {
     let capture = capture_internal_render_ir("main.tex", COMPACT_SOURCE, &SemanticAux::default());
@@ -5348,7 +5453,7 @@ fn project_root_render_ir_capture_embeds_png_assets_in_debug_pdf() {
     assert!(pdf_text.contains("/Subtype /Image"));
     assert!(pdf_text.contains("/Im1 Do"));
     assert!(!pdf_text.contains("[image: figures/plot.png]"));
-    assert!(pdf_text.contains("(Plot caption.) Tj"));
+    assert!(pdf_text.contains("[(Plot) -333.334 (caption.)] TJ"));
 
     let output_dir = root.join("render-artifacts");
     let paths = capture
@@ -26679,7 +26784,7 @@ fn table_float_caption_and_tabular_body_build_table_ir() {
     assert!(display_list_text.contains("Alpha | Beta"));
     assert!(display_list_text.contains("Gamma | Delta"));
     let pdf_text = String::from_utf8_lossy(&capture.display_list_pdf);
-    assert!(pdf_text.contains("(Data table.) Tj"));
+    assert!(pdf_text.contains("[(Data) -333.334 (table.)] TJ"));
     assert!(pdf_text.contains("(Alpha | Beta) Tj"));
     assert!(pdf_text.contains("(Gamma | Delta) Tj"));
 }

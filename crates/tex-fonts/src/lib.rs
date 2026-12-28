@@ -103,6 +103,15 @@ impl TexFontFace {
         FontFaceId::new(self.stem())
     }
 
+    /// Whether code 32 is an empty glyph. The Computer Modern faces have a
+    /// visible one there, or none.
+    pub fn has_space_glyph(self) -> bool {
+        matches!(
+            self,
+            Self::TimesRoman | Self::TimesBold | Self::TimesItalic | Self::TimesBoldItalic
+        )
+    }
+
     fn has_bundled_outline(self) -> bool {
         BUNDLED_TEX_FONT_FACES.contains(&self)
     }
@@ -282,6 +291,11 @@ impl TfmMetrics {
             }
             instruction_index += instruction[0] as usize + 1;
         }
+    }
+
+    /// The interword space of the font.
+    pub fn space_em(&self) -> f32 {
+        self.space_em
     }
 
     pub fn pdf_widths(&self) -> Vec<f32> {

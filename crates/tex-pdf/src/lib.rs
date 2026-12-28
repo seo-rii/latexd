@@ -441,6 +441,10 @@ fn render_display_list_pdf_with_font_mode(
         }
     }
 
+    // F1 also sets the serif text inside vector images.
+    let base_tex_font = prefer_tex_fonts
+        .then(|| resolve_font(TexFontFace::Roman10))
+        .flatten();
     let mut imported_pdf_forms = BTreeMap::<String, (usize, f32, f32)>::new();
     for (index, page) in pages.iter().enumerate() {
         let content_id = content_object_id(index);
@@ -568,7 +572,9 @@ fn render_display_list_pdf_with_font_mode(
                         page.height_pt - run.origin.y
                     ));
                     if let Some(face) = resolved_tex_face {
-                        stream.push_str(&tex_font_text_operator(face, &run.text));
+                        if let Some(operator) = tex_font_text_operator(face, &run.text) {
+                            stream.push_str(&operator);
+                        }
                     } else {
                         stream.push('(');
                         if matches!(
@@ -597,6 +603,7 @@ fn render_display_list_pdf_with_font_mode(
                     if placeholder_status == ImagePlaceholderStatus::Draft {
                         push_image_placeholder(
                             &mut stream,
+                            base_tex_font,
                             page.height_pt,
                             image,
                             placeholder_status,
@@ -1584,11 +1591,18 @@ fn render_display_list_pdf_with_font_mode(
                                                         stream.push_str(&format!("{word_spacing} Tw "));
                                                     }
                                                     stream.push_str(&format!(
-                                                        "{} {} {} {} {} {} Tm (",
+                                                        "{} {} {} {} {} {} Tm ",
                                                         matrix_a, matrix_b, matrix_c, matrix_d, x, y
                                                     ));
-                                                    stream.push_str(&escape_pdf_visible_text(&svg_text.text));
-                                                    stream.push_str(") Tj ");
+                                                    if let Some(operator) = vector_text_operator(
+                                                        base_tex_font
+                                                            .filter(|_| font_resource == "F1"),
+                                                        &svg_text.text,
+                                                        (letter_spacing + word_spacing) / font_size,
+                                                    ) {
+                                                        stream.push_str(&operator);
+                                                        stream.push(' ');
+                                                    }
                                                     if text_render_mode.is_some() {
                                                         stream.push_str("0 Tr ");
                                                     }
@@ -1916,6 +1930,7 @@ fn render_display_list_pdf_with_font_mode(
                         } else {
                             push_image_placeholder(
                                 &mut stream,
+                                base_tex_font,
                                 page.height_pt,
                                 image,
                                 ImagePlaceholderStatus::from_decode_failure(image),
@@ -1924,6 +1939,7 @@ fn render_display_list_pdf_with_font_mode(
                     } else {
                         push_image_placeholder(
                             &mut stream,
+                            base_tex_font,
                             page.height_pt,
                             image,
                             ImagePlaceholderStatus::from_image(image),
@@ -2289,6 +2305,7 @@ fn image_placeholder_text(image: &PositionedImage, status: ImagePlaceholderStatu
 
 fn push_image_placeholder(
     stream: &mut String,
+    base_tex_font: Option<&ResolvedTexFont>,
     page_height_pt: f32,
     image: &PositionedImage,
     status: ImagePlaceholderStatus,
@@ -2305,7 +2322,10 @@ fn push_image_placeholder(
         image.rect.width,
         image.rect.height
     ));
-    stream.push_str("BT /F1 8 Tf ");
+    // CMR10 has no space glyph and no underscore, so F1 is not for file names
+    // when it is that font.
+    let font_resource = if base_tex_font.is_some() { "F5" } else { "F1" };
+    stream.push_str(&format!("BT /{font_resource} 8 Tf "));
     stream.push_str(&format!(
         "1 0 0 1 {} {} Tm ",
         image.rect.x + 4.0,
@@ -3189,32 +3209,75 @@ fn build_symbol_to_unicode_cmap(object_id: usize) -> Vec<u8> {
     .into_bytes()
 }
 
-fn tex_font_text_operator(face: TexFontFace, text: &str) -> String {
+/// The show operator for one run of TeX text, or `None` when it leaves no ink.
+fn tex_font_text_operator(face: TexFontFace, text: &str) -> Option<String> {
     let visible_text = pdf_visible_text(text);
     let Some(bytes) = encode_text(face, &visible_text) else {
-        return "(?) Tj".to_string();
+        return Some("(?) Tj".to_string());
     };
     let Some(font) = resolve_font(face) else {
-        return format!("({}) Tj", escape_pdf_bytes(&bytes));
+        return Some(format!("({}) Tj", escape_pdf_bytes(&bytes)));
     };
-    let mut chunks = Vec::new();
-    let mut start = 0usize;
-    for index in 0..bytes.len().saturating_sub(1) {
-        if bytes[index] == b' ' || bytes[index + 1] == b' ' {
+    tex_font_show_operator(font, &bytes, true, 0.0)
+}
+
+/// The show operator for encoded TeX text, or `None` when it leaves no ink.
+///
+/// Computer Modern has no space glyph: its slot 32 holds a visible stroke
+/// (`/suppress` in CMR10). As in pdfTeX, a space there is a displacement of
+/// the interword space, which is the advance that the layout used.
+/// `extra_space_em` widens each space, for a word or letter spacing.
+fn tex_font_show_operator(
+    font: &ResolvedTexFont,
+    bytes: &[u8],
+    kerning: bool,
+    extra_space_em: f32,
+) -> Option<String> {
+    let has_space_glyph = font.face.has_space_glyph();
+    let mut elements = Vec::new();
+    let mut shown = Vec::new();
+    let mut displacement_em = 0.0_f32;
+    for (index, byte) in bytes.iter().copied().enumerate() {
+        if byte == b' ' && !has_space_glyph {
+            displacement_em += font.metrics.space_em() + extra_space_em;
             continue;
         }
-        let Some(kern) = font.metrics.kern_em(bytes[index], bytes[index + 1]) else {
-            continue;
-        };
-        chunks.push(format!("({})", escape_pdf_bytes(&bytes[start..=index])));
-        chunks.push(format!("{:.3}", -kern * 1000.0));
-        start = index + 1;
+        if displacement_em != 0.0 {
+            if !shown.is_empty() {
+                elements.push(format!("({})", escape_pdf_bytes(&shown)));
+                shown.clear();
+            }
+            elements.push(format!("{:.3}", -displacement_em * 1000.0));
+            displacement_em = 0.0;
+        }
+        shown.push(byte);
+        if kerning && let Some(next) = bytes.get(index + 1).copied() {
+            displacement_em += font.metrics.text_kern_em(byte, next);
+        }
     }
-    if chunks.is_empty() {
-        return format!("({}) Tj", escape_pdf_bytes(&bytes));
+    if shown.is_empty() {
+        return None;
     }
-    chunks.push(format!("({})", escape_pdf_bytes(&bytes[start..])));
-    format!("[{}] TJ", chunks.join(" "))
+    if elements.is_empty() {
+        return Some(format!("({}) Tj", escape_pdf_bytes(&shown)));
+    }
+    elements.push(format!("({})", escape_pdf_bytes(&shown)));
+    Some(format!("[{}] TJ", elements.join(" ")))
+}
+
+/// The show operator for the text of a vector image, or `None` when it leaves
+/// no ink. `font` is the TeX font that it uses, if any.
+fn vector_text_operator(
+    font: Option<&ResolvedTexFont>,
+    text: &str,
+    extra_space_em: f32,
+) -> Option<String> {
+    if let Some(font) = font
+        && let Some(bytes) = encode_text(font.face, &pdf_visible_text(text))
+    {
+        return tex_font_show_operator(font, &bytes, false, extra_space_em);
+    }
+    Some(format!("({}) Tj", escape_pdf_visible_text(text)))
 }
 
 fn escape_pdf_bytes(bytes: &[u8]) -> String {
@@ -3519,11 +3582,108 @@ mod tests {
         prepare_pdf_form(&request, &pdf).expect("embedded-font PDF remains parseable");
     }
 
+    fn text_page(runs: &[(&str, FontRequest)]) -> PageDisplayList {
+        PageDisplayList {
+            page_id: "page-1".to_string(),
+            width_pt: 612.0,
+            height_pt: 792.0,
+            ops: runs
+                .iter()
+                .enumerate()
+                .map(|(index, (text, font))| {
+                    DrawOp::TextRun(PositionedTextRun {
+                        origin: Point {
+                            x: 72.0,
+                            y: 72.0 + index as f32 * 12.0,
+                        },
+                        text: text.to_string(),
+                        font: font.clone(),
+                        size_pt: font.size_pt,
+                        approximate_advance_pt: 0.0,
+                        resolved_font: None,
+                        glyphs: None,
+                        clusters: None,
+                        source: SourceProvenance::generated("text", "text page"),
+                    })
+                })
+                .collect(),
+            source_spans: Vec::new(),
+            content_hash: "hash".to_string(),
+        }
+    }
+
+    fn text_font(family: FontFamilyRequest, shape: FontShape, size_pt: f32) -> FontRequest {
+        FontRequest {
+            family,
+            series: FontSeries::Regular,
+            shape,
+            size_pt,
+            role: FontRole::Body,
+        }
+    }
+
+    fn page_content(pdf: &[u8]) -> String {
+        let text = String::from_utf8_lossy(pdf);
+        let start = text.find("BT ").expect("page content has text");
+        let end = start + text[start..].find("endstream").expect("end of content");
+        text[start..end].to_string()
+    }
+
     #[test]
-    fn preferred_tex_fonts_preserve_whitespace_only_text_runs() {
+    fn computer_modern_spaces_are_displacements_and_not_glyphs() {
+        // Slot 32 of CMR10 is /suppress, so a space in a string is a stroke.
+        let page = text_page(&[
+            (
+                "of learning",
+                text_font(FontFamilyRequest::Serif, FontShape::Upright, 10.0),
+            ),
+            (
+                "a b",
+                text_font(FontFamilyRequest::Math, FontShape::Upright, 7.0),
+            ),
+            (
+                "a b",
+                text_font(FontFamilyRequest::Math, FontShape::Italic, 7.0),
+            ),
+            (
+                "a b",
+                text_font(FontFamilyRequest::Math, FontShape::Italic, 10.0),
+            ),
+        ]);
+        let content = page_content(&render_display_list_pdf_with_assets_and_tex_fonts(
+            &[page],
+            |_| None,
+        ));
+
+        assert!(
+            content.contains("[(of) -333.334 (learning)] TJ"),
+            "{content}"
+        );
+        for font in ["F1", "F14", "F15", "F16"] {
+            assert!(content.contains(&format!("/{font} ")), "{content}");
+        }
+        for string in content.split('(').skip(1) {
+            let string = string.split(')').next().expect("closed string");
+            assert!(!string.contains(' '), "space glyph in {content}");
+        }
+    }
+
+    #[test]
+    fn whitespace_only_computer_modern_runs_leave_no_ink() {
         assert_eq!(
             super::tex_font_text_operator(TexFontFace::Roman10, " \n"),
-            "(  ) Tj"
+            None
+        );
+    }
+
+    #[test]
+    fn times_faces_keep_their_empty_space_glyph() {
+        if resolve_font(TexFontFace::TimesRoman).is_none() {
+            return;
+        }
+        assert_eq!(
+            super::tex_font_text_operator(TexFontFace::TimesRoman, "in in"),
+            Some("(in in) Tj".to_string())
         );
     }
 
@@ -3531,8 +3691,50 @@ mod tests {
     fn preferred_tex_fonts_do_not_kern_across_interword_spaces() {
         assert_eq!(
             super::tex_font_text_operator(TexFontFace::Roman10, "of learning"),
-            "(of learning) Tj"
+            Some("[(of) -333.334 (learning)] TJ".to_string())
         );
+    }
+
+    #[test]
+    fn placeholders_and_vector_text_do_not_draw_a_space_glyph() {
+        let mut page = text_page(&[]);
+        let image = |asset_ref: &str, y| {
+            DrawOp::Image(PositionedImage {
+                rect: Rect {
+                    x: 72.0,
+                    y,
+                    width: 144.0,
+                    height: 72.0,
+                },
+                asset_ref: asset_ref.to_string(),
+                asset_format: None,
+                page_selection: None,
+                asset_hash: None,
+                natural_width_pt: None,
+                natural_height_pt: None,
+                crop: None,
+                scale: None,
+                rotation: None,
+                diagnostic: None,
+                source: SourceProvenance::generated("image", "image page"),
+            })
+        };
+        page.ops = vec![image("missing.pdf", 72.0), image("text.svg", 288.0)];
+        let content = page_content(&render_display_list_pdf_with_assets_and_tex_fonts(
+            &[page],
+            |asset_ref| {
+                (asset_ref == "text.svg").then(|| {
+                    br#"<svg viewBox="0 0 200 100"><text x="10" y="40" font-size="20" word-spacing="5" letter-spacing="1">in in</text></svg>"#.to_vec()
+                })
+            },
+        ));
+
+        assert!(
+            content.contains("BT /F5 8 Tf 1 0 0 1 76 684 Tm ([image: missing.pdf]) Tj ET"),
+            "{content}"
+        );
+        // One user unit is 0.72pt, and the size of the text is 14.4pt.
+        assert!(content.contains("[(in) -633.334 (in)] TJ"), "{content}");
     }
 
     #[test]
