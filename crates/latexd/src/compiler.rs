@@ -5837,8 +5837,13 @@ mod tests {
         );
         let pdf = String::from_utf8_lossy(&capture.display_list_pdf);
 
-        for encoded in [r"(\243) Tj", r"(\263) Tj", r"(\271) Tj"] {
-            assert!(pdf.contains(encoded), "missing {encoded} in generated PDF");
+        // CMSY has 024 and 025, and the slash of a not-equal sign in 066.
+        for encoded in [r"(\024) Tj", r"(\025) Tj", "BDC (6) Tj /F1 "] {
+            assert_eq!(
+                pdf.matches(encoded).count(),
+                2,
+                "{encoded} is for the inline and the displayed relation"
+            );
         }
         assert!(
             !pdf.contains("(?) Tj"),

@@ -4,7 +4,7 @@ mod text_run;
 use std::collections::{BTreeMap, BTreeSet};
 
 use pdf_form::build_pdf_form_objects;
-use tex_fonts::{ResolvedTexFont, TexFontFace, face_for_request, resolve_font};
+use tex_fonts::{MATH_SYMBOL_CODES, ResolvedTexFont, TexFontFace, face_for_request, resolve_font};
 use tex_layout::{DocumentLayout, LayoutOptions, PageLayout};
 use tex_render_assets::prepare_svg_materialization;
 #[cfg(test)]
@@ -17,7 +17,7 @@ use tex_render_model::{
     VectorStrokeLineCap, VectorStrokeLineJoin, VectorStrokeStyle, VectorTextAnchor,
     VectorTextDecorationStyle,
 };
-use text_run::{FallbackFont, RunEncoding, RunFont, push_text_run, symbol_to_unicode_mappings};
+use text_run::{OptionalFont, RunEncoding, RunFont, push_text_run, symbol_to_unicode_mappings};
 
 pub const PAGE_TEXT_LEFT_PT: f32 = 72.0;
 pub const PAGE_TEXT_TOP_PT: f32 = 72.0;
@@ -448,7 +448,7 @@ fn render_display_list_pdf_with_font_mode(
     let base_tex_font = prefer_tex_fonts
         .then(|| resolve_font(TexFontFace::Roman10))
         .flatten();
-    let mut fallback_font_objects = BTreeMap::<FallbackFont, usize>::new();
+    let mut optional_font_objects = BTreeMap::<OptionalFont, usize>::new();
     let mut imported_pdf_forms = BTreeMap::<String, (usize, f32, f32)>::new();
     for (index, page) in pages.iter().enumerate() {
         let content_id = content_object_id(index);
@@ -457,7 +457,7 @@ fn render_display_list_pdf_with_font_mode(
         let mut annotation_refs = Vec::new();
         let mut image_resource_refs = Vec::new();
         let mut opacity_resource_keys = Vec::new();
-        let mut fallback_fonts = BTreeSet::new();
+        let mut optional_fonts = BTreeSet::new();
         let mut next_page_image_index = 1usize;
         for op in &page.ops {
             match op {
@@ -496,10 +496,14 @@ fn render_display_list_pdf_with_font_mode(
                         TexFontFace::TimesBold => Some("F18"),
                         TexFontFace::TimesItalic => Some("F19"),
                         TexFontFace::TimesBoldItalic => Some("F20"),
+                        TexFontFace::MathSymbol10 | TexFontFace::MathSymbol7 => {
+                            let font = OptionalFont::for_face(face)?;
+                            resolve_font(face)?;
+                            optional_fonts.insert(font);
+                            Some(font.resource_name())
+                        }
                         TexFontFace::Roman5
                         | TexFontFace::MathItalic5
-                        | TexFontFace::MathSymbol10
-                        | TexFontFace::MathSymbol7
                         | TexFontFace::MathSymbol5 => None,
                     });
                     let resolved_tex_font = requested_tex_face
@@ -588,7 +592,7 @@ fn render_display_list_pdf_with_font_mode(
                     };
                     push_text_run(
                         &mut stream,
-                        &mut fallback_fonts,
+                        &mut optional_fonts,
                         &RunFont {
                             resource: font_resource,
                             encoding,
@@ -614,7 +618,7 @@ fn render_display_list_pdf_with_font_mode(
                     if placeholder_status == ImagePlaceholderStatus::Draft {
                         push_image_placeholder(
                             &mut stream,
-                            &mut fallback_fonts,
+                            &mut optional_fonts,
                             base_tex_font,
                             page.height_pt,
                             image,
@@ -1608,7 +1612,7 @@ fn render_display_list_pdf_with_font_mode(
                                                     ));
                                                     push_text_run(
                                                         &mut stream,
-                                                        &mut fallback_fonts,
+                                                        &mut optional_fonts,
                                                         &RunFont {
                                                             resource: font_resource,
                                                             encoding: base_tex_font
@@ -1953,7 +1957,7 @@ fn render_display_list_pdf_with_font_mode(
                         } else {
                             push_image_placeholder(
                                 &mut stream,
-                                &mut fallback_fonts,
+                                &mut optional_fonts,
                                 base_tex_font,
                                 page.height_pt,
                                 image,
@@ -1963,7 +1967,7 @@ fn render_display_list_pdf_with_font_mode(
                     } else {
                         push_image_placeholder(
                             &mut stream,
-                            &mut fallback_fonts,
+                            &mut optional_fonts,
                             base_tex_font,
                             page.height_pt,
                             image,
@@ -2007,11 +2011,10 @@ fn render_display_list_pdf_with_font_mode(
             format!(" /XObject << {} >>", image_resource_refs.join(" "))
         };
         let mut page_font_resources = font_resources.clone();
-        for font in fallback_fonts {
-            let object_id = *fallback_font_objects.entry(font).or_insert_with(|| {
+        for font in optional_fonts {
+            let object_id = *optional_font_objects.entry(font).or_insert_with(|| {
                 let object_id = next_extra_object_id;
-                extra_objects.push(font.build_object(object_id));
-                extra_objects.extend(font.build_related_objects(object_id));
+                extra_objects.extend(font.build_objects(object_id));
                 next_extra_object_id = first_extra_object_id + extra_objects.len();
                 object_id
             });
@@ -2341,7 +2344,7 @@ fn image_placeholder_text(image: &PositionedImage, status: ImagePlaceholderStatu
 
 fn push_image_placeholder(
     stream: &mut String,
-    fallback_fonts: &mut BTreeSet<FallbackFont>,
+    optional_fonts: &mut BTreeSet<OptionalFont>,
     base_tex_font: Option<&ResolvedTexFont>,
     page_height_pt: f32,
     image: &PositionedImage,
@@ -2370,7 +2373,7 @@ fn push_image_placeholder(
     ));
     push_text_run(
         stream,
-        fallback_fonts,
+        optional_fonts,
         &RunFont {
             resource: font_resource,
             encoding: RunEncoding::Core,
@@ -3227,9 +3230,18 @@ fn build_type1_font_file(object_id: usize, font: &ResolvedTexFont) -> Vec<u8> {
 
 fn build_to_unicode_cmap(object_id: usize, face: TexFontFace) -> Vec<u8> {
     let mappings = if face == TexFontFace::MathExtension10 {
-        "3 beginbfchar\n<58> <2211>\n<59> <220F>\n<5A> <222B>\nendbfchar"
+        "3 beginbfchar\n<58> <2211>\n<59> <220F>\n<5A> <222B>\nendbfchar".to_string()
+    } else if face.is_math_symbol() {
+        let entries = MATH_SYMBOL_CODES
+            .iter()
+            .map(|(character, code)| format!("<{code:02X}> <{:04X}>\n", u32::from(*character)))
+            .collect::<String>();
+        format!(
+            "{} beginbfchar\n{entries}endbfchar",
+            MATH_SYMBOL_CODES.len()
+        )
     } else {
-        "1 beginbfrange\n<20> <7E> <0020>\nendbfrange"
+        "1 beginbfrange\n<20> <7E> <0020>\nendbfrange".to_string()
     };
     let stream = format!(
         "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /{}-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<00> <FF>\nendcodespacerange\n{mappings}\nendcmap\nCMapName currentdict /CMap defineresource pop\nend\nend",
@@ -4263,11 +4275,52 @@ mod tests {
         );
         assert!(text.contains("/CMapName /Symbol-UCS"), "{text}");
         assert!(text.contains("<A3> <2264>"), "{text}");
+        assert!(text.contains("/BaseFont /CMSY10"), "{text}");
+        assert!(!text.contains("/BaseFont /CMSY7"), "{text}");
+        assert!(text.contains("<14> <2264>"), "{text}");
         assert!(
-            text.contains(r"/F13 14 Tf 1 0 0 1 72 720 Tm (\243\263\271) Tj"),
+            text.contains(concat!(
+                r"/F22 14 Tf 1 0 0 1 72 720 Tm (\024\025) Tj ",
+                r"/Span << /ActualText <FEFF2260> >> BDC (6) Tj /F1 14 Tf (=) Tj EMC ET"
+            )),
             "{text}"
         );
         assert!(!text.contains("(?) Tj"), "{text}");
+    }
+
+    #[test]
+    fn cmsy_is_embedded_only_for_pages_that_use_it() {
+        let relation = |text, size_pt| {
+            text_page(&[(
+                text,
+                text_font(FontFamilyRequest::Symbol, FontShape::Upright, size_pt),
+            )])
+        };
+        let pdf = render_display_list_pdf_with_assets_and_tex_fonts(
+            &[
+                text_page(&[(
+                    "plain",
+                    text_font(FontFamilyRequest::Serif, FontShape::Upright, 10.0),
+                )]),
+                relation("-", 7.0),
+                relation("≠=≠", 7.0),
+            ],
+            |_| None,
+        );
+        let text = String::from_utf8_lossy(&pdf);
+        assert_eq!(text.matches("/BaseFont /CMSY7 ").count(), 1);
+        assert!(!text.contains("/CMSY10"), "{text}");
+        let pages_with_cmsy = text
+            .lines()
+            .filter(|line| line.contains("/Type /Page /Parent"))
+            .map(|line| line.contains("/F23 "))
+            .collect::<Vec<_>>();
+        assert_eq!(pages_with_cmsy, [false, true, true]);
+        assert!(text.contains(r"/F23 7 Tf 1 0 0 1 72 720 Tm (\000) Tj ET"));
+        assert!(text.contains(concat!(
+            r"(6) Tj /F16 7 Tf (=) Tj EMC /L1 7 Tf (=) Tj /F23 7 Tf ",
+            r"/Span << /ActualText <FEFF2260> >> BDC (6) Tj /F16 7 Tf (=) Tj EMC ET"
+        )));
     }
 
     #[test]

@@ -112,6 +112,13 @@ impl TexFontFace {
         )
     }
 
+    pub fn is_math_symbol(self) -> bool {
+        matches!(
+            self,
+            Self::MathSymbol10 | Self::MathSymbol7 | Self::MathSymbol5
+        )
+    }
+
     fn has_bundled_outline(self) -> bool {
         BUNDLED_TEX_FONT_FACES.contains(&self)
     }
@@ -317,10 +324,33 @@ pub fn encode_text(face: TexFontFace, text: &str) -> Option<Vec<u8>> {
     text.chars().map(|ch| encode_character(face, ch)).collect()
 }
 
+/// The relations and operators that the layout takes from CMSY.
+pub const MATH_SYMBOL_CODES: [(char, u8); 10] = [
+    ('−', 0),
+    ('≤', 20),
+    ('≥', 21),
+    ('∼', 24),
+    ('≈', 25),
+    ('→', 33),
+    ('∈', 50),
+    ('\u{338}', NEGATION_SLASH),
+    ('∪', 91),
+    ('∩', 92),
+];
+
+/// The slash of CMSY that `\not` puts over the next relation. It has no width.
+pub const NEGATION_SLASH: u8 = 54;
+
 /// The code of a character in the encoding of a face, if it has one there.
 pub fn encode_character(face: TexFontFace, ch: char) -> Option<u8> {
     if ch.is_whitespace() {
         return Some(b' ');
+    }
+    if face.is_math_symbol() {
+        let ch = if ch == '-' { '−' } else { ch };
+        return MATH_SYMBOL_CODES
+            .iter()
+            .find_map(|(character, code)| (*character == ch).then_some(*code));
     }
     if face == TexFontFace::MathExtension10 {
         match ch {
@@ -335,8 +365,32 @@ pub fn encode_character(face: TexFontFace, ch: char) -> Option<u8> {
     }
 }
 
+/// The glyphs that draw a character: their codes and their rise in em. Only
+/// the last one has the advance of the character.
+///
+/// CMSY has no not-equal sign, and a run has one font, so its two bars are
+/// minus signs moved to where CMR has the bars of its equals sign.
+fn character_glyphs(face: TexFontFace, ch: char) -> Option<Vec<(u8, f32)>> {
+    const MINUS: u8 = 0;
+    const EQUALS_BAR_RISE_EM: f32 = 0.096_875;
+    if face.is_math_symbol() && ch == '≠' {
+        return Some(vec![
+            (NEGATION_SLASH, 0.0),
+            (MINUS, EQUALS_BAR_RISE_EM),
+            (MINUS, -EQUALS_BAR_RISE_EM),
+        ]);
+    }
+    Some(vec![(encode_character(face, ch)?, 0.0)])
+}
+
 pub fn text_advance_em(face: TexFontFace, text: &str) -> Option<f32> {
     let font = resolve_font(face)?;
+    if face.is_math_symbol() && text.contains('≠') {
+        // The bars of a not-equal sign are as wide as a minus sign.
+        return font
+            .metrics
+            .advance_bytes(&encode_text(face, &text.replace('≠', "−"))?);
+    }
     font.metrics.advance_bytes(&encode_text(face, text)?)
 }
 
@@ -345,38 +399,53 @@ pub fn shape_text(face: TexFontFace, text: &str, size_pt: f32) -> Option<ShapedT
         return None;
     }
     let font = resolve_font(face)?;
-    let encoded = encode_text(face, text)?;
-    if encoded.len() != text.chars().count() {
-        return None;
-    }
+    let encoded = text
+        .chars()
+        .map(|ch| character_glyphs(face, ch))
+        .collect::<Option<Vec<_>>>()?;
 
     let mut glyphs = Vec::with_capacity(encoded.len());
     let mut clusters = Vec::with_capacity(encoded.len());
     let mut pen_x = 0.0;
-    for (glyph_index, ((text_start, character), code)) in
-        text.char_indices().zip(encoded.iter().copied()).enumerate()
+    for (index, ((text_start, character), character_glyphs)) in
+        text.char_indices().zip(&encoded).enumerate()
     {
-        let width_em = if code == b' ' {
-            font.metrics.space_em
-        } else {
-            font.metrics.width_em(code)?
-        };
-        let kern_em = encoded
-            .get(glyph_index + 1)
-            .map_or(0.0, |next| font.metrics.text_kern_em(code, *next));
-        let advance_pt = (width_em + kern_em) * size_pt;
-        glyphs.push(PositionedGlyph {
-            glyph_id: u32::from(code),
-            advance_pt,
-            offset: Point { x: pen_x, y: 0.0 },
-        });
+        let glyph_start = glyphs.len() as u32;
+        let last = character_glyphs.len() - 1;
+        for (glyph_index, (code, rise_em)) in character_glyphs.iter().copied().enumerate() {
+            let advance_pt = if glyph_index < last {
+                0.0
+            } else {
+                let width_em = if code == b' ' {
+                    font.metrics.space_em
+                } else {
+                    font.metrics.width_em(code)?
+                };
+                let kern_em = encoded
+                    .get(index + 1)
+                    .map_or(0.0, |next| font.metrics.text_kern_em(code, next[0].0));
+                (width_em + kern_em) * size_pt
+            };
+            glyphs.push(PositionedGlyph {
+                glyph_id: u32::from(code),
+                advance_pt,
+                offset: Point {
+                    x: pen_x,
+                    y: if rise_em == 0.0 {
+                        0.0
+                    } else {
+                        -rise_em * size_pt
+                    },
+                },
+            });
+            pen_x += advance_pt;
+        }
         clusters.push(TextCluster {
             text_start_utf8: text_start as u32,
             text_end_utf8: (text_start + character.len_utf8()) as u32,
-            glyph_start: glyph_index as u32,
-            glyph_end: glyph_index as u32 + 1,
+            glyph_start,
+            glyph_end: glyphs.len() as u32,
         });
-        pen_x += advance_pt;
     }
 
     Some(ShapedText {
@@ -430,7 +499,8 @@ pub fn face_for_request(request: &FontRequest, size_pt: f32) -> Option<TexFontFa
             Some(TexFontFace::Roman10)
         }
         (FontFamilyRequest::MathExtension, _, _) => Some(TexFontFace::MathExtension10),
-        (FontFamilyRequest::Symbol, _, _) => None,
+        (FontFamilyRequest::Symbol, _, _) if size_pt < 8.5 => Some(TexFontFace::MathSymbol7),
+        (FontFamilyRequest::Symbol, _, _) => Some(TexFontFace::MathSymbol10),
         _ => None,
     }
 }
@@ -867,9 +937,14 @@ fn parse_pfb(bytes: &[u8]) -> Option<Type1Program> {
 
 #[cfg(test)]
 mod tests {
-    use tex_render_model::{FontFamilyRequest, FontRequest, FontRole, FontSeries, FontShape};
+    use tex_render_model::{
+        FontFamilyRequest, FontRequest, FontRole, FontSeries, FontShape, GlyphOutlineCommand,
+    };
 
-    use super::{TexFontFace, encode_text, face_for_request, resolve_font, shape_text};
+    use super::{
+        TexFontFace, encode_text, face_for_request, outline_glyph, resolve_font, shape_text,
+        text_advance_em,
+    };
 
     #[test]
     fn text_encoding_normalizes_all_whitespace_to_the_tex_space_slot() {
@@ -952,23 +1027,90 @@ mod tests {
     }
 
     #[test]
-    fn symbol_requests_stay_renderer_fonts_while_extensions_use_cmex() {
-        let request = |family| FontRequest {
-            family,
-            series: FontSeries::Regular,
-            shape: FontShape::Upright,
-            size_pt: 10.0,
-            role: FontRole::Math,
+    fn symbol_requests_use_cmsy_and_extensions_use_cmex() {
+        let face = |family, size_pt| {
+            face_for_request(
+                &FontRequest {
+                    family,
+                    series: FontSeries::Regular,
+                    shape: FontShape::Upright,
+                    size_pt,
+                    role: FontRole::Math,
+                },
+                size_pt,
+            )
         };
 
         assert_eq!(
-            face_for_request(&request(FontFamilyRequest::Symbol), 10.0),
-            None
+            face(FontFamilyRequest::Symbol, 10.0),
+            Some(TexFontFace::MathSymbol10)
         );
         assert_eq!(
-            face_for_request(&request(FontFamilyRequest::MathExtension), 10.0),
+            face(FontFamilyRequest::Symbol, 7.0),
+            Some(TexFontFace::MathSymbol7)
+        );
+        assert_eq!(
+            face(FontFamilyRequest::MathExtension, 10.0),
             Some(TexFontFace::MathExtension10)
         );
+    }
+
+    #[test]
+    fn relations_have_their_cmsy_codes() {
+        for face in [TexFontFace::MathSymbol10, TexFontFace::MathSymbol7] {
+            assert_eq!(
+                encode_text(face, "-−≤≥∼≈→∈∪∩"),
+                Some(vec![0, 0, 20, 21, 24, 25, 33, 50, 91, 92])
+            );
+            // Not the calligraphic letters and arrows of these slots.
+            for missing in ["A", "=", "<", "≠"] {
+                assert_eq!(encode_text(face, missing), None, "{missing}");
+            }
+        }
+    }
+
+    #[test]
+    fn not_equal_is_a_slash_over_the_bars_of_an_equals_sign() {
+        let shaped = shape_text(TexFontFace::MathSymbol10, "≤≠", 10.0).unwrap();
+        let glyphs = shaped
+            .glyphs
+            .iter()
+            .map(|glyph| glyph.glyph_id)
+            .collect::<Vec<_>>();
+        assert_eq!(glyphs, [20, 54, 0, 0]);
+        assert_eq!(
+            (
+                shaped.clusters[1].glyph_start,
+                shaped.clusters[1].glyph_end,
+                shaped.clusters[1].text_start_utf8
+            ),
+            (1, 4, 3)
+        );
+        let advance = |face, text| text_advance_em(face, text).unwrap() * 10.0;
+        let equals = advance(TexFontFace::Roman10, "=");
+        assert!((shaped.advance_pt - 2.0 * equals).abs() < 0.001);
+        assert!((advance(TexFontFace::MathSymbol10, "≤≠") - 2.0 * equals).abs() < 0.001);
+
+        let vertical_extent = |face, glyph_id, offset_y: f32| {
+            let outline = outline_glyph(face, glyph_id).expect("bundled outline");
+            outline
+                .commands
+                .iter()
+                .filter_map(|command| match command {
+                    GlyphOutlineCommand::MoveTo { y, .. }
+                    | GlyphOutlineCommand::LineTo { y, .. }
+                    | GlyphOutlineCommand::CurveTo { y, .. } => Some(*y - offset_y / 10.0),
+                    _ => None,
+                })
+                .fold((f32::MAX, f32::MIN), |(low, high), y| {
+                    (low.min(y), high.max(y))
+                })
+        };
+        let (equals_low, equals_high) = vertical_extent(TexFontFace::Roman10, u32::from(b'='), 0.0);
+        let (_, upper) = vertical_extent(TexFontFace::MathSymbol10, 0, shaped.glyphs[2].offset.y);
+        let (lower, _) = vertical_extent(TexFontFace::MathSymbol10, 0, shaped.glyphs[3].offset.y);
+        assert!((upper - equals_high).abs() < 0.002, "{upper} {equals_high}");
+        assert!((lower - equals_low).abs() < 0.002, "{lower} {equals_low}");
     }
 
     #[test]

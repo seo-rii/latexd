@@ -33,14 +33,20 @@ fn layout_math_node_with_spacing(
         MathNode::Atom { text, atom_kind } => {
             let mut font = math_font.clone();
             font.size_pt = size_pt;
-            if *atom_kind == MathAtomKind::Relation {
-                font.family = FontFamilyRequest::Symbol;
+            // As in plain TeX: "=" and "+" are in the roman font, "<" and ">"
+            // in the math italic one, the minus sign and the other relations
+            // in the symbol font.
+            font.shape = FontShape::Upright;
+            match (atom_kind, text.as_str()) {
+                (MathAtomKind::Identifier, _) | (MathAtomKind::Relation, "<" | ">") => {
+                    font.shape = FontShape::Italic;
+                }
+                (MathAtomKind::Relation, "=") => {}
+                (MathAtomKind::Relation, _) | (MathAtomKind::Operator, "-") => {
+                    font.family = FontFamilyRequest::Symbol;
+                }
+                _ => {}
             }
-            font.shape = if *atom_kind == MathAtomKind::Identifier {
-                FontShape::Italic
-            } else {
-                FontShape::Upright
-            };
             let width_pt = text_advance_pt(text, &font, size_pt);
             MathLayoutBox {
                 width_pt,
@@ -366,5 +372,58 @@ mod tests {
             runs[2].origin.x > runs[1].origin.x + runs[1].approximate_advance_pt,
             "relation must have thick math spacing after it"
         );
+    }
+
+    #[test]
+    fn relations_and_operators_come_from_the_faces_of_plain_tex() {
+        let math_font = FontRequest {
+            family: FontFamilyRequest::Math,
+            series: FontSeries::Regular,
+            shape: FontShape::Upright,
+            size_pt: 10.0,
+            role: FontRole::Math,
+        };
+        for (text, atom_kind, face, slot) in [
+            ("=", MathAtomKind::Relation, "cmr", b'='),
+            ("+", MathAtomKind::Operator, "cmr", b'+'),
+            ("<", MathAtomKind::Relation, "cmmi", b'<'),
+            (">", MathAtomKind::Relation, "cmmi", b'>'),
+            ("-", MathAtomKind::Operator, "cmsy", 0),
+            ("≤", MathAtomKind::Relation, "cmsy", 20),
+            ("≥", MathAtomKind::Relation, "cmsy", 21),
+        ] {
+            let node = MathNode::Atom {
+                text: text.to_string(),
+                atom_kind,
+            };
+            for (size_pt, design_size) in [(10.0, "10"), (7.0, "7")] {
+                let layout = layout_math_node(
+                    &node,
+                    size_pt,
+                    &SourceProvenance::generated("test", "relation faces"),
+                    &math_font,
+                );
+                let [DrawOp::TextRun(run)] = layout.ops.as_slice() else {
+                    panic!("one run for {text}");
+                };
+                assert_eq!(run.text, text);
+                let face_request =
+                    tex_fonts::face_for_request(&run.font, run.size_pt).expect("bundled face");
+                assert_eq!(
+                    face_request.stem(),
+                    format!("{face}{design_size}"),
+                    "{text}"
+                );
+                assert_eq!(
+                    tex_fonts::encode_text(face_request, text),
+                    Some(vec![slot]),
+                    "{text}"
+                );
+                assert!(
+                    (layout.width_pt - size_pt * 0.777_8).abs() < size_pt * 0.12,
+                    "{text}"
+                );
+            }
+        }
     }
 }

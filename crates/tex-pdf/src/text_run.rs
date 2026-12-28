@@ -2,13 +2,17 @@
 //!
 //! The font of a run may lack some of its characters. Those come from a core
 //! font of the same style, from Symbol, or, as a last resort, from a box that
-//! still carries the character for text extraction.
+//! still carries the character for text extraction. The fonts for that, and
+//! CMSY, are in the file only when a page uses them.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use tex_fonts::{ResolvedTexFont, encode_character};
+use tex_fonts::{NEGATION_SLASH, ResolvedTexFont, TexFontFace, encode_character, resolve_font};
 
-use crate::{escape_pdf_bytes, pdf_visible_text, tex_font_show_operator};
+use crate::{
+    build_embedded_type1_font_object, build_to_unicode_cmap, build_type1_font_descriptor,
+    build_type1_font_file, escape_pdf_bytes, pdf_visible_text, tex_font_show_operator,
+};
 
 /// The core fonts that can stand in for a face, in the order of F1 to F12.
 const LATIN_FONTS: [&str; 12] = [
@@ -26,54 +30,77 @@ const LATIN_FONTS: [&str; 12] = [
     "Courier-BoldOblique",
 ];
 
-/// A font that a page needs only for characters missing from its other fonts.
+/// A font that is a resource of the pages that use it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum FallbackFont {
+pub(crate) enum OptionalFont {
     /// One of [`LATIN_FONTS`], in WinAnsiEncoding.
     Latin(usize),
     /// The box for characters that no font has.
     Missing,
+    MathSymbol10,
+    MathSymbol7,
 }
 
-impl FallbackFont {
-    pub(crate) fn resource_name(self) -> String {
-        match self {
-            Self::Latin(index) => format!("L{}", index + 1),
-            Self::Missing => "Missing".to_string(),
+impl OptionalFont {
+    pub(crate) fn for_face(face: TexFontFace) -> Option<Self> {
+        match face {
+            TexFontFace::MathSymbol10 => Some(Self::MathSymbol10),
+            TexFontFace::MathSymbol7 => Some(Self::MathSymbol7),
+            _ => None,
         }
     }
 
-    pub(crate) fn build_object(self, object_id: usize) -> Vec<u8> {
+    pub(crate) fn resource_name(self) -> &'static str {
+        const LATIN: [&str; LATIN_FONTS.len()] = [
+            "L1", "L2", "L3", "L4", "L5", "L6", "L7", "L8", "L9", "L10", "L11", "L12",
+        ];
         match self {
-            Self::Latin(index) => format!(
+            Self::Latin(index) => LATIN[index],
+            Self::Missing => "Missing",
+            Self::MathSymbol10 => "F22",
+            Self::MathSymbol7 => "F23",
+        }
+    }
+
+    /// The font object and the ones that it refers to, which follow it.
+    pub(crate) fn build_objects(self, object_id: usize) -> Vec<Vec<u8>> {
+        match self {
+            Self::Latin(index) => vec![format!(
                 "{object_id} 0 obj << /Type /Font /Subtype /Type1 /BaseFont /{} /Encoding /WinAnsiEncoding >> endobj\n",
                 LATIN_FONTS[index]
-            ),
-            Self::Missing => format!(
-                "{object_id} 0 obj << /Type /Font /Subtype /Type3 /FontBBox [0 0 700 700] /FontMatrix [0.001 0 0 0.001 0 0] /Resources << >> /FirstChar 0 /LastChar 0 /Widths [700] /Encoding << /Type /Encoding /Differences [0 /missing] >> /CharProcs << /missing {} 0 R >> >> endobj\n",
-                object_id + 1
-            ),
-        }
-        .into_bytes()
-    }
-
-    /// The objects that follow the font object.
-    pub(crate) fn build_related_objects(self, object_id: usize) -> Vec<Vec<u8>> {
-        match self {
-            Self::Latin(_) => Vec::new(),
+            )
+            .into_bytes()],
             Self::Missing => {
+                let glyph_id = object_id + 1;
                 let glyph = "700 0 60 -20 640 680 d1 40 w 80 0 540 660 re S";
                 vec![
                     format!(
-                        "{} 0 obj << /Length {} >> stream\n{glyph}\nendstream\nendobj\n",
-                        object_id + 1,
+                        "{object_id} 0 obj << /Type /Font /Subtype /Type3 /FontBBox [0 0 700 700] /FontMatrix [0.001 0 0 0.001 0 0] /Resources << >> /FirstChar 0 /LastChar 0 /Widths [700] /Encoding << /Type /Encoding /Differences [0 /missing] >> /CharProcs << /missing {glyph_id} 0 R >> >> endobj\n"
+                    )
+                    .into_bytes(),
+                    format!(
+                        "{glyph_id} 0 obj << /Length {} >> stream\n{glyph}\nendstream\nendobj\n",
                         glyph.len()
                     )
                     .into_bytes(),
                 ]
             }
+            Self::MathSymbol10 => build_tex_font(object_id, TexFontFace::MathSymbol10),
+            Self::MathSymbol7 => build_tex_font(object_id, TexFontFace::MathSymbol7),
         }
     }
+}
+
+fn build_tex_font(object_id: usize, face: TexFontFace) -> Vec<Vec<u8>> {
+    let font = resolve_font(face).expect("a run was set in the font");
+    let (descriptor_id, font_file_id, to_unicode_id) =
+        (object_id + 1, object_id + 2, object_id + 3);
+    vec![
+        build_embedded_type1_font_object(object_id, descriptor_id, to_unicode_id, font),
+        build_type1_font_descriptor(descriptor_id, font_file_id, font),
+        build_type1_font_file(font_file_id, font),
+        build_to_unicode_cmap(to_unicode_id, face),
+    ]
 }
 
 /// How the font of a run maps characters to codes.
@@ -100,13 +127,15 @@ enum PieceFont {
     Run,
     Latin,
     Symbol,
+    /// The slash of CMSY over the equals sign of CMR.
+    NotEqual,
     Missing,
 }
 
-/// Shows `text` at the current text position and collects the fallback fonts.
+/// Shows `text` at the current text position and collects the optional fonts.
 pub(crate) fn push_text_run(
     stream: &mut String,
-    fallback_fonts: &mut BTreeSet<FallbackFont>,
+    optional_fonts: &mut BTreeSet<OptionalFont>,
     font: &RunFont,
     text: &str,
 ) {
@@ -133,22 +162,27 @@ pub(crate) fn push_text_run(
         pieces.push((PieceFont::Run, String::new(), Vec::new()));
     }
 
-    let latin_font = FallbackFont::Latin(latin_font_index(font.resource));
-    let mut current_font = PieceFont::Run;
+    let latin_font = OptionalFont::Latin(latin_font_index(font.resource));
+    let mut current_resource = font.resource;
     let mut separator = "";
     for (piece_font, characters, codes) in pieces {
         stream.push_str(separator);
         separator = " ";
-        if piece_font != current_font {
-            let resource = match piece_font {
-                PieceFont::Run => font.resource.to_string(),
+        let mut select_font = |stream: &mut String, resource| {
+            if resource != current_resource {
+                stream.push_str(&format!("/{resource} {} Tf ", font.size_pt));
+                current_resource = resource;
+            }
+        };
+        select_font(
+            stream,
+            match piece_font {
+                PieceFont::Run | PieceFont::NotEqual => font.resource,
                 PieceFont::Latin => latin_font.resource_name(),
-                PieceFont::Symbol => "F13".to_string(),
-                PieceFont::Missing => FallbackFont::Missing.resource_name(),
-            };
-            stream.push_str(&format!("/{resource} {} Tf ", font.size_pt));
-            current_font = piece_font;
-        }
+                PieceFont::Symbol => "F13",
+                PieceFont::Missing => OptionalFont::Missing.resource_name(),
+            },
+        );
         let show = format!("({}) Tj", escape_pdf_bytes(&codes));
         match piece_font {
             PieceFont::Run => match font.encoding {
@@ -161,27 +195,55 @@ pub(crate) fn push_text_run(
                 RunEncoding::Core | RunEncoding::Symbol => stream.push_str(&show),
             },
             PieceFont::Latin => {
-                fallback_fonts.insert(latin_font);
+                optional_fonts.insert(latin_font);
                 stream.push_str(&show);
             }
             PieceFont::Symbol => stream.push_str(&show),
+            PieceFont::NotEqual => {
+                let roman = if font.resource == OptionalFont::MathSymbol7.resource_name() {
+                    "F16"
+                } else {
+                    "F1"
+                };
+                for (index, code) in codes.iter().enumerate() {
+                    if index > 0 {
+                        stream.push(' ');
+                        select_font(stream, font.resource);
+                    }
+                    stream.push_str(&begin_actual_text("≠"));
+                    // The slash has no width, so the sign goes under it.
+                    stream.push_str(&format!("({}) Tj ", escape_pdf_bytes(&[*code])));
+                    select_font(stream, roman);
+                    stream.push_str("(=) Tj EMC");
+                }
+            }
             PieceFont::Missing => {
-                fallback_fonts.insert(FallbackFont::Missing);
-                let actual_text = characters
-                    .encode_utf16()
-                    .map(|unit| format!("{unit:04X}"))
-                    .collect::<String>();
-                stream.push_str(&format!(
-                    "/Span << /ActualText <FEFF{actual_text}> >> BDC {show} EMC"
-                ));
+                optional_fonts.insert(OptionalFont::Missing);
+                stream.push_str(&begin_actual_text(&characters));
+                stream.push_str(&format!("{show} EMC"));
             }
         }
     }
 }
 
+/// Opens a marked-content sequence that text extraction reads as `text`.
+fn begin_actual_text(text: &str) -> String {
+    let text = text
+        .encode_utf16()
+        .map(|unit| format!("{unit:04X}"))
+        .collect::<String>();
+    format!("/Span << /ActualText <FEFF{text}> >> BDC ")
+}
+
 fn encode_with_fallback(encoding: RunEncoding, ch: char) -> (PieceFont, u8) {
     if ch.is_control() && !ch.is_whitespace() {
         return (PieceFont::Missing, 0);
+    }
+    if let RunEncoding::Tex(font) = encoding
+        && font.face.is_math_symbol()
+        && ch == '≠'
+    {
+        return (PieceFont::NotEqual, NEGATION_SLASH);
     }
     let run_code = match encoding {
         RunEncoding::Tex(font) => encode_character(font.face, ch),
@@ -203,8 +265,8 @@ fn encode_with_fallback(encoding: RunEncoding, ch: char) -> (PieceFont, u8) {
 /// The stand-in for the font of a resource, as an index into [`LATIN_FONTS`].
 fn latin_font_index(resource: &str) -> usize {
     match resource {
-        // Symbol, CMR7, Times and CMEX10.
-        "F13" | "F16" | "F17" | "F21" => 0,
+        // Symbol, CMR7, Times, CMEX10 and CMSY.
+        "F13" | "F16" | "F17" | "F21" | "F22" | "F23" => 0,
         "F18" => 1,
         // CMMI10, CMMI7 and Times italic.
         "F14" | "F15" | "F19" => 2,

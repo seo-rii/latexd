@@ -501,6 +501,43 @@ fn computer_modern_words_have_no_ink_between_them() {
 }
 
 #[test]
+fn display_math_relations_use_bundled_glyphs_and_stay_extractable() {
+    let source = r"\documentclass{article}\begin{document}\[x = 1\]\[a < b > c \le d \ge e \ne f\]\[x_{i=1} + y - z\]\end{document}";
+    let capture = capture_internal_render_ir("main.tex", source, &SemanticAux::default());
+    for run in capture.page_display_lists[0]
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            DrawOp::TextRun(run) => Some(run),
+            _ => None,
+        })
+    {
+        assert!(run.glyphs.is_some(), "no bundled glyphs for {:?}", run.text);
+    }
+    let pdf = String::from_utf8_lossy(&capture.display_list_pdf);
+    assert!(!pdf.contains("(?)"), "{pdf}");
+
+    let Ok(pdftotext) = which::which("pdftotext") else {
+        return;
+    };
+    let tempdir = tempfile::tempdir().expect("tempdir");
+    let pdf_path = tempdir.path().join("relations.pdf");
+    fs::write(&pdf_path, &capture.display_list_pdf).expect("write PDF");
+    let output = Command::new(pdftotext)
+        .arg(&pdf_path)
+        .arg("-")
+        .output()
+        .expect("run pdftotext");
+    assert!(output.status.success(), "pdftotext failed: {output:?}");
+    let extracted = String::from_utf8_lossy(&output.stdout)
+        .split_whitespace()
+        .collect::<String>();
+    for formula in ["x=1", "a<b>c≤d≥e≠f", "+y−z"] {
+        assert!(extracted.contains(formula), "{formula} in {extracted}");
+    }
+}
+
+#[test]
 fn compact_title_ir_preserves_emit_and_metadata_provenance() {
     let capture = capture_internal_render_ir("main.tex", COMPACT_SOURCE, &SemanticAux::default());
     let title = capture
