@@ -291,6 +291,37 @@ Page three stable.
   expect(pageErrors).toEqual([]);
 });
 
+test("mixed-encoding project retains both entry and included text", async ({ page }, testInfo) => {
+  const dir = testInfo.outputPath("mixed-encoding");
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(dir, "Report.TEX"), Buffer.from(
+    "\\documentclass{article}\n\\begin{document}R\xe9sum\xe9\\par\\input{chapter}\\end{document}",
+    "latin1"
+  ));
+  await writeFile(path.join(dir, "chapter.tex"), Buffer.concat([
+    Buffer.from("\ufeffCaf"), Buffer.from([0xe9]), Buffer.from(" π "), Buffer.from([0x92]), Buffer.from(" fin")
+  ]));
+  await page.goto("./", { waitUntil: "domcontentloaded" });
+  const preview = page.locator('[aria-label="WebAssembly document preview"]');
+  await expect(preview).toHaveAttribute("data-build-revision", "1", { timeout: 15_000 });
+  await page.locator('input[type="file"][webkitdirectory]').setInputFiles(dir);
+  await expect(preview).toHaveAttribute("data-build-revision", "2", { timeout: 15_000 });
+  const editor = page.getByPlaceholder("Type LaTeX here…");
+  await expect(editor).toHaveValue(/Résumé/);
+  await expect(preview).toContainText("Résumé");
+  await expect(preview).toContainText("Café π ’ fin");
+  const warnings = preview.locator(".browser-diagnostics");
+  await expect(warnings).toContainText("Report.TEX: interpreted 2 invalid UTF-8 byte(s) as Windows-1252");
+  await expect(warnings).toContainText("chapter.tex: interpreted 2 invalid UTF-8 byte(s) as Windows-1252");
+  await page.getByRole("combobox", { name: "LaTeX file" }).selectOption("chapter.tex");
+  await expect(editor).toHaveValue("Café π ’ fin");
+  await editor.fill("Café π ’ revised");
+  await expect(preview).toHaveAttribute("data-build-revision", "3");
+  await expect(preview).toContainText("Café π ’ revised");
+  await expect(warnings).toContainText("Report.TEX");
+  await expect(warnings).not.toContainText("chapter.tex");
+});
+
 test("editing a child preserves the entry document and allows an explicit change", async ({ page }, testInfo) => {
   const dir = testInfo.outputPath("project");
   await mkdir(dir, { recursive: true });

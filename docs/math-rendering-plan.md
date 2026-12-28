@@ -872,6 +872,23 @@ overrides. These changes do not implement publisher-specific formatting.
 Article caption and font-family defaults can be renewed by styles.
 Highlighting and proof symbols are scoped to their respective packages.
 
+Epoch 17 rebuilds older preambles after changes to class counters, package
+declarations and grouped section arguments. The preview recognizes legacy
+document styles and a subset of IOP and algorithm2e commands. A local style
+can declare its own subfigure references and publication metadata. Escaped
+braces survive bibliography math and multi-byte control symbols no longer
+split a UTF-8 scalar. On mixed-encoding inputs the editor and WASI preserve
+valid UTF-8 and recover malformed bytes as Windows-1252. The diagnostics
+identify each recovered file. Other legacy encodings can require conversion.
+
+The pinned browser harness checks a new saved revision, nonempty SVG pages
+and a fresh PDF in an offline Chromium context. The push gate runs the smoke
+tier and requires automatic entry selection. A single matching bibliography
+breaks ties between equally ranked complete documents. Full comparisons
+report lost automatic entry selections separately
+from compile failures. The harness verifies availability and freshness.
+Visual fidelity, content coverage and edit latency have independent gates.
+
 The published viewer preloads a content-addressed gzip asset on supported
 browsers. A worker restart can share the compiled WebAssembly module. The
 raw file remains available for clients without gzip decompression support.

@@ -3,6 +3,7 @@ import test from "node:test";
 import { gzipSync } from "node:zlib";
 
 import { initialBrowserEntry } from "../src/lib/browser-entry.ts";
+import { decodeBrowserSource } from "../src/lib/browser-source.ts";
 import { BrowserCompilerClient, type BrowserCompilerWorker } from "../src/lib/browser-compiler-client.ts";
 import { createModuleLoader } from "../src/lib/browser-compiler-module.ts";
 import { encodePages } from "../src/lib/browser-compiler-protocol.ts";
@@ -11,6 +12,17 @@ import type { BrowserCompileRequest, BrowserCompileResponse, BrowserCompileResul
 const emptyWasm = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0);
 const module = new WebAssembly.Module(emptyWasm);
 const loadModule = async () => module;
+
+test("project text preserves UTF-8 spans when recovering Western single bytes", () => {
+  const encode = (value: string) => new TextEncoder().encode(value);
+  assert.equal(decodeBrowserSource(encode("\ufeff예제 � π")), "예제 � π");
+  const mixed = Uint8Array.of(...encode("\ufeffCaf"), 0xe9, ...encode(" π "), 0x92, ...encode(" fin"));
+  const original = mixed.slice();
+  assert.equal(decodeBrowserSource(mixed), "Café π ’ fin");
+  assert.deepEqual(mixed, original);
+  const truncated = Uint8Array.of(0xa0, ...encode("🎨\ufeff�"), 0xc3, 0xc3, 0xa9, 0xe2, 0x82);
+  assert.equal(decodeBrowserSource(truncated), "\u00a0🎨\ufeff�Ãéâ‚");
+});
 
 test("directory imports prefer an entry document over alphabetically earlier fragments", () => {
   const project = {
@@ -27,6 +39,24 @@ test("directory imports prefer an entry document over alphabetically earlier fra
   assert.equal(initialBrowserEntry({ "a.tex": "", "b.TEX": "\\documentstyle{report}" }), "b.TEX");
   assert.equal(initialBrowserEntry({ "a.cls": "", "b.sty": "" }), undefined);
   assert.equal(initialBrowserEntry({ "z.tex": "", "a.tex": "" }), "a.tex");
+});
+
+test("a unique sibling bibliography breaks ties between complete entry documents", () => {
+  const document = "\\documentclass{article}\n\\begin{document}Text\\end{document}";
+  const project = { "a.tex": document, "b.tex": document, "zeta.TEX": document };
+  const tied = { ...project, "b.bbl": "" };
+  assert.equal(initialBrowserEntry(tied), "b.tex");
+  // Extension matching is case-insensitive. Directory and stem matching are exact.
+  assert.equal(initialBrowserEntry({ ...project, "zeta.BBL": "" }), "zeta.TEX");
+  assert.equal(initialBrowserEntry({ ...project, "Zeta.bbl": "" }), "a.tex");
+  assert.equal(initialBrowserEntry({ ...project, "other/b.bbl": "" }), "a.tex");
+  assert.equal(initialBrowserEntry({ ...tied, "zeta.bbl": "" }), "a.tex");
+  assert.equal(initialBrowserEntry({ "a.tex": "", "z.tex": "", "z.bbl": "" }), "a.tex");
+  assert.equal(initialBrowserEntry({ ...tied, "main.tex": "\\input{b}" }), "main.tex");
+  assert.equal(initialBrowserEntry({ ...tied, "main.tex": document }), "main.tex");
+  assert.equal(initialBrowserEntry({
+    "root.tex": document, "other/a.tex": document, "other/a.bbl": ""
+  }), "root.tex");
 });
 
 class ControlledWorker implements BrowserCompilerWorker {

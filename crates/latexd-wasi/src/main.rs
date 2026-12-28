@@ -1,6 +1,5 @@
 use std::{collections::BTreeMap, fs, path::Path};
 
-use camino::Utf8PathBuf;
 use serde::{Deserialize, Serialize};
 use tex_render_model::{BrowserBuildMetadata, BrowserPagesArtifact, RenderEventStream};
 use tex_tokens::ControlSequenceInterner;
@@ -48,6 +47,44 @@ fn explicit_error_message(diagnostics: &[tex_vm::VmDiagnostic]) -> Option<String
         .map(|diagnostic| format!("{:?}: {}", diagnostic.kind, diagnostic.detail))
 }
 
+// Match the directory editor's decodeBrowserSource. A single bibliography can
+// contain both UTF-8 and older Western text, so only recover malformed bytes.
+fn decode_source(path: &str, bytes: Vec<u8>, diagnostics: &mut Vec<String>) -> String {
+    let mut source = match String::from_utf8(bytes) {
+        Ok(source) => source,
+        Err(error) => {
+            let mut source = String::with_capacity(error.as_bytes().len());
+            let mut recovered = 0;
+            for chunk in error.as_bytes().utf8_chunks() {
+                source.push_str(chunk.valid());
+                recovered += chunk.invalid().len();
+                source.extend(chunk.invalid().iter().copied().map(windows_1252));
+            }
+            diagnostics.push(format!(
+                "{path}: interpreted {recovered} invalid UTF-8 byte(s) as Windows-1252"
+            ));
+            source
+        }
+    };
+    if source.starts_with('\u{feff}') {
+        source.remove(0);
+    }
+    source
+}
+
+fn windows_1252(byte: u8) -> char {
+    // Only this range differs from Latin-1 in the browser's Windows-1252 decoder.
+    const C1: [char; 32] = [
+        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž',
+        '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}',
+        'ž', 'Ÿ',
+    ];
+    match byte {
+        0x80..=0x9f => C1[usize::from(byte - 0x80)],
+        _ => char::from(byte),
+    }
+}
+
 fn compile() -> Result<CompileResponse, String> {
     let request: CompileRequest = serde_json::from_slice(
         &fs::read(Path::new(WORKSPACE).join("request.json")).map_err(|error| error.to_string())?,
@@ -55,13 +92,15 @@ fn compile() -> Result<CompileResponse, String> {
     .map_err(|error| error.to_string())?;
     let entry = normalize_path(&request.entry)?;
     let mut sources = BTreeMap::new();
+    let mut diagnostics = Vec::new();
     for file in request.files {
         let path = normalize_path(&file)?;
         if !is_tex_source(&path) {
             continue;
         }
-        let source = fs::read_to_string(Path::new(WORKSPACE).join(&path))
+        let bytes = fs::read(Path::new(WORKSPACE).join(&path))
             .map_err(|error| format!("failed to read {path}: {error}"))?;
+        let source = decode_source(&path, bytes, &mut diagnostics);
         sources.insert(path, source);
     }
     let source = sources
@@ -81,11 +120,12 @@ fn compile() -> Result<CompileResponse, String> {
     vm.enable_structured_table_events();
     let outcome = vm.run_plain(source);
     let explicit_error = explicit_error_message(&outcome.diagnostics);
-    let diagnostics = outcome
-        .diagnostics
-        .iter()
-        .map(|diagnostic| format!("{:?}: {}", diagnostic.kind, diagnostic.detail))
-        .collect();
+    diagnostics.extend(
+        outcome
+            .diagnostics
+            .iter()
+            .map(|diagnostic| format!("{:?}: {}", diagnostic.kind, diagnostic.detail)),
+    );
     if let Some(error) = explicit_error {
         return Ok(CompileResponse {
             schema_version: 1,
@@ -144,25 +184,38 @@ fn compile() -> Result<CompileResponse, String> {
 }
 
 fn normalize_path(path: &str) -> Result<String, String> {
-    let path = Utf8PathBuf::from(path.replace('\\', "/"));
-    if path.is_absolute()
-        || path.components().any(|component| {
-            matches!(
-                component,
-                camino::Utf8Component::ParentDir | camino::Utf8Component::Prefix(_)
-            )
-        })
-    {
-        return Err(format!("unsafe project path `{path}`"));
+    // The browser sends virtual paths. Keep the same rules on Windows
+    // (where a root without a drive is not absolute) and WASI.
+    let path = path.replace('\\', "/");
+    let invalid = || format!("unsafe project path `{path}`");
+    let mut parts = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "." => continue,
+            "" | ".." => return Err(invalid()),
+            _ if part.as_bytes().get(1) == Some(&b':')
+                && part.as_bytes()[0].is_ascii_alphabetic() =>
+            {
+                return Err(invalid());
+            }
+            _ => parts.push(part),
+        }
     }
-    Ok(path.as_str().trim_start_matches("./").to_string())
+    if parts.is_empty() {
+        return Err(invalid());
+    }
+    Ok(parts.join("/"))
 }
 
 fn is_tex_source(path: &str) -> bool {
-    matches!(
-        Path::new(path).extension().and_then(|value| value.to_str()),
-        Some("tex" | "sty" | "cls" | "cfg" | "def" | "bbl")
-    )
+    Path::new(path)
+        .extension()
+        .and_then(|value| value.to_str())
+        .is_some_and(|extension| {
+            ["tex", "sty", "cls", "cfg", "def", "bbl"]
+                .iter()
+                .any(|suffix| extension.eq_ignore_ascii_case(suffix))
+        })
 }
 
 #[cfg(test)]
@@ -170,7 +223,43 @@ mod tests {
     use tex_tokens::ControlSequenceInterner;
     use tex_vm::Vm;
 
-    use super::{explicit_error_message, normalize_path};
+    use super::{decode_source, explicit_error_message, is_tex_source, normalize_path};
+
+    #[test]
+    fn source_extensions_match_the_editor_without_decoding_assets() {
+        for suffix in ["TEX", "Sty", "CLS", "cfg", "Def", "BBL"] {
+            assert!(is_tex_source(&format!("nested/Source.{suffix}")));
+        }
+        assert!(!is_tex_source("nested/Source.tex.png"));
+        assert!(!is_tex_source("figure.pdf"));
+    }
+
+    #[test]
+    fn mixed_legacy_bytes_keep_valid_utf8_in_mounted_sources() {
+        let mut diagnostics = Vec::new();
+        let entry = decode_source(
+            "Main.TEX",
+            "\u{feff}\\input{chapter}".as_bytes().to_vec(),
+            &mut diagnostics,
+        );
+        assert_eq!(entry, r"\input{chapter}");
+        assert!(diagnostics.is_empty());
+        let chapter = decode_source(
+            "chapter.tex",
+            b"\xef\xbb\xbfCaf\xe9 \xcf\x80 \x92 fin".to_vec(),
+            &mut diagnostics,
+        );
+        assert_eq!(chapter, "Café π ’ fin");
+        assert_eq!(
+            diagnostics,
+            ["chapter.tex: interpreted 2 invalid UTF-8 byte(s) as Windows-1252"]
+        );
+
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.mount_file("chapter.tex", &chapter);
+        assert_eq!(vm.run_plain(&entry).output.trim(), chapter);
+    }
 
     #[test]
     fn project_paths_are_relative_and_sandboxed() {
@@ -180,6 +269,22 @@ mod tests {
         );
         assert!(normalize_path("../secret.tex").is_err());
         assert!(normalize_path("/etc/passwd").is_err());
+        for path in [
+            "",
+            ".",
+            r"\rooted",
+            ".//rooted",
+            r"C:\rooted",
+            "C:relative",
+            "./D:/a",
+            r"dir\..\a",
+        ] {
+            assert!(normalize_path(path).is_err(), "{path}");
+        }
+        assert_eq!(
+            normalize_path("./dir/./paper.tex").unwrap(),
+            "dir/paper.tex"
+        );
     }
 
     #[test]

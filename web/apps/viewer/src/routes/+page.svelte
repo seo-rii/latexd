@@ -19,6 +19,7 @@
   } from "$lib/browser-assets";
   import type { BrowserSourceProvenance } from "$lib/browser-artifacts";
   import { initialBrowserEntry } from "$lib/browser-entry";
+  import { decodeBrowserSource } from "$lib/browser-source";
   import { EditScheduler } from "$lib/edit-scheduler";
   import { PreviewLatency, waitForPreviewPaint } from "$lib/preview-latency";
   import {
@@ -221,15 +222,13 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
     const entry = browserEntry;
     editorMessage = `Compiling ${entry} locally with WebAssembly…`;
     try {
-      const encoder = new TextEncoder();
-      const projectFiles = {
-        ...browserFiles,
-        [sourceFile]: encoder.encode(source)
-      };
+      // Preserve unedited input bytes so WASI can diagnose encoding recovery
+      // for the entry file just as it does for included files.
+      const projectFiles = source === browserTextFiles[sourceFile]
+        ? browserFiles
+        : { ...browserFiles, [sourceFile]: new TextEncoder().encode(source) };
       const nextTextFiles = { ...browserTextFiles, [sourceFile]: source };
-      const result = Object.keys(projectFiles).length === 1 && entry === "main.tex"
-        ? await browserCompiler.compileSource(source, requestId)
-        : await browserCompiler.compileProject(projectFiles, entry, requestId);
+      const result = await browserCompiler.compileProject(projectFiles, entry, requestId);
       if (requestId !== browserCompileSerial) {
         return;
       }
@@ -501,11 +500,13 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
         // Capture the outgoing file before switching without waiting for WASI.
         void editorSaves.flush();
         latency.cancel();
-        browserTextFiles = { ...browserTextFiles, [activeFile]: editorText };
-        browserFiles = {
-          ...browserFiles,
-          [activeFile]: new TextEncoder().encode(editorText)
-        };
+        if (editorText !== browserTextFiles[activeFile]) {
+          browserTextFiles = { ...browserTextFiles, [activeFile]: editorText };
+          browserFiles = {
+            ...browserFiles,
+            [activeFile]: new TextEncoder().encode(editorText)
+          };
+        }
       }
       activeFile = file;
       editorText = browserTextFiles[file] ?? "";
@@ -656,7 +657,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       const bytes = new Uint8Array(await file.arrayBuffer());
       nextFiles[path] = bytes;
       if (/\.(tex|sty|cls|cfg|def|bbl)$/i.test(path)) {
-        nextTextFiles[path] = new TextDecoder().decode(bytes);
+        nextTextFiles[path] = decodeBrowserSource(bytes);
       }
     }
     const sourceFiles = Object.keys(nextTextFiles).sort((left, right) => left.localeCompare(right));

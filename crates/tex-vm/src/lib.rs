@@ -261,7 +261,7 @@ fn validate_snapshot_for_restore(snapshot: &VmSnapshot) -> Result<(), VmRestoreE
     for scope in &snapshot.scopes {
         for meaning in scope.values() {
             if let SnapshotMeaning::Primitive { name } = meaning
-                && builtin_primitive(name).is_none()
+                && preview_primitive(name).is_none()
             {
                 return Err(VmRestoreError::UnknownPrimitive(name.clone()));
             }
@@ -316,6 +316,7 @@ fn builtin_latex_module_source(label: &str, path: &Utf8Path) -> Option<&'static 
     match (label, file_name) {
         ("class", class) if class.eq_ignore_ascii_case("acmart.cls") => Some(ACMART_CLASS_SHIM),
         ("class", class) if class.eq_ignore_ascii_case("article.cls") => Some(ARTICLE_CLASS_SHIM),
+        ("class", class) if class.eq_ignore_ascii_case("arxims.cls") => Some(ARXIMS_CLASS_SHIM),
         ("class", class) if class.eq_ignore_ascii_case("JHEP3.cls") => Some(JHEP_CLASS_SHIM),
         ("class", class) if class.eq_ignore_ascii_case("llncs.cls") => Some(LLNCS_CLASS_SHIM),
         ("class", class) if class.eq_ignore_ascii_case("IEEEtran.cls") => {
@@ -356,6 +357,9 @@ fn builtin_latex_module_source(label: &str, path: &Utf8Path) -> Option<&'static 
         ("package", package) if package.eq_ignore_ascii_case("algorithmic.sty") => {
             Some(ALGORITHMIC_PACKAGE_SHIM)
         }
+        ("package", package) if package.eq_ignore_ascii_case("algorithm2e.sty") => {
+            Some(ALGORITHM2E_PACKAGE_SHIM)
+        }
         ("package", package) if package.eq_ignore_ascii_case("soul.sty") => Some(
             r"\ProvidesPackage{soul}\providecommand{\hl}[1]{#1}\providecommand{\sethlcolor}[1]{}",
         ),
@@ -380,7 +384,32 @@ fn builtin_latex_module_source(label: &str, path: &Utf8Path) -> Option<&'static 
         ("package", package) if package.eq_ignore_ascii_case("hyperref.sty") => {
             Some(HYPERREF_PACKAGE_SHIM)
         }
+        ("package", package) if package.eq_ignore_ascii_case("ifpdf.sty") => {
+            // The preview produces PDF. A real conditional must skip the
+            // non-PDF branch, including declarations in nested conditionals.
+            Some(r"\ProvidesPackage{ifpdf}\@ifundefined{ifpdf}{\let\ifpdf\iftrue}{}")
+        }
         ("package", package) if package.eq_ignore_ascii_case("url.sty") => Some(URL_PACKAGE_SHIM),
+        ("package", package)
+            if package.eq_ignore_ascii_case("graphics.sty")
+                || package.eq_ignore_ascii_case("graphicx.sty") =>
+        {
+            Some(
+                r"\makeatletter\providecommand{\includegraphics}[2][]{[image]}\providecommand{\Ginclude@graphics}[1]{\includegraphics{#1}}\makeatother",
+            )
+        }
+        ("package", package) if package.eq_ignore_ascii_case("atlasphysics.sty") => {
+            Some(r"\ProvidesPackage{atlasphysics}\providecommand{\ttbar}{\ensuremath{t\bar{t}}}")
+        }
+        ("package", package) if package.eq_ignore_ascii_case("natbib.sty") => Some(
+            r"\ProvidesPackage{natbib}\providecommand{\bibpreamble}{}\providecommand{\bibnumfmt}[1]{[#1]}\providecommand{\citenumfont}[1]{#1}",
+        ),
+        ("package", package) if package.eq_ignore_ascii_case("subfigure.sty") => Some(
+            r"\ProvidesPackage{subfigure}\let\subref\latexdsubref\providecommand{\subfigure}[2][]{#2}",
+        ),
+        ("package", package) if package.eq_ignore_ascii_case("subfig.sty") => Some(
+            r"\ProvidesPackage{subfig}\let\subref\latexdsubref\providecommand{\subfloat}[2][]{#2}",
+        ),
         ("package", package) if is_icml_package_name(package) => Some(ICML_PACKAGE_SHIM),
         ("package", package) if package.eq_ignore_ascii_case("wacv.sty") => Some(WACV_PACKAGE_SHIM),
         ("input", input)
@@ -554,6 +583,19 @@ const ARTICLE_CLASS_SHIM: &str = r##"
 \def\~#1{#1}
 \def\=#1{#1}
 \def\.#1{#1}
+\providecommand{\a}[1]{#1}
+\providecommand{\b}[1]{#1}
+\providecommand{\c}[1]{#1}
+\providecommand{\d}[1]{#1}
+\providecommand{\k}[1]{#1}
+\providecommand{\t}[1]{#1}
+\providecommand{\u}[1]{#1}
+\providecommand{\H}[1]{#1}
+\providecommand{\L}{Ł}
+\providecommand{\ell}{ℓ}
+\providecommand{\vec}[1]{#1}
+\providecommand{\|}{‖}
+\providecommand{\bmod}{ mod }
 \def\thepart{}
 \def\thechapter{}
 \@ifundefined{c@section}{\newcount\c@section}{}
@@ -576,6 +618,33 @@ const ARTICLE_CLASS_SHIM: &str = r##"
 \providecommand{\P}{¶}
 \providecommand{\S}{§}
 \providecommand{\thesection}{\arabic{section}}
+\@ifundefined{c@subsection}{\newcount\c@subsection}{}
+\@ifundefined{c@page}{\newcount\c@page\c@page=1\relax}{}
+\@ifundefined{c@enumi}{\newcount\c@enumi}{}
+\@ifundefined{c@enumii}{\newcount\c@enumii}{}
+\providecommand{\thesubsection}{\thesection.\arabic{subsection}}
+\providecommand{\thepage}{\arabic{page}}
+\providecommand{\theenumi}{\arabic{enumi}}
+\providecommand{\theenumii}{\alph{enumii}}
+\providecommand{\labelenumi}{\theenumi.}
+\providecommand{\labelenumii}{(\theenumii)}
+\providecommand{\labelitemi}{•}
+\providecommand{\@toodeep}{\errmessage{Too deeply nested}}
+\providecommand{\@biblabel}[1]{[#1]}
+\providecommand{\end@float}{}
+\providecommand{\end@dblfloat}{}
+\providecommand{\marginpar}[2][]{#2}
+\providecommand{\tableofcontents}{}
+\providecommand{\l@figure}[2]{#1\space #2}
+\providecommand{\l@section}[2]{#1\space #2}
+\providecommand{\l@subsection}[2]{#1\space #2}
+\providecommand{\abstract}{}
+\providecommand{\endabstract}{}
+\providecommand{\bibname}{Bibliography}
+\providecommand{\chaptername}{Chapter}
+\providecommand{\today}{}
+\providecommand{\appendixname}{Appendix}
+\providecommand{\appendix}{\setcounter{section}{0}\setcounter{subsection}{0}\gdef\thesection{\Alph{section}}}
 \providecommand{\theequation}{\arabic{equation}}
 \providecommand{\thefigure}{\arabic{figure}}
 \providecommand{\thetable}{\arabic{table}}
@@ -588,8 +657,19 @@ const ARTICLE_CLASS_SHIM: &str = r##"
 \providecommand{\>}{\space}
 \providecommand{\liminf}{lim\space inf}
 \providecommand{\limsup}{lim\space sup}
+\providecommand{\@M}{10000}
 \providecommand{\@setsize}[4]{}
 \providecommand{\@setfontsize}[3]{}
+\providecommand{\@setref}[3]{\ifx#1\relax ??\else\expandafter#2#1\fi}
+\let\latexd@heading@section\section
+\let\latexd@heading@subsection\subsection
+\let\latexd@heading@subsubsection\subsubsection
+\let\latexd@heading@paragraph\paragraph
+\let\latexd@heading@subparagraph\subparagraph
+\providecommand{\@startsection}[6]{\@ifundefined{latexd@heading@#1}{\latexd@heading@section}{\csname latexd@heading@#1\endcsname}}
+\providecommand{\@ssect}[5]{#5}
+\providecommand{\newcounter}[1]{\@ifundefined{c@#1}{\global\expandafter\newcount\csname c@#1\endcsname}{}\@ifundefined{the#1}{\expandafter\gdef\csname the#1\endcsname{\arabic{#1}}}{}\@ifnextchar[{\latexd@counterwithin{#1}}{}}
+\def\latexd@counterwithin#1[#2]{\@addtoreset{#1}{#2}}
 \providecommand{\newtheorem}{\@ifnextchar*{\latexd@unnumberedtheorem}{\latexd@theorem}}
 \def\latexd@unnumberedtheorem*#1#2{}
 \def\latexd@theorem#1{\@ifnextchar[{\latexd@sharedtheorem{#1}}{\latexd@numberedtheorem{#1}}}
@@ -630,6 +710,15 @@ const ARTICLE_CLASS_SHIM: &str = r##"
 \def\@makeschapterhead#1{#1}
 \makeatother
 "##;
+
+// Proclamations differ in styling but use the same declaration and counter
+// rules as theorems. Keep this alias local to the class that provides it.
+const ARXIMS_CLASS_SHIM: &str = r"
+\ProvidesClass{arxims}
+\LoadClass{article}
+\newtheorem{thm}{Theorem}
+\let\newproclaim\newtheorem
+";
 
 // The JHEP class prints its front matter at document start. Keep declarations
 // in the VM so a restored preamble uses the same tokens as a clean build.
@@ -672,6 +761,9 @@ const REVTEX_CLASS_SHIM: &str = r"
 \makeatletter
 \def\@institute{}
 \renewcommand{\author}[2][]{\latexdsetauthor{#2}#2\space}
+\providecommand{\bibnumfmt}[1]{[#1]}
+\providecommand{\citenumfont}[1]{#1}
+\providecommand{\bibpreamble}{}
 \def\email#1{\latexdsetcorrespondence{#1}#1\space}
 \def\affiliation#1{\latexdsetaffiliation{#1}#1\space}
 \def\altaffiliation#1{\latexdsetaffiliation{#1}#1\space}
@@ -679,6 +771,7 @@ const REVTEX_CLASS_SHIM: &str = r"
 \makeatother
 \def\homepage#1{}
 \def\pacs#1{\latexdsetpacs{#1}}
+\providecommand{\vr}{\vrule}
 \def\keywords#1{\latexdsetkeywords{#1}#1}
 ";
 
@@ -709,6 +802,7 @@ const IEEE_TRAN_CLASS_SHIM: &str = r"
 \newcommand{\IEEEauthorblockN}[1]{#1}
 \newcommand{\IEEEauthorblockA}[1]{#1}
 \newcommand{\IEEEpeerreviewmaketitle}{}
+\providecommand{\IEEEQED}{□}
 \newcommand{\IEEEpubid}[1]{}
 \newcommand{\IEEEpubidadjcol}{}
 \newcommand{\IEEEPARstart}[2]{#1#2}
@@ -728,6 +822,7 @@ const WACV_PACKAGE_SHIM: &str = r"
 
 const ICML_PACKAGE_SHIM: &str = r"
 \ProvidesPackage{icml}[2026/01/01 latexd ICML shim]
+\let\printAffiliationsAndNotice\latexdicmlflushtitle
 \providecommand{\icmltitlerunning}[1]{}
 \providecommand{\icmlsetsymbol}[2]{}
 \providecommand{\icmlEqualContribution}{}
@@ -753,6 +848,27 @@ const ALGPSEUDOCODE_PACKAGE_SHIM: &str = r"
 \providecommand{\Require}{\algorithmicrequire\space}
 \providecommand{\Ensure}{\algorithmicensure\space}
 \providecommand{\Comment}[1]{\algorithmiccomment{#1}}
+";
+
+// The upstream package programs its keyword language at load time. Keep
+// numbered algorithms and readable arguments in the preview even when a
+// project ships that style alongside the document.
+const ALGORITHM2E_PACKAGE_SHIM: &str = r"
+\ProvidesPackage{algorithm2e}
+\newcounter{algocf}
+\providecommand{\algorithmcfname}{Algorithm}
+\providecommand{\KwIn}[1]{Input: #1\space}
+\providecommand{\KwOut}[1]{Output: #1\space}
+\providecommand{\KwData}[1]{Data: #1\space}
+\providecommand{\KwResult}[1]{Result: #1\space}
+\providecommand{\KwRet}[1]{return #1\space}
+\providecommand{\Return}[1]{\KwRet{#1}}
+\providecommand{\While}[2]{while #1 do #2\space}
+\providecommand{\ForEach}[2]{for each #1 do #2\space}
+\providecommand{\If}[2]{if #1 then #2\space}
+\providecommand{\Else}[1]{else #1\space}
+\providecommand{\tcp}[1]{#1\space}
+\providecommand{\tcc}[1]{#1\space}
 ";
 
 const ALGORITHMIC_PACKAGE_SHIM: &str = r"
@@ -901,8 +1017,6 @@ const COMMON_PACKAGE_SHIM: &str = r"
 \providecommand{\sout}[1]{#1}
 \providecommand{\uline}[1]{#1}
 \providecommand{\nicefrac}[2]{#1/#2}
-\providecommand{\subfloat}[2][]{#2}
-\providecommand{\subfigure}[2][]{#2}
 \providecommand{\subcaption}[2][]{#2}
 \providecommand{\captionabove}[2][]{#2}
 \providecommand{\captionbelow}[2][]{#2}
@@ -1032,6 +1146,9 @@ const HYPERREF_PACKAGE_SHIM: &str = r"
 \providecommand{\sectionautorefname}{section}
 \providecommand{\subsectionautorefname}{subsection}
 \providecommand{\subsubsectionautorefname}{subsubsection}
+\providecommand{\appendixautorefname}{Appendix}
+\providecommand{\footnoteautorefname}{footnote}
+\providecommand{\Hfootnoteautorefname}{\footnoteautorefname}
 \providecommand{\figureautorefname}{Figure}
 \providecommand{\tableautorefname}{Table}
 \providecommand{\equationautorefname}{Equation}
@@ -1039,6 +1156,7 @@ const HYPERREF_PACKAGE_SHIM: &str = r"
 \providecommand{\autopageref}[1]{\pageref{#1}}
 \providecommand{\texorpdfstring}[2]{#1}
 \providecommand{\pdfstringdefDisableCommands}[1]{}
+\providecommand{\pdfbookmark}[3][0]{}
 \providecommand{\phantomsection}{}
 ";
 
@@ -1058,14 +1176,12 @@ const BUILTIN_PACKAGE_SHIMS: &[&str] = &[
     "CJKutf8.sty",
     "aliascnt.sty",
     "algorithm.sty",
-    "algorithm2e.sty",
     "algorithmicx.sty",
     "amsfonts.sty",
     "amsmath.sty",
     "amssymb.sty",
     "arydshln.sty",
     "array.sty",
-    "atlasphysics.sty",
     "authblk.sty",
     "babel.sty",
     "balance.sty",
@@ -1107,7 +1223,6 @@ const BUILTIN_PACKAGE_SHIMS: &[&str] = &[
     "framed.sty",
     "fullpage.sty",
     "geometry.sty",
-    "graphicx.sty",
     "hhline.sty",
     "ragged2e.sty",
     "relsize.sty",
@@ -1127,7 +1242,6 @@ const BUILTIN_PACKAGE_SHIMS: &[&str] = &[
     "microtype.sty",
     "multirow.sty",
     "multicol.sty",
-    "natbib.sty",
     "nicefrac.sty",
     "newtxtext.sty",
     "neurips.sty",
@@ -1156,8 +1270,6 @@ const BUILTIN_PACKAGE_SHIMS: &[&str] = &[
     "stfloats.sty",
     "subcaption.sty",
     "subeqnarray.sty",
-    "subfig.sty",
-    "subfigure.sty",
     "tabu.sty",
     "tabulary.sty",
     "tablefootnote.sty",
@@ -1194,6 +1306,7 @@ const BUILTIN_GENERIC_CLASS_SHIMS: &[&str] = &[
     "elsart.cls",
     "elsartmod.cls",
     "elsarticle.cls",
+    "iopart.cls",
     "report.cls",
     "siamltex.cls",
     "svjour.cls",
@@ -2541,23 +2654,8 @@ impl<'i> Vm<'i> {
                                 if command_index >= math_end {
                                     break;
                                 }
-                                let command = if source.as_bytes()[command_index]
-                                    .is_ascii_alphabetic()
-                                    || source.as_bytes()[command_index] == b'@'
-                                {
-                                    let start = command_index;
-                                    while command_index < math_end
-                                        && (source.as_bytes()[command_index].is_ascii_alphabetic()
-                                            || source.as_bytes()[command_index] == b'@')
-                                    {
-                                        command_index += 1;
-                                    }
-                                    &source[start..command_index]
-                                } else {
-                                    let start = command_index;
-                                    command_index += 1;
-                                    &source[start..command_index]
-                                };
+                                let command =
+                                    scan_latex_command(&source[..math_end], &mut command_index);
                                 if command == "label" {
                                     let argument_index =
                                         skip_ascii_whitespace(source, command_index);
@@ -2624,19 +2722,7 @@ impl<'i> Vm<'i> {
             if index >= bytes.len() {
                 break;
             }
-            let command = if bytes[index].is_ascii_alphabetic() || bytes[index] == b'@' {
-                let start = index;
-                while index < bytes.len()
-                    && (bytes[index].is_ascii_alphabetic() || bytes[index] == b'@')
-                {
-                    index += 1;
-                }
-                &source[start..index]
-            } else {
-                let start = index;
-                index += 1;
-                &source[start..index]
-            };
+            let command = scan_latex_command(source, &mut index);
             let inactive_conditional_body_start = if command == "iffalse" {
                 Some(index)
             } else if command == "if" {
@@ -4517,24 +4603,10 @@ impl<'i> Vm<'i> {
                                         if command_index >= body_end {
                                             break;
                                         }
-                                        let command = if source.as_bytes()[command_index]
-                                            .is_ascii_alphabetic()
-                                            || source.as_bytes()[command_index] == b'@'
-                                        {
-                                            let start = command_index;
-                                            while command_index < body_end
-                                                && (source.as_bytes()[command_index]
-                                                    .is_ascii_alphabetic()
-                                                    || source.as_bytes()[command_index] == b'@')
-                                            {
-                                                command_index += 1;
-                                            }
-                                            &source[start..command_index]
-                                        } else {
-                                            let start = command_index;
-                                            command_index += 1;
-                                            &source[start..command_index]
-                                        };
+                                        let command = scan_latex_command(
+                                            &source[..body_end],
+                                            &mut command_index,
+                                        );
                                         if command == "label" {
                                             let argument_index =
                                                 skip_ascii_whitespace(source, command_index);
@@ -4819,25 +4891,10 @@ impl<'i> Vm<'i> {
                                         if body_command_index >= body_end {
                                             break;
                                         }
-                                        let body_command = if source.as_bytes()[body_command_index]
-                                            .is_ascii_alphabetic()
-                                            || source.as_bytes()[body_command_index] == b'@'
-                                        {
-                                            let start = body_command_index;
-                                            while body_command_index < body_end
-                                                && (source.as_bytes()[body_command_index]
-                                                    .is_ascii_alphabetic()
-                                                    || source.as_bytes()[body_command_index]
-                                                        == b'@')
-                                            {
-                                                body_command_index += 1;
-                                            }
-                                            &source[start..body_command_index]
-                                        } else {
-                                            let start = body_command_index;
-                                            body_command_index += 1;
-                                            &source[start..body_command_index]
-                                        };
+                                        let body_command = scan_latex_command(
+                                            &source[..body_end],
+                                            &mut body_command_index,
+                                        );
                                         match body_command {
                                             "label" => {
                                                 let argument_index = skip_ascii_whitespace(
@@ -4985,25 +5042,10 @@ impl<'i> Vm<'i> {
                                         if body_command_index >= body_end {
                                             break;
                                         }
-                                        let body_command = if source.as_bytes()[body_command_index]
-                                            .is_ascii_alphabetic()
-                                            || source.as_bytes()[body_command_index] == b'@'
-                                        {
-                                            let start = body_command_index;
-                                            while body_command_index < body_end
-                                                && (source.as_bytes()[body_command_index]
-                                                    .is_ascii_alphabetic()
-                                                    || source.as_bytes()[body_command_index]
-                                                        == b'@')
-                                            {
-                                                body_command_index += 1;
-                                            }
-                                            &source[start..body_command_index]
-                                        } else {
-                                            let start = body_command_index;
-                                            body_command_index += 1;
-                                            &source[start..body_command_index]
-                                        };
+                                        let body_command = scan_latex_command(
+                                            &source[..body_end],
+                                            &mut body_command_index,
+                                        );
                                         match body_command {
                                             "includegraphics" | "includepdf" => {
                                                 if let Some(after) = self.capture_graphic_event(
@@ -7265,7 +7307,7 @@ impl<'i> Vm<'i> {
                         }
                     }
                 }
-                "documentclass" | "LoadClass" | "LoadClassWithOptions" => {
+                "documentclass" | "documentstyle" | "LoadClass" | "LoadClassWithOptions" => {
                     let mut class_index = skip_ascii_whitespace(source, index);
                     let mut class_graphic_options = Vec::new();
                     if command != "LoadClassWithOptions"
@@ -8311,22 +8353,8 @@ impl<'i> Vm<'i> {
                                 if inner_index >= content_end {
                                     break;
                                 }
-                                let inner_command = if bytes[inner_index].is_ascii_alphabetic()
-                                    || bytes[inner_index] == b'@'
-                                {
-                                    let start = inner_index;
-                                    while inner_index < content_end
-                                        && (bytes[inner_index].is_ascii_alphabetic()
-                                            || bytes[inner_index] == b'@')
-                                    {
-                                        inner_index += 1;
-                                    }
-                                    &source[start..inner_index]
-                                } else {
-                                    let start = inner_index;
-                                    inner_index += 1;
-                                    &source[start..inner_index]
-                                };
+                                let inner_command =
+                                    scan_latex_command(&source[..content_end], &mut inner_index);
                                 match inner_command {
                                     "(" => {
                                         if let Some(relative_end) =
@@ -9028,26 +9056,10 @@ impl<'i> Vm<'i> {
                                                     if argument_inner_index >= text_end {
                                                         break;
                                                     }
-                                                    let argument_command = if bytes
-                                                        [argument_inner_index]
-                                                        .is_ascii_alphabetic()
-                                                        || bytes[argument_inner_index] == b'@'
-                                                    {
-                                                        let start = argument_inner_index;
-                                                        while argument_inner_index < text_end
-                                                            && (bytes[argument_inner_index]
-                                                                .is_ascii_alphabetic()
-                                                                || bytes[argument_inner_index]
-                                                                    == b'@')
-                                                        {
-                                                            argument_inner_index += 1;
-                                                        }
-                                                        &source[start..argument_inner_index]
-                                                    } else {
-                                                        let start = argument_inner_index;
-                                                        argument_inner_index += 1;
-                                                        &source[start..argument_inner_index]
-                                                    };
+                                                    let argument_command = scan_latex_command(
+                                                        &source[..text_end],
+                                                        &mut argument_inner_index,
+                                                    );
                                                     match argument_command {
                                                         "(" => {
                                                             if let Some(relative_end) = source
@@ -9896,35 +9908,7 @@ impl<'i> Vm<'i> {
                                                                         {
                                                                             break;
                                                                         }
-                                                                        let nested_command = if bytes
-                                                                            [nested_index]
-                                                                            .is_ascii_alphabetic()
-                                                                            || bytes[nested_index]
-                                                                                == b'@'
-                                                                        {
-                                                                            let start =
-                                                                                nested_index;
-                                                                            while nested_index
-                                                                                < visible_text_end
-                                                                                && (bytes[nested_index]
-                                                                                    .is_ascii_alphabetic()
-                                                                                    || bytes[nested_index]
-                                                                                        == b'@')
-                                                                            {
-                                                                                nested_index +=
-                                                                                    1;
-                                                                            }
-                                                                            &source
-                                                                                [start
-                                                                                    ..nested_index]
-                                                                        } else {
-                                                                            let start =
-                                                                                nested_index;
-                                                                            nested_index += 1;
-                                                                            &source
-                                                                                [start
-                                                                                    ..nested_index]
-                                                                        };
+                                                                        let nested_command = scan_latex_command(&source[..visible_text_end], &mut nested_index);
                                                                         let mut emitted_inline =
                                                                             false;
                                                                         match nested_command {
@@ -11442,22 +11426,8 @@ impl<'i> Vm<'i> {
                             if command_index >= math_end {
                                 break;
                             }
-                            let command = if source.as_bytes()[command_index].is_ascii_alphabetic()
-                                || source.as_bytes()[command_index] == b'@'
-                            {
-                                let start = command_index;
-                                while command_index < math_end
-                                    && (source.as_bytes()[command_index].is_ascii_alphabetic()
-                                        || source.as_bytes()[command_index] == b'@')
-                                {
-                                    command_index += 1;
-                                }
-                                &source[start..command_index]
-                            } else {
-                                let start = command_index;
-                                command_index += 1;
-                                &source[start..command_index]
-                            };
+                            let command =
+                                scan_latex_command(&source[..math_end], &mut command_index);
                             if command == "label" {
                                 let argument_index = skip_ascii_whitespace(source, command_index);
                                 if let Some((key, key_start, key_end, after_label)) =
@@ -11528,7 +11498,7 @@ impl<'i> Vm<'i> {
                             RenderEvent::BibliographyItem(BibliographyItemEvent {
                                 key: key.trim().to_string(),
                                 label_hint,
-                                text: normalize_latex_text_with_inline_placeholders(
+                                text: semantic_bibliography::normalize_source_item(
                                     &source[item_start..item_end],
                                 ),
                             }),
@@ -12223,22 +12193,7 @@ impl<'i> Vm<'i> {
             if command_index >= range_end {
                 break;
             }
-            let command = if source.as_bytes()[command_index].is_ascii_alphabetic()
-                || source.as_bytes()[command_index] == b'@'
-            {
-                let start = command_index;
-                while command_index < range_end
-                    && (source.as_bytes()[command_index].is_ascii_alphabetic()
-                        || source.as_bytes()[command_index] == b'@')
-                {
-                    command_index += 1;
-                }
-                &source[start..command_index]
-            } else {
-                let start = command_index;
-                command_index += 1;
-                &source[start..command_index]
-            };
+            let command = scan_latex_command(&source[..range_end], &mut command_index);
             let after = match command {
                 "includegraphics" | "includepdf" => self.capture_graphic_event(
                     source_path,
@@ -15436,22 +15391,7 @@ impl<'i> Vm<'i> {
             if command_index >= body_end {
                 break;
             }
-            let command = if source.as_bytes()[command_index].is_ascii_alphabetic()
-                || source.as_bytes()[command_index] == b'@'
-            {
-                let start = command_index;
-                while command_index < body_end
-                    && (source.as_bytes()[command_index].is_ascii_alphabetic()
-                        || source.as_bytes()[command_index] == b'@')
-                {
-                    command_index += 1;
-                }
-                &source[start..command_index]
-            } else {
-                command_index += 1;
-                body_index = command_index;
-                continue;
-            };
+            let command = scan_latex_command(&source[..body_end], &mut command_index);
             if matches!(command, "put" | "multiput") {
                 let mut argument_index = skip_ascii_whitespace(source, command_index);
                 if argument_index < body_end
@@ -16007,22 +15947,7 @@ impl<'i> Vm<'i> {
             if label_command_index >= range_end {
                 break;
             }
-            let label_command = if source.as_bytes()[label_command_index].is_ascii_alphabetic()
-                || source.as_bytes()[label_command_index] == b'@'
-            {
-                let start = label_command_index;
-                while label_command_index < range_end
-                    && (source.as_bytes()[label_command_index].is_ascii_alphabetic()
-                        || source.as_bytes()[label_command_index] == b'@')
-                {
-                    label_command_index += 1;
-                }
-                &source[start..label_command_index]
-            } else {
-                label_command_index += 1;
-                label_scan_index = label_command_index;
-                continue;
-            };
+            let label_command = scan_latex_command(&source[..range_end], &mut label_command_index);
             if label_command == "label" {
                 let label_index = skip_ascii_whitespace(source, label_command_index);
                 if let Some((key, key_start, key_end, after_label)) =
@@ -16133,22 +16058,7 @@ impl<'i> Vm<'i> {
             if command_index >= range_end {
                 break;
             }
-            let command = if source.as_bytes()[command_index].is_ascii_alphabetic()
-                || source.as_bytes()[command_index] == b'@'
-            {
-                let start = command_index;
-                while command_index < range_end
-                    && (source.as_bytes()[command_index].is_ascii_alphabetic()
-                        || source.as_bytes()[command_index] == b'@')
-                {
-                    command_index += 1;
-                }
-                &source[start..command_index]
-            } else {
-                command_index += 1;
-                index = command_index;
-                continue;
-            };
+            let command = scan_latex_command(&source[..range_end], &mut command_index);
             if matches!(
                 command,
                 "caption"
@@ -17712,7 +17622,7 @@ impl<'i> Vm<'i> {
                 self.separate_executed_inline_content();
                 let meaning = self
                     .lookup_meaning(&control_sequence)
-                    .or_else(|| builtin_primitive(&control_sequence).map(Meaning::Primitive));
+                    .or_else(|| preview_primitive(&control_sequence).map(Meaning::Primitive));
 
                 match meaning {
                     Some(Meaning::Macro(definition)) => {
@@ -22855,31 +22765,33 @@ impl<'i> Vm<'i> {
                 }
             }
             Primitive::DblArg => {
-                let Some(target) = self.read_control_sequence_name(queue) else {
+                // A sectioning macro can pass a grouped continuation including
+                // several arguments before the optional and required titles.
+                let Some(mut expansion) = self.read_macro_argument(queue) else {
                     return;
                 };
                 self.skip_optional_spaces(queue);
-                let target_id = self.interner.intern(&target);
-                if matches!(
+                if !matches!(
                     self.peek_next_token(queue).map(|token| token.kind),
                     Some(TokenKind::Character { ch: '[', .. })
                 ) {
-                    self.push_token_front(queue, Token::control_sequence(target_id, 0, 0));
-                } else {
                     let Some(argument) = self.read_macro_argument(queue) else {
                         return;
                     };
-                    let mut expansion = Vec::with_capacity(argument.len() * 2 + 5);
-                    expansion.push(Token::control_sequence(target_id, 0, 0));
+                    // As in \@xdblarg, group the short title so a literal ']'
+                    // in the required argument cannot close the optional one.
+                    expansion.reserve(argument.len() * 2 + 6);
                     expansion.push(Token::character('[', CatCode::Other, 0, 0));
-                    expansion.extend(argument.clone());
+                    expansion.push(Token::character('{', CatCode::BeginGroup, 0, 0));
+                    expansion.extend_from_slice(&argument);
+                    expansion.push(Token::character('}', CatCode::EndGroup, 0, 0));
                     expansion.push(Token::character(']', CatCode::Other, 0, 0));
                     expansion.push(Token::character('{', CatCode::BeginGroup, 0, 0));
                     expansion.extend(argument);
                     expansion.push(Token::character('}', CatCode::EndGroup, 0, 0));
-                    for token in expansion.into_iter().rev() {
-                        self.push_token_front(queue, token);
-                    }
+                }
+                for token in expansion.into_iter().rev() {
+                    self.push_token_front(queue, token);
                 }
             }
             Primitive::Car => {
@@ -25544,7 +25456,7 @@ impl<'i> Vm<'i> {
                     .collect(),
             }),
             SnapshotMeaning::Primitive { name } => {
-                Meaning::Primitive(builtin_primitive(name).expect("snapshot primitive must exist"))
+                Meaning::Primitive(preview_primitive(name).expect("snapshot primitive must exist"))
             }
             SnapshotMeaning::Token { token } => Meaning::Token(self.snapshot_to_token(token)),
         }
@@ -27503,6 +27415,7 @@ impl<'i> Vm<'i> {
                 && (is_icml_package_name(file_name)
                     || [
                         "algorithm.sty",
+                        "algorithm2e.sty",
                         "atlasphysics.sty",
                         "cvpr.sty",
                         "eso-pic.sty",
@@ -27989,6 +27902,18 @@ fn builtin_text_symbol(name: &str) -> Option<TextSymbolCommand> {
     })
 }
 
+// These package commands have preview semantics even without a style file,
+// but a mounted style must still be able to declare them with \newcommand.
+// Their public names also identify the primitives in serialized snapshots.
+fn preview_primitive(name: &str) -> Option<Primitive> {
+    builtin_primitive(match name {
+        "printAffiliationsAndNotice" => "latexdicmlflushtitle",
+        "subref" => "latexdsubref",
+        "pacs" => "latexdsetpacs",
+        _ => name,
+    })
+}
+
 fn builtin_primitive(name: &str) -> Option<Primitive> {
     let bibliography_text =
         |canonical_name: &'static str, visible_text: &'static str, attach_next: bool| {
@@ -28042,14 +27967,14 @@ fn builtin_primitive(name: &str) -> Option<Primitive> {
         "keywords" | "latexdsetkeywords" => {
             Some(Primitive::DocumentMetadata(MetadataField::Keywords))
         }
-        "pacs" | "latexdsetpacs" => Some(Primitive::DocumentMetadata(MetadataField::Pacs)),
+        "latexdsetpacs" => Some(Primitive::DocumentMetadata(MetadataField::Pacs)),
         "maketitle" | "latexdflushtitle" => Some(Primitive::FlushTitleBlock),
         "icmltitle" => Some(Primitive::DocumentMetadata(MetadataField::Title)),
         "icmlauthor" => Some(Primitive::IcmlAuthor),
         "icmlaffiliation" => Some(Primitive::IcmlAffiliation),
         "icmlcorrespondingauthor" => Some(Primitive::IcmlCorrespondingAuthor),
         "icmlkeywords" => Some(Primitive::DocumentMetadata(MetadataField::Keywords)),
-        "printAffiliationsAndNotice" => Some(Primitive::IcmlFlushTitleBlock),
+        "latexdicmlflushtitle" => Some(Primitive::IcmlFlushTitleBlock),
         "(" => Some(Primitive::MathDelimiter(MathDelimiterCommand::InlineOpen)),
         ")" => Some(Primitive::MathDelimiter(MathDelimiterCommand::InlineClose)),
         "[" => Some(Primitive::MathDelimiter(MathDelimiterCommand::DisplayOpen)),
@@ -28229,7 +28154,7 @@ fn builtin_primitive(name: &str) -> Option<Primitive> {
         "ProvidesFile" => Some(Primitive::ProvidesFile),
         "ProvidesPackage" => Some(Primitive::ProvidesPackage),
         "ProvidesClass" => Some(Primitive::ProvidesClass),
-        "documentclass" => Some(Primitive::DocumentClass),
+        "documentclass" | "documentstyle" => Some(Primitive::DocumentClass),
         "onecolumn" => Some(Primitive::PageBreak(PageBreakKind::OneColumn)),
         "twocolumn" => Some(Primitive::PageBreak(PageBreakKind::TwoColumn)),
         "latexdsetpagemargins" => Some(Primitive::SetPageMargins),
@@ -28424,7 +28349,7 @@ fn builtin_primitive(name: &str) -> Option<Primitive> {
             canonical_name: "Cref",
             key_argument_count: 1,
         })),
-        "subref" => Some(Primitive::Reference(ReferenceCommand {
+        "latexdsubref" => Some(Primitive::Reference(ReferenceCommand {
             canonical_name: "subref",
             key_argument_count: 1,
         })),
@@ -28942,6 +28867,24 @@ fn primitive_name(primitive: Primitive) -> &'static str {
         Primitive::DeclareGraphicsExtensions => "DeclareGraphicsExtensions",
         Primitive::SetKeys => "setkeys",
     }
+}
+
+// The cursor starts just after a backslash. A control word is ASCII here,
+// but a control symbol is one full scalar, including protected delimiters
+// used while normalizing executed bibliography items.
+fn scan_latex_command<'a>(source: &'a str, cursor: &mut usize) -> &'a str {
+    let start = *cursor;
+    let bytes = source.as_bytes();
+    while *cursor < bytes.len() && (bytes[*cursor].is_ascii_alphabetic() || bytes[*cursor] == b'@')
+    {
+        *cursor += 1;
+    }
+    if *cursor == start
+        && let Some(symbol) = source[start..].chars().next()
+    {
+        *cursor += symbol.len_utf8();
+    }
+    &source[start..*cursor]
 }
 
 fn skip_ascii_whitespace(source: &str, mut index: usize) -> usize {
@@ -32301,20 +32244,7 @@ fn normalize_latex_math_source(source: &str) -> String {
             index += 1;
             continue;
         }
-        let command = if bytes[command_index].is_ascii_alphabetic() || bytes[command_index] == b'@'
-        {
-            let start = command_index;
-            while command_index < bytes.len()
-                && (bytes[command_index].is_ascii_alphabetic() || bytes[command_index] == b'@')
-            {
-                command_index += 1;
-            }
-            &source[start..command_index]
-        } else {
-            let start = command_index;
-            command_index += 1;
-            &source[start..command_index]
-        };
+        let command = scan_latex_command(source, &mut command_index);
         if command == "label"
             && let Some((_, _, _, after_label)) = read_braced_source_argument(source, command_index)
         {
@@ -32453,21 +32383,7 @@ fn normalize_latex_math_text(source: &str) -> Option<String> {
                 if command_index >= bytes.len() {
                     return None;
                 }
-                let command =
-                    if bytes[command_index].is_ascii_alphabetic() || bytes[command_index] == b'@' {
-                        let start = command_index;
-                        while command_index < bytes.len()
-                            && (bytes[command_index].is_ascii_alphabetic()
-                                || bytes[command_index] == b'@')
-                        {
-                            command_index += 1;
-                        }
-                        &source[start..command_index]
-                    } else {
-                        let start = command_index;
-                        command_index += 1;
-                        &source[start..command_index]
-                    };
+                let command = scan_latex_command(source, &mut command_index);
                 if let Some(symbol) = latex_math_symbol(command) {
                     push_operator!(symbol.text);
                     index = command_index;
@@ -32987,22 +32903,8 @@ fn normalize_latex_math_text(source: &str) -> Option<String> {
                                     if scan_index >= bytes.len() {
                                         return None;
                                     }
-                                    let command_name_start = scan_index;
-                                    if bytes[scan_index].is_ascii_alphabetic()
-                                        || bytes[scan_index] == b'@'
-                                    {
-                                        while scan_index < bytes.len()
-                                            && (bytes[scan_index].is_ascii_alphabetic()
-                                                || bytes[scan_index] == b'@')
-                                        {
-                                            scan_index += 1;
-                                        }
-                                    } else {
-                                        scan_index += 1;
-                                    }
-                                    if brace_depth == 0
-                                        && &source[command_name_start..scan_index] == "of"
-                                    {
+                                    let name = scan_latex_command(source, &mut scan_index);
+                                    if brace_depth == 0 && name == "of" {
                                         of_command = Some((command_start, scan_index));
                                         break;
                                     }
@@ -34711,17 +34613,7 @@ fn normalize_latex_math_text(source: &str) -> Option<String> {
                             if after_next >= bytes.len() {
                                 return None;
                             }
-                            if bytes[after_next].is_ascii_alphabetic() || bytes[after_next] == b'@'
-                            {
-                                while after_next < bytes.len()
-                                    && (bytes[after_next].is_ascii_alphabetic()
-                                        || bytes[after_next] == b'@')
-                                {
-                                    after_next += 1;
-                                }
-                            } else {
-                                after_next += 1;
-                            }
+                            scan_latex_command(source, &mut after_next);
                             (&source[next_index..after_next], after_next)
                         } else {
                             let next_char = source[next_index..]
@@ -35201,18 +35093,7 @@ fn normalize_latex_math_text(source: &str) -> Option<String> {
                                 if argument_index >= bytes.len() {
                                     return None;
                                 }
-                                if bytes[argument_index].is_ascii_alphabetic()
-                                    || bytes[argument_index] == b'@'
-                                {
-                                    while argument_index < bytes.len()
-                                        && (bytes[argument_index].is_ascii_alphabetic()
-                                            || bytes[argument_index] == b'@')
-                                    {
-                                        argument_index += 1;
-                                    }
-                                } else {
-                                    argument_index += 1;
-                                }
+                                scan_latex_command(source, &mut argument_index);
                                 script_index = argument_index;
                                 let argument_source = &source[command_start..argument_index];
                                 normalize_latex_math_text(argument_source)
@@ -36165,6 +36046,48 @@ mod tests {
     }
 
     #[test]
+    fn article_newcounter_creates_a_renewable_formatter_and_restores_parent_resets() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.mount_file(
+            "stages.sty",
+            r"\newcounter{stage}[section]\renewcommand{\thestage}{\thesection.\Alph{stage}}\newcounter{task}",
+        );
+        let preamble = vm.run_plain(
+            r"\documentclass{article}\usepackage{stages}\setcounter{section}{2}\setcounter{task}{7}",
+        );
+        assert!(preamble.output.trim().is_empty(), "{}", preamble.output);
+        assert!(
+            preamble.diagnostics.is_empty(),
+            "{:?}",
+            preamble.diagnostics
+        );
+        let snapshot = vm.snapshot();
+        let mut restored = Vm::restore(&mut interner, &snapshot);
+        let outcome = restored.run_plain(
+            r"\stepcounter{stage}\edef\saved{\thestage/\thetask}\stepcounter{section}\refstepcounter{stage}\stepcounter{task}[\saved][\thestage/\thetask]",
+        );
+        assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
+        assert_eq!(outcome.output.trim(), "[2.A/7][3.A/8]");
+    }
+
+    #[test]
+    fn article_newcounter_keeps_existing_formats_and_leaves_unknown_counters_undefined() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        let outcome = vm.run_plain(
+            r"\documentclass{article}\def\thetrial{T\arabic{trial}}{\newcounter{trial}}\stepcounter{trial}[\thetrial]",
+        );
+        assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
+        assert_eq!(outcome.output.trim(), "[T1]");
+        let invalid = vm.run_plain(r"\renewcommand{\themissing}{x}");
+        assert!(invalid.diagnostics.iter().any(|d| {
+            d.kind == VmDiagnosticKind::ExplicitError
+                && d.detail == r"renewcommand \themissing undefined"
+        }));
+    }
+
+    #[test]
     fn article_counter_formats_and_resets_survive_a_preamble_snapshot() {
         let mut interner = ControlSequenceInterner::new();
         let mut vm = Vm::new(&mut interner);
@@ -36236,6 +36159,26 @@ mod tests {
     }
 
     #[test]
+    fn article_supplies_the_latex_penalty_constant_for_package_assignments() {
+        for (preamble, expected) in [
+            (r"\documentclass{aastex}", "[10000]"),
+            (
+                r"\makeatletter\def\@M{73}\makeatother\documentclass{article}",
+                "[73]",
+            ),
+        ] {
+            let mut interner = ControlSequenceInterner::new();
+            let mut vm = Vm::new(&mut interner);
+            vm.mount_file("penalties.sty", r"\interlinepenalty\@M");
+            let outcome = vm.run_plain(&format!(
+                r"{preamble}\usepackage{{penalties}}[\number\interlinepenalty]"
+            ));
+            assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
+            assert_eq!(outcome.output.trim(), expected);
+        }
+    }
+
+    #[test]
     fn article_renewal_defaults_allow_float_and_math_overrides() {
         let mut interner = ControlSequenceInterner::new();
         let mut vm = Vm::new(&mut interner);
@@ -36277,6 +36220,70 @@ mod tests {
             invalid.diagnostics[0].detail,
             r"renewcommand \theremark undefined"
         );
+    }
+
+    #[test]
+    fn arxims_proclamations_have_independent_and_shared_theorem_counters_after_restore() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.mount_file("arxims.cls", r"\errmessage{raw class loaded}");
+        let preamble = vm.run_plain(
+            r"\documentclass{arxims}\newproclaim{note}{Note}\newproclaim{claim}[thm]{Claim}",
+        );
+        assert!(
+            preamble.diagnostics.is_empty(),
+            "{:?}",
+            preamble.diagnostics
+        );
+        let snapshot = vm.snapshot();
+        let mut restored = Vm::restore(&mut interner, &snapshot);
+        let outcome = restored.run_plain_fragment(
+            r"\begin{document}\stepcounter{section}\renewcommand{\thenote}{\Alph{section}.\arabic{note}}\begin{note}[\thenote]\end{note}\begin{thm}[\thethm]\end{thm}\begin{claim}[\theclaim]\end{claim}\begin{note}[\thenote]\end{note}\end{document}",
+            true,
+        );
+        assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
+        assert_eq!(outcome.output.trim(), "[A.1][1][2][A.2]");
+    }
+
+    #[test]
+    fn ifpdf_selects_one_bookmark_definition_and_hyperref_allows_label_changes() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.mount_file(
+            "links.sty",
+            r"\RequirePackage{ifpdf}\ifpdf\newcommand{\bookmarkmode}{PDF}\else\newcommand{\bookmarkmode}{DVI}\fi\RequirePackage{hyperref}\renewcommand{\appendixautorefname}{App.}\renewcommand{\Hfootnoteautorefname}{Note}",
+        );
+        let outcome = vm.run_plain(
+            r"\documentclass{article}\usepackage{links}\begin{document}\pdfbookmark[1]{hidden title}{hidden id}[\bookmarkmode/\appendixautorefname/\Hfootnoteautorefname]\end{document}",
+        );
+        assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
+        assert_eq!(outcome.output.trim(), "[PDF/App./Note]");
+    }
+
+    #[test]
+    fn article_keeps_proclamations_and_pdf_labels_local_to_their_modules() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        let outcome = vm.run_plain(
+            r"\documentclass{article}\newcommand{\newproclaim}{Local}\newcommand{\appendixautorefname}{A}\newcommand{\Hfootnoteautorefname}{F}\let\ifpdf\iffalse\usepackage{ifpdf}\begin{document}\ifpdf wrong\else\newproclaim\fi[\appendixautorefname/\Hfootnoteautorefname]\end{document}",
+        );
+        assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
+        assert_eq!(outcome.output.trim(), "Local[A/F]");
+    }
+
+    #[test]
+    fn article_style_can_wrap_section_and_reference_hooks_without_recursing() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.mount_file(
+            "hooks.sty",
+            r"\let\start\@startsection\renewcommand{\@startsection}[6]{\start{#1}{#2}{#3}{#4}{#5}{#6}}\def\section{\@startsection{section}{1}{0pt}{1ex}{2ex}{style}}\let\starred\@ssect\renewcommand{\@ssect}[5]{\starred{#1}{#2}{#3}{#4}{#5}}\let\savedref\@setref\renewcommand{\@setref}[3]{\savedref{#1}{#2}{#3}}",
+        );
+        let outcome = vm.run_plain(
+            r"\documentclass{article}\usepackage{hooks}\makeatletter\begin{document}\section[short]{Long}\section*{Other}[\thesection]\@ssect{}{}{}{}{Title}\def\pair{{X}{Y}}[\@setref\pair\@secondoftwo{key}]\end{document}",
+        );
+        assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
+        assert_eq!(outcome.output.trim(), "LongOther[1]Title[Y]");
     }
 
     #[test]
@@ -38443,6 +38450,20 @@ mod tests {
     }
 
     #[test]
+    fn dblarg_preserves_grouped_section_arguments_and_brackets_in_titles() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        let outcome = vm.run_plain(
+            r"\makeatletter\def\heading{\@dblarg{\@heading{section}{1}{2}{3}{4}{5}}}\def\@heading#1#2#3#4#5#6[#7]#8{<#1:#2#3#4#5#6:#7:#8>}\makeatother\heading{A]B}\heading[short]{long}\par",
+        );
+        assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
+        assert_eq!(
+            outcome.output.trim(),
+            "<section:12345:A]B:A]B><section:12345:short:long>"
+        );
+    }
+
+    #[test]
     fn makeatletter_car_and_cdr_helpers_split_tokens_until_nil() {
         let mut interner = ControlSequenceInterner::new();
         let mut vm = Vm::new(&mut interner);
@@ -39714,6 +39735,39 @@ mod tests {
     }
 
     #[test]
+    fn package_declarations_override_preview_fallbacks_but_cannot_be_repeated() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.mount_file(
+            "proceedings.sty",
+            r"\newcommand{\printAffiliationsAndNotice}[1]{Notice(#1)}\newcommand{\subref}[1]{Sub(#1)}",
+        );
+        let outcome = vm.run_plain(
+            r"\documentclass{article}\usepackage{proceedings}\begin{document}\printAffiliationsAndNotice{A}\subref{panel}\end{document}",
+        );
+        assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
+        assert_eq!(outcome.output.trim(), "Notice(A)Sub(panel)");
+        let duplicate = vm.run_plain(r"\newcommand{\subref}[1]{duplicate}");
+        assert_eq!(
+            duplicate.diagnostics[0].detail,
+            r"newcommand \subref already defined"
+        );
+    }
+
+    #[test]
+    fn icml_shim_declares_its_notice_command() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        let outcome = vm.run_plain(
+            r"\usepackage{icml2020}\newcommand{\printAffiliationsAndNotice}[1]{duplicate}",
+        );
+        assert_eq!(
+            outcome.diagnostics[0].detail,
+            r"newcommand \printAffiliationsAndNotice already defined"
+        );
+    }
+
+    #[test]
     fn newcommand_reports_explicit_error_when_target_is_already_defined() {
         let mut interner = ControlSequenceInterner::new();
         let mut vm = Vm::new(&mut interner);
@@ -40883,6 +40937,52 @@ Fallback text.
         assert_eq!(item_text, "Visible Text.");
         for hidden in ["Ghost", "Wide", "Tall", "phantom", "hphantom", "vphantom"] {
             assert!(!item_text.contains(hidden));
+        }
+    }
+
+    #[test]
+    fn bibliography_math_preserves_escaped_braces_from_a_mounted_bbl() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.set_entry_source_path("main.tex");
+        vm.mount_file(
+            "main.bbl",
+            r"\begin{thebibliography}{1}\bibitem{sets}Before $\{x\}$ after.\end{thebibliography}",
+        );
+        vm.enable_render_event_capture();
+        let outcome = vm.run_plain(r"\begin{document}\bibliography{refs}\end{document}");
+        let items = outcome
+            .render_events
+            .iter()
+            .filter_map(|event| match &event.event {
+                RenderEvent::BibliographyItem(item) => {
+                    Some((item.key.as_str(), item.text.as_str()))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(items, [("sets", "Before {x} after.")]);
+    }
+
+    #[test]
+    fn unicode_control_symbols_leave_the_following_math_label_intact() {
+        for symbol in ["π", "한", "𝔸"] {
+            let expression = format!(r"\{symbol}x");
+            let mut interner = ControlSequenceInterner::new();
+            let mut vm = Vm::new(&mut interner);
+            vm.set_entry_source_path("main.tex");
+            vm.enable_render_event_capture();
+            let outcome = vm.run_plain(&format!(
+                r"\begin{{document}}$${expression}\label{{eq:test}}$$\end{{document}}"
+            ));
+            assert!(outcome.render_events.iter().any(|event| matches!(
+                &event.event,
+                RenderEvent::DisplayMath(math) if math.raw_source == expression
+            )));
+            assert!(outcome.render_events.iter().any(|event| matches!(
+                &event.event,
+                RenderEvent::LabelDefinition(label) if label.key == "eq:test"
+            )));
         }
     }
 

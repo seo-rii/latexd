@@ -895,7 +895,6 @@ dependencies = [
 name = "latexd-wasi"
 version = "0.1.0"
 dependencies = [
- "camino",
  "serde",
  "serde_json",
  "tex-fonts",

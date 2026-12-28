@@ -137,7 +137,7 @@ fn w2_5_scan_context_gate_has_no_production_activation() {
     ));
     // The class and package shims change preambles without activating any of
     // the dimension commands excluded above.
-    assert!(checkpoint.contains("pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 16;"));
+    assert!(checkpoint.contains("pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 17;"));
     assert!(checkpoint.contains("latexd:complete-vm-snapshot-fingerprint:v3\\0"));
     assert!(checkpoint.contains("vm.magnification-state.v1"));
     assert!(checkpoint.contains(

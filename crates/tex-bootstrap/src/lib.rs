@@ -51,7 +51,6 @@ pub const MINI_KERNEL_SOURCE: &str = r##"
 \def\subsubsection#1{#1}
 \def\paragraph#1{#1}
 \def\subparagraph#1{#1}
-\def\appendix{}
 \def\phantomsection{}
 \def\addcontentsline#1#2#3{}
 \def\addtocontents#1#2{}
@@ -151,10 +150,7 @@ pub const MINI_KERNEL_SOURCE: &str = r##"
 \def\dblfloatpagefraction{}
 \def\dbltopfraction{}
 \def\arraystretch{1}
-\def\labelenumii{}
 \def\labelenumiii{}
-\def\newcounter#1{}
-\def\newtheorem#1#2{}
 \def\theoremstyle#1{}
 \def\nonumber{}
 \def\notag{}
@@ -166,7 +162,6 @@ pub const MINI_KERNEL_SOURCE: &str = r##"
 \newcommand{\bottomrule}[1][]{}
 \def\cmidrule#1{}
 \def\checkmark{x}
-\providecommand{\subfigure}[2][]{#2}
 \def\left{}
 \def\right{}
 \def\middle{}
@@ -2205,6 +2200,30 @@ mod tests {
         );
         assert!(result.output.contains("[1.1]"), "{}", result.output);
         assert!(result.output.contains("[2.0]"), "{}", result.output);
+    }
+
+    #[test]
+    fn mini_kernel_leaves_numbering_to_the_same_classes_as_the_browser() {
+        let snapshot = compile_mini_kernel_snapshot();
+        for (source, expected) in [
+            (
+                r"\documentclass{article}\newcounter{step}[section]\begin{document}\setcounter{section}{4}\setcounter{step}{3}\setcounter{enumii}{2}\appendix\stepcounter{section}[\thesection.\thestep][\labelenumii]\end{document}",
+                "[A.0][(b)]",
+            ),
+            (
+                r"\documentclass{arxims}\newproclaim{remark}{Remark}\newtheorem{claim}[thm]{Claim}\begin{document}\renewcommand{\theremark}{\Alph{remark}}\begin{remark}[\theremark]\end{remark}\begin{thm}[\thethm]\end{thm}\begin{claim}[\theclaim]\end{claim}\end{document}",
+                "[A][1][2]",
+            ),
+        ] {
+            let mut names = tex_tokens::ControlSequenceInterner::new();
+            let browser = tex_vm::Vm::new(&mut names).run_plain(source);
+            let mut names = tex_tokens::ControlSequenceInterner::new();
+            let native = tex_vm::Vm::restore(&mut names, &snapshot).run_plain(source);
+            for run in [browser, native] {
+                assert!(run.diagnostics.is_empty(), "{:?}", run.diagnostics);
+                assert_eq!(run.output.trim(), expected);
+            }
+        }
     }
 
     #[test]

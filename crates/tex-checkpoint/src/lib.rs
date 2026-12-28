@@ -21,9 +21,9 @@ use tex_vm::{
 mod segments;
 
 pub const CHECKPOINT_UNSAFE_STATE: &str = "CHECKPOINT_UNSAFE_STATE";
-// Rebuild older class defaults and front matter. In particular, a saved
-// unrelated package can still preempt a user-defined highlight command.
-pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 16;
+// Older preambles lack the class counters and package-owned declarations.
+// Rebuild before replaying a project that redefines those commands.
+pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 17;
 
 const CHECKPOINT_DISK_SCHEMA_VERSION: u32 = 2;
 const SEGMENTED_DISK_SCHEMA_VERSION: u32 = 3;

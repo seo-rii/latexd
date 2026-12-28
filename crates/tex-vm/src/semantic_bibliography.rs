@@ -61,6 +61,32 @@ struct BibliographyItemTransaction {
     nested_semantics: VmBibliographyNestedSemanticSnapshot,
 }
 
+// Executed output contains literal delimiters, while source still contains
+// grouping syntax. Only protect escaped braces in the scanner fallback.
+pub(super) fn normalize_source_item(source: &str) -> String {
+    let mut protected = String::new();
+    let mut start = 0;
+    for (index, brace) in source.match_indices(['{', '}']) {
+        if !crate::is_escaped_source_byte(source, index) {
+            continue;
+        }
+        protected.push_str(&source[start..index - 1]);
+        protected.push(if brace == "{" { '\u{e002}' } else { '\u{e003}' });
+        start = index + 1;
+    }
+    if start == 0 {
+        return crate::normalize_latex_text_with_inline_placeholders(source);
+    }
+    protected.push_str(&source[start..]);
+    normalize_protected_item(&protected)
+}
+
+fn normalize_protected_item(text: &str) -> String {
+    crate::normalize_latex_text_with_inline_placeholders(text)
+        .replace('\u{e002}', "{")
+        .replace('\u{e003}', "}")
+}
+
 impl Vm<'_> {
     pub(super) fn semantic_bibliography_snapshot(&self) -> VmSemanticBibliographySnapshot {
         let mut scanner_event_ids = self
@@ -409,11 +435,9 @@ impl Vm<'_> {
             .replace(']', "\u{e001}")
             .replace('{', "\u{e002}")
             .replace('}', "\u{e003}");
-        let text = crate::normalize_latex_text_with_inline_placeholders(&raw_text)
+        let text = normalize_protected_item(&raw_text)
             .replace('\u{e000}', "[")
-            .replace('\u{e001}', "]")
-            .replace('\u{e002}', "{")
-            .replace('\u{e003}', "}");
+            .replace('\u{e001}', "]");
 
         let nested_projection_loss =
             self.capture_bibliography_nested_semantics() != capture.nested_semantics;
@@ -716,6 +740,14 @@ mod tests {
         BibliographyInvocationRange, insert_unmatched_bibliography_events,
         scanner_anchor_descends_from_invocation,
     };
+
+    #[test]
+    fn source_items_distinguish_literal_braces_from_groups() {
+        assert_eq!(
+            super::normalize_source_item(r"{Grouped} \{plain\} and $\{{x}\}$"),
+            "Grouped {plain} and {x}"
+        );
+    }
 
     #[test]
     fn unmatched_bibliography_insertion_uses_source_geometry_independent_of_valid_origin() {

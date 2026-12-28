@@ -258,12 +258,41 @@ jobs:
             web/apps/viewer/test-results/**/ink-coverage.json
           if-no-files-found: warn
 
+      - name: Check out the pinned browser harness
+        uses: actions/checkout@v4
+        with:
+          repository: seo-rii/latexd-tests
+          ref: f78bafab0ecaeaed017fb712da56dfbe42005952
+          path: browser-suite
+          persist-credentials: false
+
+      - name: Verify the offline Chromium harness with local fixtures
+        working-directory: browser-suite
+        run: |
+          export LATEXD_BROWSER_VIEWER="$GITHUB_WORKSPACE/web/apps/viewer"
+          python3 -m unittest discover -s tests -p test_browser_suite.py -v
+
+      - name: Import licensed smoke projects in the static browser viewer
+        if: github.event_name == 'push'
+        working-directory: browser-suite
+        run: |
+          python3 scripts/fetch_corpus.py --tier smoke --source-only
+          python3 scripts/run_browser_suite.py --latexd "$GITHUB_WORKSPACE" --tier smoke --strict --require-automatic
+
+      - name: Retain browser import metrics
+        if: always() && github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: chromium-imports
+          path: browser-suite/artifacts/browser.json
+          if-no-files-found: warn
+
   component-diff:
     name: External component PDF diff
-    uses: seo-rii/latexd-tests/.github/workflows/_component-diff.yml@f50b584f11c566249c37439da93994718ec60dcd
+    uses: seo-rii/latexd-tests/.github/workflows/_component-diff.yml@f78bafab0ecaeaed017fb712da56dfbe42005952
     with:
       latexd_ref: ${{ github.sha }}
-      suite_ref: f50b584f11c566249c37439da93994718ec60dcd
+      suite_ref: f78bafab0ecaeaed017fb712da56dfbe42005952
       tier: smoke
     permissions:
       contents: read
@@ -271,10 +300,10 @@ jobs:
   licensed-corpus:
     name: External licensed corpus
     if: github.event_name == 'push'
-    uses: seo-rii/latexd-tests/.github/workflows/_test-latexd.yml@f50b584f11c566249c37439da93994718ec60dcd
+    uses: seo-rii/latexd-tests/.github/workflows/_test-latexd.yml@f78bafab0ecaeaed017fb712da56dfbe42005952
     with:
       latexd_ref: ${{ github.sha }}
-      suite_ref: f50b584f11c566249c37439da93994718ec60dcd
+      suite_ref: f78bafab0ecaeaed017fb712da56dfbe42005952
       tier: smoke
     permissions:
       contents: read
@@ -282,10 +311,10 @@ jobs:
   renderer-benchmark:
     name: External renderer benchmark
     if: github.event_name == 'push'
-    uses: seo-rii/latexd-tests/.github/workflows/_benchmark-latexd.yml@f50b584f11c566249c37439da93994718ec60dcd
+    uses: seo-rii/latexd-tests/.github/workflows/_benchmark-latexd.yml@f78bafab0ecaeaed017fb712da56dfbe42005952
     with:
       latexd_ref: ${{ github.sha }}
-      suite_ref: f50b584f11c566249c37439da93994718ec60dcd
+      suite_ref: f78bafab0ecaeaed017fb712da56dfbe42005952
       iterations: 3
     permissions:
       contents: read
