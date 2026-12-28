@@ -182,10 +182,7 @@ impl Engine {
         self.cur_l = self.cur_chr;
         let auto_kerns = self.has_auto_kerns();
         if auto_kerns {
-            let kern = self.new_auto_kern(self.auto_kern_width(main_f, NON_CHAR, self.cur_l));
-            if kern != NULL {
-                self.tail_append(kern);
-            }
+            self.start_with_auto_kern(main_f, self.cur_l);
         }
         self.cur_q = self.cur_list.tail;
         let mut main_i = Word::ZERO;

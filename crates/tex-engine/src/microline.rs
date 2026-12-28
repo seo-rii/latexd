@@ -253,16 +253,21 @@ impl Engine {
             HLIST_NODE => self.width(p) != 0 || self.height(p) != 0 || self.depth(p) != 0,
             WHATSIT_NODE | PENALTY_NODE | INS_NODE | MARK_NODE | ADJUST_NODE => false,
             GLUE_NODE => self.glue_ptr(p) != ZERO_GLUE,
-            KERN_NODE => self.width(p) != 0 && self.subtype(p) != NORMAL,
+            // Kerns that belong to characters do not hide them.
+            KERN_NODE => self.width(p) != 0 && !matches!(self.subtype(p), NORMAL | AUTO_KERN),
             MATH_NODE => self.width(p) != 0,
-            DISC_NODE => {
-                self.pre_break(p) != NULL
-                    || self.post_break(p) != NULL
-                    || self.replace_count(p) != 0
-            }
+            DISC_NODE => !self.is_empty_disc(p),
             _ => true,
         };
         if visible { Edge::Blocked } else { edge }
+    }
+
+    /// Whether `p`, which is not a character, allows a break without any text.
+    fn is_empty_disc(&self, p: Ptr) -> bool {
+        self.type_(p) == DISC_NODE
+            && self.pre_break(p) == NULL
+            && self.post_break(p) == NULL
+            && self.replace_count(p) == 0
     }
 
     fn edge_of_list(&self, mut edge: Edge, mut p: Ptr, last: bool) -> Edge {
@@ -308,10 +313,10 @@ impl Engine {
         };
         if self.font_code(EF_CODE_BASE, f, c) != 0 {
             let width = self.protrusion(LP_CODE_BASE, edge);
-            if micro.stretch_font != NULL_FONT {
+            if micro.stretch != 0 {
                 give.stretch = -width;
             }
-            if micro.shrink_font != NULL_FONT {
+            if micro.shrink != 0 {
                 give.shrink = width;
             }
         }
@@ -824,11 +829,35 @@ impl Engine {
         {
             return tail;
         }
-        let mut p = self.link(self.cur_list.head);
+        self.before_tail()
+    }
+
+    /// The node in front of the tail, which can also be a part of the replaced text of
+    /// a discretionary.
+    fn before_tail(&self) -> Ptr {
+        let tail = self.cur_list.tail;
+        let mut p = self.cur_list.head;
         while p != tail && self.link(p) != tail {
             p = self.link(p);
         }
         p
+    }
+
+    /// Adds the kern in front of the character `c`, which starts a string. An empty
+    /// discretionary at the tail of the list comes after the kern.
+    pub(crate) fn start_with_auto_kern(&mut self, f: i32, c: i32) {
+        let kern = self.new_auto_kern(self.auto_kern_width(f, NON_CHAR, c));
+        if kern == NULL {
+            return;
+        }
+        let tail = self.cur_list.tail;
+        if tail != self.cur_list.head && !self.is_char_node(tail) && self.is_empty_disc(tail) {
+            let before = self.before_tail();
+            self.set_link(before, kern);
+            self.set_link(kern, tail);
+        } else {
+            self.tail_append(kern);
+        }
     }
 }
 
