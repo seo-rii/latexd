@@ -263,8 +263,9 @@ impl<'a> Runner<'a> {
         if self.macros.contains_key(&name) {
             return wrong([&name[..], b" is already defined as a macro"].concat());
         }
-        let heap = &self.machine.heap;
-        self.macros.insert(name.clone(), heap.text(&b""[..]));
+        // This stays if there is an error in the value.
+        let own = self.machine.heap.text(&name[..]);
+        self.macros.insert(name.clone(), own);
         self.expect(b'}', b"macro")?;
         self.expect(b'{', b"macro")?;
         self.skip_white()?;

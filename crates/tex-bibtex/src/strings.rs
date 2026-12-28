@@ -307,8 +307,11 @@ pub fn change_case(text: &[u8], case: Case, after_colon: &mut bool) -> Vec<u8> {
             Piece::Char(byte, 0) if !kept => result.push(case.change(byte)),
             _ => result.extend_from_slice(&text[start..pieces.at]),
         }
-        if case == Case::Title {
-            let byte = text[start];
+        let byte = text[start];
+        if matches!(byte, b'{' | b'}') {
+            keep = false;
+            *after_colon = false;
+        } else if case == Case::Title && pieces.depth == 0 {
             keep = *after_colon && chars::is_white(byte);
             *after_colon = byte == b':' || keep;
         }
