@@ -448,7 +448,7 @@ impl Engine {
     /// The difference between the width of a line and its material that is left for
     /// the glue. The line goes from the active node `r` to `cur_p`; `shortfall` is
     /// the whole difference.
-    pub(crate) fn micro_shortfall(&self, r: Ptr, mut shortfall: Scaled) -> Scaled {
+    pub(crate) fn micro_shortfall(&mut self, r: Ptr, mut shortfall: Scaled) -> R<Scaled> {
         let passive = self.break_node(r);
         let serial = if passive == NULL {
             0
@@ -462,25 +462,31 @@ impl Engine {
             let left = self.line_start_edge(passive);
             shortfall = shortfall.wrapping_add(self.protrusion(LP_CODE_BASE, left));
             give.add(self.edge_give(left));
-            if self.par.micro.end_position > start.passed {
-                let right = self.par.micro.end;
-                shortfall = shortfall.wrapping_add(self.protrusion(RP_CODE_BASE, right));
-                give.add(self.edge_give(right));
+            let right = if self.par.micro.end_position > start.passed {
+                self.par.micro.end
+            } else {
+                Edge::Open
+            };
+            shortfall = shortfall.wrapping_add(self.protrusion(RP_CODE_BASE, right));
+            give.add(self.edge_give(right));
+            if self.par.micro.expands {
+                self.load_edge_instances(left)?;
+                self.load_edge_instances(right)?;
             }
         }
         if !self.par.micro.expands {
-            return shortfall;
+            return Ok(shortfall);
         }
         let Some([step, stretch, shrink]) = self.par.micro.limits else {
-            return shortfall;
+            return Ok(shortfall);
         };
-        if shortfall > 0 {
+        Ok(if shortfall > 0 {
             font_shortfall(shortfall, give.stretch, stretch / step)
         } else if shortfall < 0 {
             -font_shortfall(-shortfall, give.shrink, shrink / step)
         } else {
             0
-        }
+        })
     }
 
     /// Finds the character at the beginning of the lines that start at a break. The
@@ -517,7 +523,7 @@ impl Engine {
     /// paragraph.
     pub(crate) fn pack_line(&mut self, mut list: Ptr, width: Scaled, at: Ptr) -> R<Ptr> {
         if self.pdf_protrude_chars() > 0 {
-            list = self.add_margin_kerns(list, at);
+            list = self.add_margin_kerns(list, at)?;
         }
         if self.pdf_adjust_spacing() > 0
             && let Some(share) = self.needed_expansion(list, width)
@@ -560,7 +566,7 @@ impl Engine {
         kern
     }
 
-    fn add_margin_kerns(&mut self, list: Ptr, at: Ptr) -> Ptr {
+    fn add_margin_kerns(&mut self, list: Ptr, at: Ptr) -> R<Ptr> {
         // The kerns are between the glue at both ends and the material.
         let left_skip = if self.left_skip() == ZERO_GLUE {
             NULL
@@ -574,6 +580,13 @@ impl Engine {
         };
         let start = self.edge_of_list(Edge::Open, first, false);
         let (end, last) = self.end_of_line(first, at);
+        if self.pdf_adjust_spacing() > 0 {
+            for (table, edge) in [(LP_CODE_BASE, start), (RP_CODE_BASE, end)] {
+                if self.protrusion(table, edge) != 0 {
+                    self.load_edge_instances(edge)?;
+                }
+            }
+        }
 
         let kern = self.new_margin_kern(RP_CODE_BASE, end);
         if kern != NULL && last != NULL {
@@ -582,14 +595,14 @@ impl Engine {
         }
         let kern = self.new_margin_kern(LP_CODE_BASE, start);
         if kern == NULL {
-            return list;
+            return Ok(list);
         }
         self.set_link(kern, first);
         if left_skip == NULL {
-            return kern;
+            return Ok(kern);
         }
         self.set_link(left_skip, kern);
-        list
+        Ok(list)
     }
 
     /// Finds the character at the end of a line, and the node after which a kern for
@@ -688,11 +701,19 @@ impl Engine {
     /// Replaces the font in the character word `p`.
     fn expand_character(&mut self, p: Ptr, share: i32) -> R {
         let (f, c) = (self.font(p), self.character(p));
+        let k = self.character_instance(f, c, share)?;
+        self.set_font(p, k);
+        Ok(())
+    }
+
+    /// The instance of font `f` for character `c` if `share` thousandths of the limit
+    /// are used.
+    fn character_instance(&mut self, f: i32, c: i32, share: i32) -> R<i32> {
         let Some(micro) = &self.fnt(f).micro else {
-            return Ok(());
+            return Ok(f);
         };
         if micro.step == 0 {
-            return Ok(());
+            return Ok(f);
         }
         let limit = if share > 0 {
             micro.stretch
@@ -703,9 +724,20 @@ impl Engine {
         let ratio = expansion_ratio(share.abs(), limit, factor, micro.step);
         let k = self.expanded_font(f, share.signum() * ratio)?;
         if k == NULL_FONT {
-            return self.fatal_pdf_error("font expansion", "uninitialized pdf_font_elink");
+            self.fatal_pdf_error("font expansion", "uninitialized pdf_font_elink")?;
         }
-        self.set_font(p, k);
+        Ok(k)
+    }
+
+    /// pdfTeX loads both limits of the font for a character that protrudes. This has
+    /// an effect on the numbers of the fonts.
+    fn load_edge_instances(&mut self, edge: Edge) -> R {
+        if let Edge::Char(f, c) | Edge::Ligature(f, c) = edge
+            && self.font_code(EF_CODE_BASE, f, c) != 1000
+        {
+            self.character_instance(f, c, 1000)?;
+            self.character_instance(f, c, -1000)?;
+        }
         Ok(())
     }
 
@@ -890,5 +922,36 @@ fn expansion_ratio(share: i32, limit: i32, factor: i32, step: i32) -> i32 {
         ratio - rest + step
     } else {
         ratio - rest
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fonts_take_a_part_of_the_difference() {
+        // Not enough: the rest is left for the glue.
+        assert_eq!(font_shortfall(5000, 2000, 4), 3000);
+        assert_eq!(font_shortfall(5000, 5000, 4), 0);
+        // Enough: half a step may be left.
+        assert_eq!(font_shortfall(5000, 8000, 4), 1000);
+        // Protruding ligatures can make the give negative.
+        assert_eq!(font_shortfall(5000, -2000, 4), 5000);
+    }
+
+    #[test]
+    fn expansion_is_a_multiple_of_the_step() {
+        assert_eq!(expansion_share(100, 300), 333);
+        assert_eq!(expansion_share(200, 300), 667);
+        assert_eq!(expansion_share(400, 300), 1000);
+        assert_eq!(expansion_share(400, 0), 1000);
+
+        assert_eq!(expansion_ratio(1000, 20, 1000, 1), 20);
+        assert_eq!(expansion_ratio(333, 20, 1000, 1), 7);
+        assert_eq!(expansion_ratio(333, 20, 500, 1), 3);
+        assert_eq!(expansion_ratio(333, 20, 1000, 5), 5);
+        assert_eq!(expansion_ratio(400, 20, 1000, 5), 10);
+        assert_eq!(expansion_ratio(1000, 20, 0, 5), 0);
     }
 }

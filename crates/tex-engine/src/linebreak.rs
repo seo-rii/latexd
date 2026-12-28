@@ -359,7 +359,7 @@ impl Engine {
             let node_r_stays_active;
             let mut shortfall = line_width.wrapping_sub(cur_active_width[1]);
             if self.par.micro.active() {
-                shortfall = self.micro_shortfall(r, shortfall);
+                shortfall = self.micro_shortfall(r, shortfall)?;
             }
             let mut b;
             let mut fit_class;

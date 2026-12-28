@@ -270,6 +270,8 @@ pub struct FontMicro {
     /// A letterspaced font has this many thousandths of its quad added to the
     /// width of each character, one half on each side.
     pub letter_space: Option<i32>,
+    /// The font comes from `\pdfcopyfont` or is an instance of such a font.
+    pub is_copy: bool,
 }
 
 /// The hyphenation trie and exceptions in the form used while typesetting

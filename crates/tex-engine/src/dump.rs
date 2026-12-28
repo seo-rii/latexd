@@ -918,75 +918,23 @@ fn decode_font(file: &mut Reader, last_string: i32) -> Load<Font> {
     })
 }
 
+/// Only the origin of a letterspaced font is kept: like pdfTeX, a format has neither
+/// the codes nor the expansion of fonts.
 fn encode_micro(file: &mut Writer, micro: &FontMicro) {
-    let FontMicro {
-        lp_code,
-        rp_code,
-        ef_code,
-        kn_bs_code,
-        st_bs_code,
-        sh_bs_code,
-        kn_bc_code,
-        kn_ac_code,
-        stretch,
-        shrink,
-        step,
-        auto_expand,
-        stretch_font,
-        shrink_font,
-        instances,
-        base_font,
-        expand_ratio,
-        letter_space,
-    } = micro;
-    for codes in [
-        lp_code, rp_code, ef_code, kn_bs_code, st_bs_code, sh_bs_code, kn_bc_code, kn_ac_code,
-        instances,
-    ] {
-        file.ints(codes);
-    }
-    for value in [
-        stretch,
-        shrink,
-        step,
-        stretch_font,
-        shrink_font,
-        base_font,
-        expand_ratio,
-    ] {
-        file.int(*value);
-    }
-    file.flag(*auto_expand);
-    file.flag(letter_space.is_some());
-    file.int(letter_space.unwrap_or(0));
+    file.int(micro.base_font);
+    file.flag(micro.letter_space.is_some());
+    file.int(micro.letter_space.unwrap_or(0));
+    file.flag(micro.is_copy);
 }
 
 fn decode_micro(file: &mut Reader) -> Load<FontMicro> {
-    // The fields are evaluated in the order in which they are written here.
+    let base_font = file.int()?;
+    let (is_spaced, space) = (file.flag()?, file.int()?);
     Ok(FontMicro {
-        lp_code: file.ints()?,
-        rp_code: file.ints()?,
-        ef_code: file.ints()?,
-        kn_bs_code: file.ints()?,
-        st_bs_code: file.ints()?,
-        sh_bs_code: file.ints()?,
-        kn_bc_code: file.ints()?,
-        kn_ac_code: file.ints()?,
-        instances: file.ints()?,
-        stretch: file.int()?,
-        shrink: file.int()?,
-        step: file.int()?,
-        stretch_font: file.int()?,
-        shrink_font: file.int()?,
-        base_font: file.int()?,
-        expand_ratio: file.int()?,
-        auto_expand: file.flag()?,
-        letter_space: if file.flag()? {
-            Some(file.int()?)
-        } else {
-            file.int()?;
-            None
-        },
+        base_font,
+        letter_space: is_spaced.then_some(space),
+        is_copy: file.flag()?,
+        ..FontMicro::default()
     })
 }
 
@@ -1083,11 +1031,9 @@ mod tests {
             param_base: -1,
             exten_base: 77,
             micro: Some(Arc::new(FontMicro {
-                lp_code: vec![1, 2, 3],
-                kn_ac_code: vec![-4],
-                auto_expand: true,
-                instances: vec![2, 3],
+                base_font: 1,
                 letter_space: Some(-100),
+                is_copy: true,
                 ..FontMicro::default()
             })),
             ..Font::default()

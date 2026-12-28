@@ -242,7 +242,9 @@ impl Engine {
                 return self.fatal_pdf_error("\\pdfcopyfont", reason);
             }
         }
-        self.duplicate_font(f)
+        let k = self.duplicate_font(f)?;
+        self.micro_mut(k).is_copy = true;
+        Ok(k)
     }
 
     /// Loads font `f` once more and makes all its characters wider. The metrics
@@ -363,9 +365,31 @@ impl Engine {
             return self.fatal_expansion_error("invalid limit(s)");
         }
         let auto_expand = self.scan_keyword("autoexpand")?;
+        if auto_expand {
+            self.scan_optional_space()?;
+        }
         if self.is_expandable(f) {
             return self.check_same_expansion(f, stretch, shrink, step, auto_expand);
         }
+        self.set_expansion(f, stretch, shrink, step, auto_expand)?;
+        // The glyphs of a letterspaced font come from the original font, so pdfTeX
+        // expands that one, too. It does not mind what was set before.
+        let micro = self.micro_mut(f);
+        if micro.letter_space.is_some() {
+            let base = micro.base_font;
+            self.set_expansion(base, stretch, shrink, step, auto_expand)?;
+        }
+        Ok(())
+    }
+
+    fn set_expansion(
+        &mut self,
+        f: i32,
+        stretch: i32,
+        shrink: i32,
+        step: i32,
+        auto_expand: bool,
+    ) -> R {
         let micro = self.micro_mut(f);
         micro.stretch = stretch;
         micro.shrink = shrink;
@@ -399,13 +423,16 @@ impl Engine {
         auto_expand: bool,
     ) -> R {
         let micro = self.micro_mut(f);
-        let difference = if micro.step != step {
+        let (old_step, old_auto_expand) = (micro.step, micro.auto_expand);
+        // The limits are those of the instances, which may not have been found.
+        let limits = [micro.stretch_font, micro.shrink_font].map(|k| self.expand_ratio(k));
+        let difference = if old_step != step {
             "expansion step"
-        } else if micro.stretch != stretch {
+        } else if limits[0] != stretch {
             "stretch limit"
-        } else if micro.shrink != shrink {
+        } else if limits[1] != -shrink {
             "shrink limit"
-        } else if micro.auto_expand != auto_expand {
+        } else if old_auto_expand != auto_expand {
             "auto expansion value"
         } else {
             return Ok(());
@@ -424,10 +451,7 @@ impl Engine {
         if let Some(k) = self.known_instance(f, ratio) {
             return Ok(k);
         }
-        let k = match self.shared_instance(f, ratio) {
-            Some(k) => k,
-            None => self.new_instance(f, ratio)?,
-        };
+        let k = self.new_instance(f, ratio)?;
         if k == NULL_FONT {
             return Ok(k);
         }
@@ -447,37 +471,32 @@ impl Engine {
         instances.iter().find(known).copied()
     }
 
-    /// A copy of a font takes over the instances of the font with the same name and
-    /// size that was loaded first.
-    fn shared_instance(&self, f: i32, ratio: i32) -> Option<i32> {
-        let first = self.font_with_name(self.fnt(f).name, self.fnt(f).size)?;
-        if first == f {
-            return None;
-        }
-        self.known_instance(first, ratio)
-    }
-
-    fn font_with_name(&self, name: i32, size: Scaled) -> Option<i32> {
-        (FONT_BASE + 1..=self.font_ptr)
-            .find(|&k| self.fnt(k).size == size && self.str_eq_str(self.fnt(k).name, name))
-    }
-
-    /// Loads or calculates an instance of a font.
+    /// Finds, calculates or loads an instance of a font. If there is a font with the
+    /// right name, pdfTeX uses it, unless it comes from a copy: then only the copy
+    /// can use it. So a copy shares the instances of the original font, and fonts
+    /// from a format use the instances there.
     fn new_instance(&mut self, f: i32, ratio: i32) -> R<i32> {
         let (area, size) = (self.fnt(f).area, self.fnt(f).size);
         let name = self.derived_name(self.fnt(f).name, ratio, "");
+        let is_usable = |&k: &i32| {
+            let font = self.fnt(k);
+            font.size == size && !self.is_copied_font(k) && self.str_eq_str(font.name, name)
+        };
+        if let Some(k) = (FONT_BASE + 1..=self.font_ptr).find(is_usable) {
+            self.flush_string();
+            return Ok(k);
+        }
         if matches!(&self.fnt(f).micro, Some(micro) if micro.auto_expand) {
             let k = self.scaled_font(f, ratio)?;
             self.fnt_mut(k).name = name;
+            self.micro_mut(k).is_copy = self.is_copied_font(f);
             return Ok(k);
         }
-        match self.font_with_name(name, size) {
-            Some(k) => {
-                self.flush_string();
-                Ok(k)
-            }
-            None => self.read_font_info(NULL_CS, name, area, size),
-        }
+        self.read_font_info(NULL_CS, name, area, size)
+    }
+
+    fn is_copied_font(&self, f: i32) -> bool {
+        matches!(&self.fnt(f).micro, Some(micro) if micro.is_copy)
     }
 
     /// Font `f` with its horizontal dimensions multiplied by the expansion.
@@ -493,5 +512,21 @@ impl Engine {
             self.font_info.set(at, Word::of_int(value));
         }
         Ok(k)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn thousandths_are_rounded() {
+        assert_eq!(per_mille(655360, 1020), 668467);
+        assert_eq!(per_mille(500, 1), 1);
+        assert_eq!(per_mille(-500, 1), -1);
+        assert_eq!(per_mille(499, 1), 0);
+        assert_eq!(per_mille(999, -1), 0);
+        assert_eq!(per_mille(1001, -1), -1);
+        assert_eq!(per_mille(MAX_DIMEN, 2000), MAX_DIMEN);
     }
 }
