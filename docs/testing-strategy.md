@@ -622,10 +622,15 @@ python3 scripts/compare_tex_bibtex.py --corpus SOURCES AUXFILES
 python3 scripts/compare_tex_bibtex.py --fuzz 500
 ```
 
-Known differences: the banner, sizes and statistics; a style that does not end stops with
-an error; a function whose definition has a syntax error does nothing, where BibTeX runs
-another function in its place; and a style can keep fields of more than 200000 bytes in
-a global string, which is cut here.
+Known differences:
+
+- The banner, sizes and statistics are not compared.
+- A style that does not end, or that needs too much memory, stops with an error.
+- After `READ`, BibTeX shows text of a database as the start of the current line of the
+  style, if an error follows in the same line.
+- A style without any complete function can make BibTeX hang.
+- A style can keep fields of more than 200000 bytes in a global string, which are cut
+  here.
 
 ## 테스트 전략
 

@@ -238,9 +238,7 @@ impl<'a> Runner<'a> {
     fn function(&mut self) -> Result<(), Wrong> {
         self.expect(b'{', b"function")?;
         let name = self.new_name(b"function")?;
-        let function = self
-            .program
-            .define(&name, Kind::Defined(std::rc::Rc::new([])));
+        let function = self.program.define(&name, Kind::Defined(None));
         self.expect(b'}', b"function")?;
         self.expect(b'{', b"function")?;
         let mut compiler = Compiler {
@@ -284,13 +282,12 @@ impl<'a> Runner<'a> {
     }
 
     fn read(&mut self) -> Result<(), Wrong> {
-        if self.read_seen {
+        if std::mem::replace(&mut self.read_seen, true) {
             return wrong("Illegal, another read command");
         }
         if !self.entry_seen {
             return wrong("Illegal, read command before entry command");
         }
-        self.read_seen = true;
         let heap = &self.machine.heap;
         let mut collector = Collector::new(&self.citations, self.program.fields, heap);
         let mut reader = database::Reader {

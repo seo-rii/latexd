@@ -39,12 +39,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CASES = ROOT / "crates/tex-bibtex/tests/cases"
 # Seconds after which a style counts as endless.
-PATIENCE = 20
-
-
-# After a syntax error between FUNCTION and the end of its body, the name is known, but
-# BibTeX has no body for it. It then runs other functions of the style in its place.
-UNDEFINED = re.compile(r"(is missing|Illegal end of style file) in command: function")
+PATIENCE = 6
 
 
 @dataclass
@@ -104,7 +99,7 @@ def run(command: list[str], case: Case, good: tuple[int, ...]) -> Result:
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 check=False,
-                timeout=2 * PATIENCE,
+                timeout=20 * PATIENCE,
                 preexec_fn=limit_resources,
             ).returncode
         except subprocess.TimeoutExpired:
@@ -119,7 +114,7 @@ def run(command: list[str], case: Case, good: tuple[int, ...]) -> Result:
 
 
 def compare(case: Case, args: argparse.Namespace) -> tuple[list[str], bool, int]:
-    """The differences, whether the results of BibTeX could not be used, and its .bbl size."""
+    """The differences, whether BibTeX did not end, and its .bbl size."""
     reference = run(["bibtex"], case, (0, 1, 2, 3))
     if args.record:
         target = args.files_by_name[case.name]
@@ -129,10 +124,9 @@ def compare(case: Case, args: argparse.Namespace) -> tuple[list[str], bool, int]
     ours = run([str(args.binary)], case, (0, 1, 2, 3))
     if ours.status is None:
         return ["tex-bibtex crashed or did not end"], False, 0
-    if UNDEFINED.search("\n".join(reference.log)):
-        return [], True, 0
-    if reference.status is None:
-        # A style that does not end, or that calls itself until the stack is full.
+    if reference.status in (None, 3):
+        # A style that does not end, that calls itself until the stack is full, or that
+        # needs too much memory. The limits are not the same.
         good = ours.status == 3
         return [] if good else [f"status {ours.status}, but BibTeX did not end"], True, 0
     problems = []
@@ -584,11 +578,11 @@ def main() -> int:
         args.files_by_name = {path.stem: path for path in args.files}
         cases = [read_case(path) for path in args.files]
     args.record = args.record and hasattr(args, "files_by_name")
-    failed = unusable = empty = 0
+    failed = endless = empty = 0
     with ThreadPoolExecutor(args.jobs) as pool:
         results = pool.map(lambda case: compare(case, args), cases)
-        for case, (problems, skipped, size) in zip(cases, results):
-            unusable += skipped
+        for case, (problems, stopped, size) in zip(cases, results):
+            endless += stopped
             failed += bool(problems)
             empty += size == 0
             if problems or not args.fuzz:
@@ -605,8 +599,8 @@ def main() -> int:
     print(f"{len(cases) - failed} of {len(cases)} cases give the same result")
     if empty:
         print(f"{empty} of them have an empty .bbl file")
-    if unusable:
-        print(f"in {unusable} of them BibTeX did not end or ran an unfinished function")
+    if endless:
+        print(f"in {endless} of them BibTeX did not end")
     return int(failed > 0)
 
 

@@ -337,7 +337,8 @@ impl Run<'_, '_> {
     fn call(&mut self, function: usize) {
         let value = match &self.program.functions[function].kind {
             Kind::Defined(ops) => {
-                self.frames.push(Frame::Code(ops.clone(), 0));
+                let ops = ops.clone().unwrap_or_else(|| self.program.first_body());
+                self.frames.push(Frame::Code(ops, 0));
                 return;
             }
             Kind::Builtin(builtin) => return self.builtin(*builtin),

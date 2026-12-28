@@ -38,7 +38,8 @@ fn main() -> ExitCode {
         }
     }
     let _ = std::io::stdout().write_all(&output.blg);
-    eprintln!("{:.1} ms", time.as_secs_f64() * 1000.0);
+    let milliseconds = time.as_secs_f64() * 1000.0;
+    eprintln!("{} steps in {milliseconds:.1} ms", output.steps);
     ExitCode::from(output.status() as u8)
 }
 

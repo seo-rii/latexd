@@ -59,7 +59,7 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
-            steps: 400_000_000,
+            steps: 200_000_000,
             memory: 256 << 20,
             output: 64 << 20,
         }

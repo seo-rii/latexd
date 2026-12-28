@@ -69,7 +69,8 @@ pub enum Op {
 #[derive(Clone)]
 pub enum Kind {
     Builtin(Builtin),
-    Defined(Rc<[Op]>),
+    /// Without a body if there is an error between the name and the body.
+    Defined(Option<Rc<[Op]>>),
     Field(usize),
     EntryInteger(usize),
     EntryString(usize),
@@ -102,6 +103,7 @@ pub struct Program {
     by_name: HashMap<Vec<u8>, usize>,
     /// Number of `{...}` in function definitions. They have numbers as names.
     blocks: usize,
+    first_body: Option<Rc<[Op]>>,
     pub fields: usize,
     pub entry_integers: usize,
     pub entry_strings: usize,
@@ -122,6 +124,7 @@ impl Program {
             functions: Vec::new(),
             by_name: HashMap::new(),
             blocks: 0,
+            first_body: None,
             fields: CROSSREF + 1,
             entry_integers: 0,
             entry_strings: SORT_KEY + 1,
@@ -158,13 +161,21 @@ impl Program {
         self.blocks += 1;
         self.functions.push(Function {
             name,
-            kind: Kind::Defined(Rc::new([])),
+            kind: Kind::Defined(None),
         });
         self.functions.len() - 1
     }
 
     pub fn set_body(&mut self, function: usize, body: Vec<Op>) {
-        self.functions[function].kind = Kind::Defined(body.into());
+        let body: Rc<[Op]> = body.into();
+        self.first_body.get_or_insert_with(|| body.clone());
+        self.functions[function].kind = Kind::Defined(Some(body));
+    }
+
+    /// What to run for a function without a body: BibTeX takes the one that it has read
+    /// first.
+    pub fn first_body(&self) -> Rc<[Op]> {
+        self.first_body.clone().unwrap_or_default()
     }
 }
 
