@@ -7,45 +7,55 @@ import { constants, gzipSync } from "node:zlib";
 
 export const INDEX_VERSION = 1;
 
-// Enough for articles with the packages of the LaTeX team and the most common others.
-// Fonts are Computer Modern and the 35 standard ones.
+// Enough for articles and slides with the packages of the LaTeX team and the most common
+// others. Fonts are Computer Modern in the old and the new encoding, Latin Modern and the
+// 35 standard ones. A star at the end of an entry stands for any rest of a name.
 export const DEFAULT_DIRECTORIES = [
   "tex/generic/atbegshi", "tex/generic/babel", "tex/generic/babel-english",
-  "tex/generic/bitset", "tex/generic/config", "tex/generic/epstopdf-pkg",
+  "tex/generic/bigintcalc", "tex/generic/bitset", "tex/generic/config",
   "tex/generic/etexcmds", "tex/generic/gettitlestring", "tex/generic/hyph-utf8",
-  "tex/generic/hyphen", "tex/generic/iftex", "tex/generic/infwarerr",
-  "tex/generic/intcalc", "tex/generic/kvdefinekeys", "tex/generic/kvsetkeys",
-  "tex/generic/l3backend", "tex/generic/ltxcmds", "tex/generic/pdfescape",
-  "tex/generic/pdftexcmds", "tex/generic/pgf", "tex/generic/stringenc",
-  "tex/generic/tex-ini-files", "tex/generic/uniquecounter", "tex/generic/xkeyval",
-  "tex/latex/algorithmicx", "tex/latex/algorithms", "tex/latex/amscls",
-  "tex/latex/amsfonts", "tex/latex/amsmath", "tex/latex/appendix",
-  "tex/latex/atveryend", "tex/latex/auxhook", "tex/latex/base", "tex/latex/bigintcalc",
-  "tex/latex/bitset", "tex/latex/booktabs", "tex/latex/caption", "tex/latex/cite",
-  "tex/latex/cleveref", "tex/latex/enumitem", "tex/latex/epstopdf-pkg",
-  "tex/latex/etoolbox", "tex/latex/fancyhdr", "tex/latex/float", "tex/latex/geometry",
+  "tex/generic/hyphen", "tex/generic/iftex", "tex/generic/infwarerr", "tex/generic/intcalc",
+  "tex/generic/kvdefinekeys", "tex/generic/ltxcmds", "tex/generic/pdfescape",
+  "tex/generic/pdftexcmds", "tex/generic/pgf", "tex/generic/soul", "tex/generic/stringenc",
+  "tex/generic/tex-ini-files", "tex/generic/ulem", "tex/generic/uniquecounter",
+  "tex/generic/xkeyval", "tex/generic/xstring", "tex/latex/abstract", "tex/latex/adjustbox",
+  "tex/latex/algorithm2e", "tex/latex/algorithmicx", "tex/latex/algorithms",
+  "tex/latex/amscls", "tex/latex/amsfonts", "tex/latex/amsmath", "tex/latex/appendix",
+  "tex/latex/atveryend", "tex/latex/auxhook", "tex/latex/base", "tex/latex/beamer",
+  "tex/latex/booktabs", "tex/latex/cancel", "tex/latex/caption", "tex/latex/cite",
+  "tex/latex/cleveref", "tex/latex/collectbox", "tex/latex/colortbl", "tex/latex/comment",
+  "tex/latex/csquotes", "tex/latex/diagbox", "tex/latex/elsarticle", "tex/latex/enumitem",
+  "tex/latex/environ", "tex/latex/epstopdf-pkg", "tex/latex/eso-pic", "tex/latex/etoolbox",
+  "tex/latex/fancyhdr", "tex/latex/float", "tex/latex/footmisc", "tex/latex/geometry",
   "tex/latex/graphics", "tex/latex/graphics-cfg", "tex/latex/graphics-def",
-  "tex/latex/hopatch", "tex/latex/hycolor", "tex/latex/hyperref", "tex/latex/jknappen",
-  "tex/latex/kvoptions", "tex/latex/l3backend", "tex/latex/l3kernel",
-  "tex/latex/l3packages", "tex/latex/letltxmacro", "tex/latex/listings",
-  "tex/latex/mathtools", "tex/latex/mdwtools", "tex/latex/microtype",
-  "tex/latex/multirow", "tex/latex/natbib", "tex/latex/oberdiek", "tex/latex/parskip",
-  "tex/latex/pgf", "tex/latex/psnfss", "tex/latex/refcount", "tex/latex/rerunfilecheck",
-  "tex/latex/stringenc", "tex/latex/subcaption", "tex/latex/subfig",
-  "tex/latex/titlesec", "tex/latex/tools", "tex/latex/translator", "tex/latex/units",
-  "tex/latex/url", "tex/latex/wrapfig", "tex/latex/xcolor", "tex/latex/xkeyval",
-  "tex/latex/xstring", "tex/plain/base",
+  "tex/latex/hopatch", "tex/latex/hycolor", "tex/latex/hyperref", "tex/latex/ieeetran",
+  "tex/latex/jknapltx", "tex/latex/kvoptions", "tex/latex/kvsetkeys", "tex/latex/l3backend",
+  "tex/latex/l3kernel", "tex/latex/l3packages", "tex/latex/letltxmacro", "tex/latex/lineno",
+  "tex/latex/listings", "tex/latex/llncs", "tex/latex/lm", "tex/latex/makecell",
+  "tex/latex/mathtools", "tex/latex/mdwtools", "tex/latex/microtype", "tex/latex/multirow",
+  "tex/latex/natbib", "tex/latex/oberdiek", "tex/latex/parskip", "tex/latex/pdflscape",
+  "tex/latex/pgf", "tex/latex/placeins", "tex/latex/preprint", "tex/latex/psnfss",
+  "tex/latex/ragged2e", "tex/latex/refcount", "tex/latex/rerunfilecheck",
+  "tex/latex/setspace", "tex/latex/siunitx", "tex/latex/stmaryrd", "tex/latex/subfig",
+  "tex/latex/tcolorbox", "tex/latex/threeparttable", "tex/latex/titlesec",
+  "tex/latex/todonotes", "tex/latex/tools", "tex/latex/translator", "tex/latex/trimspaces",
+  "tex/latex/units", "tex/latex/url", "tex/latex/varwidth", "tex/latex/wrapfig",
+  "tex/latex/xcolor", "tex/latex/xkeyval", "tex/latex/xurl", "tex/plain/base",
   "fonts/map/pdftex/updmap", "fonts/enc/dvips/base", "fonts/enc/dvips/cm-super",
-  "fonts/enc/pdftex/base",
-  "fonts/tfm/public/amsfonts", "fonts/tfm/public/cm", "fonts/tfm/public/latex-fonts",
-  "fonts/tfm/jknappen/ec", "fonts/tfm/jknappen/tc", "fonts/tfm/ptmr8t",
-  "fonts/tfm/adobe/courier", "fonts/tfm/adobe/helvetic", "fonts/tfm/adobe/palatino",
-  "fonts/tfm/adobe/symbol", "fonts/tfm/adobe/times", "fonts/tfm/adobe/zapfding",
-  "fonts/vf/adobe/courier", "fonts/vf/adobe/helvetic", "fonts/vf/adobe/palatino",
-  "fonts/vf/adobe/times",
-  "fonts/type1/public/amsfonts", "fonts/type1/urw/courier", "fonts/type1/urw/helvetic",
-  "fonts/type1/urw/palatino", "fonts/type1/urw/symbol", "fonts/type1/urw/times",
-  "fonts/type1/urw/zapfding"
+  "fonts/enc/dvips/lm", "fonts/tfm/adobe/courier", "fonts/tfm/adobe/helvetic",
+  "fonts/tfm/adobe/palatino", "fonts/tfm/adobe/symbol", "fonts/tfm/adobe/times",
+  "fonts/tfm/adobe/zapfding", "fonts/tfm/jknappen/ec", "fonts/tfm/public/amsfonts",
+  "fonts/tfm/public/cm", "fonts/tfm/public/latex-fonts", "fonts/tfm/public/lm",
+  "fonts/tfm/public/rsfs", "fonts/tfm/public/stmaryrd", "fonts/vf/adobe/courier",
+  "fonts/vf/adobe/helvetic", "fonts/vf/adobe/palatino", "fonts/vf/adobe/times",
+  "fonts/type1/public/amsfonts", "fonts/type1/public/cm-super/sfbi*",
+  "fonts/type1/public/cm-super/sfbx*", "fonts/type1/public/cm-super/sfcc*",
+  "fonts/type1/public/cm-super/sfrm*", "fonts/type1/public/cm-super/sfsl*",
+  "fonts/type1/public/cm-super/sfss*", "fonts/type1/public/cm-super/sfsx*",
+  "fonts/type1/public/cm-super/sfti*", "fonts/type1/public/cm-super/sftt*",
+  "fonts/type1/public/lm", "fonts/type1/public/rsfs", "fonts/type1/public/stmaryrd",
+  "fonts/type1/urw/courier", "fonts/type1/urw/helvetic", "fonts/type1/urw/palatino",
+  "fonts/type1/urw/symbol", "fonts/type1/urw/times", "fonts/type1/urw/zapfding"
 ];
 
 const NAME = /^[^\0-\x1f\\]+$/;
@@ -67,20 +77,23 @@ function isBelow(directory, file) {
  */
 export async function selectFiles(listing, { directories = [], onlyAsked = false } = {}) {
   const asked = new Set(listing.asked);
-  const prefixes = directories.map((directory) => directory.replace(/\/*$/, "/"));
+  const prefixes = directories.map((entry) => entry.endsWith("*")
+    ? entry.slice(0, -1)
+    : entry.replace(/\/*$/, "/"));
   const trees = new Map();
-  for (const [, name, file] of listing.files) {
+  const files = listing.files.filter(([, name]) => isTreeName(name));
+  for (const [, name, file] of files) {
     const tree = file.slice(0, -name.length);
     if (!trees.has(tree)) trees.set(tree, await realpath(tree));
   }
   const selected = [];
   let outside = 0;
   const seen = new Set();
-  for (const [kind, name, file] of listing.files) {
+  for (const [kind, name, file] of files) {
     const wanted = asked.has(file)
       || (!onlyAsked && prefixes.some((prefix) => name.startsWith(prefix)));
     // The first tree wins for equal names.
-    if (!wanted || !isTreeName(name) || seen.has(`${kind}/${name}`)) continue;
+    if (!wanted || seen.has(`${kind}/${name}`)) continue;
     seen.add(`${kind}/${name}`);
     const real = await realpath(file).catch(() => null);
     if (!real) continue;

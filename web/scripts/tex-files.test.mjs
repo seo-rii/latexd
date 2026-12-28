@@ -1,0 +1,119 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { gunzipSync } from "node:zlib";
+import {
+  DEFAULT_DIRECTORIES, isTreeName, reduceFontMap, selectFiles, writeTexFiles
+} from "./tex-files.mjs";
+
+async function inTemporaryDirectory(work) {
+  const root = await mkdtemp(path.join(tmpdir(), "latexd-tex-files-test-"));
+  try {
+    await work(root);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+async function makeTree(root, files) {
+  for (const [name, text] of Object.entries(files)) {
+    await mkdir(path.dirname(path.join(root, name)), { recursive: true });
+    await writeFile(path.join(root, name), text);
+  }
+}
+
+const listed = (tree, kind, name) => [kind, name, path.join(tree, name)];
+
+test("names can not lead out of a tree", () => {
+  for (const name of ["tex/latex/base/article.cls", "a", "a b/c..d", "x/.hidden"]) {
+    assert.equal(isTreeName(name), true, name);
+  }
+  for (const name of ["", "/etc/passwd", "../a", "a/../b", "a//b", "a/", "./a", "a\\b", "a\nb", "a\0"]) {
+    assert.equal(isTreeName(name), false, JSON.stringify(name));
+  }
+  for (const entry of DEFAULT_DIRECTORIES) assert.equal(isTreeName(entry), true, entry);
+});
+
+test("files are selected by directory, by prefix and by what documents asked for", () =>
+  inTemporaryDirectory(async (root) => {
+    const tree = path.join(root, "tree");
+    const names = ["tex/a/a.sty", "tex/ab/b.sty", "tex/c/c.sty", "fonts/cm/sfrm10.pfb", "fonts/cm/sfxx10.pfb"];
+    await makeTree(tree, Object.fromEntries(names.map((name) => [name, name])));
+    const listing = {
+      files: names.map((name) => listed(tree, name.startsWith("tex") ? "tex" : "type1", name)),
+      asked: [path.join(tree, "tex/c/c.sty")]
+    };
+    const chosen = async (options) =>
+      (await selectFiles(listing, options)).selected.map(({ name, asked }) => [name, asked]);
+    assert.deepEqual(await chosen({ directories: ["tex/a", "fonts/cm/sfrm*"] }), [
+      ["tex/a/a.sty", false], ["tex/c/c.sty", true], ["fonts/cm/sfrm10.pfb", false]
+    ]);
+    assert.deepEqual(await chosen({ directories: ["tex/a"], onlyAsked: true }), [["tex/c/c.sty", true]]);
+  }));
+
+test("the first tree wins, and links out of the trees are left out", () =>
+  inTemporaryDirectory(async (root) => {
+    const [first, second] = [path.join(root, "first"), path.join(root, "second")];
+    await makeTree(first, { "tex/a.sty": "first" });
+    await makeTree(second, { "tex/a.sty": "second", "tex/b.sty": "b" });
+    await makeTree(root, { "private.txt": "private" });
+    await symlink(path.join(root, "private.txt"), path.join(second, "tex/secret.sty"));
+    await symlink(path.join(first, "tex/a.sty"), path.join(second, "tex/linked.sty"));
+    await symlink(path.join(root, "nothing"), path.join(second, "tex/broken.sty"));
+    const { selected, outside } = await selectFiles({
+      files: [
+        listed(first, "tex", "tex/a.sty"), listed(second, "tex", "tex/a.sty"),
+        ...["b", "secret", "linked", "broken"].map((name) => listed(second, "tex", `tex/${name}.sty`)),
+        ["tex", "../private.txt", path.join(second, "../private.txt")]
+      ],
+      asked: []
+    }, { directories: ["tex", ".."] });
+    assert.equal(outside, 1);
+    assert.deepEqual(selected.map(({ name }) => name), ["tex/a.sty", "tex/b.sty", "tex/linked.sty"]);
+    assert.equal(await readFile(selected[0].path, "utf8"), "first");
+  }));
+
+test("font maps keep the fonts that are there", () => {
+  const map = Buffer.from("cmr10 CMR10 <cmr10.pfb\n% comment\n missing X <x.pfb\nptmr8r Times <8r.enc <u.pfb\n");
+  assert.equal(
+    reduceFontMap(map, new Set(["cmr10", "ptmr8r"])).toString(),
+    "cmr10 CMR10 <cmr10.pfb\nptmr8r Times <8r.enc <u.pfb\n"
+  );
+});
+
+test("files are stored once by contents and old ones are removed", () =>
+  inTemporaryDirectory(async (root) => {
+    const tree = path.join(root, "tree");
+    await makeTree(tree, { "tex/x/a.sty": "same", "tex/y/a.sty": "same", "tex/y/b.sty": "other" });
+    const out = path.join(root, "out");
+    await makeTree(out, { "files/stale.bin": "old" });
+    const file = (name, asked = false) => ({ kind: "tex", name, path: path.join(tree, name), asked });
+    const input = {
+      selected: [file("tex/x/a.sty"), file("tex/y/a.sty"), file("tex/y/b.sty", true)],
+      format: Buffer.from("format"), formatKey: "key"
+    };
+    const { sizes, prefetch } = await writeTexFiles(out, input);
+    const text = await readFile(path.join(out, "index.json"), "utf8");
+    const index = JSON.parse(text);
+    assert.deepEqual(index.dirs, ["tex/x", "tex/y"]);
+    const [, same, , again] = index.files.tex["a.sty"];
+    assert.equal(same, again);
+    const [, other] = index.files.tex["b.sty"];
+    assert.deepEqual(index.prefetch, [other]);
+    assert.equal(index.format_key, "key");
+    assert.deepEqual(
+      (await readdir(path.join(out, "files"))).sort(),
+      [same, other, index.format].map((digest) => `${digest}.bin`).sort()
+    );
+    const read = async (digest) =>
+      gunzipSync(await readFile(path.join(out, "files", `${digest}.bin`))).toString();
+    assert.deepEqual([await read(same), await read(other), await read(index.format)], ["same", "other", "format"]);
+    assert.equal(sizes.tex.files, 3);
+    assert.equal(prefetch.files, 1);
+    // Nothing tells where the files came from.
+    assert.equal(text.includes(root), false);
+    await writeTexFiles(out, input);
+    assert.equal(await readFile(path.join(out, "index.json"), "utf8"), text);
+  }));
