@@ -10,16 +10,16 @@ use crate::state::*;
 /// A state the engine can return to.
 #[derive(Clone)]
 pub struct Snapshot {
-    mem: PagedImage<Word>,
+    pub(crate) mem: PagedImage<Word>,
     org: PagedImage<u32>,
-    eqtb: PagedImage<EqEntry>,
-    hash: PagedImage<HashEntry>,
+    pub(crate) eqtb: PagedImage<EqEntry>,
+    pub(crate) hash: PagedImage<HashEntry>,
     hash_bucket: PagedImage<i32>,
-    str_pool: PagedImage<u8>,
-    str_start: PagedImage<i32>,
-    font_info: PagedImage<Word>,
-    /// The engine without its tables and without its host.
-    rest: Box<Engine>,
+    pub(crate) str_pool: PagedImage<u8>,
+    pub(crate) str_start: PagedImage<i32>,
+    pub(crate) font_info: PagedImage<Word>,
+    /// The engine without its tables, its host and the table of origins.
+    pub(crate) rest: Box<Engine>,
 }
 
 struct Tables {
@@ -37,6 +37,10 @@ impl Snapshot {
     /// What the job had read at that time.
     pub fn reads(&self) -> &[ReadRecord] {
         &self.rest.reads
+    }
+
+    pub fn page_count(&self) -> usize {
+        self.rest.pdf.pages.len()
     }
 }
 
@@ -67,7 +71,9 @@ impl Engine {
 
     pub fn snapshot(&mut self) -> Snapshot {
         let mut tables = self.take_tables();
+        let origins = std::mem::take(&mut self.origins);
         let rest = Box::new(self.clone());
+        self.origins = origins;
         let snapshot = Snapshot {
             mem: tables.mem.snapshot(),
             org: tables.org.snapshot(),
@@ -83,7 +89,8 @@ impl Engine {
         snapshot
     }
 
-    /// Returns to the state of `snapshot`. The host stays as it is.
+    /// Returns to the state of `snapshot`. The host stays as it is, and so do the
+    /// numbers of source positions, because other snapshots may use later ones.
     pub fn restore(&mut self, snapshot: &Snapshot) {
         let mut tables = self.take_tables();
         tables.mem.restore(&snapshot.mem);
@@ -95,8 +102,9 @@ impl Engine {
         tables.str_start.restore(&snapshot.str_start);
         tables.font_info.restore(&snapshot.font_info);
         let host = std::mem::take(&mut self.host);
+        let origins = std::mem::take(&mut self.origins);
         *self = (*snapshot.rest).clone();
-        self.host = host;
+        (self.host, self.origins) = (host, origins);
         self.put_tables(tables);
     }
 }

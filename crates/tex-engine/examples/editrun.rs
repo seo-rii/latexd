@@ -1,7 +1,7 @@
 //! Edits a document at random places and compares each repeated run of one session
 //! with a clean run.
 //!
-//! `editrun --fmt FILE [--dir DIR] [--edits N] [--seed N] MAIN.tex`
+//! `editrun --fmt FILE [--dir DIR] [--edits N] [--typing KEYS] [--seed N] MAIN.tex`
 //!
 //! The directory is not changed. Prints one line for each edit, with the time from
 //! the edit to its first new page and to the last page, and fails if a run differs.
@@ -76,6 +76,8 @@ impl Documents {
 #[derive(PartialEq, Eq)]
 struct Trace {
     pages: Vec<String>,
+    /// The source position of every character.
+    places: Vec<Vec<Option<(String, u32)>>>,
     log: String,
     files: Vec<(String, Arc<[u8]>)>,
 }
@@ -87,7 +89,19 @@ impl Trace {
         // The statistics count strings and memory of earlier runs as well.
         let log = log.split("Here is how much of TeX's memory").next();
         let log = log.unwrap_or_default().to_owned();
+        let place = |origin: u32| {
+            let (file, at) = engine.origins.resolve(origin)?;
+            let path = file.path.strip_prefix("./").unwrap_or(&file.path);
+            // Nobody looks for a place in a file that the job wrote.
+            let own = engine.outputs.iter().any(|(name, _)| name == path);
+            Some((path.to_owned(), if own { 0 } else { at }))
+        };
+        let pages = engine.pdf.pages.iter();
+        let places = pages
+            .map(|page| page.chars.iter().map(|c| place(c.origin)).collect())
+            .collect();
         Self {
+            places,
             pages: engine.page_digests(&all),
             log,
             files: engine
@@ -106,6 +120,12 @@ impl Trace {
         let mut pages = self.pages.iter().zip(&clean.pages);
         if let Some(page) = pages.position(|(one, two)| one != two) {
             return Some(format!("page {}", page + 1));
+        }
+        for (index, (one, two)) in self.places.iter().zip(&clean.places).enumerate() {
+            if let Some((one, two)) = one.iter().zip(two).find(|(one, two)| one != two) {
+                let page = index + 1;
+                return Some(format!("place on page {page}: {one:?} instead of {two:?}"));
+            }
         }
         if self.files != clean.files {
             let same: BTreeSet<_> = clean.files.iter().collect();
@@ -127,8 +147,11 @@ impl Trace {
 
 /// Starts of words in running text: not in a formula, a table or an argument.
 fn places(text: &str) -> Vec<usize> {
-    let Some(mut start) = text.find("\\begin{document}") else {
-        return Vec::new();
+    let mut start = match text.find("\\begin{document}") {
+        Some(start) => start,
+        // A file with definitions, or else a part of the text.
+        None if text.contains("\\def\\") || text.contains("command{") => return Vec::new(),
+        None => 0,
     };
     let mut places = Vec::new();
     start += text[start..].find('\n').map_or(0, |end| end + 1);
@@ -185,9 +208,22 @@ fn run(session: &mut Session) -> (Outcome, f64, f64) {
     (outcome, first, all.as_secs_f64())
 }
 
+fn report(what: &str, outcome: &Outcome, first: f64, all: f64) {
+    print!("{what} first {first:.3} all {all:.3}");
+    for pass in &outcome.passes {
+        let (reused, kept) = (pass.reused_pages, pass.kept_pages);
+        print!(" [{} pages, {reused} + {kept}", pass.pages);
+        if let Some(mismatch) = pass.mismatch {
+            print!(", {mismatch}");
+        }
+        print!("]");
+    }
+    println!();
+}
+
 fn check() -> ExitCode {
     let (mut format, mut dir) = (PathBuf::new(), PathBuf::from("."));
-    let (mut edits, mut seed, mut main) = (10, 1, String::new());
+    let (mut edits, mut seed, mut typing, mut main) = (10, 1, 1, String::new());
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         let mut value = || args.next().unwrap_or_default();
@@ -195,6 +231,7 @@ fn check() -> ExitCode {
             "--fmt" => format = value().into(),
             "--dir" => dir = value().into(),
             "--edits" => edits = value().parse().expect("a number"),
+            "--typing" => typing = value().parse().expect("a number"),
             "--seed" => seed = value().parse().expect("a number"),
             _ => main = arg,
         }
@@ -221,6 +258,9 @@ fn check() -> ExitCode {
             .into_iter()
             .find(|path| documents.dir.join(path).is_file());
         if let (Some(path), Some(data)) = (path, &record.data)
+            && [".tex", ".ltx", ".bbl"]
+                .iter()
+                .any(|end| path.ends_with(end))
             && files.iter().all(|(other, _)| *other != path)
             && std::str::from_utf8(data).is_ok_and(|text| !places(text).is_empty())
         {
@@ -245,26 +285,29 @@ fn check() -> ExitCode {
         if what != "error" {
             files[index].1 = new.clone();
         }
-        *documents
-            .edited
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = Some((path.clone(), new));
+        let set = |new: Arc<[u8]>| {
+            let edited = documents.edited.lock();
+            *edited.unwrap_or_else(PoisonError::into_inner) = Some((path.clone(), new));
+        };
+        set(new.clone());
         let (outcome, first, all) = run(&mut session);
+        report(&format!("{edit} {what} {path}:{at}"), &outcome, first, all);
+        // The next keys go to the same place.
+        let mut settled = outcome.settled;
+        for key in 0..typing {
+            let new = [&new[..at], &b"text, and "[..key + 1], &new[at..]].concat();
+            set(new.into());
+            let (outcome, first, all) = run(&mut session);
+            report("   next key", &outcome, first, all);
+            settled = outcome.settled;
+        }
         let ours = Trace::of(session.engine_mut());
         let mut fresh = documents.session();
         let (expected, _, clean) = run(&mut fresh);
         let theirs = Trace::of(fresh.engine_mut());
         let difference = ours.difference(&theirs);
         println!(
-            "{edit} {what} {path}:{at} pages {} reused {:?} first {first:.3} all {all:.3} \
-             clean {clean:.3} settled {} {} {}",
-            ours.pages.len(),
-            outcome
-                .passes
-                .iter()
-                .map(|pass| pass.reused_pages)
-                .collect::<Vec<_>>(),
-            outcome.settled,
+            "   clean {clean:.3} settled {settled} {} {}",
             expected.settled,
             difference.as_deref().unwrap_or("equal"),
         );

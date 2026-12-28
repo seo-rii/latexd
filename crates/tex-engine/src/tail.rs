@@ -1,0 +1,1276 @@
+//! Taking over the end of an earlier run.
+//!
+//! After an edit, a run often comes back to a state from which everything goes on
+//! as before: usually at the first page break that is where it was. Then the later
+//! pages of the earlier run are also those of this one.
+//!
+//! [`compare`] decides whether two states have the same future. They need not be
+//! equal: the engine may have allocated nodes, strings and control sequences in
+//! another order, and what it has already written may differ. [`Junction::carry_over`]
+//! then turns a later state of the earlier run into the one that the new run would
+//! reach.
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
+
+use crate::constants::*;
+use crate::host::{InFile, ReadRecord};
+use crate::pdfext::{PDF_NODE_SIZE, is_pdf_node};
+use crate::pdfstate::{Object, OpenLink, PdfState, Spec};
+use crate::snapshot::Snapshot;
+use crate::state::*;
+
+/// `Err` names what is different.
+type Same = Result<(), &'static str>;
+
+fn check(same: bool, what: &'static str) -> Same {
+    if same { Ok(()) } else { Err(what) }
+}
+
+/// Compares fields of two structures by name.
+macro_rules! same_fields {
+    ($a:expr, $b:expr, $($field:ident),+ $(,)?) => {
+        $(check($a.$field == $b.$field, stringify!($field))?;)+
+    };
+}
+
+fn same_arc<T: PartialEq + ?Sized>(a: &Arc<T>, b: &Arc<T>) -> bool {
+    Arc::ptr_eq(a, b) || **a == **b
+}
+
+/// The two states and how the names of one correspond to those of the other.
+struct Pair<'a> {
+    a: &'a Snapshot,
+    b: &'a Snapshot,
+    /// String numbers below this one mean the same in both.
+    strings: i32,
+    /// Control sequences below this position have the same names in both.
+    names: Ptr,
+    /// Positions in `a` of the other control sequences, by name, and the same for `b`.
+    by_name: [HashMap<Vec<u8>, Ptr>; 2],
+}
+
+/// Where a node or token list of `a` is in `b`.
+type Places = HashMap<Ptr, Ptr>;
+
+fn string(snapshot: &Snapshot, s: i32) -> impl Iterator<Item = u8> + '_ {
+    let (start, end) = (snapshot.str_start.get(s), snapshot.str_start.get(s + 1));
+    (start..end).map(|at| snapshot.str_pool.get(at))
+}
+
+impl<'a> Pair<'a> {
+    fn new(a: &'a Snapshot, b: &'a Snapshot) -> Self {
+        let last = a.rest.str_ptr.min(b.rest.str_ptr);
+        let starts = a.str_start.first_difference(&b.str_start, last + 1);
+        let characters = a.str_start.get((starts - 1).max(0));
+        let same = a.str_pool.first_difference(&b.str_pool, characters);
+        // The last string that ends before the first difference.
+        let (mut low, mut high) = (0, (starts - 1).max(0));
+        while low < high {
+            let middle = (low + high + 1) / 2;
+            if a.str_start.get(middle) <= same {
+                low = middle;
+            } else {
+                high = middle - 1;
+            }
+        }
+        let mut pair = Self {
+            a,
+            b,
+            strings: low,
+            names: HASH_BASE,
+            by_name: Default::default(),
+        };
+        let used = a.rest.hash_used.min(b.rest.hash_used);
+        pair.names = (HASH_BASE..used)
+            .find(|&p| !pair.same_string(a.hash.get(p).text, b.hash.get(p).text))
+            .unwrap_or(used);
+        for (index, snapshot) in [a, b].into_iter().enumerate() {
+            for p in pair.names..snapshot.rest.hash_used {
+                let text = snapshot.hash.get(p).text;
+                if text != 0 {
+                    pair.by_name[index].insert(string(snapshot, text).collect(), p);
+                }
+            }
+        }
+        pair
+    }
+
+    fn same_string(&self, s: i32, t: i32) -> bool {
+        (s == t && s < self.strings) || string(self.a, s).eq(string(self.b, t))
+    }
+
+    fn is_moving_name(p: Ptr) -> bool {
+        (HASH_BASE..FROZEN_CONTROL_SEQUENCE).contains(&p)
+    }
+
+    /// True if the control sequence `p` of `a` has the name of `q` in `b`.
+    fn same_name(&self, p: Ptr, q: Ptr) -> bool {
+        if p == q && (!Self::is_moving_name(p) || p < self.names) {
+            return true;
+        }
+        Self::is_moving_name(p)
+            && Self::is_moving_name(q)
+            && self.same_string(self.a.hash.get(p).text, self.b.hash.get(q).text)
+    }
+
+    fn same_token(&self, t: i32, u: i32) -> bool {
+        if t >= CS_TOKEN_FLAG && u >= CS_TOKEN_FLAG {
+            self.same_name(t - CS_TOKEN_FLAG, u - CS_TOKEN_FLAG)
+        } else {
+            t == u
+        }
+    }
+
+    // --- token lists and small records -----------------------------------------------
+
+    /// Compares token lists from the first token on.
+    fn tokens(&self, mut p: Ptr, mut q: Ptr, places: &mut Option<&mut Places>) -> bool {
+        while p != NULL && q != NULL {
+            if let Some(places) = places {
+                places.insert(p, q);
+            }
+            let (x, y) = (self.a.mem.get(p), self.b.mem.get(q));
+            if !self.same_token(x.lh(), y.lh()) {
+                return false;
+            }
+            (p, q) = (x.rh(), y.rh());
+        }
+        p == q
+    }
+
+    /// Compares token lists that start with a reference count.
+    fn counted_tokens(&self, p: Ptr, q: Ptr) -> bool {
+        if p == NULL || q == NULL {
+            return p == q;
+        }
+        self.tokens(self.a.mem.get(p).rh(), self.b.mem.get(q).rh(), &mut None)
+    }
+
+    fn glue(&self, p: Ptr, q: Ptr) -> bool {
+        if p == q && p <= LO_MEM_STAT_MAX {
+            return true;
+        }
+        if p == NULL || q == NULL {
+            return false;
+        }
+        let (a, b) = (&self.a.mem, &self.b.mem);
+        // The high half of the first word is a reference count.
+        a.get(p).lh() == b.get(q).lh() && (1..4).all(|k| a.get(p + k).int() == b.get(q + k).int())
+    }
+
+    fn shape(&self, p: Ptr, q: Ptr) -> bool {
+        if p == NULL || q == NULL {
+            return p == q;
+        }
+        let (a, b) = (&self.a.mem, &self.b.mem);
+        let n = a.get(p).lh();
+        n == b.get(q).lh() && (1..=2 * n).all(|k| a.get(p + k).int() == b.get(q + k).int())
+    }
+
+    /// Compares two values of the table of equivalents.
+    fn meaning(&self, x: EqEntry, y: EqEntry) -> bool {
+        if (x.kind, x.level) != (y.kind, y.level) {
+            return false;
+        }
+        match i32::from(x.kind) {
+            CALL | LONG_CALL | OUTER_CALL | LONG_OUTER_CALL => {
+                self.counted_tokens(x.equiv, y.equiv)
+            }
+            GLUE_REF => self.glue(x.equiv, y.equiv),
+            SHAPE_REF => self.shape(x.equiv, y.equiv),
+            BOX_REF => self.nodes(x.equiv, y.equiv, &mut Places::new()),
+            _ => x.equiv == y.equiv,
+        }
+    }
+
+    // --- nodes -----------------------------------------------------------------------
+
+    /// Compares two node lists and records which node corresponds to which.
+    fn nodes(&self, p: Ptr, q: Ptr, places: &mut Places) -> bool {
+        let mut lists = vec![(p, q)];
+        while let Some((mut p, mut q)) = lists.pop() {
+            while p != NULL && q != NULL {
+                if !self.node(p, q, &mut lists) {
+                    return false;
+                }
+                places.insert(p, q);
+                p = self.a.mem.get(p).rh();
+                q = self.b.mem.get(q).rh();
+            }
+            if p != q {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Compares two nodes without their links; their sublists are added to `lists`.
+    fn node(&self, p: Ptr, q: Ptr, lists: &mut Vec<(Ptr, Ptr)>) -> bool {
+        let (a, b) = (&self.a.mem, &self.b.mem);
+        let head = a.get(p);
+        // Type and subtype, or font and character.
+        if (p >= HI_BASE) != (q >= HI_BASE) || head.lh() != b.get(q).lh() {
+            return false;
+        }
+        if p >= HI_BASE {
+            return true;
+        }
+        let same_ints = |words: std::ops::Range<i32>| {
+            words
+                .into_iter()
+                .all(|k| a.get(p + k).int() == b.get(q + k).int())
+        };
+        let (x, y) = (a.get(p + 1), b.get(q + 1));
+        match head.b0() {
+            HLIST_NODE | VLIST_NODE => {
+                let list = (a.get(p + LIST_OFFSET), b.get(q + LIST_OFFSET));
+                lists.push((list.0.rh(), list.1.rh()));
+                same_ints(1..LIST_OFFSET)
+                    && list.0.lh() == list.1.lh()
+                    && a.get(p + GLUE_OFFSET) == b.get(q + GLUE_OFFSET)
+            }
+            RULE_NODE => same_ints(1..RULE_NODE_SIZE),
+            INS_NODE => {
+                let (list, other) = (a.get(p + 4), b.get(q + 4));
+                lists.push((list.lh(), other.lh()));
+                same_ints(1..4) && self.glue(list.rh(), other.rh())
+            }
+            WHATSIT_NODE => match head.b1() {
+                OPEN_NODE => {
+                    let (z, w) = (a.get(p + 2), b.get(q + 2));
+                    x.lh() == y.lh()
+                        && self.same_string(x.rh(), y.rh())
+                        && self.same_string(z.lh(), w.lh())
+                        && self.same_string(z.rh(), w.rh())
+                }
+                WRITE_NODE | SPECIAL_NODE => {
+                    x.lh() == y.lh() && self.counted_tokens(x.rh(), y.rh())
+                }
+                CLOSE_NODE => x.lh() == y.lh(),
+                LANGUAGE_NODE => x == y,
+                subtype if is_pdf_node(subtype) => {
+                    let index = |word: Word| word.lh() as usize;
+                    let (first, second) = (
+                        self.a.rest.pdf.specs.get(index(a.get(p + 4))),
+                        self.b.rest.pdf.specs.get(index(b.get(q + 4))),
+                    );
+                    const { assert!(PDF_NODE_SIZE == 5) };
+                    same_ints(1..4) && self.optional_spec(first, second)
+                }
+                _ => false,
+            },
+            GLUE_NODE => {
+                lists.push((x.rh(), y.rh()));
+                self.glue(x.lh(), y.lh())
+            }
+            KERN_NODE | MATH_NODE | PENALTY_NODE => x.int() == y.int(),
+            LIGATURE_NODE => {
+                lists.push((x.rh(), y.rh()));
+                x.lh() == y.lh()
+            }
+            DISC_NODE => {
+                lists.push((x.lh(), y.lh()));
+                lists.push((x.rh(), y.rh()));
+                true
+            }
+            ADJUST_NODE => {
+                lists.push((x.lh(), y.lh()));
+                true
+            }
+            MARK_NODE => x.rh() == y.rh() && self.counted_tokens(x.lh(), y.lh()),
+            // Alignments and formulas are not cut at a page break.
+            _ => false,
+        }
+    }
+
+    fn optional_spec(&self, x: Option<&Spec>, y: Option<&Spec>) -> bool {
+        match (x, y) {
+            (
+                Some(Spec::LateLiteral { mode, tokens }),
+                Some(Spec::LateLiteral {
+                    mode: other,
+                    tokens: list,
+                }),
+            ) => mode == other && self.counted_tokens(*tokens, *list),
+            _ => x == y,
+        }
+    }
+
+    // --- the table of equivalents -----------------------------------------------------
+
+    fn equivalents(&self) -> Same {
+        let (a, b) = (&self.a.eqtb, &self.b.eqtb);
+        let undefined = |entry: EqEntry| i32::from(entry.kind) == UNDEFINED_CS;
+        for page in 0..a.page_count().max(b.page_count()) {
+            let start = (page * crate::paged::PAGE_LEN) as i32;
+            let end = start + crate::paged::PAGE_LEN as i32;
+            // Boxes can change without a change of the table.
+            let boxes = start.max(BOX_BASE)..end.min(BOX_BASE + MAX_REGISTERS);
+            for p in boxes.clone() {
+                check(self.meaning(a.get(p), b.get(p)), "box")?;
+            }
+            if a.shares_page(b, page) {
+                continue;
+            }
+            for p in start..end {
+                let moved = Self::is_moving_name(p) && p >= self.names;
+                if moved || boxes.contains(&p) {
+                    continue;
+                }
+                let what = match p {
+                    ..HASH_BASE => "meaning of a character",
+                    HASH_BASE..GLUE_BASE => "meaning of a control sequence",
+                    GLUE_BASE..LOCAL_BASE => "glue parameter",
+                    LOCAL_BASE..BOX_BASE => "token parameter",
+                    BOX_BASE..INT_BASE => "code or font",
+                    _ => "number",
+                };
+                check(self.meaning(a.get(p), b.get(p)), what)?;
+            }
+        }
+        // Names that only one state has seen must have no meaning.
+        for (name, &p) in &self.by_name[0] {
+            let same = match self.by_name[1].get(name) {
+                Some(&q) => self.meaning(a.get(p), b.get(q)),
+                None => undefined(a.get(p)),
+            };
+            check(same, "meaning of a new control sequence")?;
+        }
+        for (name, &q) in &self.by_name[1] {
+            let known = self.by_name[0].contains_key(name);
+            check(known || undefined(b.get(q)), "missing control sequence")?;
+        }
+        for p in FROZEN_CONTROL_SEQUENCE..UNDEFINED_CONTROL_SEQUENCE {
+            let (text, other) = (self.a.hash.get(p).text, self.b.hash.get(p).text);
+            check(self.same_string(text, other), "name of a font")?;
+        }
+        // Statistics of the memory would show the differences.
+        let tracing = a.get(INT_BASE + TRACING_STATS_CODE).equiv;
+        check(tracing <= 1, "\\tracingstats")
+    }
+
+    fn save_stack(&self) -> Same {
+        let used = |engine: &'a Engine| engine.save_stack.iter().take(engine.save_ptr as usize);
+        let (a, b) = (used(&self.a.rest), used(&self.b.rest));
+        for (x, y) in a.zip(b) {
+            let same = (x.kind, x.level) == (y.kind, y.level)
+                && match x.kind {
+                    INSERT_TOKEN => self.same_token(x.index, y.index),
+                    RESTORE_OLD_VALUE => {
+                        self.same_name(x.index, y.index) && self.meaning(x.old, y.old)
+                    }
+                    RESTORE_ZERO => self.same_name(x.index, y.index),
+                    _ => x.index == y.index && x.old == y.old,
+                };
+            check(same, "save stack")?;
+        }
+        Ok(())
+    }
+
+    // --- input ------------------------------------------------------------------------
+
+    fn input_level(&self, x: &InState, y: &InState) -> bool {
+        if (x.state, x.index) != (y.state, y.index) {
+            return false;
+        }
+        if x.state != TOKEN_LIST {
+            // Positions in `buffer`, and the name of the file.
+            return (x.start, x.loc, x.limit) == (y.start, y.loc, y.limit)
+                && match x.name.min(y.name) {
+                    // The terminal, a `\read` or `\scantokens`.
+                    ..256 => x.name == y.name,
+                    _ => self.same_string(x.name, y.name),
+                };
+        }
+        if matches!(x.index, U_TEMPLATE | V_TEMPLATE) {
+            return false;
+        }
+        if x.index == MACRO && (x.limit != y.limit || !self.same_name(x.name, y.name)) {
+            return false;
+        }
+        let mut places = Places::new();
+        let (mut p, mut q) = (x.start, y.start);
+        if x.index >= MACRO {
+            // The reference count does not matter.
+            (p, q) = (self.a.mem.get(p).rh(), self.b.mem.get(q).rh());
+        }
+        self.tokens(p, q, &mut Some(&mut places))
+            && (x.loc == NULL && y.loc == NULL || places.get(&x.loc) == Some(&y.loc))
+    }
+
+    fn input_files(&self, a: &[Option<InFile>], b: &[Option<InFile>]) -> Same {
+        // Files above the innermost open level are closed.
+        for index in 0..a.len().max(b.len()) {
+            let same = match (a.get(index).and_then(Option::as_ref), b.get(index)) {
+                (None, None | Some(None)) => true,
+                (Some(x), Some(Some(y))) => {
+                    let scanned = match (&x.scanned, &y.scanned) {
+                        (None, None) => true,
+                        (Some(x), Some(y)) => {
+                            (x.newline, x.line_start, x.traced)
+                                == (y.newline, y.line_start, y.traced)
+                        }
+                        _ => false,
+                    };
+                    scanned
+                        && x.path == y.path
+                        && (x.record, x.eof_seen) == (y.record, y.eof_seen)
+                        && x.data.get(x.pos..) == y.data.get(y.pos..)
+                }
+                _ => false,
+            };
+            check(same, "input file")?;
+        }
+        Ok(())
+    }
+
+    // --- lists under construction -------------------------------------------------------
+
+    fn list_state(&self, x: &ListState, y: &ListState, places: &mut Places) -> bool {
+        let ListState {
+            mode,
+            head,
+            tail,
+            prev_graf,
+            mode_line,
+            prev_depth,
+            space_factor,
+            clang,
+            incompleat_noad,
+            delim_ptr,
+            open_segments,
+            display_frame,
+        } = *x;
+        places.insert(head, y.head);
+        mode.abs() != MMODE
+            && (mode, prev_graf, mode_line) == (y.mode, y.prev_graf, y.mode_line)
+            && (prev_depth, space_factor, clang) == (y.prev_depth, y.space_factor, y.clang)
+            && [incompleat_noad, delim_ptr, open_segments, display_frame] == [NULL; 4]
+            && [
+                y.incompleat_noad,
+                y.delim_ptr,
+                y.open_segments,
+                y.display_frame,
+            ] == [NULL; 4]
+            && self.nodes(
+                self.a.mem.get(head).rh(),
+                self.b.mem.get(y.head).rh(),
+                places,
+            )
+            && places.get(&tail) == Some(&y.tail)
+    }
+
+    fn lists(&self) -> Same {
+        let (a, b) = (&*self.a.rest, &*self.b.rest);
+        let mut places = Places::from([
+            (NULL, NULL),
+            (PAGE_HEAD, PAGE_HEAD),
+            (CONTRIB_HEAD, CONTRIB_HEAD),
+        ]);
+        check(a.nest.len() == b.nest.len(), "nest")?;
+        let levels = a.nest.iter().zip(&b.nest);
+        for (x, y) in levels.chain([(&a.cur_list, &b.cur_list)]) {
+            check(self.list_state(x, y, &mut places), "current list")?;
+        }
+        let first = |snapshot: &Snapshot, head: Ptr| snapshot.mem.get(head).rh();
+        let (p, q) = (first(self.a, PAGE_HEAD), first(self.b, PAGE_HEAD));
+        check(self.nodes(p, q, &mut places), "page")?;
+        for snapshot in [self.a, self.b] {
+            let insertions = first(snapshot, PAGE_INS_HEAD) != PAGE_INS_HEAD;
+            check(!insertions, "insertions on the page")?;
+        }
+        for (&p, &q) in a.disc_ptr.iter().zip(&b.disc_ptr).take(2) {
+            check(self.nodes(p, q, &mut places), "discarded items")?;
+        }
+        let interior = [
+            (a.page_tail, b.page_tail),
+            (a.best_page_break, b.best_page_break),
+            (a.disc_ptr[2], b.disc_ptr[2]),
+        ];
+        for (p, q) in interior {
+            check(places.get(&p) == Some(&q), "place in the page")?;
+        }
+        let glue = a.last_glue == b.last_glue && a.last_glue == MAX_HALFWORD
+            || a.last_glue != MAX_HALFWORD
+                && b.last_glue != MAX_HALFWORD
+                && self.glue(a.last_glue, b.last_glue);
+        check(glue, "last glue")?;
+
+        // Conditions, and what was open when each file started.
+        let mut conditions = Places::from([(NULL, NULL)]);
+        let (mut p, mut q) = (a.cond_ptr, b.cond_ptr);
+        while p != NULL && q != NULL {
+            conditions.insert(p, q);
+            let (x, y) = (self.a.mem.get(p), self.b.mem.get(q));
+            let line = |snapshot: &Snapshot, p: Ptr| snapshot.mem.get(p + 1).int();
+            let same = x.lh() == y.lh() && line(self.a, p) == line(self.b, q);
+            check(same, "condition")?;
+            (p, q) = (x.rh(), y.rh());
+        }
+        check(p == q, "conditions")?;
+        // Entries above the innermost open file are left from earlier ones.
+        let open = a.in_open as usize + 1;
+        let lines = a.line_stack.iter().zip(&b.line_stack).take(open);
+        check(
+            lines.into_iter().all(|(x, y)| x == y),
+            "line of an outer file",
+        )?;
+        for (x, y) in a.level_start.iter().zip(&b.level_start).take(open) {
+            let same = x.level == y.level && conditions.get(&x.condition) == Some(&y.condition);
+            check(same, "start of an input level")?;
+        }
+        Ok(())
+    }
+
+    fn marks(&self) -> Same {
+        let (a, b) = (&*self.a.rest, &*self.b.rest);
+        let same =
+            |x: &[Ptr; 5], y: &[Ptr; 5]| x.iter().zip(y).all(|(&p, &q)| self.counted_tokens(p, q));
+        check(same(&a.cur_mark, &b.cur_mark), "marks")?;
+        let classes = a.class_marks.len() == b.class_marks.len()
+            && a.class_marks
+                .iter()
+                .zip(&b.class_marks)
+                .all(|((class, x), (other, y))| class == other && same(x, y));
+        check(classes, "marks")
+    }
+
+    // --- fonts --------------------------------------------------------------------------
+
+    fn fonts(&self) -> Same {
+        let (a, b) = (&*self.a.rest, &*self.b.rest);
+        same_fields!(a, b, font_ptr, fmem_ptr);
+        if !Arc::ptr_eq(&a.fonts, &b.fonts) {
+            check(a.fonts.len() == b.fonts.len(), "fonts")?;
+            for (x, y) in a.fonts.iter().zip(b.fonts.iter()) {
+                let micro = match (&x.micro, &y.micro) {
+                    (Some(x), Some(y)) => same_arc(x, y),
+                    (x, y) => x.is_none() && y.is_none(),
+                };
+                let numbers = |font: &Font| Font {
+                    // The glue is a copy of numbers in `font_info`.
+                    glue: NULL,
+                    name: 0,
+                    area: 0,
+                    micro: None,
+                    ..font.clone()
+                };
+                let same = micro
+                    && self.same_string(x.name, y.name)
+                    && self.same_string(x.area, y.area)
+                    && numbers(x) == numbers(y);
+                check(same, "font")?;
+            }
+        }
+        let end = a.fmem_ptr;
+        let same = self.a.font_info.first_difference(&self.b.font_info, end) == end;
+        check(same, "font parameter")
+    }
+
+    // --- PDF ----------------------------------------------------------------------------
+
+    fn pdf(&self) -> Same {
+        let (a, b) = (&self.a.rest.pdf, &self.b.rest.pdf);
+        let PdfState {
+            // Whatsit nodes look into it.
+            specs: _,
+            objects,
+            pages,
+            page_objects: _,
+            dests,
+            referenced,
+            written,
+            color_stacks: _,
+            outlines,
+            form_count: _,
+            image_count: _,
+            images,
+            last_obj: _,
+            last_xform: _,
+            last_ximage: _,
+            last_ximage_pages: _,
+            last_ximage_colordepth: _,
+            last_annot: _,
+            last_link: _,
+            last_x_pos: _,
+            last_y_pos: _,
+            retval: _,
+            fixed_output,
+            file_setup: _,
+            // The last page is finished.
+            page: _,
+            shipping,
+            place: _,
+            matrix: _,
+            saved_matrices: _,
+            waiting_forms: _,
+            open_links,
+            running_links: _,
+            info: _,
+            catalog: _,
+            open_action: _,
+            names: _,
+            trailer: _,
+            trailer_id: _,
+            map_changes: _,
+            glyph_to_unicode,
+            font_objects: _,
+            font_attrs: _,
+            included_chars: _,
+            no_unicode_fonts: _,
+            match_subject: _,
+            match_ranges: _,
+            random: _,
+            space_font: _,
+        } = a;
+        // A DVI file contains the addresses of its earlier parts.
+        check(*fixed_output == Some(true), "output is not PDF")?;
+        check(!shipping && !b.shipping, "unfinished page")?;
+        check(pages.len() == b.pages.len(), "number of pages")?;
+        check(objects.len() == b.objects.len(), "number of PDF objects")?;
+        same_fields!(
+            a,
+            b,
+            fixed_output,
+            page_objects,
+            color_stacks,
+            form_count,
+            image_count,
+            last_obj,
+            last_xform,
+            last_ximage,
+            last_ximage_pages,
+            last_ximage_colordepth,
+            last_annot,
+            last_link,
+            last_x_pos,
+            last_y_pos,
+            retval,
+            file_setup,
+            place,
+            matrix,
+            saved_matrices,
+            waiting_forms,
+            running_links,
+            info,
+            catalog,
+            open_action,
+            names,
+            trailer,
+            trailer_id,
+            map_changes,
+            font_objects,
+            font_attrs,
+            included_chars,
+            no_unicode_fonts,
+            match_subject,
+            match_ranges,
+            random,
+            space_font,
+        );
+        check(same_arc(dests, &b.dests), "destinations")?;
+        check(same_arc(referenced, &b.referenced), "used PDF objects")?;
+        check(same_arc(written, &b.written), "written PDF objects")?;
+        check(
+            same_arc(glyph_to_unicode, &b.glyph_to_unicode),
+            "Unicode values",
+        )?;
+        let entries = outlines.len() == b.outlines.len() && outlines.iter().eq(b.outlines.iter());
+        check(entries, "outline")?;
+        let pictures = images.len() == b.images.len()
+            && images
+                .iter()
+                .zip(&b.images)
+                .all(|((key, x), (other, y))| key == other && x == y);
+        check(pictures, "images")?;
+        check(open_links.len() == b.open_links.len(), "open links")?;
+        for (x, y) in open_links.iter().zip(&b.open_links) {
+            let own = OpenLink { spec: 0, ..*x } == OpenLink { spec: 0, ..*y };
+            let spec = self.optional_spec(a.specs.get(x.spec), b.specs.get(y.spec));
+            check(own && spec, "open link")?;
+        }
+        Ok(())
+    }
+
+    /// Compares the PDF objects as far as the document can ask for them. Returns the
+    /// indices of those that differ in what only the PDF file shows.
+    fn objects(&self) -> Result<Vec<usize>, &'static str> {
+        let (a, b) = (&self.a.rest.pdf.objects, &self.b.rest.pdf.objects);
+        let mut changed = Vec::new();
+        for index in a.unshared(b) {
+            let (Some(x), Some(y)) = (a.get(index), b.get(index)) else {
+                continue;
+            };
+            match (x, y) {
+                (Object::Form(x), Object::Form(y)) if !Arc::ptr_eq(x, y) => {
+                    let size = (x.name, x.width, x.height, x.depth);
+                    check(size == (y.name, y.width, y.height, y.depth), "form")?;
+                    match (&x.contents, &y.contents) {
+                        (Some(_), Some(_)) => {
+                            if x != y {
+                                changed.push(index);
+                            }
+                        }
+                        (None, None) => {
+                            let same = (&x.attr, &x.resources) == (&y.attr, &y.resources)
+                                && self.nodes(x.list, y.list, &mut Places::new());
+                            check(same, "form")?;
+                        }
+                        _ => return Err("form"),
+                    }
+                }
+                (Object::Image(x), Object::Image(y)) if !Arc::ptr_eq(x, y) => {
+                    let size = (x.name, x.width, x.height, x.depth, x.color_space);
+                    let other = (y.name, y.width, y.height, y.depth, y.color_space);
+                    check(size == other, "image")?;
+                    if x.attr != y.attr || x.info != y.info {
+                        changed.push(index);
+                    }
+                }
+                (Object::Raw(x), Object::Raw(y)) => {
+                    if !same_arc(x, y) {
+                        changed.push(index);
+                    }
+                }
+                (Object::Outline(x), Object::Outline(y)) => {
+                    if !same_arc(x, y) {
+                        changed.push(index);
+                    }
+                }
+                _ => check(x == y, "PDF object")?,
+            }
+        }
+        Ok(changed)
+    }
+
+    // --- everything ----------------------------------------------------------------------
+
+    fn state(&self) -> Same {
+        let Engine {
+            config,
+            host: _,
+            pdf_cache: _,
+            // The tables are not in `rest`.
+            mem: _,
+            org: _,
+            eqtb: _,
+            hash: _,
+            hash_bucket: _,
+            str_pool: _,
+            str_start: _,
+            font_info: _,
+
+            // Allocation of strings.
+            pool_ptr: _,
+            str_ptr: _,
+            init_pool_ptr: _,
+            init_str_ptr: _,
+
+            name_of_file: _,
+            buffer,
+            first: _,
+            last: _,
+            max_buf_stack: _,
+            term_in: _,
+            term_out: _,
+            log_file: _,
+            selector: _,
+            dig: _,
+            tally: _,
+            term_offset: _,
+            file_offset: _,
+            trick_buf: _,
+            trick_count: _,
+            first_count: _,
+
+            interaction: _,
+            deletions_allowed: _,
+            set_box_allowed: _,
+            history,
+            error_count: _,
+            // Limits an endless job.
+            answer_count: _,
+            has_closing_line: _,
+            errors: _,
+            message_start: _,
+            help_line: _,
+            use_err_help: _,
+            ok_to_interrupt: _,
+            arith_error: _,
+            remainder: _,
+
+            // Allocation of nodes.
+            temp_ptr: _,
+            lo_mem_max: _,
+            mem_end: _,
+            var_used: _,
+            dyn_used: _,
+            avail: _,
+            free_nodes: _,
+
+            // `show_box` sets these when it starts.
+            font_in_short_display: _,
+            depth_threshold: _,
+            breadth_max: _,
+
+            nest: _,
+            cur_list: _,
+            max_nest_stack: _,
+            shown_mode: _,
+
+            // `begin_diagnostic` sets it.
+            old_setting: _,
+            sys_time: _,
+            sys_day: _,
+            sys_month: _,
+            sys_year: _,
+            hash_used: _,
+            no_new_control_sequence: _,
+            cs_count: _,
+            save_stack: _,
+            save_ptr: _,
+            max_save_stack: _,
+            cur_level: _,
+            cur_group: _,
+            cur_boundary: _,
+            mag_set: _,
+
+            // The next token has not been read.
+            cur_cmd: _,
+            cur_chr: _,
+            cur_cs: _,
+            cur_tok: _,
+            cur_org: _,
+
+            input_stack,
+            cur_input,
+            max_in_stack: _,
+            in_open: _,
+            open_parens: _,
+            input_file,
+            line_org: _,
+            line: _,
+            line_stack: _,
+            level_start: _,
+            scanner_status: _,
+            // They belong to a scan in progress.
+            warning_index: _,
+            def_ref: _,
+            param_stack,
+            max_param_stack: _,
+            align_state: _,
+            base_ptr: _,
+            par_loc: _,
+            par_token: _,
+            force_eof: _,
+            cur_mark: _,
+            class_marks: _,
+            long_state: _,
+            pstack: _,
+
+            // Results of scanning.
+            cur_val: _,
+            cur_val_level: _,
+            radix: _,
+            cur_order: _,
+            read_file,
+            read_open: _,
+            cond_ptr: _,
+            if_limit: _,
+            cur_if: _,
+            if_line: _,
+            skip_line: _,
+            in_csname: _,
+
+            // Parts of the last file name.
+            cur_name: _,
+            cur_area: _,
+            cur_ext: _,
+            area_delimiter: _,
+            ext_delimiter: _,
+            quoted_filename: _,
+            name_in_progress: _,
+            job_name,
+            log_opened: _,
+            output_file_name,
+            log_name,
+
+            fonts: _,
+            fmem_ptr: _,
+            font_ptr: _,
+
+            ship,
+
+            // `hpack` and `vpack` set these when they start.
+            total_stretch: _,
+            total_shrink: _,
+            last_badness: _,
+            adjust_tail: _,
+            pre_adjust_tail: _,
+            pack_begin_line: _,
+
+            // There is no formula in progress.
+            cur_mlist: _,
+            cur_style: _,
+            cur_size: _,
+            cur_mu: _,
+            mlist_penalties: _,
+            cur_f: _,
+            cur_c: _,
+            cur_i: _,
+
+            // There is no alignment in progress.
+            cur_align: _,
+            cur_span: _,
+            cur_loop: _,
+            align_ptr,
+            cur_head: _,
+            cur_tail: _,
+
+            // `line_break` sets these when it starts.
+            just_box: _,
+            par: _,
+            hyphen: _,
+            cur_lang: _,
+            l_hyf: _,
+            r_hyf: _,
+            hyph,
+            hyph_exc,
+            trie_build,
+
+            // The page builder sets these for each breakpoint.
+            best_height_plus_depth: _,
+            page_tail: _,
+            page_contents: _,
+            page_max_depth: _,
+            best_page_break: _,
+            least_page_cost: _,
+            best_size: _,
+            page_so_far: _,
+            last_glue: _,
+            last_penalty: _,
+            last_kern: _,
+            last_node_type: _,
+            insert_penalties: _,
+            output_active: _,
+            disc_ptr: _,
+
+            stop_requested: _,
+            poll_count: _,
+            expand_depth: _,
+            quantity_depth: _,
+            // Characters and boxes in progress in `main_control`.
+            main_f: _,
+            main_i: _,
+            main_j: _,
+            main_k: _,
+            main_p: _,
+            main_s: _,
+            bchar: _,
+            false_bchar: _,
+            cancel_boundary: _,
+            ins_disc: _,
+            cur_l: _,
+            cur_r: _,
+            cur_q: _,
+            lig_stack: _,
+            ligature_present: _,
+            lft_hit: _,
+            rt_hit: _,
+            cur_box: _,
+            after_token,
+            after_token_org: _,
+            long_help_seen: _,
+            format_ident: _,
+            write_file,
+            write_open: _,
+            write_loc,
+
+            outputs,
+            reads: _,
+            origins: _,
+            pdf: _,
+        } = &*self.a.rest;
+        let (a, b) = (&*self.a.rest, &*self.b.rest);
+        check(Arc::ptr_eq(config, &b.config), "configuration")?;
+        same_fields!(
+            a,
+            b,
+            term_in,
+            selector,
+            term_offset,
+            file_offset,
+            interaction,
+            deletions_allowed,
+            set_box_allowed,
+            error_count,
+            has_closing_line,
+            use_err_help,
+            ok_to_interrupt,
+            arith_error,
+            shown_mode,
+            sys_time,
+            sys_day,
+            sys_month,
+            sys_year,
+            no_new_control_sequence,
+            save_ptr,
+            cur_level,
+            cur_group,
+            cur_boundary,
+            mag_set,
+            in_open,
+            open_parens,
+            line,
+            scanner_status,
+            align_state,
+            par_loc,
+            par_token,
+            force_eof,
+            read_open,
+            if_limit,
+            cur_if,
+            if_line,
+            in_csname,
+            name_in_progress,
+            log_opened,
+            last_badness,
+            adjust_tail,
+            pre_adjust_tail,
+            pack_begin_line,
+            page_contents,
+            page_max_depth,
+            least_page_cost,
+            best_size,
+            page_so_far,
+            last_penalty,
+            last_kern,
+            last_node_type,
+            insert_penalties,
+            output_active,
+            expand_depth,
+            quantity_depth,
+            cancel_boundary,
+            long_help_seen,
+            write_open,
+        );
+        // Whether the job ends with a reference to the transcript.
+        let clean = (*history == SPOTLESS, b.history == SPOTLESS);
+        check(clean.0 == clean.1, "history")?;
+        check(*align_ptr == NULL && b.align_ptr == NULL, "alignment")?;
+        check(self.same_token(*after_token, b.after_token), "after_token")?;
+        check(self.same_name(*write_loc, b.write_loc), "write_loc")?;
+        for (s, t) in [
+            (*job_name, b.job_name),
+            (*output_file_name, b.output_file_name),
+            (*log_name, b.log_name),
+        ] {
+            check(self.same_string(s, t), "name of the job")?;
+        }
+        let shipping = ship.total_pages == b.ship.total_pages
+            && ship.dead_cycles == b.ship.dead_cycles
+            && ship.doing_leaders == b.ship.doing_leaders;
+        check(shipping, "state of \\shipout")?;
+        let patterns = same_arc(hyph, &b.hyph) && same_arc(hyph_exc, &b.hyph_exc);
+        check(patterns, "hyphenation")?;
+        let build = match (trie_build, &b.trie_build) {
+            (Some(x), Some(y)) => same_arc(x, y),
+            (x, y) => x.is_none() && y.is_none(),
+        };
+        check(build, "hyphenation patterns")?;
+
+        check(outputs.len() == b.outputs.len(), "files")?;
+        for ((name, x), (other, y)) in outputs.iter().zip(&b.outputs) {
+            check(name == other && same_arc(x, y), "files")?;
+        }
+        check(write_file.len() == b.write_file.len(), "open files")?;
+        for (x, y) in write_file.iter().zip(&b.write_file) {
+            let same = match (x, y) {
+                (Some(x), Some(y)) => x.name == y.name && x.data == y.data,
+                (x, y) => x.is_none() && y.is_none(),
+            };
+            check(same, "open files")?;
+        }
+
+        check(input_stack.len() == b.input_stack.len(), "input stack")?;
+        let levels = input_stack.iter().zip(&b.input_stack);
+        for (x, y) in levels.chain([(cur_input, &b.cur_input)]) {
+            check(self.input_level(x, y), "input stack")?;
+            if x.state != TOKEN_LIST {
+                let line = x.start.max(0) as usize..x.limit.max(-1).wrapping_add(1) as usize;
+                let same = buffer.get(line.clone()) == b.buffer.get(line);
+                check(same, "current line")?;
+            }
+        }
+        check(param_stack.len() == b.param_stack.len(), "parameters")?;
+        for (&p, &q) in param_stack.iter().zip(&b.param_stack) {
+            check(self.tokens(p, q, &mut None), "parameter")?;
+        }
+        self.input_files(input_file, &b.input_file)?;
+        self.input_files(read_file, &b.read_file)?;
+        self.save_stack()?;
+        self.pdf()?;
+        self.marks()?;
+        self.lists()?;
+        self.fonts()?;
+        self.equivalents()
+    }
+}
+
+/// Two states with the same future: one of the present run and one of the earlier.
+pub(crate) struct Junction {
+    now: Snapshot,
+    before: Snapshot,
+    /// PDF objects that only the file shows and that differ.
+    objects: Vec<usize>,
+}
+
+/// Decides whether `now` goes on like `before`. `last` is the end of the earlier run,
+/// and `files` gives the present contents of a file that it read later.
+pub(crate) fn compare(
+    now: &Snapshot,
+    before: &Snapshot,
+    last: &Snapshot,
+    files: &mut dyn FnMut(&ReadRecord) -> Option<Arc<[u8]>>,
+) -> Result<Junction, &'static str> {
+    let (reads, earlier, all) = (now.reads(), before.reads(), last.reads());
+    check(reads.len() == earlier.len(), "number of files read")?;
+    for ((x, y), end) in reads.iter().zip(earlier).zip(all) {
+        let same = x.name == y.name && x.kind == y.kind && x.data.is_some() == y.data.is_some();
+        check(same, "names of files read")?;
+        let (Some(new), Some(old)) = (&x.data, &y.data) else {
+            continue;
+        };
+        if end.consumed != y.consumed {
+            // The rest of this file is still to come.
+            let rest = new
+                .get(x.consumed..)
+                .is_some_and(|rest| old.get(y.consumed..).is_some_and(|other| rest == other));
+            check(rest, "rest of a file")?;
+        }
+    }
+    let pair = Pair::new(now, before);
+    pair.state()?;
+    let objects = pair.objects()?;
+    for &index in &objects {
+        // The later pages must not have changed it once more.
+        let same = before.rest.pdf.objects.get(index) == last.rest.pdf.objects.get(index);
+        check(same, "changed PDF object")?;
+    }
+    for record in &all[earlier.len()..] {
+        let present = files(record);
+        check(record.is_still_valid(present.as_ref()), "file read later")?;
+    }
+    Ok(Junction {
+        now: now.clone(),
+        before: before.clone(),
+        objects,
+    })
+}
+
+impl Junction {
+    /// Makes `later`, a state of the earlier run after the junction, one of the
+    /// present run.
+    pub(crate) fn carry_over(
+        &self,
+        later: &mut Snapshot,
+        origins: &mut crate::origin::OriginTable,
+        files: &mut dyn FnMut(&ReadRecord) -> Option<Arc<[u8]>>,
+    ) {
+        let (now, before) = (&*self.now.rest, &*self.before.rest);
+        let later = &mut *later.rest;
+        let log = before.log_file.len();
+        if later.message_start >= log {
+            later.message_start = later.message_start - log + now.log_file.len();
+        } else {
+            later.message_start = now.message_start;
+        }
+        let failed = later.errors.len() > before.errors.len();
+        replace_start(&mut later.log_file, log, &now.log_file);
+        replace_start(&mut later.term_out, before.term_out.len(), &now.term_out);
+        replace_start(&mut later.errors, before.errors.len(), &now.errors);
+        if !failed {
+            later.history = now.history;
+        }
+        later.answer_count = later.answer_count - before.answer_count + now.answer_count;
+
+        let pages = now.pdf.pages.unshared(&before.pdf.pages);
+        let changed: Vec<usize> = pages
+            .filter(
+                |&index| match (now.pdf.pages.get(index), before.pdf.pages.get(index)) {
+                    (Some(x), Some(y)) => !Arc::ptr_eq(x, y),
+                    _ => false,
+                },
+            )
+            .collect();
+        for index in changed {
+            if let (Some(place), Some(page)) =
+                (later.pdf.pages.get_mut(index), now.pdf.pages.get(index))
+            {
+                *place = page.clone();
+            }
+        }
+        for &index in &self.objects {
+            if let (Some(place), Some(object)) =
+                (later.pdf.objects.get_mut(index), now.pdf.objects.get(index))
+            {
+                *place = object.clone();
+            }
+        }
+
+        // How far the positions in each file have moved.
+        let mut moved: BTreeMap<usize, (usize, usize)> = BTreeMap::new();
+        for (index, record) in later.reads.iter_mut().enumerate() {
+            let (Some(x), Some(y)) = (now.reads.get(index), before.reads.get(index)) else {
+                record.data = files(record);
+                continue;
+            };
+            if record.consumed == usize::MAX {
+                // Its end has been seen, or perhaps only that of the older contents.
+            } else if record.consumed == y.consumed {
+                record.consumed = x.consumed;
+            } else {
+                record.consumed = record.consumed - y.consumed + x.consumed;
+            }
+            record.data.clone_from(&x.data);
+            let length = |record: &ReadRecord| record.data.as_ref().map_or(0, |data| data.len());
+            moved.insert(index, (length(y), length(x)));
+        }
+        for file in later
+            .input_file
+            .iter_mut()
+            .chain(later.read_file.iter_mut())
+            .flatten()
+        {
+            let Some(index) = file.record else { continue };
+            let Some(data) = later
+                .reads
+                .get(index)
+                .and_then(|record| record.data.clone())
+            else {
+                continue;
+            };
+            if Arc::ptr_eq(&data, &file.data) {
+                continue;
+            }
+            if let Some(&(old, new)) = moved.get(&index) {
+                // The rest of the file is the same, so count from its end.
+                file.pos = (file.pos + new).saturating_sub(old);
+            }
+            if file.org_base != 0 {
+                file.org_base = origins.open(&file.path, &data);
+            }
+            file.data = data;
+        }
+    }
+}
+
+/// Replaces the first `count` elements.
+fn replace_start<T: Clone>(list: &mut Vec<T>, count: usize, start: &[T]) {
+    let rest = list.split_off(count.min(list.len()));
+    list.clear();
+    list.reserve(start.len() + rest.len());
+    list.extend_from_slice(start);
+    list.extend(rest);
+}

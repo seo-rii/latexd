@@ -54,7 +54,7 @@ impl Engine {
             self.reads[record].consumed = 0;
         }
         let org_base = if kind == FileKind::Tex {
-            self.origins.open(&path, data.len())
+            self.origins.open(&path, &data)
         } else {
             0
         };

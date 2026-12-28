@@ -77,6 +77,7 @@ pub mod session;
 pub mod ship;
 pub mod sourcemap;
 mod strings;
+mod tail;
 pub mod texxet;
 mod toklist;
 mod tokshow;

@@ -5,14 +5,19 @@
 //! last snapshot that has not read beyond the first difference. Files that the
 //! document writes and reads again, such as `.aux` files, are treated in the same
 //! way: a run is repeated until they do not change any more.
+//!
+//! A run also ends early: when it reaches a state from which the last complete run
+//! went on in the same way, it takes over the rest. See [`crate::tail`].
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::constants::SPOTLESS;
 use crate::host::{FileKind, Host, HostFile, ReadRecord};
+use crate::origin::OriginTable;
 use crate::snapshot::Snapshot;
 use crate::state::{Config, Engine, Halt};
+use crate::tail;
 
 type Files = Arc<Mutex<BTreeMap<String, Arc<[u8]>>>>;
 
@@ -74,6 +79,10 @@ pub struct Pass {
     pub pages: usize,
     /// True if the run started from a snapshot.
     pub resumed: bool,
+    /// Pages at the end that were taken over from the last complete run.
+    pub kept_pages: usize,
+    /// Why the last comparison with that run failed.
+    pub mismatch: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -96,6 +105,12 @@ pub struct Session {
     start: Snapshot,
     /// In the order in which the run reached them.
     snapshots: Vec<Snapshot>,
+    /// So many of the first snapshots belong to the last complete run.
+    complete: usize,
+    /// The snapshots of that run after those.
+    tail: Vec<Snapshot>,
+    /// The end of that run.
+    end: Option<Snapshot>,
 }
 
 impl Session {
@@ -129,6 +144,9 @@ impl Session {
             written,
             start,
             snapshots: Vec::new(),
+            complete: 0,
+            tail: Vec::new(),
+            end: None,
         })
     }
 
@@ -169,7 +187,13 @@ impl Session {
     }
 
     fn pass(&mut self, on_page: &mut dyn FnMut(&Engine)) -> (Pass, Result<(), Halt>) {
-        let files = self.last_usable_snapshot();
+        if self.engine.origins.is_worn_out() {
+            self.engine.origins = OriginTable::default();
+            self.snapshots.clear();
+            self.tail.clear();
+            (self.complete, self.end) = (0, None);
+        }
+        let mut files = self.last_usable_snapshot();
         let resumed = !self.snapshots.is_empty();
         let mut result = match self.snapshots.last() {
             Some(snapshot) => {
@@ -188,6 +212,13 @@ impl Session {
         };
         let reused_pages = self.engine.pdf.pages.len();
         let mut pages = reused_pages;
+        let mut pass = Pass {
+            reused_pages,
+            pages,
+            resumed,
+            kept_pages: 0,
+            mismatch: None,
+        };
         if result == Ok(true) {
             result = if resumed {
                 self.engine.resume_main_control()
@@ -201,6 +232,15 @@ impl Session {
                 if self.engine.pdf.pages.len() > pages {
                     pages = self.engine.pdf.pages.len();
                     on_page(&self.engine);
+                    match self.take_over_the_rest(&mut files) {
+                        Ok(true) => {
+                            pass.pages = self.engine.pdf.pages.len();
+                            pass.kept_pages = pass.pages - pages;
+                            return (pass, Ok(()));
+                        }
+                        Ok(false) => {}
+                        Err(difference) => pass.mismatch = Some(difference),
+                    }
                 }
                 result = self.engine.resume_main_control().map(|()| true);
             }
@@ -211,26 +251,59 @@ impl Session {
         let result = result.map(|_| ());
         if result != Err(Halt::Cancelled) {
             self.engine.end_job(result);
+            self.end = Some(self.engine.snapshot());
+            self.complete = self.snapshots.len();
+            self.tail.clear();
         }
-        let pass = Pass {
-            reused_pages,
-            pages: self.engine.pdf.pages.len(),
-            resumed,
-        };
+        pass.pages = self.engine.pdf.pages.len();
         (pass, result)
     }
 
     fn keep_snapshot(&mut self) {
         self.snapshots.push(self.engine.snapshot());
+        self.thin_out();
+    }
+
+    fn thin_out(&mut self) {
         if self.snapshots.len() > self.options.snapshots.max(8) {
             // Edits are most likely near the last ones.
             let old = self.snapshots.len() * 3 / 4;
+            let stays = |index: usize| index >= old || index % 2 == 1;
             let mut index = 0;
             self.snapshots.retain(|_| {
                 index += 1;
-                index > old || index % 2 == 0
+                stays(index - 1)
             });
+            self.complete = (0..self.complete).filter(|&index| stays(index)).count();
         }
+    }
+
+    /// Compares the last snapshot, taken after a new page, with that of the last
+    /// complete run after the same page. If the rest of the run would be the same, ends
+    /// this one with it.
+    fn take_over_the_rest(&mut self, files: &mut NewContents) -> Result<bool, &'static str> {
+        let (Some(now), Some(end)) = (self.snapshots.last(), &mut self.end) else {
+            return Ok(false);
+        };
+        let pages = now.page_count();
+        let place = self.tail.partition_point(|old| old.page_count() < pages);
+        let Some(before) = self.tail.get(place).filter(|old| old.page_count() == pages) else {
+            return Ok(false);
+        };
+        let Some(host) = self.engine.host.0.as_mut() else {
+            return Ok(false);
+        };
+        let mut present = |record: &ReadRecord| files.get(record, host.as_mut());
+        let junction = tail::compare(now, before, end, &mut present)?;
+        let origins = &mut self.engine.origins;
+        for later in self.tail[place + 1..].iter_mut().chain([&mut *end]) {
+            junction.carry_over(later, origins, &mut present);
+        }
+        self.engine.restore(end);
+        self.snapshots.extend(self.tail.drain(..).skip(place + 1));
+        self.complete = self.snapshots.len();
+        self.thin_out();
+        Ok(true)
     }
 
     /// Drops the snapshots that have read something that is different now. Returns
@@ -254,7 +327,13 @@ impl Session {
                 high = middle;
             }
         }
-        self.snapshots.truncate(low);
+        let mut dropped = self.snapshots.split_off(low);
+        if low < self.complete {
+            dropped.truncate(self.complete - low);
+            dropped.append(&mut self.tail);
+            self.tail = dropped;
+            self.complete = low;
+        }
         files
     }
 
@@ -312,7 +391,7 @@ impl Engine {
                 if file.record == Some(index) {
                     file.data = new.clone();
                     if file.org_base != 0 {
-                        file.org_base = self.origins.open(&file.path, new.len());
+                        file.org_base = self.origins.open(&file.path, new);
                     }
                 }
             }
@@ -419,21 +498,22 @@ mod tests {
         assert_eq!(text(&a.log_file), text(&b.log_file), "transcript: {what}");
         assert_eq!(a.pdf.pages.len(), b.pdf.pages.len(), "pages: {what}");
         for (index, (one, two)) in a.pdf.pages.iter().zip(b.pdf.pages.iter()).enumerate() {
-            let positions = |page: &crate::pdf::page::Page| {
+            let positions = |engine: &Engine, page: &crate::pdf::page::Page| {
                 let mut ops = page.ops.clone();
+                let mut places = Vec::new();
                 for op in &mut ops {
                     if let crate::pdf::page::PageOp::Rule { origin, .. } = op {
-                        *origin = match a.origins.files().is_empty() {
-                            true => 0,
-                            false => u32::from(*origin != 0),
-                        };
+                        let place = engine.origins.resolve(std::mem::take(origin));
+                        places.push(place.map(|(file, at)| (file.path.clone(), at)));
                     }
                 }
-                ops
+                (ops, places)
             };
-            assert_eq!(positions(one), positions(two), "page {index}: {what}");
+            assert_eq!(positions(a, one), positions(b, two), "page {index}: {what}");
         }
         assert_eq!(a.outputs, b.outputs, "files: {what}");
+        assert_eq!(a.errors, b.errors, "errors: {what}");
+        assert_eq!(a.reads.len(), b.reads.len(), "files read: {what}");
     }
 
     #[test]
@@ -448,8 +528,8 @@ mod tests {
             let mut session = session(&host);
             assert!(session.run(&mut |_| {}).settled);
             assert!(session.engine().pdf.pages.len() > 10);
-            let mut reused = 0;
-            for step in 0..15 {
+            let (mut reused, mut kept) = (0, 0);
+            for step in 0..40 {
                 let at = number(paragraphs.len() as i32) as usize;
                 let what = match number(5) {
                     0 => {
@@ -473,11 +553,13 @@ mod tests {
                 host.set("main.tex", &document(&paragraphs));
                 let outcome = session.run(&mut |_| {});
                 reused += outcome.passes[0].reused_pages;
+                kept += outcome.passes[0].kept_pages;
                 let mut clean = super::tests::session(&host);
                 clean.run(&mut |_| {});
                 assert_same(&session, &clean, &format!("step {step}, {what} {at}"));
             }
-            assert!(reused > 40, "only {reused} pages were reused");
+            assert!(reused > 100, "only {reused} pages were reused");
+            assert!(kept > 50, "only {kept} pages were kept");
         });
     }
 
@@ -572,14 +654,20 @@ mod tests {
             let mut paragraphs = vec![40; 60];
             host.set("main.tex", &document(&paragraphs));
             let mut session = session(&host);
-            for polls in 0..6 {
-                paragraphs[20] += 1;
-                host.set("main.tex", &document(&paragraphs));
-                *host.reads_until_cancel.lock().unwrap() = Some(polls);
-                assert!(session.run(&mut |_| {}).cancelled, "after {polls} polls");
+            for complete in [false, true] {
+                for polls in 0..3 {
+                    paragraphs[20] += 1;
+                    host.set("main.tex", &document(&paragraphs));
+                    *host.reads_until_cancel.lock().unwrap() = Some(polls);
+                    assert!(session.run(&mut |_| {}).cancelled, "after {polls} polls");
+                }
+                *host.reads_until_cancel.lock().unwrap() = None;
+                let outcome = session.run(&mut |_| {});
+                assert!(outcome.settled);
+                // The end of the last complete run is still there.
+                let kept = outcome.passes[0].kept_pages > 0;
+                assert_eq!(kept, complete, "{:?}", outcome.passes);
             }
-            *host.reads_until_cancel.lock().unwrap() = None;
-            assert!(session.run(&mut |_| {}).settled);
             let mut clean = super::tests::session(&host);
             clean.run(&mut |_| {});
             assert_same(&session, &clean, "after cancelled runs");

@@ -25,6 +25,7 @@ pub struct Paged<T> {
 pub struct PagedImage<T> {
     pages: Vec<Option<Arc<[T]>>>,
     len: usize,
+    default: T,
 }
 
 impl<T: Copy + PartialEq> Paged<T> {
@@ -100,6 +101,7 @@ impl<T: Copy + PartialEq> Paged<T> {
         PagedImage {
             pages: self.base.clone(),
             len: self.v.len(),
+            default: self.default,
         }
     }
 
@@ -136,6 +138,44 @@ impl<T: Copy + PartialEq> Paged<T> {
 }
 
 impl<T: Copy + PartialEq> PagedImage<T> {
+    /// The value at `i`; the default outside of the table.
+    #[inline]
+    pub fn get(&self, i: i32) -> T {
+        let i = i as u32 as usize;
+        match self.pages.get(i >> PAGE_BITS) {
+            Some(Some(page)) => page.get(i % PAGE_LEN).copied().unwrap_or(self.default),
+            _ => self.default,
+        }
+    }
+
+    pub fn page_count(&self) -> usize {
+        self.pages.len()
+    }
+
+    /// True if both images share this page, which needs no look at its contents.
+    pub fn shares_page(&self, other: &Self, page: usize) -> bool {
+        match (self.pages.get(page), other.pages.get(page)) {
+            (Some(Some(a)), Some(Some(b))) => Arc::ptr_eq(a, b),
+            (None | Some(None), None | Some(None)) => true,
+            _ => false,
+        }
+    }
+
+    /// The first index below `end` at which the images differ, or `end`.
+    pub fn first_difference(&self, other: &Self, end: i32) -> i32 {
+        let end = end.max(0);
+        for page in 0..(end as usize).div_ceil(PAGE_LEN) {
+            if !self.shares_page(other, page) {
+                let start = (page * PAGE_LEN) as i32;
+                let stop = end.min(start + PAGE_LEN as i32);
+                if let Some(i) = (start..stop).find(|&i| self.get(i) != other.get(i)) {
+                    return i;
+                }
+            }
+        }
+        end
+    }
+
     pub fn len(&self) -> usize {
         self.len
     }
@@ -182,6 +222,11 @@ mod tests {
         table.set((PAGE_LEN * 5 + 1) as i32, 9);
         let second = table.snapshot();
         assert_eq!(second.pages_not_shared_with(&first), 1);
+        let place = (PAGE_LEN * 5 + 1) as i32;
+        assert_eq!((second.get(place), first.get(place)), (9, 0));
+        assert_eq!(first.first_difference(&second, i32::MAX - 600), place);
+        assert_eq!(first.first_difference(&second, place), place);
+        assert_eq!(first.first_difference(&second, 3), 3);
         table.restore(&first);
         assert_eq!(table.get(3), 7);
         assert_eq!(table.get((PAGE_LEN * 5 + 1) as i32), 0);
