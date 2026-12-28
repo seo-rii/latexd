@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import { replaceState } from "$app/navigation";
   import type { ViewerEvent } from "@latexd/viewer-core";
   import {
     createLatexdApiClient,
@@ -20,6 +21,12 @@
   import type { BrowserSourceProvenance } from "$lib/browser-artifacts";
   import { initialBrowserEntry } from "$lib/browser-entry";
   import { decodeBrowserSource } from "$lib/browser-source";
+  import {
+    initialCompilerChoice,
+    rememberCompilerChoice,
+    withoutCompilerChoice,
+    type BrowserCompilerChoice
+  } from "$lib/compiler-choice";
   import { EditScheduler } from "$lib/edit-scheduler";
   import { PreviewLatency, waitForPreviewPaint } from "$lib/preview-latency";
   import {
@@ -47,6 +54,7 @@
   let previewPanel: HTMLElement;
   const latency = new PreviewLatency(async (mode, changed, signal) => {
     await tick();
+    await enginePreview?.drawn();
     return !signal.aborted && waitForPreviewPaint(previewPanel, mode, changed, signal);
   });
   let previewState = $state({
@@ -86,6 +94,13 @@
   let browserEntry = $state("main.tex");
   const browserEntries = $derived(availableFiles.filter((file) => /\.tex$/i.test(file)));
   const browserCompiler = createBrowserCompiler({ reuseImmutablePages: true });
+  let compilerChoice = $state<BrowserCompilerChoice>("wasi");
+  let engineModule = $state.raw<typeof import("$lib/engine-preview.svelte") | null>(null);
+  let enginePreview = $state.raw<
+    InstanceType<typeof import("$lib/engine-preview.svelte").EnginePreview> | null
+  >(null);
+  // The project of the last build that the engine has finished.
+  let engineFiles: Record<string, Uint8Array> | null = null;
   let browserFiles = $state<Record<string, Uint8Array>>({});
   let browserTextFiles = $state<Record<string, string>>({});
   let browserRenderedTextFiles = $state<Record<string, string>>({});
@@ -129,6 +144,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
     };
     document.addEventListener("visibilitychange", visibilityChanged);
     if (browserOnly) {
+      compilerChoice = initialCompilerChoice(new URL(location.href), window.localStorage);
       void activateBrowserMode();
     }
     return () => {
@@ -138,6 +154,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       editorSaves.cancel();
       browserCompileSerial += 1;
       browserCompiler.dispose();
+      enginePreview?.dispose();
       if (browserPdfUrl) {
         URL.revokeObjectURL(browserPdfUrl);
         browserPdfUrl = "";
@@ -215,7 +232,91 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
     await compileBrowserSource(browserStarterSource);
   }
 
-  async function compileBrowserSource(source: string) {
+  function compileBrowserSource(source: string) {
+    return compilerChoice === "engine" ? compileWithEngine(source) : compileWithWasi(source);
+  }
+
+  async function changeCompiler(choice: BrowserCompilerChoice) {
+    if (choice === compilerChoice) return;
+    rememberCompilerChoice(choice, window.localStorage);
+    replaceState(withoutCompilerChoice(new URL(location.href)), {});
+    editorSaves.cancel();
+    latency.cancel();
+    browserCompiler.cancel();
+    enginePreview?.dispose();
+    enginePreview = null;
+    engineFiles = null;
+    compilerChoice = choice;
+    await compileBrowserSource(editorText);
+  }
+
+  async function openEnginePreview() {
+    engineModule ??= await import("$lib/engine-preview.svelte");
+    if (compilerChoice !== "engine") throw new DOMException("Another compiler was chosen", "AbortError");
+    return enginePreview ??= new engineModule.EnginePreview();
+  }
+
+  async function compileWithEngine(source: string) {
+    const requestId = ++browserCompileSerial;
+    const sourceFile = activeFile || "main.tex";
+    latency.submit("wasi", requestId, sourceFile, source);
+    previewState.building = true;
+    editorStatus = "saving";
+    editorMessage = `Compiling ${browserEntry} locally with the TeX engine…`;
+    if (source !== browserTextFiles[sourceFile]) {
+      browserFiles = { ...browserFiles, [sourceFile]: new TextEncoder().encode(source) };
+      browserTextFiles = { ...browserTextFiles, [sourceFile]: source };
+    }
+    const files = browserFiles;
+    const textFiles = browserTextFiles;
+    try {
+      const engine = await openEnginePreview();
+      const build = await engine.compile(files, browserEntry);
+      if (requestId !== browserCompileSerial) return;
+      const previousPages = engine.slots.map(({ page }) => page.page_id);
+      engine.show(build);
+      engineFiles = files;
+      browserRenderedTextFiles = textFiles;
+      browserHoveredSource = null;
+      browserSelectedSourceKey = null;
+      previewState.currentRev += 1;
+      previewState.lastAppliedRev = previewState.currentRev;
+      previewState.lastBuildSucceeded = true;
+      latency.wasiCommitted(requestId, previousPages, build.pages.map(({ id }) => id));
+      lastSavedContent = textFiles[activeFile] ?? source;
+      if (editorText === lastSavedContent) {
+        editorStatus = "saved";
+        editorMessage = `Compiled locally: ${build.pages.length} page(s), `
+          + `${build.pages.filter((page) => page.new).length} new, in ${Math.round(build.engineMs)} ms.`;
+      }
+    } catch (error) {
+      // An abandoned build is followed by one with the newer text.
+      if (requestId !== browserCompileSerial || (error as Error)?.name === "AbortError") return;
+      previewState.lastBuildSucceeded = false;
+      latency.failed("wasi", requestId);
+      editorStatus = "error";
+      editorMessage = error instanceof Error ? error.message : "The TeX engine failed.";
+    } finally {
+      if (requestId === browserCompileSerial) previewState.building = false;
+    }
+  }
+
+  async function downloadEnginePdf() {
+    try {
+      await enginePreview?.download("latexd-output.pdf");
+    } catch (error) {
+      editorStatus = "error";
+      editorMessage = error instanceof Error ? error.message : "The PDF is not available.";
+    }
+  }
+
+  function engineSelection(run: { file: string; start: number; end: number } | null) {
+    return run && engineModule && engineFiles
+      ? engineModule.engineSourceSelection(run.file, run.start, run.end, engineFiles[run.file])
+      : null;
+  }
+
+  async function compileWithWasi(source: string) {
     const requestId = ++browserCompileSerial;
     const sourceFile = activeFile || "main.tex";
     latency.submit("wasi", requestId, sourceFile, source);
@@ -303,8 +404,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       : null;
   }
 
-  async function handleBrowserSourceSelect(source: BrowserSourceProvenance) {
-    const selection = resolveBrowserSourceSelection(source, browserRenderedTextFiles);
+  async function handleBrowserSourceSelect(selection: BrowserSourceSelection | null) {
     if (!selection) {
       return;
     }
@@ -568,7 +668,9 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
 
   async function saveEditor() {
     if (browserMode) {
-      if (editorText !== lastSavedContent) {
+      // An abandoned build leaves the engine with files that no page shows.
+      const unfinished = compilerChoice === "engine" && engineFiles !== browserFiles;
+      if (editorText !== lastSavedContent || unfinished) {
         await compileBrowserSource(editorText);
       }
       return;
@@ -621,13 +723,16 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
     latency.input(activeFile, event.timeStamp);
     if (document.hidden) latency.cancel("notVisible");
     const interrupting = browserMode && previewState.building;
-    if (interrupting) {
+    if (interrupting && compilerChoice === "engine") {
+      // The session of the engine must live on, so its build ends by itself.
+      enginePreview?.supersede();
+    } else if (interrupting) {
       browserCompileSerial += 1;
       browserCompiler.supersede();
       previewState.building = false;
     }
     // Undo during a PUT must restore the previous content *after* it succeeds.
-    const writeInFlight = !browserMode && editorSaves.busy;
+    const writeInFlight = browserMode ? previewState.building : editorSaves.busy;
     if (!writeInFlight && event.currentTarget.value === lastSavedContent) {
       editorSaves.cancel();
       latency.cancel("unchanged");
@@ -790,6 +895,47 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
   {/if}
 </svelte:head>
 
+{#snippet hoveredSource()}
+  {#if browserHoveredSource}
+    <span data-browser-source-hover>
+      {browserHoveredSource.path}:{browserHoveredSource.line}:{browserHoveredSource.column}
+    </span>
+  {/if}
+{/snippet}
+
+{#snippet zoomControls()}
+  <div class="browser-preview__zoom" role="group" aria-label="Preview zoom">
+    <button
+      type="button"
+      aria-label="Zoom out"
+      disabled={browserZoomPercent <= 50}
+      onclick={() => setBrowserZoom(browserZoomPercent - 10)}
+    >−</button>
+    <button
+      type="button"
+      aria-label="Reset zoom"
+      onclick={() => setBrowserZoom(100)}
+    >{browserZoomPercent}%</button>
+    <button
+      type="button"
+      aria-label="Zoom in"
+      disabled={browserZoomPercent >= 200}
+      onclick={() => setBrowserZoom(browserZoomPercent + 10)}
+    >+</button>
+  </div>
+{/snippet}
+
+{#snippet diagnosticList(diagnostics: string[])}
+  {#if diagnostics.length > 0}
+    <details class="browser-diagnostics">
+      <summary>Compiler diagnostics</summary>
+      {#each diagnostics as diagnostic}
+        <p>{diagnostic}</p>
+      {/each}
+    </details>
+  {/if}
+{/snippet}
+
 <div class="studio-shell">
   <section class="studio-hero">
     <div class="studio-hero__intro">
@@ -850,6 +996,18 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       </div>
 
       <div class="editor-toolbar">
+        {#if browserOnly}
+          <label class="field">
+            <span>Compiler</span>
+            <select
+              value={compilerChoice}
+              onchange={(event) => void changeCompiler(event.currentTarget.value as BrowserCompilerChoice)}
+            >
+              <option value="wasi">latexd-wasi</option>
+              <option value="engine">TeX engine (experiment)</option>
+            </select>
+          </label>
+        {/if}
         {#if browserMode}
           <label class="project-button">
             Open project directory
@@ -937,7 +1095,48 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
         {/if}
       </div>
 
-      {#if browserMode}
+      {#if browserMode && compilerChoice === "engine"}
+        <div
+          class="browser-preview"
+          aria-label="TeX engine document preview"
+          data-build-revision={enginePreview?.revision}
+          data-page-ids={enginePreview?.slots.map(({ page }) => page.page_id).join(",")}
+          data-zoom-percent={browserZoomPercent}
+        >
+          <div class="browser-preview__meta">
+            <span>{enginePreview?.slots.length ?? 0} page(s)</span>
+            <span>{enginePreview?.build?.passes ?? 0} run(s)</span>
+            <span>{enginePreview?.diagnostics.length ?? 0} diagnostics</span>
+            {@render hoveredSource()}
+            {#if enginePreview?.build}
+              <button type="button" onclick={() => void downloadEnginePdf()}>Download PDF</button>
+            {/if}
+          </div>
+          <div class="browser-preview__controls">
+            {@render zoomControls()}
+          </div>
+          {#if engineModule && enginePreview}
+            {@const { EnginePage } = engineModule}
+            <div class="browser-display-document" aria-label="Pages of the TeX engine">
+              {#each enginePreview.slots as slot, index (slot.key)}
+                <EnginePage
+                  page={slot.page}
+                  pageNumber={index + 1}
+                  revision={enginePreview.revision}
+                  release={enginePreview.slots.length > 16}
+                  observePage={observeBrowserPage}
+                  zoom={browserZoomPercent / 100}
+                  draw={enginePreview.draw}
+                  sourceMap={enginePreview.sourceMap}
+                  onSourceHover={(run) => { browserHoveredSource = engineSelection(run); }}
+                  onSourceSelect={(run) => void handleBrowserSourceSelect(engineSelection(run))}
+                />
+              {/each}
+            </div>
+            {@render diagnosticList(enginePreview.diagnostics)}
+          {/if}
+        </div>
+      {:else if browserMode}
         <div
           class="browser-preview"
           aria-label="WebAssembly document preview"
@@ -953,11 +1152,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
             <span>{browserEventCount} events</span>
             <span>{browserDiagnostics.length} diagnostics</span>
             <span>{browserTextFallbackCount} CSS text fallback(s)</span>
-            {#if browserHoveredSource}
-              <span data-browser-source-hover>
-                {browserHoveredSource.path}:{browserHoveredSource.line}:{browserHoveredSource.column}
-              </span>
-            {/if}
+            {@render hoveredSource()}
             {#if browserPdfUrl}
               <a href={browserPdfUrl} download="latexd-output.pdf">Download PDF</a>
             {/if}
@@ -976,25 +1171,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
               >PDF output</button>
             </div>
             {#if browserPreviewMode === "display_list"}
-              <div class="browser-preview__zoom" role="group" aria-label="Preview zoom">
-                <button
-                  type="button"
-                  aria-label="Zoom out"
-                  disabled={browserZoomPercent <= 50}
-                  onclick={() => setBrowserZoom(browserZoomPercent - 10)}
-                >−</button>
-                <button
-                  type="button"
-                  aria-label="Reset zoom"
-                  onclick={() => setBrowserZoom(100)}
-                >{browserZoomPercent}%</button>
-                <button
-                  type="button"
-                  aria-label="Zoom in"
-                  disabled={browserZoomPercent >= 200}
-                  onclick={() => setBrowserZoom(browserZoomPercent + 10)}
-                >+</button>
-              </div>
+              {@render zoomControls()}
             {/if}
           </div>
           {#if browserPreviewMode === "display_list"}
@@ -1009,7 +1186,9 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
                   zoom={browserZoomPercent / 100}
                   activeSourceKey={browserActiveSourceKey}
                   onSourceHover={handleBrowserSourceHover}
-                  onSourceSelect={(source) => void handleBrowserSourceSelect(source)}
+                  onSourceSelect={(source) => void handleBrowserSourceSelect(
+                    resolveBrowserSourceSelection(source, browserRenderedTextFiles)
+                  )}
                 />
               {/each}
             </div>
@@ -1020,14 +1199,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
               src={browserPdfUrl}
             ></iframe>
           {/if}
-          {#if browserDiagnostics.length > 0}
-            <details class="browser-diagnostics">
-              <summary>Compiler diagnostics</summary>
-              {#each browserDiagnostics as diagnostic}
-                <p>{diagnostic}</p>
-              {/each}
-            </details>
-          {/if}
+          {@render diagnosticList(browserDiagnostics)}
         </div>
       {:else}
         <div class="viewer-frame" {@attach mountWorkspace}></div>
@@ -1402,8 +1574,18 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
     pointer-events: none;
   }
 
-  .browser-preview__meta a {
+  .browser-preview__meta a,
+  .browser-preview__meta button {
     color: #f7c873;
+  }
+
+  .browser-preview__meta button {
+    border: 0;
+    padding: 0;
+    background: none;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
   }
 
   .browser-preview__modes {

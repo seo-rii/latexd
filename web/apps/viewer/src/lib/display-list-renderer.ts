@@ -25,7 +25,7 @@ export type PreparedDisplayList = {
 
 type BrowserTextRun = Extract<BrowserDrawOp, { kind: "text_run" }>;
 
-export type BrowserPageSlot = { key: symbol; page: BrowserPageDisplayList };
+export type BrowserPageSlot<Page = BrowserPageDisplayList> = { key: symbol; page: Page };
 
 // Share one observer per preview. Keep the focused link mounted when the
 // reader scrolls away, until focus actually leaves its page.
@@ -68,9 +68,9 @@ export function createBrowserPageObserver() {
 // let Svelte update existing glyph nodes instead of rebuilding the whole SVG.
 // A page ID alone can carry over just the DOM key. Source spans and hit
 // targets always follow the incoming, fully decoded page.
-export function reconcileBrowserPages(
-  previous: BrowserPageSlot[], pages: BrowserPageDisplayList[]
-): BrowserPageSlot[] {
+export function reconcileBrowserPages<Page extends { page_id: string }>(
+  previous: BrowserPageSlot<Page>[], pages: Page[]
+): BrowserPageSlot<Page>[] {
   const keys = new Map(previous.map(({ key, page }) => [page.page_id, key]));
   const incoming = new Set(pages.map((page) => page.page_id));
   return pages.map((page, index) => {
