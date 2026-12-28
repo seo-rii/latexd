@@ -1137,6 +1137,10 @@ struct PageSequence {
     occurrences: std::collections::BTreeMap<String, usize>,
 }
 
+/// Page files of an earlier build are used again when the page hash is the
+/// same. Raise this when the PDF or SVG of an unchanged display list changes.
+const PAGE_WRITER_REVISION: u32 = 2;
+
 fn layout_column_run(
     document_ir: &DocumentIr,
     blocks: &[IrBlock],
@@ -1156,7 +1160,8 @@ fn layout_column_run(
         paper_height_pt: options.page_height_pt,
     });
     let (width_pt, height_pt) = options.output_media(document_ir);
-    let mut page_hash_seed = format!("options:{options:?}:font-metrics:basic-v1");
+    let mut page_hash_seed =
+        format!("options:{options:?}:font-metrics:basic-v1:page-writer:{PAGE_WRITER_REVISION}");
     if (width_pt, height_pt) != (options.page_width_pt, options.page_height_pt) {
         page_hash_seed.push_str(&format!(":media:{width_pt}:{height_pt}"));
     }
@@ -5858,7 +5863,8 @@ fn layout_column_run(
 
     if pending.ops.is_empty() && pages.is_empty() && boundary.is_none() {
         pending.text = String::new();
-        pending.hash_input = format!("options:{options:?}:font-metrics:basic-v1");
+        pending.hash_input =
+            format!("options:{options:?}:font-metrics:basic-v1:page-writer:{PAGE_WRITER_REVISION}");
         finish_page(&mut pages, pending);
     } else if !pending.ops.is_empty() {
         finish_page(&mut pages, pending);
@@ -9533,6 +9539,27 @@ mod tests {
 
         assert_ne!(combined[0].content_hash, split[0].content_hash);
         assert_ne!(combined[0].page_id, split[0].page_id);
+    }
+
+    #[test]
+    fn page_hashes_differ_from_those_of_an_earlier_page_writer() {
+        let source = SourceProvenance::file("main.tex", 0, 9);
+        let pages = build_page_display_lists(
+            &DocumentIr::new(vec![IrBlock::Paragraph(ParagraphBlock {
+                content: vec![InlineNode::Text {
+                    text: "two words".to_string(),
+                    source: source.clone(),
+                }],
+                source,
+            })]),
+            PageDisplayListOptions::default(),
+        );
+        // This is the hash from when the PDF of the same display list had a
+        // glyph for the space. A build directory can still have that file.
+        assert_ne!(
+            pages[0].content_hash,
+            "2e40372c222f0a40f760bc49f9ba775072ec889fe9e5a7fb11044029c374493a"
+        );
     }
 
     #[test]
