@@ -623,7 +623,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
     const interrupting = browserMode && previewState.building;
     if (interrupting) {
       browserCompileSerial += 1;
-      browserCompiler.cancel();
+      browserCompiler.supersede();
       previewState.building = false;
     }
     // Undo during a PUT must restore the previous content *after* it succeeds.

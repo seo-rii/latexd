@@ -89,6 +89,13 @@ binding updates. Interrupted builds, IME composition and native writes retain
 the 40 ms trailing delay and 200 ms deadline. The compiler still runs the
 complete project in a fresh WASI instance on every submission.
 
+A TeX error leaves the worker running for the next submission. An edit during
+a build drops the result of that build. The worker survives if the build ends
+within 300 ms of its start, and then compiles only the newest request. The
+app stops the worker at that limit, or at the edit when the last answered
+build took longer. A worker failure outside TeX, a timeout, an `AbortSignal`
+and an edit before the compiled module arrives always replace the worker.
+
 The viewer opts into immutable page reuse. For up to 4,194,304 UTF-16 code
 units across the serialized pages, the worker sends each validated display
 list as JSON. The viewer keeps one revision and reuses a page only when its

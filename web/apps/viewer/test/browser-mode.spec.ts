@@ -737,3 +737,68 @@ test("a busy compiler worker leaves controls responsive and is terminated on a n
   expect(await page.evaluate(() => performance.getEntriesByName("latexd:wasi-module").length)).toBe(1);
   expect(pageErrors).toEqual([]);
 });
+
+test("a TeX error and typing during a short build keep the compiler worker", async ({ page }) => {
+  // Hold one build briefly and fail it, so that a stale error would be visible.
+  await page.route("**/browser-compiler.worker-*.js", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      body: `${await response.text()}
+        const compile = globalThis.onmessage;
+        globalThis.onmessage = (event) => {
+          const { type, requestId, revision, files } = event.data;
+          if (type !== "compile"
+            || !new TextDecoder().decode(files["main.tex"]).includes("TEST_SHORT_BUILD")) {
+            return compile(event);
+          }
+          postMessage({ type: "test_busy" });
+          setTimeout(() => postMessage({
+            type: "failed", requestId, revision, error: "Superseded error"
+          }), 50);
+        };
+      `
+    });
+  });
+  await page.addInitScript(() => {
+    const state = { created: 0, terminated: 0, statuses: [] as string[] };
+    (window as unknown as { compilerTest: typeof state }).compilerTest = state;
+    const NativeWorker = window.Worker;
+    window.Worker = class extends NativeWorker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        state.created += 1;
+        this.addEventListener("message", ({ data }) => {
+          if (data.type !== "test_busy") return;
+          const status = document.querySelector(".editor-status")!;
+          new MutationObserver(() => state.statuses.push(status.textContent!))
+            .observe(status, { subtree: true, childList: true, characterData: true });
+          // Type here. A round trip to the test could outlast the build.
+          const editor = document.querySelector("textarea")!;
+          editor.value = editor.value.replace("TEST_SHORT_BUILD", "Typed during a build");
+          editor.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        });
+      }
+      terminate() {
+        state.terminated += 1;
+        super.terminate();
+      }
+    };
+  });
+
+  await page.goto("./", { waitUntil: "domcontentloaded" });
+  const preview = page.locator('[aria-label="WebAssembly document preview"]');
+  await expect(preview).toHaveAttribute("data-build-revision", "1", { timeout: 15_000 });
+  const editor = page.getByPlaceholder("Type LaTeX here…");
+  const source = await editor.inputValue();
+  await editor.fill("\\errmessage{expected failure}");
+  await expect(page.locator(".editor-status__badge")).toHaveText("error", { timeout: 15_000 });
+  await editor.fill(source.replace("Try it", "TEST_SHORT_BUILD"));
+  await expect(preview).toContainText("Typed during a build", { timeout: 15_000 });
+  const state = await page.evaluate(() => (
+    window as unknown as { compilerTest: { created: number; terminated: number; statuses: string[] } }
+  ).compilerTest);
+  expect(state).toMatchObject({ created: 1, terminated: 0 });
+  expect(state.statuses.join("\n")).toContain("Compiled locally");
+  expect(state.statuses.join("\n")).not.toContain("Superseded error");
+});

@@ -22,6 +22,9 @@ const preparePdfs = createPdfPreparer(async (bytes, pages, pixels) => {
   return rasterizePdf(bytes, pages, pixels);
 });
 
+/** The compiler ran to its end and rejected the project. */
+export class CompileFailure extends Error {}
+
 type WasiResponse = {
   included_pdfs?: string[];
   schema_version: number;
@@ -126,7 +129,7 @@ async function runPass(
   });
   const response = JSON.parse(decoder.decode(outputJson.data)) as WasiResponse;
   if (!response.success) {
-    throw new Error(response.error || stderr.join("\n") || "WASI compilation failed");
+    throw new CompileFailure(response.error || stderr.join("\n") || "WASI compilation failed");
   }
   if (!assets && response.included_pdfs?.length) {
     return { included_pdfs: response.included_pdfs };

@@ -1,4 +1,4 @@
-import { runBrowserCompiler } from "./browser-compiler-runtime";
+import { CompileFailure, runBrowserCompiler } from "./browser-compiler-runtime";
 import { encodePages } from "./browser-compiler-protocol";
 import type { BrowserWorkerMessage, BrowserCompileResponse } from "./browser-compiler-protocol";
 
@@ -29,7 +29,8 @@ scope.onmessage = async ({ data }) => {
   } catch (error) {
     scope.postMessage({
       type: "failed", requestId, revision,
-      error: error instanceof Error ? error.message : String(error)
+      error: error instanceof Error ? error.message : String(error),
+      fatal: !(error instanceof CompileFailure)
     });
   }
 };

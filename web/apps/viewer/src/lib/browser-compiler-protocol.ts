@@ -74,5 +74,6 @@ export type BrowserCompileResponse = {
 } & (
   | { type: "compiled"; result: BrowserCompileResult }
   | { type: "encoded"; result: EncodedResult }
-  | { type: "failed"; error: string }
+  // A fatal failure may leave the worker in an unknown state.
+  | { type: "failed"; error: string; fatal?: boolean }
 );

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { gzipSync } from "node:zlib";
 
 import { initialBrowserEntry } from "../src/lib/browser-entry.ts";
@@ -248,7 +249,7 @@ test("idle worker is reused without sharing a previous compilation result", asyn
   client.dispose();
 });
 
-test("superseding a running compile terminates it and rejects even queued stale responses", async () => {
+test("superseding a compile during startup terminates it and rejects even queued stale responses", async () => {
   const { workers, client } = setup();
   const first = client.compileSource("obsolete", 1);
   const rejected = assert.rejects(first, { name: "AbortError" });
@@ -325,17 +326,170 @@ test("worker crash rejects the request and recovery creates a fresh worker", asy
   client.dispose();
 });
 
-test("compilation and decoding failures reject without poisoning the next worker", async () => {
+test("TeX errors keep the worker while fatal and decoding failures replace it", async () => {
   const { workers, client } = setup();
   const first = client.compileSource("bad input", 1);
   workers[0].respond({ type: "failed", requestId: 1, revision: 1, error: "TeX error" });
   await assert.rejects(first, /TeX error/);
-  const second = client.compileSource("bad response", 2);
+  assert.equal(workers[0].terminated, false);
+  const second = client.compileSource("fixed input", 2);
+  workers[0].complete(2);
+  assert.equal((await second).build_metadata.revision, 2);
+  const third = client.compileSource("trap", 3);
+  workers[0].respond({
+    type: "failed", requestId: 3, revision: 3, error: "unreachable", fatal: true
+  });
+  await assert.rejects(third, /unreachable/);
+  assert.equal(workers[0].terminated, true);
+  const fourth = client.compileSource("bad response", 4);
   workers[1].onmessageerror?.({} as MessageEvent);
-  await assert.rejects(second, /could not be decoded/);
-  const third = client.compileSource("recovered", 3);
+  await assert.rejects(fourth, /could not be decoded/);
+  const fifth = client.compileSource("recovered", 5);
+  workers[2].complete(5);
+  await fifth;
+  client.dispose();
+});
+
+test("the worker reports failures outside the compiler as fatal", async (t) => {
+  const scope = globalThis as unknown as {
+    onmessage?: (event: { data: BrowserWorkerMessage }) => Promise<void>;
+    postMessage?: (message: BrowserCompileResponse) => void;
+  };
+  const messages: BrowserCompileResponse[] = [];
+  scope.postMessage = (message) => { messages.push(message); };
+  t.after(() => { delete scope.onmessage; delete scope.postMessage; });
+  await import("../src/lib/browser-compiler.worker.ts");
+  await scope.onmessage!({ data: { type: "initialize", module } });
+  // The empty module has no entry point, so this fails before any TeX runs.
+  await scope.onmessage!({ data: {
+    type: "compile", requestId: 7, revision: 3, entry: "main.tex", files: {}
+  } });
+  assert.equal(messages.length, 1);
+  const [{ error, ...failure }] = messages as Array<{ error: string } & object>;
+  assert.deepEqual(failure, { type: "failed", requestId: 7, revision: 3, fatal: true });
+  assert.ok(error);
+});
+
+test("edits during a short build wait for its worker and submit only the newest", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { workers, client } = setup();
+  const text = (index: number) => (
+    new TextDecoder().decode(workers[0].requests[index].files["main.tex"])
+  );
+  const builds = [client.compileSource("one", 1)];
+  await setImmediate();
+  t.mock.timers.tick(100);
+  builds.push(client.compileSource("two", 2), client.compileSource("three", 3));
+  for (const build of builds.slice(0, 2)) await assert.rejects(build, { name: "AbortError" });
+  assert.equal(workers[0].requests.length, 1);
+  // Neither the late result nor a late TeX error may settle the newest request.
+  workers[0].complete(1);
+  assert.deepEqual([workers[0].requests.length, text(1)], [2, "three"]);
+  const newest = client.compileSource("four", 4);
+  await assert.rejects(builds[2], { name: "AbortError" });
+  workers[0].respond({ type: "failed", requestId: 3, revision: 3, error: "obsolete" });
+  assert.deepEqual([workers[0].requests.length, text(2)], [3, "four"]);
+  t.mock.timers.tick(299);
+  workers[0].complete(4);
+  assert.equal((await newest).build_metadata.revision, 4);
+  assert.deepEqual([workers.length, workers[0].terminated], [1, false]);
+  client.dispose();
+});
+
+test("a superseded build is stopped once its total time reaches the limit", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { workers, client } = setup();
+  const first = client.compileSource("long", 1);
+  await setImmediate();
+  t.mock.timers.tick(200);
+  const second = client.compileSource("newest", 2);
+  await assert.rejects(first, { name: "AbortError" });
+  const late = workers[0].onmessage!;
+  t.mock.timers.tick(99);
+  assert.deepEqual([workers.length, workers[0].terminated], [1, false]);
+  t.mock.timers.tick(1);
+  assert.deepEqual([workers.length, workers[0].terminated], [2, true]);
+  assert.equal(workers[1].requests[0].revision, 2);
+  late({ data: {
+    type: "failed", requestId: 2, revision: 2, error: "late event from old worker"
+  } } as MessageEvent<BrowserCompileResponse>);
+  await setImmediate();
+  // The replacement has now run past the limit as well.
+  t.mock.timers.tick(300);
+  const third = client.compileSource("third", 3);
+  await assert.rejects(second, { name: "AbortError" });
+  assert.deepEqual([workers.length, workers[1].terminated], [3, true]);
   workers[2].complete(3);
+  assert.equal((await third).build_metadata.revision, 3);
+  client.dispose();
+});
+
+test("while builds run long, an edit does not wait for the previous one", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { workers, client } = setup();
+  const long = client.compileSource("long", 1);
+  await setImmediate();
+  t.mock.timers.tick(1_000);
+  workers[0].complete(1);
+  await long;
+  const second = client.compileSource("second", 2);
+  t.mock.timers.tick(10);
+  const third = client.compileSource("third", 3);
+  await assert.rejects(second, { name: "AbortError" });
+  assert.deepEqual([workers.length, workers[0].terminated], [2, true]);
+  await setImmediate();
+  t.mock.timers.tick(10);
+  workers[1].complete(3);
   await third;
+  const fourth = client.compileSource("fourth", 4);
+  client.supersede();
+  await assert.rejects(fourth, { name: "AbortError" });
+  assert.equal(workers[1].terminated, false);
+  client.dispose();
+});
+
+test("superseding without a new request still stops a long build", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { workers, client } = setup();
+  const first = client.compileSource("undone", 1);
+  await setImmediate();
+  client.supersede();
+  await assert.rejects(first, { name: "AbortError" });
+  t.mock.timers.tick(300);
+  assert.deepEqual([workers.length, workers[0].terminated], [1, true]);
+  const second = client.compileSource("next", 2);
+  workers[1].complete(2);
+  await second;
+  client.dispose();
+});
+
+test("a crash in a superseded build restarts the waiting request", async () => {
+  const { workers, client } = setup();
+  const first = client.compileSource("crash", 1);
+  await setImmediate();
+  const second = client.compileSource("waiting", 2);
+  await assert.rejects(first, { name: "AbortError" });
+  workers[0].onerror?.({ message: "worker crashed", preventDefault() {} } as ErrorEvent);
+  assert.equal(workers[0].terminated, true);
+  workers[1].complete(2);
+  assert.equal((await second).build_metadata.revision, 2);
+  client.dispose();
+});
+
+test("aborting a waiting request leaves nothing to run", async () => {
+  const { workers, client } = setup();
+  const first = client.compileSource("first", 1);
+  await setImmediate();
+  const controller = new AbortController();
+  const waiting = client.compileSource("waiting", 2, { signal: controller.signal });
+  await assert.rejects(first, { name: "AbortError" });
+  controller.abort();
+  await assert.rejects(waiting, { name: "AbortError" });
+  assert.equal(workers[0].terminated, true);
+  const next = client.compileSource("next", 3);
+  assert.deepEqual(workers[1].requests.map((request) => request.revision), [3]);
+  workers[1].complete(3);
+  await next;
   client.dispose();
 });
 
