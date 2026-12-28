@@ -127,7 +127,12 @@ impl Engine {
                     // 652: the character word of the node counts like a character.
                     self.add_char(self.mem.get(self.lig_char(p)), &mut h, &mut d, &mut x);
                 }
-                // 1360: a whatsit has no size.
+                // 1360: only images and forms have a size.
+                WHATSIT_NODE if self.is_sized_whatsit(p) => {
+                    x = x.wrapping_add(self.width(p));
+                    h = h.max(self.height(p));
+                    d = d.max(self.depth(p));
+                }
                 _ => {}
             }
             p = word.rh();
@@ -324,7 +329,12 @@ impl Engine {
                     x = x.wrapping_add(d).wrapping_add(self.width(p));
                     d = 0;
                 }
-                // 1359: a whatsit has no size.
+                // 1359: only images and forms have a size.
+                WHATSIT_NODE if self.is_sized_whatsit(p) => {
+                    x = x.wrapping_add(d).wrapping_add(self.height(p));
+                    d = self.depth(p);
+                    w = w.max(self.width(p));
+                }
                 _ => {}
             }
             p = word.rh();

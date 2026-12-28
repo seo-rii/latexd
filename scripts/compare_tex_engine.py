@@ -8,6 +8,10 @@ equal except for the banner and the memory statistics, and the DVI files must
 have the same bytes. With `--record`, the transcript of pdfTeX and the MD5 sum
 of its DVI file are written to FILE.log, next to the program. The test
 `tests/programs.rs` reads these files, so it needs no TeX installation.
+
+With `--pdf`, both programs write PDF. Then the transcripts are compared without
+file names and object numbers, the pages as pictures, and page sizes, link areas
+and destinations as text. This needs poppler and mutool.
 """
 
 from __future__ import annotations
@@ -45,8 +49,75 @@ def normalized(log: bytes) -> list[str]:
     return result
 
 
-def run_reference(source: Path, out: Path, form: str) -> None:
-    command = ["pdftex", "-interaction=nonstopmode", "-output-format=dvi"]
+def without_files(lines: list[str]) -> list[str]:
+    """Drops what pdfTeX prints about fonts, images and the size of the PDF file."""
+    text = ""
+    for line in lines:
+        # A line of full width goes on in the next one.
+        text += line if len(line) == 79 else line + "\n"
+    text = re.sub(r"\{[^{}\n]*\.(map|enc)\}", "", text)
+    text = re.sub(r"<[^<>\n]*\.(pfb|pfa|ttf|otf|enc)>", "", text)
+    text = re.sub(r"<[^<>]*, id=[^<>]*>|<use [^<>]*>", "", text)
+    text = re.sub(r"(Output written on .* pages?), .* bytes\)", r"\1)", text)
+    text = re.sub(r"\nPDF statistics:(\n .*)*", "", text)
+    lines = [re.sub(r"  +", " ", line).strip() for line in text.splitlines()]
+    return [line for line in lines if line]
+
+
+def pdf_pages(path: Path, resolution: int) -> list[tuple[int, int, bytes]]:
+    """Gray pictures of all pages: width, height, samples."""
+    prefix = path.with_suffix("")
+    command = ["pdftoppm", "-gray", "-r", str(resolution), str(path), str(prefix)]
+    subprocess.run(command, check=False, capture_output=True, timeout=120)
+    pages = []
+    for picture in sorted(path.parent.glob(prefix.name + "-*.pgm")):
+        header = re.match(rb"P5\s+(\d+)\s+(\d+)\s+\d+\s", picture.read_bytes())
+        data = picture.read_bytes()
+        pages.append((int(header[1]), int(header[2]), data[header.end() :]))
+        picture.unlink()
+    return pages
+
+
+def pdf_marks(path: Path) -> list[str]:
+    """Rectangles, destinations and annotations, without object numbers."""
+    command = ["mutool", "show", "-g", str(path), "grep"]
+    shown = subprocess.run(command, check=False, capture_output=True, timeout=60).stdout
+    keep = re.compile(r"/Rect|/XYZ|/Fit|/URI|/GoTo|/Title|/MediaBox|/OpenAction|/Names")
+    result = []
+    for line in shown.decode("latin-1").splitlines():
+        line = re.sub(r"\b\d+ 0 R", "R", line.partition(": ")[2])
+        if keep.search(line) and "/Contents" not in line.replace("/Contents R", ""):
+            result.append(re.sub(r"-?\d+\.\d+", lambda n: f"{float(n[0]):.2f}", line))
+    return sorted(result)
+
+
+def compare_pdf(want: Path, got: Path, resolution: int) -> list[str]:
+    if not want.exists() or not got.exists():
+        return [] if want.exists() == got.exists() else [f"PDF only from {(want, got)[got.exists()]}"]
+    problems = []
+    with ThreadPoolExecutor(2) as pool:
+        wanted, pages = pool.map(lambda path: pdf_pages(path, resolution), (want, got))
+    if len(wanted) != len(pages):
+        problems.append(f"{len(pages)} pages instead of {len(wanted)}")
+    for number, (one, two) in enumerate(zip(wanted, pages), 1):
+        if one[:2] != two[:2]:
+            problems.append(f"page {number}: size {two[:2]} instead of {one[:2]}")
+        elif one[2] != two[2]:
+            # Rounding moves glyphs by a tiny part of a pixel.
+            wrong = sum(abs(a - b) > 64 for a, b in zip(one[2], two[2]))
+            ink = sum(value < 128 for value in one[2]) or 1
+            if wrong > ink / 200:
+                problems.append(f"page {number}: {wrong} pixels differ, {ink} are dark")
+    problems += difflib.unified_diff(
+        pdf_marks(want), pdf_marks(got), "PDF of pdfTeX", "PDF of tex-engine", lineterm="", n=0
+    )
+    return problems
+
+
+def run_reference(source: Path, out: Path, form: str, pdf: bool) -> None:
+    command = ["pdftex", "-interaction=nonstopmode"]
+    if not pdf:
+        command.append("-output-format=dvi")
     command += ["-ini", "-etex"] if form == "none" else [f"-fmt={reference_format(form)}"]
     environment = dict(os.environ, SOURCE_DATE_EPOCH=EPOCH, FORCE_SOURCE_DATE="1")
     # A program that does not end is an error in the program.
@@ -81,7 +152,7 @@ def compare(source: Path, args: argparse.Namespace) -> list[str]:
         for folder in (reference, engine):
             folder.mkdir()
             shutil.copy(source, folder)
-        run_reference(source, reference, args.format)
+        run_reference(source, reference, args.format, args.pdf)
         name = source.stem
 
         def read(folder: Path, suffix: str) -> bytes:
@@ -102,6 +173,12 @@ def compare(source: Path, args: argparse.Namespace) -> list[str]:
                 for path in folder.iterdir():
                     if path.is_file():
                         (target / path.name).write_bytes(path.read_bytes())
+        pdf_problems = []
+        if args.pdf:
+            want_log, got_log = without_files(want_log), without_files(got_log)
+            pdf_problems = compare_pdf(
+                reference / f"{name}.pdf", engine / f"{name}.pdf", args.resolution
+            )
     problems = list(
         difflib.unified_diff(want_log, got_log, "pdfTeX", "tex-engine", lineterm="", n=1)
     )
@@ -111,7 +188,7 @@ def compare(source: Path, args: argparse.Namespace) -> list[str]:
         problems.append(
             f"DVI: {len(got_dvi)} bytes instead of {len(want_dvi)}, first difference at {at}"
         )
-    return problems
+    return problems + pdf_problems
 
 
 def main() -> int:
@@ -120,6 +197,8 @@ def main() -> int:
     parser.add_argument("--record", action="store_true", help="write the expected transcripts")
     parser.add_argument("--format", default="none", help="none, plain, latex")
     parser.add_argument("--formats", type=Path, help="directory with our format files")
+    parser.add_argument("--pdf", action="store_true", help="compare PDF instead of DVI files")
+    parser.add_argument("--resolution", type=int, default=72, help="of the page pictures")
     parser.add_argument("--binary", type=Path, help="the example program texrun")
     parser.add_argument("--keep", type=Path, help="copy all output files to this directory")
     parser.add_argument("--lines", type=int, default=40, help="lines to show for each file")

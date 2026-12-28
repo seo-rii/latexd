@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use crate::chunked::Chunked;
 use crate::pdf::image::ImageInfo;
-use crate::pdf::page::{Bytes, DestId, DestKind, LiteralMode, Page};
+use crate::pdf::page::{Bytes, DestId, DestKind, LiteralMode, Page, PageRect};
 use crate::state::Ptr;
 
 /// What a link or an outline entry does.
@@ -71,7 +71,7 @@ pub enum Spec {
         id: DestId,
         kind: DestKind,
     },
-    /// Used by nodes without further data.
+    /// `\pdfrefobj`, `\pdfrefxform` and `\pdfrefximage`.
     Object(i32),
 }
 
@@ -146,10 +146,40 @@ pub struct ColorStack {
 /// An open `\pdfstartlink`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct OpenLink {
-    pub node: Ptr,
+    pub spec: usize,
+    pub size: RuleSize,
+    /// Nesting depth of the box that contains the start.
     pub level: i32,
     /// Index of its last rectangle on the current page.
     pub part: Option<usize>,
+    /// That rectangle before `\pdfsetmatrix` was applied.
+    pub raw: PageRect,
+    /// True when the link has a rectangle on this or an earlier page.
+    pub started: bool,
+}
+
+/// `[a, b, c, d, e, f]` as in PDF, but with `y` pointing downwards.
+pub type Matrix = [f64; 6];
+
+pub const IDENTITY: Matrix = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+
+/// Where the material of a page goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PagePlace {
+    /// Added to the coordinates of the walk to get those on the page.
+    pub left: i32,
+    pub top: i32,
+    /// Size of the page.
+    pub width: i32,
+    pub height: i32,
+}
+
+/// Dimensions of a rule; `NULL_FLAG` stands for "as large as the box".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RuleSize {
+    pub width: i32,
+    pub height: i32,
+    pub depth: i32,
 }
 
 /// Variables that only the extensions use.
@@ -167,6 +197,7 @@ pub struct PdfState {
     pub outlines: Chunked<i32>,
     pub form_count: i32,
     pub image_count: i32,
+    /// Files that were read already, by name, page and page box.
     pub images: BTreeMap<(String, i32, i32), Arc<ImageInfo>>,
 
     pub last_obj: i32,
@@ -182,8 +213,14 @@ pub struct PdfState {
 
     /// The value of `\pdfoutput` at the first page, which then holds for all.
     pub fixed_output: Option<bool>,
-    pub shipping_form: bool,
-    pub cur_page_height: i32,
+    /// The page or form that is being shipped, if the output is not DVI.
+    pub page: Page,
+    pub shipping: bool,
+    pub place: PagePlace,
+    pub matrix: Matrix,
+    pub saved_matrices: Vec<Matrix>,
+    /// Forms that the page needs and that were not shipped yet.
+    pub waiting_forms: Vec<i32>,
     pub open_links: Vec<OpenLink>,
     pub running_links: bool,
 
@@ -200,6 +237,8 @@ pub struct PdfState {
     pub font_objects: BTreeMap<i32, i32>,
     pub font_attrs: BTreeMap<i32, Bytes>,
     pub included_chars: BTreeMap<i32, BTreeSet<u8>>,
+    /// Fonts with `\pdfnobuiltintounicode`.
+    pub no_unicode_fonts: BTreeSet<i32>,
 
     /// Subject of the last `\pdfmatch` and the byte ranges it found.
     pub match_subject: Bytes,
@@ -238,8 +277,12 @@ impl Default for PdfState {
             last_y_pos: 0,
             retval: 0,
             fixed_output: None,
-            shipping_form: false,
-            cur_page_height: 0,
+            page: Page::default(),
+            shipping: false,
+            place: PagePlace::default(),
+            matrix: IDENTITY,
+            saved_matrices: Vec::new(),
+            waiting_forms: Vec::new(),
             open_links: Vec::new(),
             running_links: true,
             info: Vec::new(),
@@ -253,6 +296,7 @@ impl Default for PdfState {
             font_objects: BTreeMap::new(),
             font_attrs: BTreeMap::new(),
             included_chars: BTreeMap::new(),
+            no_unicode_fonts: BTreeSet::new(),
             match_subject: Arc::from([]),
             match_ranges: Vec::new(),
             random: crate::random::Random::default(),

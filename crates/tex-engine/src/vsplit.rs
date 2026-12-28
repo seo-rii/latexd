@@ -74,7 +74,16 @@ impl Engine {
                         prev_dp = self.depth(p);
                         Step::NotFound
                     }
-                    WHATSIT_NODE => Step::NotFound, // 1365
+                    WHATSIT_NODE => {
+                        // 1365
+                        if self.is_sized_whatsit(p) {
+                            active_height[1] = active_height[1]
+                                .wrapping_add(prev_dp)
+                                .wrapping_add(self.height(p));
+                            prev_dp = self.depth(p);
+                        }
+                        Step::NotFound
+                    }
                     GLUE_NODE => {
                         if self.precedes_break(prev_p) {
                             Step::Break(0)

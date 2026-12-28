@@ -42,8 +42,8 @@ impl Engine {
         self.dvi_out_cur_string();
     }
 
-    /// 1370
-    pub fn write_out(&mut self, p: i32) -> R {
+    /// Expands the tokens of a `\write`; the result is at `def_ref`.
+    pub(crate) fn expand_write_tokens(&mut self, tokens: Ptr) -> R {
         // 1371
         let q = self.get_avail();
         self.set_info(q, RIGHT_BRACE_TOKEN + i32::from(b'}'));
@@ -51,7 +51,7 @@ impl Engine {
         self.set_link(q, r);
         self.set_info(r, END_WRITE_TOKEN);
         self.ins_list(q)?;
-        self.begin_token_list(self.write_tokens(p), WRITE_TEXT)?;
+        self.begin_token_list(tokens, WRITE_TEXT)?;
         let q = self.get_avail();
         self.set_info(q, LEFT_BRACE_TOKEN + i32::from(b'{'));
         self.ins_list(q)?;
@@ -76,8 +76,12 @@ impl Engine {
             }
         }
         self.cur_list.mode = old_mode;
-        self.end_token_list()?;
+        self.end_token_list()
+    }
 
+    /// 1370
+    pub fn write_out(&mut self, p: i32) -> R {
+        self.expand_write_tokens(self.write_tokens(p))?;
         let old_setting = self.selector;
         let j = self.write_stream(p);
         if self.write_open[j as usize] {
@@ -99,6 +103,7 @@ impl Engine {
     pub fn out_what(&mut self, p: i32) -> R {
         match self.subtype(p) {
             OPEN_NODE | WRITE_NODE | CLOSE_NODE => self.write_work(p)?,
+            SPECIAL_NODE if self.pdf.shipping => self.special_in_page(p),
             SPECIAL_NODE => self.special_out(p),
             LANGUAGE_NODE => {}
             _ => return self.confusion("ext4"),
@@ -208,7 +213,11 @@ impl Engine {
             IMMEDIATE_CODE => {
                 // 1375
                 self.get_x_token()?;
-                if self.cur_cmd == EXTENSION && self.cur_chr <= CLOSE_NODE {
+                if self.cur_cmd == EXTENSION && Self::can_be_immediate(self.cur_chr) {
+                    let code = self.cur_chr;
+                    self.do_pdf_extension()?;
+                    self.finish_immediate_object(code)?;
+                } else if self.cur_cmd == EXTENSION && self.cur_chr <= CLOSE_NODE {
                     let p = self.cur_list.tail;
                     self.do_extension()?;
                     self.out_what(self.cur_list.tail)?;
@@ -234,7 +243,7 @@ impl Engine {
                     self.set_language_fields();
                 }
             }
-            _ => return self.confusion("ext1"),
+            _ => self.do_pdf_extension()?,
         }
         Ok(())
     }

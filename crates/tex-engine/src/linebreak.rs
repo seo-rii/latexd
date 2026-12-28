@@ -762,6 +762,9 @@ impl Engine {
             let cur_p = self.par.cur_p;
             match self.type_(cur_p) {
                 HLIST_NODE | VLIST_NODE | RULE_NODE => self.add_act_width(self.width(cur_p)),
+                WHATSIT_NODE if self.is_sized_whatsit(cur_p) => {
+                    self.add_act_width(self.width(cur_p));
+                }
                 WHATSIT_NODE => self.adv_past(cur_p), // 1362
                 GLUE_NODE => {
                     // 868

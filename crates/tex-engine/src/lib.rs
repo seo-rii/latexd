@@ -28,6 +28,8 @@ mod engine;
 mod nodes;
 mod params;
 pub mod pdf;
+mod pdfext;
+mod pdfship;
 pub mod pdfstate;
 pub mod snapshot;
 pub mod texmf;

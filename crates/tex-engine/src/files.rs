@@ -40,19 +40,7 @@ impl Engine {
     /// the host. Every request to the host is recorded in `reads`.
     pub fn open_in(&mut self, kind: FileKind) -> Option<InFile> {
         let name = self.name_of_file.clone();
-        let (path, data): (Arc<str>, Arc<[u8]>) = match self.own_file(&name) {
-            Some(data) => (name.into(), data),
-            None => {
-                let file = self.host.0.as_mut().and_then(|host| host.read(&name, kind));
-                self.reads.push(ReadRecord {
-                    name,
-                    kind,
-                    data: file.as_ref().map(|file| file.data.clone()),
-                });
-                let file = file?;
-                (file.path, file.data)
-            }
-        };
+        let HostFile { path, data } = self.host_file(&name, kind)?;
         let org_base = if kind == FileKind::Tex {
             self.origins.open(&path, data.len())
         } else {
@@ -64,6 +52,21 @@ impl Engine {
             pos: 0,
             org_base,
         })
+    }
+
+    /// Reads a whole file, like `open_in`.
+    pub(crate) fn host_file(&mut self, name: &str, kind: FileKind) -> Option<HostFile> {
+        if let Some(data) = self.own_file(name) {
+            let path = name.into();
+            return Some(HostFile { path, data });
+        }
+        let file = self.host.0.as_mut().and_then(|host| host.read(name, kind));
+        self.reads.push(ReadRecord {
+            name: name.to_owned(),
+            kind,
+            data: file.as_ref().map(|file| file.data.clone()),
+        });
+        file
     }
 
     /// The contents of a file of this job. For a file that is still open, these

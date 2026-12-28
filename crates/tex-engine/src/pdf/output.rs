@@ -349,7 +349,7 @@ impl Output<'_> {
         for (&page, &object) in &state.page_objects {
             if !self.writer.is_set(object as usize) && page as usize > pages.len() {
                 self.warnings.push(format!(
-                    "Page {page} has been referenced but does not exist"
+                    "(dest): Page {page} has been referenced but does not exist"
                 ));
                 self.writer.set(object as usize, "null");
             }
@@ -372,7 +372,7 @@ impl Output<'_> {
         let trailer = self.write_catalog(tree, &page_objects, &dests);
         for tfm in &self.set.missing {
             self.warnings
-                .push(format!("Font {tfm} has no font program"));
+                .push(format!("(font): Font {tfm} has no font program"));
         }
         self.warnings.sort();
         self.warnings.dedup();
@@ -696,11 +696,11 @@ impl Output<'_> {
                         if !dests.contains_key(id) {
                             self.warnings.push(match id {
                                 DestId::Name(name) => format!(
-                                    "name{{{}}} has been referenced but does not exist",
+                                    "(dest): name{{{}}} has been referenced but does not exist, replaced by a fixed one",
                                     text(name)
                                 ),
                                 DestId::Number(id) => {
-                                    format!("num{id} has been referenced but does not exist")
+                                    format!("(dest): num{id} has been referenced but does not exist, replaced by a fixed one")
                                 }
                             });
                         }
@@ -798,7 +798,8 @@ impl Output<'_> {
                     &mut self.copies,
                 );
                 if let Err(error) = done {
-                    self.warnings.push(format!("{}: {error}", image.info.path));
+                    self.warnings
+                        .push(format!("(image): {}: {error}", image.info.path));
                     self.writer.set_stream(
                         target,
                         "/Type /XObject /Subtype /Form /BBox [0 0 1 1]",

@@ -162,7 +162,16 @@ impl Engine {
                     self.page_so_far[DEPTH] = self.depth(p);
                     Step::Contribute
                 }
-                WHATSIT_NODE => Step::Contribute, // 1364
+                WHATSIT_NODE => {
+                    // 1364
+                    if self.is_sized_whatsit(p) {
+                        self.page_so_far[TOTAL] = self.page_so_far[TOTAL]
+                            .wrapping_add(self.page_so_far[DEPTH])
+                            .wrapping_add(self.height(p));
+                        self.page_so_far[DEPTH] = self.depth(p);
+                    }
+                    Step::Contribute
+                }
                 GLUE_NODE => {
                     if no_box_yet {
                         Step::Recycle

@@ -5,6 +5,7 @@
 //! sublists still to do instead of calling themselves.
 
 use crate::constants::*;
+use crate::pdfext::{PDF_NODE_SIZE, is_pdf_node};
 use crate::state::*;
 
 /// Largest depth that `show_box` displays. The book limits it by the free space
@@ -542,6 +543,7 @@ impl Engine {
                 self.print_int(self.what_rhm(p));
                 self.print_s(")");
             }
+            subtype if is_pdf_node(subtype) => self.print_pdf_whatsit(p),
             _ => self.print_s("whatsit?"),
         }
     }
@@ -621,6 +623,7 @@ impl Engine {
                     WRITE_NODE_SIZE
                 }
                 CLOSE_NODE | LANGUAGE_NODE => SMALL_NODE_SIZE,
+                subtype if is_pdf_node(subtype) => PDF_NODE_SIZE,
                 _ => return self.report_confusion("ext3"),
             },
             GLUE_NODE => {
@@ -738,6 +741,7 @@ impl Engine {
                     WRITE_NODE_SIZE
                 }
                 CLOSE_NODE | LANGUAGE_NODE => SMALL_NODE_SIZE,
+                subtype if is_pdf_node(subtype) => PDF_NODE_SIZE,
                 _ => {
                     self.report_confusion("ext2");
                     return NULL;
