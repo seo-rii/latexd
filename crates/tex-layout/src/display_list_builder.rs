@@ -2126,11 +2126,18 @@ fn layout_column_run(
                         (0.0, 0.0, " ")
                     };
                 // The first item can be the rest of one that has another block,
-                // such as an equation, inside of it.
+                // such as an equation, inside of it. An empty label alone can
+                // also be the `\item[]` that begins a list.
                 let continues_item = block
                     .items
                     .first()
-                    .is_some_and(|item| item.marker.is_empty());
+                    .is_some_and(|item| item.marker.is_empty())
+                    && blocks[..block_index].iter().any(|previous| {
+                        matches!(
+                            previous,
+                            IrBlock::List(previous) if previous.source == block.source
+                        )
+                    });
                 if list_gap_before_pt > 0.0 && !continues_item {
                     logical_items.push(LogicalItem::VerticalGap(list_gap_before_pt));
                 }
@@ -13756,6 +13763,54 @@ mod tests {
             assert!((x("gamma") - options.list_continuation_indent_pt).abs() < 0.05);
             assert!((x("delta") - options.abstract_indent_pt).abs() < 0.05);
         }
+    }
+
+    #[test]
+    fn a_list_that_begins_with_an_empty_label_keeps_its_gap() {
+        let first_item_y = |marker: &str| {
+            let paragraph_source = SourceProvenance::file("main.tex", 0, 5);
+            let source = SourceProvenance::file("main.tex", 6, 16);
+            let text = |text: &str, source: &SourceProvenance| {
+                vec![InlineNode::Text {
+                    text: text.to_string(),
+                    source: source.clone(),
+                }]
+            };
+            let document = DocumentIr::with_document_class_and_labels(
+                vec![
+                    IrBlock::Paragraph(ParagraphBlock {
+                        content: text("alpha", &paragraph_source),
+                        source: paragraph_source.clone(),
+                    }),
+                    IrBlock::List(ListBlock {
+                        kind: ListKind::Unordered,
+                        items: vec![ListItemIr {
+                            marker: marker.to_string(),
+                            content: text("beta", &source),
+                            source: source.clone(),
+                        }],
+                        source: source.clone(),
+                    }),
+                ],
+                Some(DocumentClassIr {
+                    name: "article".to_string(),
+                    options: vec!["10pt".to_string(), "letterpaper".to_string()],
+                    source,
+                }),
+                Vec::new(),
+            );
+            let options = PageDisplayListOptions::for_document_ir(&document);
+            build_page_display_lists(&document, options)[0]
+                .ops
+                .iter()
+                .find_map(|op| match op {
+                    DrawOp::TextRun(run) if run.text.ends_with("beta") => Some(run.origin.y),
+                    _ => None,
+                })
+                .expect("item text")
+        };
+
+        assert_eq!(first_item_y(""), first_item_y("-"));
     }
 
     #[test]
