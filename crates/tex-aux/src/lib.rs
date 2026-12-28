@@ -8,7 +8,8 @@ use camino::{Utf8Path, Utf8PathBuf};
 use serde::{Deserialize, Serialize};
 use tex_render_model::{
     AuxView, BibliographyRecordView, CitationLabel, CitationLabelForm, CitationStyleHint, DrawOp,
-    FloatCaptionView, LabelTargetView, PageDisplayList,
+    FloatCaptionView, LabelTargetView, PageDisplayList, ProvenanceSpan, RenderEvent,
+    RenderEventEnvelope,
 };
 use tex_world::{normalize_relative_path, read_tex_source_lossy};
 use unicode_normalization::UnicodeNormalization;
@@ -644,6 +645,65 @@ impl SemanticAux {
             && self.bibliography_dois == other.bibliography_dois
             && self.bibliography_eprints == other.bibliography_eprints
             && self.float_captions == other.float_captions
+    }
+
+    fn push_bibliography_entry(&mut self, entry: ParsedBibliographyEntry) {
+        if let Some(title) = entry.title.as_ref() {
+            self.bibliography_titles.push(BibliographyTitle {
+                key: entry.key.clone(),
+                title: title.clone(),
+                file: entry.file.clone(),
+            });
+        }
+        if let Some(author) = entry.author.as_ref() {
+            self.bibliography_authors.push(BibliographyAuthor {
+                key: entry.key.clone(),
+                author: author.clone(),
+                file: entry.file.clone(),
+            });
+        }
+        if let Some(year) = entry.year.as_ref() {
+            self.bibliography_years.push(BibliographyYear {
+                key: entry.key.clone(),
+                year: year.clone(),
+                file: entry.file.clone(),
+            });
+        }
+        for (field, value) in &entry.fields {
+            self.bibliography_fields.push(BibliographyField {
+                key: entry.key.clone(),
+                field: field.clone(),
+                value: value.clone(),
+                file: entry.file.clone(),
+            });
+        }
+        if let Some(url) = entry.url.as_ref() {
+            self.bibliography_urls.push(BibliographyUrl {
+                key: entry.key.clone(),
+                url: url.clone(),
+                file: entry.file.clone(),
+            });
+        }
+        if let Some(doi) = entry.doi.as_ref() {
+            self.bibliography_dois.push(BibliographyDoi {
+                key: entry.key.clone(),
+                doi: doi.clone(),
+                file: entry.file.clone(),
+            });
+        }
+        if let Some(eprint) = entry.eprint.as_ref() {
+            self.bibliography_eprints.push(BibliographyEprint {
+                key: entry.key.clone(),
+                eprint: eprint.clone(),
+                file: entry.file.clone(),
+            });
+        }
+        self.bibliography.push(BibliographyEntry {
+            key: entry.key,
+            text: entry.text,
+            label: entry.label,
+            file: entry.file,
+        });
     }
 
     pub fn label_number(&self, key: &str) -> Option<&str> {
@@ -1628,8 +1688,13 @@ fn materialize_project_for(
     })
 }
 
-/// Derives the aux state from the pages that the preview shows.
-pub fn derive_aux_from_display_pages(scan: &ProjectScan, pages: &[PageDisplayList]) -> SemanticAux {
+/// Derives the aux state from an executed run: its events, with offsets into the
+/// original sources, and the pages that the preview shows.
+pub fn derive_aux_from_run(
+    scan: &ProjectScan,
+    events: &[RenderEventEnvelope],
+    pages: &[PageDisplayList],
+) -> SemanticAux {
     let slices = pages
         .iter()
         .enumerate()
@@ -1646,7 +1711,8 @@ pub fn derive_aux_from_display_pages(scan: &ProjectScan, pages: &[PageDisplayLis
                 .collect(),
         })
         .collect::<Vec<_>>();
-    let mut aux = derive_semantic_aux(scan, &slices);
+    let entries = executed_bibliography_entries(scan, events);
+    let mut aux = derive_semantic_aux_with_entries(scan, &slices, entries);
     // Explicit emitted destinations override source-range heuristics, including
     // labels just before a page break whose following content ships later.
     for (index, page) in pages.iter().enumerate() {
@@ -1663,80 +1729,90 @@ pub fn derive_aux_from_display_pages(scan: &ProjectScan, pages: &[PageDisplayLis
     aux
 }
 
+/// The entries of `thebibliography` environments in the document itself, in
+/// the order in which the reference list prints and numbers them. The run has
+/// dropped every `\bibitem` in a false conditional or a comment. Bibliography
+/// files are read from the scan.
+fn executed_bibliography_entries(
+    scan: &ProjectScan,
+    events: &[RenderEventEnvelope],
+) -> Vec<ParsedBibliographyEntry> {
+    events
+        .iter()
+        .filter_map(|envelope| {
+            let RenderEvent::BibliographyItem(item) = &envelope.event else {
+                return None;
+            };
+            let ProvenanceSpan::File(span) = &envelope.meta.source.primary else {
+                return None;
+            };
+            if scan.bibliography_files.contains(&span.path) {
+                return None;
+            }
+            let source = scan
+                .files
+                .get(&span.path)
+                .and_then(|source| source.get(span.start_utf8 as usize..))
+                .and_then(bibliography_item_source)
+                .and_then(|source| parse_bibliography_entries(&span.path, source).pop())
+                .filter(|entry| entry.key == item.key);
+            // An item that a macro produced has no source of its own.
+            let mut entry = source.unwrap_or_else(|| ParsedBibliographyEntry {
+                key: item.key.clone(),
+                text: String::new(),
+                label: item.label_hint.clone(),
+                title: None,
+                author: None,
+                year: None,
+                fields: Vec::new(),
+                url: None,
+                doi: None,
+                eprint: None,
+                file: span.path.clone(),
+            });
+            entry.text.clone_from(&item.text);
+            Some(entry)
+        })
+        .collect()
+}
+
+/// The part of `source` that belongs to the `\bibitem` at its start.
+fn bibliography_item_source(source: &str) -> Option<&str> {
+    let body = source.strip_prefix(r"\bibitem")?;
+    let end = [r"\bibitem", r"\end{thebibliography}"]
+        .iter()
+        .filter_map(|terminator| body.find(terminator))
+        .min()
+        .unwrap_or(body.len());
+    Some(&source[..source.len() - body.len() + end])
+}
+
 pub fn derive_semantic_aux(scan: &ProjectScan, pages: &[PageSourceSlice]) -> SemanticAux {
+    derive_semantic_aux_with_entries(scan, pages, Vec::new())
+}
+
+fn derive_semantic_aux_with_entries(
+    scan: &ProjectScan,
+    pages: &[PageSourceSlice],
+    executed_entries: Vec<ParsedBibliographyEntry>,
+) -> SemanticAux {
     let mut toc = Vec::new();
     let mut labels = Vec::new();
     let mut citation_aliases = BTreeMap::new();
-    let mut bibliography = Vec::new();
-    let mut bibliography_titles = Vec::new();
-    let mut bibliography_authors = Vec::new();
-    let mut bibliography_years = Vec::new();
-    let mut bibliography_fields = Vec::new();
-    let mut bibliography_urls = Vec::new();
-    let mut bibliography_dois = Vec::new();
-    let mut bibliography_eprints = Vec::new();
     let mut float_captions = Vec::new();
+    let mut records = SemanticAux::default();
     for path in &scan.bibliography_files {
         let Some(source) = scan.files.get(path) else {
             continue;
         };
         for entry in parse_bibliography_entries(path, source) {
-            if let Some(title) = entry.title.as_ref() {
-                bibliography_titles.push(BibliographyTitle {
-                    key: entry.key.clone(),
-                    title: title.clone(),
-                    file: entry.file.clone(),
-                });
-            }
-            if let Some(author) = entry.author.as_ref() {
-                bibliography_authors.push(BibliographyAuthor {
-                    key: entry.key.clone(),
-                    author: author.clone(),
-                    file: entry.file.clone(),
-                });
-            }
-            if let Some(year) = entry.year.as_ref() {
-                bibliography_years.push(BibliographyYear {
-                    key: entry.key.clone(),
-                    year: year.clone(),
-                    file: entry.file.clone(),
-                });
-            }
-            for (field, value) in &entry.fields {
-                bibliography_fields.push(BibliographyField {
-                    key: entry.key.clone(),
-                    field: field.clone(),
-                    value: value.clone(),
-                    file: entry.file.clone(),
-                });
-            }
-            if let Some(url) = entry.url.as_ref() {
-                bibliography_urls.push(BibliographyUrl {
-                    key: entry.key.clone(),
-                    url: url.clone(),
-                    file: entry.file.clone(),
-                });
-            }
-            if let Some(doi) = entry.doi.as_ref() {
-                bibliography_dois.push(BibliographyDoi {
-                    key: entry.key.clone(),
-                    doi: doi.clone(),
-                    file: entry.file.clone(),
-                });
-            }
-            if let Some(eprint) = entry.eprint.as_ref() {
-                bibliography_eprints.push(BibliographyEprint {
-                    key: entry.key.clone(),
-                    eprint: eprint.clone(),
-                    file: entry.file.clone(),
-                });
-            }
-            bibliography.push(BibliographyEntry {
-                key: entry.key,
-                text: entry.text,
-                label: entry.label,
-                file: entry.file,
-            });
+            records.push_bibliography_entry(entry);
+        }
+    }
+    for entry in executed_entries {
+        let mut known = records.bibliography.iter();
+        if !known.any(|known| known.key == entry.key) {
+            records.push_bibliography_entry(entry);
         }
     }
     let mut section_counters = vec![0u32; 6];
@@ -2011,7 +2087,8 @@ pub fn derive_semantic_aux(scan: &ProjectScan, pages: &[PageSourceSlice]) -> Sem
         .iter()
         .any(|citation| citation.keys.iter().any(|key| key == "*"));
     let mut citation_keys = if include_all_bibliography {
-        bibliography
+        records
+            .bibliography
             .iter()
             .map(|entry| entry.key.clone())
             .collect::<Vec<_>>()
@@ -2068,15 +2145,8 @@ pub fn derive_semantic_aux(scan: &ProjectScan, pages: &[PageSourceSlice]) -> Sem
         bibliography_style: scan.bibliography_style.clone(),
         citation_mode: infer_project_citation_mode(&scan.files, scan.bibliography_style.as_deref()),
         citation_aliases: citation_aliases.into_values().collect(),
-        bibliography,
-        bibliography_titles,
-        bibliography_authors,
-        bibliography_years,
-        bibliography_fields,
-        bibliography_urls,
-        bibliography_dois,
-        bibliography_eprints,
         float_captions,
+        ..records
     }
 }
 

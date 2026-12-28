@@ -212,3 +212,74 @@ async fn preview_resolves_references_next_to_kept_blocks() {
         "{lines:#?}"
     );
 }
+
+#[tokio::test]
+async fn inline_bibliography_resolves_numeric_citations() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = Utf8PathBuf::from_path_buf(temp.path().to_owned()).unwrap();
+    let source = r"\documentclass{article}
+\newcommand{\entry}[2]{\bibitem{#1} #2}
+\begin{document}
+See \cite{first} and \cite{macro,lossy}, not \cite{hidden,comment}.
+\begin{thebibliography}{9}
+\iffalse
+\bibitem{hidden} Hidden \unknowncommand entry.
+\fi
+% \bibitem{comment} Commented entry.
+\bibitem{first} A. Author, \emph{First title}. \bibinfo{doi}{10.1/x}
+\entry{macro}{Macro entry.}
+\bibitem{lossy} \unknowncommand{B. Author}, Second title.
+\end{thebibliography}
+\end{document}";
+    let pages = compile_pages(&root, 1, source).await;
+    assert_eq!(
+        visible_lines(&pages),
+        [
+            "See [1] and [2, 3], not [?, ?].",
+            "[1] A. Author, First title. 10.1/x",
+            "[2] Macro entry.",
+            "[3] B. Author, Second title.",
+        ]
+    );
+    let aux: tex_aux::SemanticAux =
+        serde_json::from_slice(&std::fs::read(root.join(".latexd/build/rev-1/aux.json")).unwrap())
+            .unwrap();
+    assert_eq!(aux.bibliography.len(), 3);
+    assert_eq!(aux.bibliography[0].text, "A. Author, First title. 10.1/x");
+    assert_eq!(aux.bibliography_dois[0].doi, "10.1/x");
+
+    let edited = source.replace(
+        r"\bibitem{first}",
+        "\\bibitem{zeroth} New entry.\n\\bibitem{first}",
+    );
+    let pages = compile_pages(&root, 2, &edited).await;
+    assert_eq!(visible_lines(&pages)[0], "See [2] and [3, 4], not [?, ?].");
+}
+
+#[tokio::test]
+async fn inline_natbib_entries_of_an_input_file_resolve_author_year() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = Utf8PathBuf::from_path_buf(temp.path().to_owned()).unwrap();
+    std::fs::write(
+        root.join("refs.tex"),
+        r"\begin{thebibliography}{9}
+\bibitem[Bee(1999)]{bee} B. Bee. One title.
+\bibitem[{Cee et~al.(2001)Cee, Dee, and Eff}]{cee} C. Cee. Other title.
+\end{thebibliography}
+",
+    )
+    .unwrap();
+    let pages = compile_pages(
+        &root,
+        1,
+        r"\documentclass{article}
+\usepackage{natbib}
+\begin{document}
+\citet{bee} and \citep{cee}.
+\input{refs}
+\end{document}",
+    )
+    .await;
+    let lines = visible_lines(&pages);
+    assert_eq!(lines[0], "Bee (1999) and (Cee et al., 2001).", "{lines:?}");
+}

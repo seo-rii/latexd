@@ -11,7 +11,7 @@ use anyhow::Context;
 use camino::{Utf8Path, Utf8PathBuf};
 use hmr_protocol::{Diagnostic, DiagnosticLevel, PageAnchors, PagePatchOp, PagePreviewArtifact};
 use tex_aux::{
-    MaterializedProject, MaterializedRewriteSpan, SemanticAux, derive_aux_from_display_pages,
+    MaterializedProject, MaterializedRewriteSpan, SemanticAux, derive_aux_from_run,
     derive_semantic_aux_index, materialize_project_for_vm, parse_concrete_semantic_aux,
     scan_project, serialize_concrete_semantic_aux_backdated_with_previous,
     serialize_semantic_aux_backdated_with_previous,
@@ -1789,8 +1789,9 @@ impl CompilerDriver {
                             }],
                             message: format!("semantic aux presentation layout failed: {error}"),
                         })?;
-                    let derived_aux = derive_aux_from_display_pages(
+                    let derived_aux = derive_aux_from_run(
                         &materialized.scan,
+                        &candidate_layout.events.events,
                         &candidate_layout.page_display_lists,
                     );
                     if !derived_aux.equivalent_to(&next_aux) {
