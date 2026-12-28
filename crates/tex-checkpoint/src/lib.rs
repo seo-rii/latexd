@@ -21,9 +21,9 @@ use tex_vm::{
 mod segments;
 
 pub const CHECKPOINT_UNSAFE_STATE: &str = "CHECKPOINT_UNSAFE_STATE";
-// Preambles captured before \expandafter consumed conditional delimiters
-// can have missing definitions or definitions from an unselected branch.
-pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 19;
+// Older page checkpoints can hold body events in which a commented dollar
+// sign ended a formula and hid the text after it.
+pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 20;
 
 const CHECKPOINT_DISK_SCHEMA_VERSION: u32 = 2;
 const SEGMENTED_DISK_SCHEMA_VERSION: u32 = 3;

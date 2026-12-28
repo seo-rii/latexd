@@ -2661,7 +2661,9 @@ impl<'i> Vm<'i> {
                                 }
                                 let command =
                                     scan_latex_command(&source[..math_end], &mut command_index);
-                                if command == "label" {
+                                if command == "label"
+                                    && !is_commented_source_index(source, command_start)
+                                {
                                     let argument_index =
                                         skip_ascii_whitespace(source, command_index);
                                     if let Some((key, key_start, key_end, after_label)) =
@@ -4579,10 +4581,13 @@ impl<'i> Vm<'i> {
                             | "gather*" | "multline" | "multline*" | "eqnarray" | "eqnarray*"
                                 if in_document =>
                             {
-                                let end_marker = format!("\\end{{{environment}}}");
-                                if let Some(relative_end) = source[index..].find(&end_marker) {
+                                if let Some((body_end, raw_end)) = find_latex_environment_end(
+                                    source,
+                                    index,
+                                    source.len(),
+                                    environment,
+                                ) {
                                     let mut body_start = index;
-                                    let body_end = index + relative_end;
                                     if matches!(environment, "alignat" | "alignat*") {
                                         let argument_index =
                                             skip_ascii_whitespace(source, body_start);
@@ -4595,7 +4600,6 @@ impl<'i> Vm<'i> {
                                             }
                                         }
                                     }
-                                    let raw_end = body_end + end_marker.len();
                                     let mut body_index = body_start;
                                     while body_index < body_end {
                                         let Some(relative_command) =
@@ -4612,7 +4616,9 @@ impl<'i> Vm<'i> {
                                             &source[..body_end],
                                             &mut command_index,
                                         );
-                                        if command == "label" {
+                                        if command == "label"
+                                            && !is_commented_source_index(source, command_start)
+                                        {
                                             let argument_index =
                                                 skip_ascii_whitespace(source, command_index);
                                             if let Some((key, key_start, key_end, after_label)) =
@@ -8362,11 +8368,13 @@ impl<'i> Vm<'i> {
                                     scan_latex_command(&source[..content_end], &mut inner_index);
                                 match inner_command {
                                     "(" => {
-                                        if let Some(relative_end) =
-                                            source[inner_index..content_end].find("\\)")
-                                        {
+                                        if let Some(math_end) = find_command_math_end(
+                                            source,
+                                            inner_index,
+                                            content_end,
+                                            b')',
+                                        ) {
                                             let math_start = inner_index;
-                                            let math_end = inner_index + relative_end;
                                             self.emit_render_event(
                                                 RenderEvent::InlineMath(math_source_event(
                                                     &source[math_start..math_end],
@@ -8389,11 +8397,13 @@ impl<'i> Vm<'i> {
                                         }
                                     }
                                     "[" => {
-                                        if let Some(relative_end) =
-                                            source[inner_index..content_end].find("\\]")
-                                        {
+                                        if let Some(math_end) = find_command_math_end(
+                                            source,
+                                            inner_index,
+                                            content_end,
+                                            b']',
+                                        ) {
                                             let math_start = inner_index;
-                                            let math_end = inner_index + relative_end;
                                             self.emit_render_event(
                                                 RenderEvent::DisplayMath(math_source_event(
                                                     &source[math_start..math_end],
@@ -8971,26 +8981,12 @@ impl<'i> Vm<'i> {
                                                             };
                                                         let math_start =
                                                             argument_inner_index + delimiter_len;
-                                                        let mut search_index = math_start;
-                                                        let mut math_end = None;
-                                                        while search_index < text_end {
-                                                            if delimiter_len == 2 {
-                                                                if search_index + 1 < text_end
-                                                                    && bytes[search_index] == b'$'
-                                                                    && bytes[search_index + 1]
-                                                                        == b'$'
-                                                                {
-                                                                    math_end = Some(search_index);
-                                                                    break;
-                                                                }
-                                                            } else if bytes[search_index] == b'$'
-                                                                && bytes[search_index - 1] != b'\\'
-                                                            {
-                                                                math_end = Some(search_index);
-                                                                break;
-                                                            }
-                                                            search_index += 1;
-                                                        }
+                                                        let math_end = find_dollar_math_end(
+                                                            source,
+                                                            math_start,
+                                                            text_end,
+                                                            delimiter_len,
+                                                        );
                                                         if let Some(math_end) = math_end {
                                                             self.capture_text_events(
                                                                 source_path,
@@ -9067,14 +9063,16 @@ impl<'i> Vm<'i> {
                                                     );
                                                     match argument_command {
                                                         "(" => {
-                                                            if let Some(relative_end) = source
-                                                                [argument_inner_index..text_end]
-                                                                .find("\\)")
+                                                            if let Some(math_end) =
+                                                                find_command_math_end(
+                                                                    source,
+                                                                    argument_inner_index,
+                                                                    text_end,
+                                                                    b')',
+                                                                )
                                                             {
                                                                 let math_start =
                                                                     argument_inner_index;
-                                                                let math_end = argument_inner_index
-                                                                    + relative_end;
                                                                 self.emit_render_event(
                                                                     RenderEvent::InlineMath(
                                                                         math_source_event(
@@ -9107,14 +9105,16 @@ impl<'i> Vm<'i> {
                                                             }
                                                         }
                                                         "[" => {
-                                                            if let Some(relative_end) = source
-                                                                [argument_inner_index..text_end]
-                                                                .find("\\]")
+                                                            if let Some(math_end) =
+                                                                find_command_math_end(
+                                                                    source,
+                                                                    argument_inner_index,
+                                                                    text_end,
+                                                                    b']',
+                                                                )
                                                             {
                                                                 let math_start =
                                                                     argument_inner_index;
-                                                                let math_end = argument_inner_index
-                                                                    + relative_end;
                                                                 self.emit_render_event(
                                                                     RenderEvent::DisplayMath(
                                                                         math_source_event(
@@ -11392,9 +11392,9 @@ impl<'i> Vm<'i> {
                     }
                 }
                 "(" if in_document => {
-                    if let Some(relative_end) = source[index..].find("\\)") {
+                    if let Some(math_end) = find_command_math_end(source, index, source.len(), b')')
+                    {
                         let math_start = index;
-                        let math_end = index + relative_end;
                         self.emit_render_event(
                             RenderEvent::InlineMath(math_source_event(
                                 &source[math_start..math_end],
@@ -11417,9 +11417,9 @@ impl<'i> Vm<'i> {
                     }
                 }
                 "[" if in_document => {
-                    if let Some(relative_end) = source[index..].find("\\]") {
+                    if let Some(math_end) = find_command_math_end(source, index, source.len(), b']')
+                    {
                         let math_start = index;
-                        let math_end = index + relative_end;
                         let mut math_index = math_start;
                         while math_index < math_end {
                             let Some(relative_command) = source[math_index..math_end].find('\\')
@@ -11433,7 +11433,9 @@ impl<'i> Vm<'i> {
                             }
                             let command =
                                 scan_latex_command(&source[..math_end], &mut command_index);
-                            if command == "label" {
+                            if command == "label"
+                                && !is_commented_source_index(source, command_start)
+                            {
                                 let argument_index = skip_ascii_whitespace(source, command_index);
                                 if let Some((key, key_start, key_end, after_label)) =
                                     read_braced_source_argument(source, argument_index)
@@ -29085,6 +29087,27 @@ fn is_escaped_source_byte(source: &str, index: usize) -> bool {
     slash_count % 2 == 1
 }
 
+/// Finds the control symbol that closes command-delimited math, such as `\)`.
+fn find_command_math_end(
+    source: &str,
+    math_start: usize,
+    limit: usize,
+    close: u8,
+) -> Option<usize> {
+    let bytes = source.as_bytes();
+    let mut cursor = math_start;
+    while cursor + 1 < limit {
+        match bytes[cursor] {
+            b'\\' if bytes[cursor + 1] == close => return Some(cursor),
+            // The second byte can be a backslash that does not start a command.
+            b'\\' => cursor += 2,
+            b'%' => cursor = skip_latex_line_comment(source, cursor),
+            _ => cursor += 1,
+        }
+    }
+    None
+}
+
 fn find_dollar_math_end(
     source: &str,
     math_start: usize,
@@ -29110,6 +29133,9 @@ fn find_dollar_math_end(
                 } else {
                     cursor += 1;
                 }
+            }
+            b'%' => {
+                cursor = skip_latex_line_comment(source, cursor);
             }
             b'{' => {
                 brace_depth += 1;
@@ -30305,6 +30331,16 @@ fn parse_graphic_page_selection(options: Option<&str>) -> Option<GraphicPageSele
     (page.is_some() || pagebox.is_some()).then_some(GraphicPageSelection { page, pagebox })
 }
 
+fn ends_with_control_word(source: &str) -> bool {
+    let name_start = source
+        .trim_end_matches(|ch: char| ch.is_ascii_alphabetic() || ch == '@')
+        .len();
+    name_start < source.len()
+        && name_start > 0
+        && source.as_bytes()[name_start - 1] == b'\\'
+        && !is_escaped_source_byte(source, name_start - 1)
+}
+
 fn strip_latex_line_comments(source: &str) -> String {
     let mut stripped = String::with_capacity(source.len());
     let mut cursor = 0usize;
@@ -30312,6 +30348,13 @@ fn strip_latex_line_comments(source: &str) -> String {
     while cursor < bytes.len() {
         if bytes[cursor] == b'%' && !is_escaped_percent(source, cursor) {
             cursor = skip_latex_line_comment(source, cursor);
+            // The comment also ends a control word: `\alpha%` followed by `b`
+            // on the next line is not `\alphab`.
+            if bytes.get(cursor).is_some_and(u8::is_ascii_alphabetic)
+                && ends_with_control_word(&stripped)
+            {
+                stripped.push(' ');
+            }
             continue;
         }
         let ch = source[cursor..]
@@ -32254,7 +32297,13 @@ fn normalize_latex_text_with_inline_placeholders(source: &str) -> String {
 }
 
 fn normalize_latex_math_source(source: &str) -> String {
-    let source = source.trim();
+    let stripped_comments;
+    let source = if source.as_bytes().contains(&b'%') {
+        stripped_comments = strip_latex_line_comments(source);
+        stripped_comments.trim()
+    } else {
+        source.trim()
+    };
     let bytes = source.as_bytes();
     let mut text = String::new();
     let mut index = 0usize;

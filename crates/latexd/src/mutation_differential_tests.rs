@@ -68,6 +68,7 @@ struct FixtureState {
     included_comment_lines: usize,
     sentence: bool,
     math_digit: usize,
+    math_comment: bool,
     renamed_label: bool,
     inserted_page: bool,
     error: bool,
@@ -86,6 +87,8 @@ impl FixtureState {
         } else {
             ""
         };
+        // The dollar sign in the comment must not end the formula.
+        let math_comment = if self.math_comment { "%$z^3\n" } else { "" };
         let inserted_page = if self.inserted_page {
             // Exercise natural overflow in addition to the explicit page breaks.
             format!(
@@ -104,7 +107,7 @@ impl FixtureState {
             "\\documentclass{{article}}\n\\input{{defs.sty}}\n{comments}\\begin{{document}}\n\
              \\section{{Opening}}\\label{{opening}}\n\\input{{body.tex}}\n\
              \\newpage\n\\section{{Middle}}\\label{{middle}}\n\
-             Middle {}.{} Inline math $x^{}+y^2$.\n\
+             Middle {}.{} Inline math $x^{}{math_comment}+y^2$.\n\
              Tail page \\pageref{{{label}}}; section \\ref{{{label}}}.\n\
              {error}{inserted_page}\\newpage\n\\section{{Tail}}\\label{{{label}}}\n\
              Tail {}. Macro \\word.\n\\end{{document}}\n",
@@ -176,6 +179,7 @@ impl Generator {
             }
             6 => {
                 state.math_digit = (state.math_digit + advance) % 8;
+                state.math_comment = !state.math_comment;
                 "inline_math"
             }
             7 => {
