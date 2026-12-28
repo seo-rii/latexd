@@ -1,0 +1,255 @@
+(./nodes_hyphcodes.tex
+! Undefined control sequence.
+l.19 \language=3 \patterns{a1a \undefined
+                                         }
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Not a letter.
+l.27 \language=1 \hyphenation{x-x B-b 1
+                                       -1}
+Letters in \hyphenation words must have \lccode>0.
+Proceed; I'll ignore the character I just read.
+! Not a letter.
+l.27 \language=1 \hyphenation{x-x B-b 1-1
+                                         }
+Letters in \hyphenation words must have \lccode>0.
+Proceed; I'll ignore the character I just read.
+language 0:
+8.33334pt,8.33334pt,13.88892pt,8.33334pt,5.55557pt,10.83334pt,10.83334pt,17.916
+7pt,10.83334pt,7.08336pt,31.94456pt,30.00009pt,20.55562pt, language 1:
+8.33334pt,8.33334pt,13.88892pt,8.33334pt,5.55557pt,10.83334pt,10.83334pt,17.916
+7pt,10.83334pt,7.08336pt,8.61113pt,8.61113pt,13.88892pt,8.61113pt,5.55557pt,30.
+00009pt,20.55562pt, language 2:
+31.1112pt,44.16678pt,31.94456pt,30.00009pt,20.55562pt, language 3:
+8.33334pt,18.88893pt,10.55559pt,44.16678pt,31.94456pt,30.00009pt,8.33334pt,6.11
+111pt,8.33334pt,6.11111pt,5.00002pt, language 4:
+8.33334pt,8.33334pt,13.88892pt,8.33334pt,5.55557pt,10.83334pt,10.83334pt,17.916
+7pt,10.83334pt,7.08336pt,31.94456pt,30.00009pt,20.55562pt, language 5:
+8.33334pt,8.33334pt,13.88892pt,8.33334pt,5.55557pt,10.83334pt,10.83334pt,17.916
+7pt,10.83334pt,7.08336pt,8.61113pt,8.61113pt,13.88892pt,8.61113pt,5.55557pt,30.
+00009pt,20.55562pt, language 6:
+31.1112pt,44.16678pt,31.94456pt,30.00009pt,20.55562pt,
+! Too late for \patterns.
+l.35 \patterns
+              {x1x}
+All patterns must be given before typesetting begins.
+language 0:
+8.33334pt,8.33334pt,13.88892pt,8.33334pt,5.55557pt,10.83334pt,10.83334pt,17.916
+7pt,10.83334pt,7.08336pt,8.61113pt,8.61113pt,13.88892pt,8.61113pt,5.55557pt,30.
+00009pt,20.55562pt, language 1:
+8.33334pt,8.33334pt,13.88892pt,8.33334pt,5.55557pt,10.83334pt,10.83334pt,17.916
+7pt,10.83334pt,7.08336pt,8.61113pt,8.61113pt,13.88892pt,8.61113pt,5.55557pt,30.
+00009pt,20.55562pt, language 4:
+8.33334pt,8.33334pt,13.88892pt,8.33334pt,5.55557pt,10.83334pt,10.83334pt,17.916
+7pt,10.83334pt,7.08336pt,8.61113pt,8.61113pt,13.88892pt,8.61113pt,5.55557pt,30.
+00009pt,20.55562pt,
+! Not a letter.
+l.39 ...uage=1 \hyphenation{x-x-b-xx-b a-1a1a1 aa.
+                                                  a}
+Letters in \hyphenation words must have \lccode>0.
+Proceed; I'll ignore the character I just read.
+! Not a letter.
+l.40 \language=2 \hyphenation{x
+                               -x-b-xx-b a-1a1a1 aa.a A-A}
+Letters in \hyphenation words must have \lccode>0.
+Proceed; I'll ignore the character I just read.
+! Not a letter.
+l.40 \language=2 \hyphenation{x-x
+                                 -b-xx-b a-1a1a1 aa.a A-A}
+Letters in \hyphenation words must have \lccode>0.
+Proceed; I'll ignore the character I just read.
+! Not a letter.
+l.40 \language=2 \hyphenation{x-x-b-x
+                                     x-b a-1a1a1 aa.a A-A}
+Letters in \hyphenation words must have \lccode>0.
+Proceed; I'll ignore the character I just read.
+! Not a letter.
+l.40 \language=2 \hyphenation{x-x-b-xx
+                                      -b a-1a1a1 aa.a A-A}
+Letters in \hyphenation words must have \lccode>0.
+Proceed; I'll ignore the character I just read.
+! Not a letter.
+l.40 \language=2 \hyphenation{x-x-b-xx-b a-1
+                                            a1a1 aa.a A-A}
+Letters in \hyphenation words must have \lccode>0.
+Proceed; I'll ignore the character I just read.
+! Not a letter.
+l.40 \language=2 \hyphenation{x-x-b-xx-b a-1a1
+                                              a1 aa.a A-A}
+Letters in \hyphenation words must have \lccode>0.
+Proceed; I'll ignore the character I just read.
+! Not a letter.
+l.40 \language=2 \hyphenation{x-x-b-xx-b a-1a1a1
+                                                 aa.a A-A}
+Letters in \hyphenation words must have \lccode>0.
+Proceed; I'll ignore the character I just read.
+! Not a letter.
+l.40 ...e=2 \hyphenation{x-x-b-xx-b a-1a1a1 aa.a A
+                                                  -A}
+Letters in \hyphenation words must have \lccode>0.
+Proceed; I'll ignore the character I just read.
+! Not a letter.
+l.40 ...2 \hyphenation{x-x-b-xx-b a-1a1a1 aa.a A-A
+                                                  }
+Letters in \hyphenation words must have \lccode>0.
+Proceed; I'll ignore the character I just read.
+! Not a letter.
+l.41 \language=6 \hyphenation{x
+                               -x-b-xx-b a-1a1a1 aa.a A-A}
+Letters in \hyphenation words must have \lccode>0.
+Proceed; I'll ignore the character I just read.
+! Not a letter.
+l.41 \language=6 \hyphenation{x-x
+                                 -b-xx-b a-1a1a1 aa.a A-A}
+Letters in \hyphenation words must have \lccode>0.
+Proceed; I'll ignore the character I just read.
+! Not a letter.
+l.41 \language=6 \hyphenation{x-x-b-x
+                                     x-b a-1a1a1 aa.a A-A}
+Letters in \hyphenation words must have \lccode>0.
+Proceed; I'll ignore the character I just read.
+! Not a letter.
+l.41 \language=6 \hyphenation{x-x-b-xx
+                                      -b a-1a1a1 aa.a A-A}
+Letters in \hyphenation words must have \lccode>0.
+Proceed; I'll ignore the character I just read.
+! Not a letter.
+l.41 \language=6 \hyphenation{x-x-b-xx-b a-1
+                                            a1a1 aa.a A-A}
+Letters in \hyphenation words must have \lccode>0.
+Proceed; I'll ignore the character I just read.
+! Not a letter.
+l.41 \language=6 \hyphenation{x-x-b-xx-b a-1a1
+                                              a1 aa.a A-A}
+Letters in \hyphenation words must have \lccode>0.
+Proceed; I'll ignore the character I just read.
+! Not a letter.
+l.41 \language=6 \hyphenation{x-x-b-xx-b a-1a1a1
+                                                 aa.a A-A}
+Letters in \hyphenation words must have \lccode>0.
+Proceed; I'll ignore the character I just read.
+! Not a letter.
+l.41 ...uage=6 \hyphenation{x-x-b-xx-b a-1a1a1 aa.
+                                                  a A-A}
+Letters in \hyphenation words must have \lccode>0.
+Proceed; I'll ignore the character I just read.
+language 1:
+8.33334pt,8.33334pt,8.8889pt,13.33336pt,5.55557pt,10.83334pt,10.83334pt,10.4166
+9pt,18.33336pt,7.08336pt,8.61113pt,8.61113pt,8.8889pt,13.88893pt,5.55557pt,8.33
+334pt,25.00008pt,20.55562pt, language 2:
+31.1112pt,44.16678pt,31.94456pt,30.00009pt,20.55562pt, language 6:
+31.1112pt,44.16678pt,31.94456pt,30.00009pt,20.55562pt,
+> \savinghyphcodes=\savinghyphcodes.
+l.43 \show\savinghyphcodes
+> \box1=
+\vbox(87.36098+0.0)x1.0
+.\hbox(6.94444+0.0)x1.0
+..\glue 0.0
+..\tenrm x
+..\tenrm x
+..\tenrm b
+..\kern-0.27779
+..\tenrm x
+..\tenrm x
+..\tenrm b
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+0.0)x1.0
+..\setlanguage1 (hyphenmin 1,1)
+..\tenrm x
+..\discretionary
+..\tenrm -
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+0.0)x1.0
+..\tenrm x
+..\discretionary
+..\tenrm -
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+0.0)x1.0
+..\discretionary
+..\tenrm b
+..\tenrm -
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+0.0)x1.0
+..\tenrm x
+..\tenrm x
+..\discretionary
+..\tenrm -
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+0.0)x1.0
+..\tenrm b
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+0.0)x1.0
+..\setlanguage4 (hyphenmin 1,1)
+..\setlanguage1 (hyphenmin 1,1)
+..\tenrm x
+..\discretionary
+..\tenrm -
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+0.0)x1.0
+..\tenrm x
+..\discretionary
+..\tenrm -
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+0.0)x1.0
+..\discretionary
+..\tenrm b
+..\tenrm -
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+0.0)x1.0
+..\tenrm x
+..\tenrm x
+..\discretionary
+..\tenrm -
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+0.0)x1.0
+..\tenrm b
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+0.0)x1.0
+..\tenrm x
+..\discretionary
+..\tenrm -
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+0.0)x1.0
+..\tenrm x
+..\discretionary
+..\tenrm -
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+0.0)x1.0
+..\discretionary
+..\tenrm b
+..\tenrm -
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+0.0)x1.0
+..\tenrm x
+..\tenrm x
+..\discretionary
+..\tenrm -
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+0.0)x1.0
+..\tenrm b
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+! OK.
+l.46 \showbox1
+ )
+No pages of output.
+MD5 of the DVI file: none

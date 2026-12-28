@@ -6,6 +6,7 @@
 use crate::constants::*;
 use crate::extcodes::*;
 use crate::state::*;
+use std::sync::Arc;
 
 const TOP_MARK: usize = TOP_MARK_CODE as usize;
 const FIRST_MARK: usize = FIRST_MARK_CODE as usize;
@@ -416,6 +417,33 @@ impl Engine {
         self.set_stretch(new, 0);
         self.delete_glue_ref(old);
         self.set_glue_ptr(node, new);
+    }
+}
+
+// --- \savinghyphcodes -----------------------------------------------------------
+
+impl Engine {
+    /// The end of `\patterns`: with a positive `\savinghyphcodes`, words of this
+    /// language are hyphenated with the present `\lccode` values from now on.
+    pub(crate) fn save_hyph_codes(&mut self) {
+        if self.saving_hyph_codes() > 0 {
+            let codes = (0..256).map(|c| self.lc_code(c)).collect();
+            Arc::make_mut(&mut self.hyph)
+                .hyph_codes
+                .insert(self.cur_lang, codes);
+        }
+    }
+
+    /// The lowercase code of the character `c` for hyphenation in the current
+    /// language. Saved codes are valid when the patterns have been compressed.
+    #[inline]
+    pub(crate) fn hyph_code(&self, c: i32) -> i32 {
+        if !self.hyph.trie_not_ready
+            && let Some(codes) = self.hyph.hyph_codes.get(&self.cur_lang)
+        {
+            return codes[c as usize];
+        }
+        self.lc_code(c)
     }
 }
 

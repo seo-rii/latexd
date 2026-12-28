@@ -1,0 +1,47 @@
+% \savinghyphcodes: hyphenation with the lowercase codes of \patterns.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6
+\font\tenrm=cmr10 \tenrm
+\tracingonline=0 \showboxbreadth=10000 \showboxdepth=100 \hbadness=10000 \hfuzz=100pt
+\lefthyphenmin=1 \righthyphenmin=1 \uchyph=1 \hyphenchar\tenrm=`\-
+\def\words#1{\setbox1=\vbox{\language=#1 \hsize=1pt \pretolerance=-1 \tolerance=10000
+  \hyphenpenalty=0 \noindent \hskip0pt aabaab \hskip0pt AABAAB \hskip0pt xxbxxb \hskip0pt a1a1a1 
+  \hskip0pt a.a.a}%
+  \message{language #1:}\def\n{}%
+  \setbox1=\vbox{\unvbox1 \loopa}\message{\n}}
+% Lists the lines of box 1 from the last to the first.
+\def\loopa{\unskip\unpenalty\unskip\unpenalty\setbox2=\lastbox
+  \ifvoid2 \else \setbox3=\hbox{\unhbox2 \unskip}\xdef\n{\the\wd3 ,\n}\loopa\fi}
+\catcode`\@=11
+\language=0 \patterns{a1a a1b}
+\savinghyphcodes=1
+\language=1 \lccode`1=`1 \lccode`x=`a \patterns{a1a a1b}
+\language=2 \lccode`1=0 \lccode`x=0 \lccode`\A=0 \lccode`\.=`a \patterns{}
+\language=3 \patterns{a1a \undefined}
+\savinghyphcodes=0
+\language=4 \lccode`\.=0 \lccode`\A=`\a \lccode`x=`x \patterns{a1a a1b}
+\savinghyphcodes=-1
+\language=5 \patterns{a1a}
+\savinghyphcodes=3
+\language=5 \lccode`x=`a \patterns{a1b}
+\lccode`x=`x \lccode`1=0 \lccode`a=`b
+\language=1 \hyphenation{x-x B-b 1-1}
+\lccode`a=`a
+\savinghyphcodes=1
+\language=6 {\lccode`x=0 \patterns{}}
+\setbox0=\hbox{\the\savinghyphcodes}
+\words0
+\words1
+\words2 \words3 \words4 \words5 \words6
+\patterns{x1x}
+\lccode`x=`a
+\words0 \words1 \words4
+\lccode`x=`x
+\language=1 \hyphenation{x-x-b-xx-b a-1a1a1 aa.a}
+\language=2 \hyphenation{x-x-b-xx-b a-1a1a1 aa.a A-A}
+\language=6 \hyphenation{x-x-b-xx-b a-1a1a1 aa.a A-A}
+\words1 \words2 \words6
+\show\savinghyphcodes
+\setbox1=\vbox{\hsize=1pt \pretolerance=-1 \tolerance=10000 \hyphenpenalty=0 
+  \noindent \hskip0pt xxbxxb \language=1 xxbxxb \setlanguage4 xxbxxb \hskip0pt xxbxxb \par}
+\showbox1
+\end

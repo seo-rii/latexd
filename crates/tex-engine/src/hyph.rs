@@ -126,7 +126,7 @@ impl Engine {
             if first != NULL {
                 let c = self.character(first);
                 self.hyphen.hf = self.font(first);
-                let lower = self.lc_code(c);
+                let lower = self.hyph_code(c);
                 if lower != 0 {
                     if lower == c || self.uc_hyph() > 0 {
                         break;
@@ -155,7 +155,7 @@ impl Engine {
                 }
                 let c = self.character(s);
                 self.hyphen.hyf_bchar = c;
-                if self.lc_code(c) == 0 || self.hyphen.hn == 63 {
+                if self.hyph_code(c) == 0 || self.hyphen.hn == 63 {
                     break;
                 }
                 self.hyphen.hb = s;
@@ -173,7 +173,7 @@ impl Engine {
                     self.hyphen.hyf_bchar = self.character(q);
                 }
                 while q > NULL {
-                    if self.lc_code(self.character(q)) == 0 || j == 63 {
+                    if self.hyph_code(self.character(q)) == 0 || j == 63 {
                         break 'letters;
                     }
                     j += 1;
@@ -225,7 +225,7 @@ impl Engine {
         let k = k as usize;
         self.hyphen.hu[k] = c;
         self.hyphen.hu_org[k] = self.origin(p);
-        self.hyphen.hc[k] = self.lc_code(c);
+        self.hyphen.hc[k] = self.hyph_code(c);
     }
 }
 
@@ -829,7 +829,7 @@ impl Engine {
                             self.set_info(q, n);
                             p = q;
                         }
-                    } else if self.lc_code(self.cur_chr) == 0 {
+                    } else if self.hyph_code(self.cur_chr) == 0 {
                         self.print_err("Not a letter");
                         self.help(&[
                             "Letters in \\hyphenation words must have \\lccode>0.",
@@ -838,7 +838,7 @@ impl Engine {
                         self.error()?;
                     } else if n < 63 {
                         n += 1;
-                        self.hyphen.hc[n as usize] = self.lc_code(self.cur_chr);
+                        self.hyphen.hc[n as usize] = self.hyph_code(self.cur_chr);
                     }
                 }
                 SPACER | RIGHT_BRACE => {
@@ -1289,6 +1289,7 @@ impl Engine {
                         self.insert_pattern(k)?;
                     }
                     if self.cur_cmd == RIGHT_BRACE {
+                        self.save_hyph_codes();
                         return Ok(());
                     }
                     k = 0;
