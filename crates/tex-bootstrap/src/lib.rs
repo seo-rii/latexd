@@ -39,11 +39,6 @@ pub const MINI_KERNEL_SOURCE: &str = r##"
 \def\and{and}
 \newcommand{\IEEEmembership}[1]{#1}
 \newcommand{\keywords}[1]{#1}
-\def\chapter#1{#1}
-\def\subsection#1{#1}
-\def\subsubsection#1{#1}
-\def\paragraph#1{#1}
-\def\subparagraph#1{#1}
 \def\phantomsection{}
 \def\addcontentsline#1#2#3{}
 \def\addtocontents#1#2{}
@@ -300,10 +295,6 @@ pub const MINI_KERNEL_SOURCE: &str = r##"
 \def\|{|}
 \let\{\latexdleftbrace
 \let\}\latexdrightbrace
-\def\[{$}
-\def\]{$}
-\def\({}
-\def\){}
 \let\&\latexdampersand
 \def\_{_}
 \def\bar#1{#1}
@@ -325,9 +316,6 @@ pub const MINI_KERNEL_SOURCE: &str = r##"
 \makeatletter
 \def\%{\@percentchar}
 \def\#{\@hashchar}
-\newcommand{\includegraphics}[2][]{[image]}
-\newcommand{\caption}[2][]{#2}
-\def\item{}
 \let\bibitem\latexdbibitem
 \def\bibliographystyle#1{}
 \let\bibliography\latexdbibliography
@@ -382,7 +370,6 @@ pub const MINI_KERNEL_SOURCE: &str = r##"
 \def\fnum@table{Table}
 \def\@setsize#1#2#3#4{}
 \def\@setfontsize#1#2#3{}
-\def\@startsection#1#2#3#4#5#6#7{#7}
 \def\@dottedtocline#1#2#3#4#5{#4 #5}
 \makeatother
 \newcommand{\LaTeX}{LaTeX}

@@ -320,6 +320,9 @@ impl Vm<'_> {
                         && source_locations_overlap(&event.meta.source, &existing.meta.source)
                 })
         });
+        for heading in &executed {
+            remove_scanned_heading_argument(&mut reconciled, heading);
+        }
         insert_unmatched_heading_events(&mut reconciled, executed);
         renumber_heading_events(&mut reconciled);
         self.render_events.replace_events(reconciled);
@@ -339,6 +342,58 @@ fn heading_levels_match(left: &RenderEventEnvelope, right: &RenderEventEnvelope)
         (&left.event, &right.event),
         (RenderEvent::Heading(left), RenderEvent::Heading(right)) if left.level == right.level
     )
+}
+
+/// The scanner does not know a heading macro that was defined in an earlier run
+/// (the preamble checkpoint), so it reports the macro's argument as plain text.
+/// The executed heading already shows that text.
+fn remove_scanned_heading_argument(
+    events: &mut Vec<RenderEventEnvelope>,
+    heading: &RenderEventEnvelope,
+) {
+    let RenderEvent::Heading(HeadingEvent { text: title, .. }) = &heading.event else {
+        return;
+    };
+    let ProvenanceSpan::File(call) = &heading.meta.source.primary else {
+        return;
+    };
+    if heading.meta.source.expansion_stack.is_empty() || title.is_empty() {
+        return;
+    }
+    let scanned_text = |event: &RenderEventEnvelope| {
+        let ProvenanceSpan::File(span) = &event.meta.source.primary else {
+            return None;
+        };
+        if event.meta.producer != EventProducer::ScannerRecovery
+            || !event.meta.source.expansion_stack.is_empty()
+            || span.path != call.path
+            || span.start_utf8 < call.start_utf8
+            || span.end_utf8 > call.end_utf8
+        {
+            return None;
+        }
+        match &event.event {
+            RenderEvent::Text(text) => Some(text.text.clone()),
+            RenderEvent::Space(_) => Some(" ".to_string()),
+            _ => None,
+        }
+    };
+    for start in 0..events.len() {
+        let mut argument = String::new();
+        for end in start..events.len() {
+            let Some(text) = scanned_text(&events[end]) else {
+                break;
+            };
+            argument.push_str(&text);
+            if argument.trim() == title.trim() {
+                events.drain(start..=end);
+                return;
+            }
+            if argument.len() > title.len() + 1 {
+                break;
+            }
+        }
+    }
 }
 
 fn insert_unmatched_heading_events(
