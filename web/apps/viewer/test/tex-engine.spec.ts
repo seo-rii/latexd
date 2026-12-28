@@ -13,11 +13,6 @@ const viewerRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".
 const engineFiles = path.join(viewerRoot, "static/tex-engine");
 const texFiles = path.join(viewerRoot, "test-results-engine/texmf");
 
-test.skip(!existsSync(path.join(engineFiles, "index.json")),
-  "The TeX engine was not built (pnpm -C web build:tex-engine)");
-test.skip(!existsSync(path.join(texFiles, "index.json")),
-  "There are no TeX files: pnpm -C web test:e2e:engine builds them where TeX Live is installed");
-
 const paragraph = (name: string) =>
   `Paragraph ${name} has a few words, and ${"some more words follow ".repeat(12)}until its end.`;
 
@@ -59,16 +54,6 @@ const status = (page: Page) => page.locator(".editor-status");
 const revision = async (page: Page) =>
   Number(await preview(page).getAttribute("data-build-revision") ?? 0);
 
-test.beforeEach(async ({ context, page }) => {
-  for (const [name, directory] of [["tex-engine", engineFiles], ["texmf", texFiles]]) {
-    await context.route(`**/latexd/${name}/**`, (route) => {
-      const file = new URL(route.request().url()).pathname.split(`/latexd/${name}/`)[1];
-      return route.fulfill({ path: path.join(directory, path.normalize(`/${file}`)) });
-    });
-  }
-  await page.setViewportSize({ width: 1440, height: 1000 });
-});
-
 async function openEngine(page: Page) {
   await page.goto("./?compiler=engine", { waitUntil: "domcontentloaded" });
   await expect(pages(page)).toHaveCount(1, { timeout: 60_000 });
@@ -81,89 +66,114 @@ async function replaceText(page: Page, text: string) {
   await expect(status(page)).toContainText("saved");
 }
 
-test("an edit replaces only the page that it changes", async ({ page }) => {
-  await openEngine(page);
-  await replaceText(page, article);
-  await expect(pages(page)).toHaveCount(3);
-  // Pages are drawn when they come near.
-  await pages(page).nth(2).scrollIntoViewIfNeeded();
-  await expect(page.locator('[data-page-rendered="true"]')).toHaveCount(3);
-  await expect(preview(page)).toContainText("0 diagnostics");
-  await expect(pages(page).nth(0)).toContainText("1 Formulas");
-  await expect(pages(page).nth(1)).toContainText("Table 1: Numbers");
-  await expect(pages(page).nth(1)).toContainText("Seven 7");
-  await expect(pages(page).nth(2)).toContainText("See Section 1 and (1).");
+test("without the TeX files the viewer says how to make them", async ({ context, page }) => {
+  await context.route(/\/latexd\/(tex-engine|texmf)\//, (route) => route.fulfill({ status: 404 }));
+  await page.goto("./?compiler=engine", { waitUntil: "domcontentloaded" });
+  await expect(status(page)).toContainText("Run `pnpm -C web build:tex-");
+  await page.getByRole("combobox", { name: /^Compiler/ }).selectOption("wasi");
+  await expect(page.getByLabel("WebAssembly document preview")).toHaveAttribute("data-build-revision", /./);
+});
 
-  // Marks on the elements, and what is on the canvases.
-  const drawn = () => pages(page).evaluateAll((elements) => elements.map((element, index) => {
-    (element as HTMLElement & { mark?: number }).mark ??= index;
-    const canvas = element.querySelector("canvas")!;
-    const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext("2d")!;
-    copy.drawImage(canvas, 0, 0);
-    const pixels = copy.getImageData(0, 0, canvas.width, canvas.height).data;
-    let ink = 0;
-    for (let at = 0; at < pixels.length; at += 4) if (pixels[at] < 128) ink += at % 65_521;
-    return {
-      id: (element as HTMLElement).dataset.pageId,
-      mark: (element as HTMLElement & { mark?: number }).mark,
-      ink
-    };
-  }));
-  const before = await drawn();
-  expect(before.every(({ ink }) => ink > 0)).toBe(true);
+test.describe("with real TeX files", () => {
+  test.skip(!existsSync(path.join(engineFiles, "index.json")),
+    "The TeX engine was not built (pnpm -C web build:tex-engine)");
+  test.skip(!existsSync(path.join(texFiles, "index.json")),
+    "There are no TeX files: pnpm -C web test:e2e:engine builds them where TeX Live is installed");
 
-  await replaceText(page, article.replace("Paragraph two has", "Paragraph two now has"));
-  await expect(status(page)).toContainText("3 page(s), 1 new");
-  await expect(pages(page).nth(1)).toContainText("Paragraph two now has a few words");
-  const after = await drawn();
-  expect(after.map(({ mark }) => mark)).toEqual([0, 1, 2]);
-  expect([after[0], after[2]]).toEqual([before[0], before[2]]);
-  expect(after[1].id).not.toBe(before[1].id);
-  expect(after[1].ink).not.toBe(before[1].ink);
-
-  // A click on the text of a page selects its source.
-  await pages(page).nth(1).scrollIntoViewIfNeeded();
-  const box = (await pages(page).nth(1).boundingBox())!;
-  const first = { x: box.width * 0.3, y: box.height * 0.187 };
-  await pages(page).nth(1).locator("canvas").click({ position: first });
-  await expect(status(page)).toContainText(/Selected main\.tex:\d+:\d+ from preview/);
-  const line = await editor(page).evaluate((node) => {
-    const { value, selectionStart } = node as HTMLTextAreaElement;
-    return value.slice(value.lastIndexOf("\n", selectionStart - 1) + 1).split("\n")[0];
+  test.beforeEach(async ({ context, page }) => {
+    for (const [name, directory] of [["tex-engine", engineFiles], ["texmf", texFiles]]) {
+      await context.route(`**/latexd/${name}/**`, (route) => {
+        const file = new URL(route.request().url()).pathname.split(`/latexd/${name}/`)[1];
+        return route.fulfill({ path: path.join(directory, path.normalize(`/${file}`)) });
+      });
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
   });
-  expect(line).toContain("Paragraph two now has");
 
-  const downloading = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download PDF" }).click();
-  const pdf = await readFile(await (await downloading).path());
-  expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
-});
+  test("an edit replaces only the page that it changes", async ({ page }) => {
+    await openEngine(page);
+    await replaceText(page, article);
+    await expect(pages(page)).toHaveCount(3);
+    // Pages are drawn when they come near.
+    await pages(page).nth(2).scrollIntoViewIfNeeded();
+    await expect(page.locator('[data-page-rendered="true"]')).toHaveCount(3);
+    await expect(preview(page)).toContainText("0 diagnostics");
+    await expect(pages(page).nth(0)).toContainText("1 Formulas");
+    await expect(pages(page).nth(1)).toContainText("Table 1: Numbers");
+    await expect(pages(page).nth(1)).toContainText("Seven 7");
+    await expect(pages(page).nth(2)).toContainText("See Section 1 and (1).");
 
-test("deep nesting and endless macros do not stop the viewer", async ({ page }) => {
-  await openEngine(page);
-  const body = (text: string) => `\\documentclass{article}\\begin{document}${text}\\end{document}`;
-  await editor(page).fill(body(`${"\\hbox{".repeat(9000)}x${"}".repeat(9000)}`));
-  await expect(status(page)).toContainText("nested too deeply", { timeout: 60_000 });
-  await expect(pages(page)).toHaveCount(1);
-  await replaceText(page, body("After the deep one"));
-  await expect(pages(page).first()).toContainText("After the deep one");
+    // Marks on the elements, and what is on the canvases.
+    const drawn = () => pages(page).evaluateAll((elements) => elements.map((element, index) => {
+      (element as HTMLElement & { mark?: number }).mark ??= index;
+      const canvas = element.querySelector("canvas")!;
+      const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext("2d")!;
+      copy.drawImage(canvas, 0, 0);
+      const pixels = copy.getImageData(0, 0, canvas.width, canvas.height).data;
+      let ink = 0;
+      for (let at = 0; at < pixels.length; at += 4) if (pixels[at] < 128) ink += at % 65_521;
+      return {
+        id: (element as HTMLElement).dataset.pageId,
+        mark: (element as HTMLElement & { mark?: number }).mark,
+        ink
+      };
+    }));
+    const before = await drawn();
+    expect(before.every(({ ink }) => ink > 0)).toBe(true);
 
-  await editor(page).fill(body("\\def\\x{\\x}\\x"));
-  await expect(status(page)).toContainText("Compiling");
-  // The page stays usable, and newer text gets a worker that works.
-  await replaceText(page, body("After the endless one"));
-  await expect(pages(page).first()).toContainText("After the endless one");
-});
+    await replaceText(page, article.replace("Paragraph two has", "Paragraph two now has"));
+    await expect(status(page)).toContainText("3 page(s), 1 new");
+    await expect(pages(page).nth(1)).toContainText("Paragraph two now has a few words");
+    const after = await drawn();
+    expect(after.map(({ mark }) => mark)).toEqual([0, 1, 2]);
+    expect([after[0], after[2]]).toEqual([before[0], before[2]]);
+    expect(after[1].id).not.toBe(before[1].id);
+    expect(after[1].ink).not.toBe(before[1].ink);
 
-test("the choice of the compiler is remembered", async ({ page }) => {
-  await page.goto("./", { waitUntil: "domcontentloaded" });
-  await expect(page.getByLabel("WebAssembly document preview")).toHaveAttribute("data-build-revision", /./);
-  await page.getByRole("combobox", { name: /^Compiler/ }).selectOption("engine");
-  await expect(pages(page)).toHaveCount(1, { timeout: 60_000 });
-  await expect(preview(page)).toBeVisible();
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(preview(page)).toHaveAttribute("data-build-revision", "1", { timeout: 60_000 });
-  await page.goto("./?compiler=wasi", { waitUntil: "domcontentloaded" });
-  await expect(page.getByLabel("WebAssembly document preview")).toHaveAttribute("data-build-revision", /./);
-  await expect(preview(page)).toHaveCount(0);
+    // A click on the text of a page selects its source.
+    await pages(page).nth(1).scrollIntoViewIfNeeded();
+    const box = (await pages(page).nth(1).boundingBox())!;
+    const first = { x: box.width * 0.3, y: box.height * 0.187 };
+    await pages(page).nth(1).locator("canvas").click({ position: first });
+    await expect(status(page)).toContainText(/Selected main\.tex:\d+:\d+ from preview/);
+    const line = await editor(page).evaluate((node) => {
+      const { value, selectionStart } = node as HTMLTextAreaElement;
+      return value.slice(value.lastIndexOf("\n", selectionStart - 1) + 1).split("\n")[0];
+    });
+    expect(line).toContain("Paragraph two now has");
+
+    const downloading = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download PDF" }).click();
+    const pdf = await readFile(await (await downloading).path());
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+  });
+
+  test("deep nesting and endless macros do not stop the viewer", async ({ page }) => {
+    await openEngine(page);
+    const body = (text: string) => `\\documentclass{article}\\begin{document}${text}\\end{document}`;
+    await editor(page).fill(body(`${"\\hbox{".repeat(9000)}x${"}".repeat(9000)}`));
+    await expect(status(page)).toContainText("nested too deeply", { timeout: 60_000 });
+    await expect(pages(page)).toHaveCount(1);
+    await replaceText(page, body("After the deep one"));
+    await expect(pages(page).first()).toContainText("After the deep one");
+
+    await editor(page).fill(body("\\def\\x{\\x}\\x"));
+    await expect(status(page)).toContainText("Compiling");
+    // The page stays usable, and newer text gets a worker that works.
+    await replaceText(page, body("After the endless one"));
+    await expect(pages(page).first()).toContainText("After the endless one");
+  });
+
+  test("the choice of the compiler is remembered", async ({ page }) => {
+    await page.goto("./", { waitUntil: "domcontentloaded" });
+    await expect(page.getByLabel("WebAssembly document preview")).toHaveAttribute("data-build-revision", /./);
+    await page.getByRole("combobox", { name: /^Compiler/ }).selectOption("engine");
+    await expect(pages(page)).toHaveCount(1, { timeout: 60_000 });
+    await expect(preview(page)).toBeVisible();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(preview(page)).toHaveAttribute("data-build-revision", "1", { timeout: 60_000 });
+    await page.goto("./?compiler=wasi", { waitUntil: "domcontentloaded" });
+    await expect(page.getByLabel("WebAssembly document preview")).toHaveAttribute("data-build-revision", /./);
+    await expect(preview(page)).toHaveCount(0);
+  });
 });
