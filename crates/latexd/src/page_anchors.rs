@@ -96,6 +96,43 @@ pub(super) fn collect(
         }
     }
 
+    record_sources(&mut owners, positions, files);
+    owners.finish(|index| pages[index].page_id.clone())
+}
+
+/// What a page of the TeX-compatible engine shows.
+pub(super) struct EnginePage {
+    pub page_id: String,
+    pub destinations: Vec<Vec<u8>>,
+    /// File and byte offset of each run of characters.
+    pub sources: Vec<(Utf8PathBuf, usize)>,
+}
+
+pub(super) fn collect_engine(
+    pages: &[EnginePage],
+    files: &BTreeMap<Utf8PathBuf, String>,
+) -> BTreeMap<String, PageAnchors> {
+    let mut owners = Owners::default();
+    let mut positions = BTreeMap::<&Utf8PathBuf, BTreeSet<(usize, usize)>>::new();
+    for (index, page) in pages.iter().enumerate() {
+        for name in &page.destinations {
+            owners.record(Kind::Label, blake3::hash(name), index);
+        }
+        for (path, offset) in &page.sources {
+            if files.contains_key(path) {
+                positions.entry(path).or_default().insert((*offset, index));
+            }
+        }
+    }
+    record_sources(&mut owners, positions, files);
+    owners.finish(|index| pages[index].page_id.clone())
+}
+
+fn record_sources(
+    owners: &mut Owners,
+    positions: BTreeMap<&Utf8PathBuf, BTreeSet<(usize, usize)>>,
+    files: &BTreeMap<Utf8PathBuf, String>,
+) {
     // Walk each referenced file once. Offsets locate original input lines but
     // are deliberately excluded from their keys so preceding edits can shift them.
     for (path, offsets) in positions {
@@ -118,8 +155,6 @@ pub(super) fn collect(
             }
         }
     }
-
-    owners.finish(|index| pages[index].page_id.clone())
 }
 
 #[cfg(test)]

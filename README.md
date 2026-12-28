@@ -10,14 +10,14 @@ rendering work.
 
 ## Status
 
-`latexd` is usable as a development prototype, not yet as a drop-in LaTeX
-engine. The external-compiler preview path is the most practical path today.
-The internal compiler can process a growing subset of arXiv-like projects, but
-it remains a structured compatibility renderer rather than a complete TeX
-typesetter. Its production path now lowers RenderEvents through Document IR and
-PageDisplayList into PDF, with class-aware page geometry, structured text and
-math layout, graphics, links, tables, and source provenance for the supported
-subset.
+`latexd` is usable as a development prototype. The daemon has three ways to
+compile, chosen with `--compiler-bin`:
+
+| Value | What it does |
+| --- | --- |
+| A path or a name such as `pdflatex` | Runs an installed LaTeX for each build. |
+| `internal` | The structured compatibility renderer. It lowers RenderEvents through Document IR and PageDisplayList into PDF and SVG, and imitates classes and packages. It is also what the browser runs. Page breaks differ from LaTeX in most papers. |
+| `engine` | The [TeX-compatible engine](#the-tex-compatible-engine). It runs the installed LaTeX kernel, classes and packages, and typesets only what follows an edit. New and not the default. |
 
 Current focus:
 
@@ -40,6 +40,7 @@ tracked in [`docs/math-rendering-plan.md`](./docs/math-rendering-plan.md).
 - Rust daemon for watching LaTeX projects and serving preview artifacts.
 - Browser preview shell with WebSocket updates and source-preview bridge flows.
 - External compiler support for realistic `pdflatex`-style workflows.
+- TeX-compatible engine with snapshots, source positions and PDF output.
 - Internal TeX lexer, token model, VM, mini LaTeX bootstrap, semantic aux scan,
   Document IR, page layout, and structured PDF/SVG output.
 - Checkpoint and page-reuse infrastructure for incremental rebuild work.
@@ -49,6 +50,8 @@ tracked in [`docs/math-rendering-plan.md`](./docs/math-rendering-plan.md).
 ## Repository Layout
 
 - [`crates/latexd`](./crates/latexd): daemon, compiler orchestration, tests.
+- [`crates/tex-engine`](./crates/tex-engine): TeX-compatible engine with e-TeX
+  and pdfTeX behavior, independent of the crates below.
 - [`crates/tex-lexer`](./crates/tex-lexer): TeX tokenization.
 - [`crates/tex-vm`](./crates/tex-vm): macro expansion and execution core.
 - [`crates/tex-bootstrap`](./crates/tex-bootstrap): mini LaTeX bootstrap layer.
@@ -111,6 +114,26 @@ Then open:
 ```text
 http://127.0.0.1:4380/
 ```
+
+### The TeX-compatible engine
+
+```bash
+cargo run --release -p latexd -- serve --root PROJECT --compiler-bin engine
+```
+
+The engine needs a TeX Live tree for the LaTeX kernel, classes, packages and
+fonts, but no TeX program. It looks in the usual places; `TEXMFROOTS` names other
+trees. The first start makes the LaTeX format, which takes a few seconds, and
+keeps it in `~/.cache/latexd`. BibTeX and Biber run as external programs when the
+project needs them. An index program is not run.
+
+After an edit, the engine continues from the last page before it. A new edit stops
+a build that is still running, and a document that does not end is stopped after
+two minutes. A missing package, an error or an unfinished document gives a
+diagnostic and a preview of the rest.
+
+How the engine is compared with pdfTeX, the results and the known differences are
+in [the decision record](./docs/adr-execution-core.md).
 
 Useful development commands:
 

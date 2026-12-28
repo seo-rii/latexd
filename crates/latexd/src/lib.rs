@@ -2,6 +2,7 @@
 mod aux_shipout_tests;
 mod compile_trace;
 pub mod compiler;
+mod engine_backend;
 mod external_pages;
 #[cfg(test)]
 mod mutation_differential_tests;
@@ -1151,6 +1152,33 @@ impl AppState {
         Ok(rev)
     }
 
+    /// Ends a build without a preview: only the revision that follows may publish.
+    async fn drop_superseded(&self, rev: u64) {
+        info!(
+            rev,
+            "compiled input revision was superseded; rebuilding before preview commit"
+        );
+        self.live.write().await.snapshot.building = false;
+        let _ = self
+            .events
+            .send(ServerMsg::BuildFinished { rev, success: true });
+    }
+
+    /// True if one of `paths` differs from the inputs that are being compiled.
+    async fn has_newer_inputs(
+        &self,
+        compiled: &ProjectRevision,
+        paths: &BTreeSet<Utf8PathBuf>,
+    ) -> bool {
+        let mut cache = BuildCache::default();
+        cache.record_success(compiled, paths.clone());
+        let paths: Vec<_> = paths.iter().cloned().collect();
+        match BuildCache::plan_rebuild(&self.root, &cache, &paths).await {
+            Ok(plan) => plan.needs_rebuild,
+            Err(_) => true,
+        }
+    }
+
     async fn run_build_loop(
         self: Arc<Self>,
         mut rebuild_rx: mpsc::UnboundedReceiver<Vec<Utf8PathBuf>>,
@@ -1312,26 +1340,40 @@ impl AppState {
             };
 
             let previous_preview_rev = self.live.read().await.snapshot.last_applied_rev;
-            let outcome = self
-                .compiler
-                .compile_captured_preview(
-                    CompileRequest {
-                        root: project_revision.root.clone(),
-                        manifest: project_revision.manifest.clone(),
-                        toplevel: toplevel.clone(),
-                        rev,
-                        build_root: self.build_root.clone(),
-                        changed_files: rebuild_plan
-                            .changed_inputs
-                            .iter()
-                            .map(Utf8PathBuf::from)
-                            .collect(),
-                    },
-                    previous_preview_rev,
-                    &project_revision,
-                    &mut session,
-                )
-                .await;
+            let stop = session.stop.clone();
+            stop.store(false, AtomicOrdering::Relaxed);
+            let compile = self.compiler.compile_captured_preview(
+                CompileRequest {
+                    root: project_revision.root.clone(),
+                    manifest: project_revision.manifest.clone(),
+                    toplevel: toplevel.clone(),
+                    rev,
+                    build_root: self.build_root.clone(),
+                    changed_files: rebuild_plan
+                        .changed_inputs
+                        .iter()
+                        .map(Utf8PathBuf::from)
+                        .collect(),
+                },
+                previous_preview_rev,
+                &project_revision,
+                &mut session,
+            );
+            tokio::pin!(compile);
+            let outcome = loop {
+                tokio::select! {
+                    outcome = &mut compile => break outcome,
+                    Some(paths) = rebuild_rx.recv(), if self.compiler.can_stop() && !superseded => {
+                        pending.extend(paths);
+                        superseded = self.has_newer_inputs(&project_revision, &pending).await;
+                        stop.store(superseded, AtomicOrdering::Relaxed);
+                    }
+                }
+            };
+            if superseded {
+                self.drop_superseded(rev).await;
+                continue;
+            }
 
             let outcome = match outcome {
                 Ok(outcome) => match project_revision
@@ -1400,15 +1442,7 @@ impl AppState {
                         _ => {}
                     }
                     if superseded {
-                        info!(
-                            rev,
-                            "compiled input revision was superseded; rebuilding before preview commit"
-                        );
-                        // Compilation succeeded, but only the follow-up revision may publish.
-                        self.live.write().await.snapshot.building = false;
-                        let _ = self
-                            .events
-                            .send(ServerMsg::BuildFinished { rev, success: true });
+                        self.drop_superseded(rev).await;
                         continue;
                     }
                     let source_path = self.build_root.join(format!("rev-{rev}/sources.json"));

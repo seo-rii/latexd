@@ -3,6 +3,7 @@ use std::{
     fmt::{Display, Formatter},
     fs,
     process::Output,
+    sync::{Arc, atomic::AtomicBool},
     time::Duration,
 };
 
@@ -46,7 +47,11 @@ use tex_tokens::ControlSequenceInterner;
 use tex_vm::{VmDiagnostic, VmDiagnosticKind, VmModuleCheckpointKind, VmReplayFrame};
 use tex_world::{CompilerMode, ProjectManifest, normalize_relative_path, read_tex_source_lossy};
 
-use crate::{prepared_asset_cache::PreparedAssetCache, viewer_prefixed_path};
+use crate::{
+    engine_backend::{self, EngineBackend},
+    prepared_asset_cache::PreparedAssetCache,
+    viewer_prefixed_path,
+};
 
 #[derive(Debug, Clone)]
 pub struct CompilerDriver {
@@ -63,6 +68,9 @@ pub(crate) struct PreviewSession {
     revision: u64,
     resolver: [u8; 32],
     project: tex_bootstrap::ProjectSession,
+    engine: Option<EngineBackend>,
+    /// Ends a run of the engine that has become useless.
+    pub(crate) stop: Arc<AtomicBool>,
 }
 
 const EXTERNAL_COMMAND_TIMEOUT: Duration = Duration::from_secs(120);
@@ -1447,6 +1455,11 @@ impl CompilerDriver {
         self
     }
 
+    /// True if `PreviewSession::stop` ends a compile that is running.
+    pub(crate) fn can_stop(&self) -> bool {
+        self.compiler_bin.as_deref() == Some(engine_backend::NAME)
+    }
+
     pub async fn compile(&self, request: CompileRequest) -> Result<CompileOutcome, CompileFailure> {
         self.compile_with_previous_revision(request, None, None, None)
             .await
@@ -1465,6 +1478,16 @@ impl CompilerDriver {
         }
         debug_assert_eq!(request.root, capture.root);
         debug_assert_eq!(request.manifest, capture.manifest);
+        if self.compiler_bin.as_deref() == Some(engine_backend::NAME) {
+            session.project.invalidate();
+            return compile_with_engine(
+                &request,
+                &capture.sources,
+                &mut session.engine,
+                &session.stop,
+            )
+            .await;
+        }
         if self.compiler_bin.as_deref() != Some("internal") {
             session.project.invalidate();
             let mut outcome = self.compile_for_preview(request, applied_rev).await?;
@@ -1523,6 +1546,10 @@ impl CompilerDriver {
         applied_preview_rev: Option<u64>,
         mut session: Option<&mut PreviewSession>,
     ) -> Result<CompileOutcome, CompileFailure> {
+        if self.compiler_bin.as_deref() == Some(engine_backend::NAME) {
+            let sources = BTreeMap::new();
+            return compile_with_engine(&request, &sources, &mut None, &Arc::default()).await;
+        }
         let previous_revision_limit = previous_rev.map_or(request.rev, |rev| rev.saturating_add(1));
         let mut trace = crate::compile_trace::TraceClock::new(
             if self.compiler_bin.as_deref() == Some("internal") {
@@ -3664,6 +3691,93 @@ impl CompilerDriver {
             page_patches: Vec::new(),
         })
     }
+}
+
+/// Compiles with the engine thread in `slot`, which is started if necessary.
+async fn compile_with_engine(
+    request: &CompileRequest,
+    sources: &BTreeMap<Utf8PathBuf, String>,
+    slot: &mut Option<EngineBackend>,
+    stop: &Arc<AtomicBool>,
+) -> Result<CompileOutcome, CompileFailure> {
+    let mut trace = crate::compile_trace::TraceClock::new(engine_backend::NAME);
+    let fail = |error: anyhow::Error| CompileFailure {
+        diagnostics: vec![Diagnostic {
+            level: DiagnosticLevel::Error,
+            file: Some(request.toplevel.to_string()),
+            line: None,
+            message: format!("{error:#}"),
+        }],
+        message: format!("{error:#}"),
+    };
+    let job = engine_backend::Job {
+        root: request.root.clone(),
+        toplevel: request.toplevel.clone(),
+        rev: request.rev,
+        build_root: request.build_root.clone(),
+        sources: sources.clone(),
+    };
+    let engine = EngineBackend::for_document(slot, &request.toplevel, stop).map_err(fail)?;
+    let result = engine.build(job, EXTERNAL_COMMAND_TIMEOUT).await;
+    if result.is_err() {
+        // The next build starts with a new engine.
+        *slot = None;
+    }
+    let Some(build) = result.map_err(fail)? else {
+        return Err(fail(anyhow::anyhow!("the build was stopped")));
+    };
+    trace.phase("engine");
+    for (name, time) in &build.phases {
+        let time = time.as_micros().min(u64::MAX.into()) as u64;
+        *trace.trace.phases_us.entry((*name).into()).or_default() += time;
+    }
+    trace.trace.output_mode = "tex_compatible".into();
+    trace.trace.output_pages = build.pages.len();
+    trace.trace.reused_output_pages = build.reused_pages;
+    trace.trace.semantic_passes = build.passes;
+    trace.trace.external_processes = build.external_processes;
+    trace.trace.full_pdf_exports = 1;
+    let build_meta = BuildMeta {
+        trace: trace.finish(),
+        aux_sensitive: false,
+        dirty_files: request.changed_files.clone(),
+        start_checkpoint_id: None,
+        start_page_index: build.resumed_pages,
+        page_count: 0,
+        execution_page_count: 0,
+        rebuilt_page_count: 0,
+        reused_page_count: 0,
+        renderer_page_count: build.pages.len(),
+        renderer_rebuilt_page_count: build.pages.len() - build.reused_pages,
+        renderer_reused_page_count: build.reused_pages,
+        semantic_pass_count: build.passes,
+        semantic_rerun_count: build.passes.saturating_sub(1),
+        semantic_fixpoint_reached: build.settled,
+        semantic_aux_backdated: false,
+        checkpoint_writer_policy: SNAPSHOT_WRITE_POLICY.into(),
+        checkpoint_attachment_counts: CheckpointAttachmentCounts::default(),
+        checkpoint_suppression_counts: CheckpointSuppressionCounts::default(),
+        checkpoint_write_outcome: CheckpointWriteOutcome::NotAttempted,
+    };
+    let path = request
+        .build_root
+        .join(format!("rev-{}/build-meta.json", request.rev));
+    serde_json::to_vec_pretty(&build_meta)
+        .map_err(anyhow::Error::from)
+        .and_then(|data| Ok(fs::write(&path, data)?))
+        .map_err(fail)?;
+    Ok(CompileOutcome {
+        pdf_path: build.pdf_path,
+        diagnostics: build.diagnostics,
+        dep_trace: DepTrace::from_inputs(build.inputs),
+        page_artifacts: build.artifacts,
+        page_anchors: build.anchors,
+        page_metadata: Vec::new(),
+        renderer_page_metadata: build.pages,
+        reused_checkpoint_id: None,
+        unchanged_tail: None,
+        page_patches: Vec::new(),
+    })
 }
 
 async fn run_external_command(

@@ -28,6 +28,8 @@ cargo run -p latexd -- serve --root fixtures/arxiv-basic --compiler-bin internal
 pnpm dev
 ```
 
+`--compiler-bin engine` selects the [TeX-compatible engine](../README.md#the-tex-compatible-engine).
+
 The SvelteKit app proxies `/api`, `/artifacts`, and `/ws` to
 `http://127.0.0.1:4380` by default. Override that with `LATEXD_DEV_ORIGIN`
 when you need a different daemon origin.
