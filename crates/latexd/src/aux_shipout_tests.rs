@@ -139,3 +139,76 @@ Then \[a=b\] end.
         ]
     );
 }
+
+const LABELLED_ARTICLE: &str = r"\documentclass{article}
+\newtheorem{thm}{Theorem}
+\begin{document}
+Intro text.
+\section{First}\label{sec:first}
+Body text
+\begin{equation}\label{eq:one}x=y\end{equation}
+after display.
+\begin{thm}[Euler]\label{thm:one}Claim text.\end{thm}
+Between.
+\begin{proof}Proof text.\end{proof}
+\begin{itemize}\item one\label{item:one} \item two\end{itemize}
+\begin{figure}\begin{tabular}{l}cell\end{tabular}\caption{Shown}\label{fig:one}\end{figure}
+\appendix
+\section{Extra}\label{sec:extra}
+\subsection{Deeper}
+Last.
+\end{document}";
+
+#[tokio::test]
+async fn labels_change_no_block_structure() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = Utf8PathBuf::from_path_buf(temp.path().to_owned()).unwrap();
+    let labelled = visible_lines(&compile_pages(&root, 1, LABELLED_ARTICLE).await);
+    let mut unlabelled_source = LABELLED_ARTICLE.to_string();
+    for key in [
+        "sec:first",
+        "eq:one",
+        "thm:one",
+        "item:one",
+        "fig:one",
+        "sec:extra",
+    ] {
+        unlabelled_source = unlabelled_source.replace(&format!(r"\label{{{key}}}"), "");
+    }
+    assert!(!unlabelled_source.contains(r"\label"));
+    let unlabelled = visible_lines(&compile_pages(&root, 2, &unlabelled_source).await);
+    assert_eq!(labelled, unlabelled);
+    let expected = [
+        "Intro text.",
+        "*1* *First*",
+        "Body text",
+        "x=y",
+        "after display.",
+        "Theorem 1 (Euler). Claim text.",
+        "Between.",
+        "Proof. Proof text.",
+        "- one",
+        "- two",
+        "*A* *Extra*",
+        "*A.1* *Deeper*",
+        "Last.",
+        "cell",
+        "Figure 1: Shown",
+    ];
+    assert_eq!(labelled, expected, "{labelled:#?}");
+}
+
+#[tokio::test]
+async fn preview_resolves_references_next_to_kept_blocks() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = Utf8PathBuf::from_path_buf(temp.path().to_owned()).unwrap();
+    let source = LABELLED_ARTICLE.replace(
+        "Last.",
+        r"See \ref{sec:first}, \eqref{eq:one}, \ref{thm:one}, \ref{fig:one} and \ref{sec:extra}.",
+    );
+    let lines = visible_lines(&compile_pages(&root, 1, &source).await);
+    assert!(
+        lines.contains(&"See 1, (1), 1, 1 and A.".to_string()),
+        "{lines:#?}"
+    );
+}

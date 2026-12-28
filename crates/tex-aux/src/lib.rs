@@ -385,6 +385,14 @@ impl AuxView for SemanticAux {
                 number: caption.number.clone(),
             })
     }
+
+    fn appendix_heading_number(&self, path: &Utf8Path, offset_utf8: u32) -> Option<String> {
+        self.toc
+            .iter()
+            .find(|entry| entry.file == path && entry.offset_utf8 == offset_utf8)
+            .map(|entry| entry.number.clone())
+            .filter(|number| number.starts_with(|ch: char| ch.is_ascii_uppercase()))
+    }
 }
 
 fn citation_label_form(style: CitationStyleHint) -> CitationLabelForm {
@@ -2739,6 +2747,13 @@ fn rewrite_source(
     preserve_jobname_bibliography: bool,
     target: MaterializationTarget,
 ) -> (String, Vec<MaterializedRewriteSpan>) {
+    // The VM emits no theorem headers, so they become text. Keep each theorem
+    // and proof a paragraph of its own, and the parts of flattened floats.
+    let block_separator = match target {
+        MaterializationTarget::Vm => "\\par ",
+        MaterializationTarget::Text => "",
+    };
+    let mut flattened_float_end = None;
     let mut output = String::with_capacity(source.len());
     let mut rewrite_spans = Vec::new();
     let mut index = 0usize;
@@ -2754,6 +2769,22 @@ fn rewrite_source(
             index = command_start + 1;
             continue;
         };
+        if target == MaterializationTarget::Vm {
+            if flattened_float_end.is_some_and(|end| command_start > end) {
+                flattened_float_end = None;
+            }
+            if flattened_float_end.is_none() && command_name == "begin" {
+                flattened_float_end = float_end_with_loose_text(source, command_start, command_end);
+            }
+            if vm_emits_events_for(source, command_end, &command_name)
+                && !(flattened_float_end.is_some()
+                    && is_float_command(source, command_end, &command_name))
+            {
+                output.push_str(&source[command_start..command_end]);
+                index = command_end;
+                continue;
+            }
+        }
         match command_name.as_str() {
             "chapter" | "section" | "subsection" | "subsubsection" | "paragraph"
             | "subparagraph" => {
@@ -2790,18 +2821,19 @@ fn rewrite_source(
                             parsed_title = Some(title.trim().to_string());
                             cursor = title_end;
                         }
-                        let mut rendered = if block.numbered {
-                            format!(
+                        let mut rendered = block_separator.to_string();
+                        if block.numbered {
+                            rendered.push_str(&format!(
                                 "{} {}",
                                 block.kind.display_name(),
                                 block_numbers
                                     .get(&block.order)
                                     .cloned()
                                     .unwrap_or_else(|| "1".to_string())
-                            )
+                            ));
                         } else {
-                            block.kind.display_name().to_string()
-                        };
+                            rendered.push_str(block.kind.display_name());
+                        }
                         if let Some(title) = block
                             .title
                             .as_deref()
@@ -2833,12 +2865,12 @@ fn rewrite_source(
                             cursor = title_end;
                             let title = title.trim();
                             if title.is_empty() {
-                                "Proof. ".to_string()
+                                format!("{block_separator}Proof. ")
                             } else {
-                                format!("Proof ({title}). ")
+                                format!("{block_separator}Proof ({title}). ")
                             }
                         } else {
-                            "Proof. ".to_string()
+                            format!("{block_separator}Proof. ")
                         };
                         let output_start_utf8 = output.len() as u32;
                         output.push_str(&rendered);
@@ -2873,7 +2905,7 @@ fn rewrite_source(
                         let rendered = if is_display_math_environment(environment) {
                             "$"
                         } else {
-                            ""
+                            block_separator
                         };
                         let output_start_utf8 = output.len() as u32;
                         output.push_str(rendered);
@@ -2988,7 +3020,7 @@ fn rewrite_source(
                         let rendered = if is_display_math_environment(environment) {
                             "$"
                         } else {
-                            ""
+                            block_separator
                         };
                         let output_start_utf8 = output.len() as u32;
                         output.push_str(rendered);
@@ -6072,6 +6104,7 @@ fn rewrite_source(
                             }
                         })
                         .unwrap_or_else(|| title.trim().to_string());
+                    let rendered = format!("{block_separator}{rendered}{block_separator}");
                     let output_start_utf8 = output.len() as u32;
                     output.push_str(&rendered);
                     rewrite_spans.push(MaterializedRewriteSpan {
@@ -6115,6 +6148,7 @@ fn rewrite_source(
                                 }
                             })
                             .unwrap_or_else(|| title.trim().to_string());
+                        let rendered = format!("{block_separator}{rendered}{block_separator}");
                         let output_start_utf8 = output.len() as u32;
                         output.push_str(&rendered);
                         rewrite_spans.push(MaterializedRewriteSpan {
@@ -6442,6 +6476,259 @@ fn rewrite_source(
         index = command_end;
     }
     (output, rewrite_spans)
+}
+
+/// Commands whose execution emits heading and caption events. The document IR
+/// builder numbers them from the aux view, so the VM input keeps their source.
+const VM_EVENT_COMMANDS: &[&str] = &[
+    "chapter",
+    "section",
+    "subsection",
+    "subsubsection",
+    "paragraph",
+    "subparagraph",
+    "caption",
+    "captionof",
+    "appendix",
+    "appendices",
+];
+
+fn vm_emits_events_for(source: &str, command_end: usize, command_name: &str) -> bool {
+    if matches!(command_name, "begin" | "end") {
+        return read_braced_argument(source, command_end).is_some_and(|(_, environment)| {
+            let environment = environment.trim();
+            is_display_math_environment(environment)
+                || is_figure_or_table_environment(environment)
+                || matches!(environment, "algorithm" | "algorithm*")
+        });
+    }
+    VM_EVENT_COMMANDS.contains(&command_name)
+}
+
+fn is_figure_or_table_environment(environment: &str) -> bool {
+    matches!(environment, "figure" | "figure*" | "table" | "table*")
+}
+
+/// A caption or the boundary of a figure or table.
+fn is_float_command(source: &str, command_end: usize, command_name: &str) -> bool {
+    match command_name {
+        "caption" | "captionof" => true,
+        "begin" | "end" => read_braced_argument(source, command_end)
+            .is_some_and(|(_, environment)| is_figure_or_table_environment(environment.trim())),
+        _ => false,
+    }
+}
+
+/// The VM emits the graphics, tables, minipages and captions of a figure or
+/// table, but it drops other text (a table note) and moves math and inputs
+/// behind the document. Such a float stays flattened to paragraphs so that the
+/// preview shows all of it. Returns the offset of the float's `\end`.
+fn float_end_with_loose_text(
+    source: &str,
+    command_start: usize,
+    command_end: usize,
+) -> Option<usize> {
+    let (body_start, environment) = read_braced_argument(source, command_end)?;
+    let environment = environment.trim();
+    if !is_figure_or_table_environment(environment) || is_commented(source, command_start) {
+        return None;
+    }
+    let (body_end, _) = find_environment_end(source, body_start, environment)?;
+    let body_start = skip_optional_bracket_arguments(source, body_start).min(body_end);
+    has_loose_text(&source[body_start..body_end]).then_some(body_end)
+}
+
+fn has_loose_text(body: &str) -> bool {
+    let mut cursor = 0;
+    while let Some(ch) = body[cursor..].chars().next() {
+        match ch {
+            '%' => cursor = skip_comment(body, cursor),
+            '$' => return true,
+            '\\' => {
+                let Some((command_end, command_name)) = read_command_name(body, cursor) else {
+                    return false;
+                };
+                cursor = match command_name.as_str() {
+                    "input" | "include" | "(" | "[" => return true,
+                    "\\" => skip_optional_bracket_arguments(body, command_end),
+                    "begin" => {
+                        let Some((argument_end, environment)) =
+                            read_braced_argument(body, command_end)
+                        else {
+                            return false;
+                        };
+                        let environment = environment.trim();
+                        if is_display_math_environment(environment)
+                            || matches!(
+                                environment,
+                                "itemize" | "enumerate" | "description" | "verbatim" | "lstlisting"
+                            )
+                        {
+                            return true;
+                        }
+                        match environment {
+                            "center" | "flushleft" | "flushright" | "quote" | "small"
+                            | "footnotesize" | "scriptsize" | "threeparttable" | "tablenotes" => {
+                                skip_optional_bracket_arguments(body, argument_end)
+                            }
+                            "minipage" | "subfigure" | "subtable" | "adjustwidth" | "adjustbox" => {
+                                skip_command_arguments(body, argument_end)
+                            }
+                            _ => find_environment_end(body, argument_end, environment)
+                                .map_or(body.len(), |(_, end)| end),
+                        }
+                    }
+                    "end" => {
+                        read_braced_argument(body, command_end).map_or(command_end, |(end, _)| end)
+                    }
+                    "parbox" | "raisebox" | "colorbox" => {
+                        let width = skip_optional_bracket_arguments(body, command_end);
+                        read_braced_argument(body, width).map_or(width, |(end, _)| end)
+                    }
+                    "makebox" | "framebox" => skip_optional_bracket_arguments(body, command_end),
+                    name if TEXT_ARGUMENT_COMMANDS.contains(&name) => command_end,
+                    _ => skip_command_arguments(body, command_end),
+                };
+            }
+            ch if ch.is_alphabetic() => return true,
+            _ => cursor += ch.len_utf8(),
+        }
+    }
+    false
+}
+
+/// Declarations and boxes whose argument is ordinary float content.
+const TEXT_ARGUMENT_COMMANDS: &[&str] = &[
+    "bf",
+    "bfseries",
+    "centering",
+    "centerline",
+    "emph",
+    "em",
+    "fbox",
+    "footnotesize",
+    "it",
+    "item",
+    "itshape",
+    "large",
+    "Large",
+    "leftline",
+    "mbox",
+    "noindent",
+    "normalsize",
+    "par",
+    "raggedright",
+    "rightline",
+    "rm",
+    "scriptsize",
+    "small",
+    "text",
+    "textbf",
+    "textit",
+    "textrm",
+    "textsc",
+    "textsf",
+    "texttt",
+    "tiny",
+    "tt",
+    "underline",
+];
+
+/// Skips the star, the bracket, brace and parenthesis arguments and a
+/// dimension (`\hskip 1em plus 2pt`, `\epsfxsize=3in`) of a command.
+fn skip_command_arguments(source: &str, command_end: usize) -> usize {
+    let mut cursor = command_end;
+    if source[cursor..].starts_with('*') {
+        cursor += 1;
+    }
+    loop {
+        let start = skip_whitespace(source, cursor);
+        cursor = match source[start..].chars().next() {
+            Some('[') => match read_bracket_argument(source, start) {
+                Some((end, _)) if end > start => end,
+                _ => return cursor,
+            },
+            Some('{') => match read_braced_argument(source, start) {
+                Some((end, _)) if end > start => end,
+                _ => return cursor,
+            },
+            Some('(') => match source[start..].find(')') {
+                Some(length) => start + length + 1,
+                None => return cursor,
+            },
+            Some('=' | '-' | '+' | '.' | '0'..='9') => {
+                let number = source[start..]
+                    .trim_start_matches(|ch: char| "=-+. ".contains(ch) || ch.is_ascii_digit());
+                let unit = number
+                    .trim_start_matches(|ch: char| ch.is_ascii_alphabetic())
+                    .len();
+                if number.len() - unit > 2 {
+                    return source.len() - number.len();
+                }
+                source.len() - unit
+            }
+            _ if ["plus", "minus"]
+                .iter()
+                .any(|glue| source[start..].starts_with(glue)) =>
+            {
+                start
+                    + if source[start..].starts_with("plus") {
+                        4
+                    } else {
+                        5
+                    }
+            }
+            _ => return cursor,
+        };
+    }
+}
+
+/// The start and the end of the `\end` that closes `environment`.
+fn find_environment_end(
+    source: &str,
+    body_start: usize,
+    environment: &str,
+) -> Option<(usize, usize)> {
+    let mut depth = 1usize;
+    let mut cursor = body_start;
+    while let Some(relative) = source[cursor..].find(['\\', '%']) {
+        let start = cursor + relative;
+        if source[start..].starts_with('%') {
+            cursor = skip_comment(source, start);
+            continue;
+        }
+        let (command_end, command_name) = read_command_name(source, start)?;
+        cursor = command_end;
+        if !matches!(command_name.as_str(), "begin" | "end") {
+            continue;
+        }
+        let Some((argument_end, name)) = read_braced_argument(source, command_end) else {
+            continue;
+        };
+        if name.trim() != environment {
+            continue;
+        }
+        if command_name == "begin" {
+            depth += 1;
+        } else {
+            depth -= 1;
+            if depth == 0 {
+                return Some((start, argument_end));
+            }
+        }
+        cursor = argument_end;
+    }
+    None
+}
+
+fn is_commented(source: &str, index: usize) -> bool {
+    let line_start = source[..index].rfind('\n').map_or(0, |newline| newline + 1);
+    let mut escaped = false;
+    source[line_start..index].chars().any(|ch| {
+        let starts_comment = ch == '%' && !escaped;
+        escaped = ch == '\\' && !escaped;
+        starts_comment
+    })
 }
 
 fn is_display_math_environment(environment: &str) -> bool {
@@ -9522,20 +9809,137 @@ mod tests {
     }
 
     #[test]
-    fn vm_page_break_stays_delimited_before_a_rewritten_heading() {
+    fn vm_page_break_stays_delimited_before_a_rewritten_reference() {
         let directory = tempdir().unwrap();
         let root = Utf8Path::from_path(directory.path()).unwrap();
         let path = Utf8Path::new("main.tex");
-        let source = r"A\newpage\section{Selected}\label{selected}";
+        let source = r"A\newpage\autoref{selected}\section{Selected}\label{selected}";
         fs::write(root.join(path), source).unwrap();
-        let vm = materialize_project_for_vm(root, path, &SemanticAux::default()).unwrap();
-        assert_eq!(vm.files[path], r"A\newpage Selected\label{selected}");
-        let boundary = source.find(r"\section").unwrap() as u32;
+        let aux = derive_semantic_aux(&scan_project(root, path).unwrap(), &[]);
+        let vm = materialize_project_for_vm(root, path, &aux).unwrap();
+        assert_eq!(
+            vm.files[path],
+            r"A\newpage Section 1\section{Selected}\label{selected}"
+        );
+        let boundary = source.find(r"\autoref").unwrap() as u32;
         let spans = &vm.rewrite_spans[path];
         assert_eq!(spans[0].start_utf8, boundary);
         assert_eq!(spans[0].end_utf8, boundary);
         assert_eq!(spans[1].start_utf8, boundary);
         assert_eq!(spans[1].output_start_utf8, boundary + 1);
+    }
+
+    #[test]
+    fn vm_source_keeps_commands_that_emit_events() {
+        let directory = tempdir().unwrap();
+        let root = Utf8Path::from_path(directory.path()).unwrap();
+        let path = Utf8Path::new("main.tex");
+        let preserved = [
+            r"\section[Short]{Intro}\label{intro}",
+            r"\begin{equation}x=y\label{eq}\end{equation}",
+            r"\begin{figure*}[t]\includegraphics{a}\caption[S]{Cap}\end{figure*}",
+            r"\begin{table}\captionof{table}{Tab}\end{table}",
+            r"\appendix\subsection*{More}",
+        ];
+        let source = preserved.join("\n");
+        fs::write(root.join(path), &source).unwrap();
+        let aux = derive_semantic_aux(&scan_project(root, path).unwrap(), &[]);
+        let vm = materialize_project_for_vm(root, path, &aux).unwrap();
+        assert_eq!(vm.files[path], source);
+        let text = materialize_project(root, path, &aux).unwrap();
+        for command in [r"\section", r"\begin", r"\caption", r"\subsection"] {
+            assert!(!text.files[path].contains(command), "{}", text.files[path]);
+        }
+    }
+
+    #[test]
+    fn vm_source_resolves_references_inside_headings_and_captions() {
+        let directory = tempdir().unwrap();
+        let root = Utf8Path::from_path(directory.path()).unwrap();
+        let path = Utf8Path::new("main.tex");
+        let source = r"\section{A}\label{a}\section{After \ref{a}}\begin{figure}\caption{See \autoref{a}}\end{figure}";
+        fs::write(root.join(path), source).unwrap();
+        let aux = derive_semantic_aux(&scan_project(root, path).unwrap(), &[]);
+        let vm = materialize_project_for_vm(root, path, &aux).unwrap();
+        assert_eq!(
+            vm.files[path],
+            r"\section{A}\label{a}\section{After 1}\begin{figure}\caption{See Section 1}\end{figure}"
+        );
+    }
+
+    #[test]
+    fn vm_floats_with_loose_text_stay_visible_as_paragraphs() {
+        let directory = tempdir().unwrap();
+        let root = Utf8Path::from_path(directory.path()).unwrap();
+        let path = Utf8Path::new("main.tex");
+        for body in [
+            r"\begin{tabular}{l}x\end{tabular} Note after.",
+            r"{\small\textbf{Bold note}}",
+            r"\includegraphics{a} $x$",
+            r"\input{table}",
+            r"\begin{minipage}{3cm}Side\end{minipage}",
+            r"\begin{itemize}\item q\end{itemize}",
+        ] {
+            let source = format!(r"A\begin{{table}}[t]{body}\end{{table}}\section{{B}}");
+            fs::write(root.join(path), &source).unwrap();
+            let vm = materialize_project_for_vm(root, path, &SemanticAux::default()).unwrap();
+            assert_eq!(
+                vm.files[path],
+                format!(r"A\par {body}\par \section{{B}}"),
+                "{body}"
+            );
+        }
+    }
+
+    #[test]
+    fn vm_captions_of_flattened_floats_are_paragraphs() {
+        let directory = tempdir().unwrap();
+        let root = Utf8Path::from_path(directory.path()).unwrap();
+        let path = Utf8Path::new("main.tex");
+        let source = r"\begin{figure}Body\caption{Cap}Note\end{figure}";
+        fs::write(root.join(path), source).unwrap();
+        let aux = derive_semantic_aux(&scan_project(root, path).unwrap(), &[]);
+        let vm = materialize_project_for_vm(root, path, &aux).unwrap();
+        assert_eq!(vm.files[path], r"\par Body\par Figure 1: Cap\par Note\par ");
+    }
+
+    #[test]
+    fn vm_floats_without_loose_text_keep_their_environment() {
+        let directory = tempdir().unwrap();
+        let root = Utf8Path::from_path(directory.path()).unwrap();
+        let path = Utf8Path::new("main.tex");
+        for body in [
+            "\\centering % a comment\n\\includegraphics[width=\\linewidth]{plot}\\\\[2mm]\n",
+            r"\setlength{\tabcolsep}{3pt}\begin{tabular}{l}cell\end{tabular}",
+            r"\unitlength=0.5cm \begin{picture}(4,3)(0,0)\put(1,2){text}\end{picture}",
+            r"\begin{subfigure}[b]{0.3\linewidth}\includegraphics{a}\caption{One}\end{subfigure}",
+            r"\subfloat[Left]{\includegraphics{a}}\caption[Short]{A caption}\label{fig:a}",
+            "% \\begin{figure} commented $x$\n\\includegraphics{a}",
+        ] {
+            let source = format!("\\begin{{figure}}[t]{body}\\end{{figure}}Tail $x$.");
+            fs::write(root.join(path), &source).unwrap();
+            let vm = materialize_project_for_vm(root, path, &SemanticAux::default()).unwrap();
+            assert_eq!(vm.files[path], source, "{body}");
+        }
+        let commented = "% \\begin{figure}\nText\n\\begin{figure}\\includegraphics{a}\\end{figure}";
+        fs::write(root.join(path), commented).unwrap();
+        let vm = materialize_project_for_vm(root, path, &SemanticAux::default()).unwrap();
+        assert_eq!(vm.files[path], commented);
+    }
+
+    #[test]
+    fn vm_theorems_and_proofs_are_paragraphs_with_headers() {
+        let directory = tempdir().unwrap();
+        let root = Utf8Path::from_path(directory.path()).unwrap();
+        let path = Utf8Path::new("main.tex");
+        let source = r"\newtheorem{thm}{Theorem}\begin{document}A\begin{thm}[Euler]B\end{thm}C\begin{proof}D\end{proof}E\end{document}";
+        fs::write(root.join(path), source).unwrap();
+        let aux = derive_semantic_aux(&scan_project(root, path).unwrap(), &[]);
+        let vm = materialize_project_for_vm(root, path, &aux).unwrap();
+        assert_eq!(
+            vm.files[path],
+            r"\begin{document}A\par Theorem 1 (Euler). B\par C\par Proof. D\par E\end{document}"
+        );
     }
 
     #[test]

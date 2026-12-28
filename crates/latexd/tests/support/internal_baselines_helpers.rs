@@ -282,8 +282,14 @@ async fn run_internal_baselines_bibliography_and_toc(
             )
             .expect("parse sources");
             let executed_main = &stored_sources.executed_files[&Utf8PathBuf::from("main.tex")];
-            assert!(executed_main.contains("Prelude"));
-            assert!(!executed_main.contains("\\section*"));
+            assert!(executed_main.contains("\\section*{Prelude}"));
+            assert_eq!(
+                load_document_ir_headings(&fixture.build_root, 1),
+                [
+                    (None, "Prelude".to_string()),
+                    (Some("1".to_string()), "Intro".to_string()),
+                ]
+            );
         }
     }
 }

@@ -7,8 +7,8 @@ use tex_render_model::{
     FootnoteCommandKind, FootnoteId, FootnoteIr, GraphicBlock, HeadingBlock, InlineNode, IrBlock,
     LabelDefinitionIr, LayoutContainerBlock, LinkInline, ListBlock, ListItemIr, ListKind,
     MetadataField, PageBreakBlock, ParagraphBlock, ProvenanceSpan, ReferenceInline, RenderEvent,
-    RenderEventEnvelope, RenderEventStream, SourceProvenance, SourceSpanRole, TableBlock,
-    TableCell, TableRow, TableRulePosition, TitleBlock,
+    RenderEventEnvelope, RenderEventStream, SourceProvenance, SourceSpan, SourceSpanRole,
+    TableBlock, TableCell, TableRow, TableRulePosition, TitleBlock,
 };
 
 use crate::math_ir::parse_display_math_structure;
@@ -205,6 +205,17 @@ impl OpenBlock {
             })
         })
     }
+}
+
+/// The source of the command that emitted an event, which keys its aux entry.
+fn invocation_span(source: &SourceProvenance) -> Option<&SourceSpan> {
+    source
+        .related
+        .iter()
+        .find_map(|related| match &related.span {
+            ProvenanceSpan::File(span) if related.role == SourceSpanRole::Invocation => Some(span),
+            _ => None,
+        })
 }
 
 struct ActiveFootnote {
@@ -828,9 +839,17 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                     {
                         *has_headings = true;
                     }
+                    let number = event.number.as_ref().map(|number| {
+                        invocation_span(&envelope.meta.source)
+                            .and_then(|span| {
+                                self.aux
+                                    .appendix_heading_number(&span.path, span.start_utf8)
+                            })
+                            .unwrap_or_else(|| number.clone())
+                    });
                     self.push_block(IrBlock::Heading(HeadingBlock {
                         level: event.level,
-                        number: event.number.clone(),
+                        number,
                         content: vec![InlineNode::Text {
                             text: event.text.clone(),
                             source: envelope.meta.source.clone(),
@@ -1526,15 +1545,7 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                         }
                     }
                     if event.numbered {
-                        let invocation = envelope.meta.source.related.iter().find_map(|related| {
-                            (related.role == SourceSpanRole::Invocation)
-                                .then_some(&related.span)
-                                .and_then(|span| match span {
-                                    ProvenanceSpan::File(span) => Some(span),
-                                    ProvenanceSpan::Generated(_) => None,
-                                })
-                        });
-                        if let Some(invocation) = invocation
+                        if let Some(invocation) = invocation_span(&envelope.meta.source)
                             && let Some(aux_caption) = self
                                 .aux
                                 .float_caption(&invocation.path, invocation.start_utf8)
@@ -1548,7 +1559,7 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                             };
                             if !kind.is_empty() {
                                 caption_text =
-                                    format!("{kind} {}. {caption_text}", aux_caption.number);
+                                    format!("{kind} {}: {caption_text}", aux_caption.number);
                             }
                         }
                     }
@@ -2848,7 +2859,7 @@ mod tests {
         assert!(matches!(
             ir.blocks.as_slice(),
             [IrBlock::Float(float)]
-                if float.caption.as_deref() == Some("Figure 1. See [3] and 2.")
+                if float.caption.as_deref() == Some("Figure 1: See [3] and 2.")
         ));
     }
 

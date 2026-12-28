@@ -81,6 +81,16 @@ async fn assert_autoref_equations_floats_output_and_sources(
     }
 }
 
+/// Checks the visible text of the preview and returns it.
+fn assert_preview_contains(
+    fixture: &ReferenceVariantsAutorefEquationsFloatsFixture,
+    expected: &str,
+) -> String {
+    let preview = load_page_display_list_text_runs(&fixture.build_root, 1).concat();
+    assert!(preview.contains(expected), "{preview:?}");
+    preview
+}
+
 enum ReferenceVariantsAutorefKindCase {
     EquationKinds,
     AlignLabels,
@@ -191,18 +201,19 @@ async fn run_reference_variants_autoref_float_caption(
                 &[
                     "List of Figures",
                     "Short Figure",
-                    "Figure 1: Long Figure Title",
+                    "Long Figure Title",
                     "See Figure 1.",
                 ],
                 &[],
                 &[
                     "List of Figures\n1 Short Figure .... 1\n",
-                    "Figure 1: Long Figure Title",
+                    "\\captionof{figure}[Short Figure]{Long Figure Title}",
                     "See Figure 1.",
                 ],
-                &["\\captionof"],
+                &["\\autoref"],
             )
             .await;
+            assert_preview_contains(&fixture, "Figure 1: Long Figure Title");
 
             let aux =
                 load_semantic_aux(&fixture.build_root.join("rev-1/aux.json")).expect("load aux");
@@ -219,10 +230,16 @@ async fn run_reference_variants_autoref_float_caption(
                 &fixture,
                 &["Hidden Figure Title", "Detached Hidden Figure"],
                 &["List of Figures"],
-                &["Hidden Figure Title", "Detached Hidden Figure"],
-                &["List of Figures", "\\caption*", "\\captionof*"],
+                &[
+                    "\\begin{figure}\\caption*{Hidden Figure Title}\\end{figure}",
+                    "\\captionof*{figure}{Detached Hidden Figure}",
+                ],
+                &["List of Figures"],
             )
             .await;
+            let preview = assert_preview_contains(&fixture, "Hidden Figure Title");
+            assert!(preview.contains("Detached Hidden Figure"), "{preview:?}");
+            assert!(!preview.contains("Figure 1"), "{preview:?}");
 
             let aux =
                 load_semantic_aux(&fixture.build_root.join("rev-1/aux.json")).expect("load aux");

@@ -57,6 +57,11 @@ pub trait AuxView {
     fn float_caption(&self, _path: &Utf8Path, _offset_utf8: u32) -> Option<FloatCaptionView> {
         None
     }
+
+    /// The number of a heading after `\appendix`. Events only count headings.
+    fn appendix_heading_number(&self, _path: &Utf8Path, _offset_utf8: u32) -> Option<String> {
+        None
+    }
 }
 
 impl AuxView for () {

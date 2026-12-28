@@ -1662,6 +1662,7 @@ impl CompilerDriver {
                 || aux_scan.has_bibliography_heading
                 || !aux_scan.labels.is_empty()
                 || !aux_scan.captions.is_empty()
+                || !aux_scan.blocks.is_empty()
                 || !aux_scan.citations.is_empty()
                 || !aux_scan.bibliography_files.is_empty();
             let mut semantic_aux = None::<SemanticAux>;

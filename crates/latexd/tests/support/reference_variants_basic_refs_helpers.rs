@@ -224,8 +224,11 @@ async fn run_reference_variants_toc_numbering(case: ReferenceVariantsTocNumberin
             )
             .expect("parse sources");
             let executed_main = &stored_sources.executed_files[&Utf8PathBuf::from("main.tex")];
-            assert!(executed_main.contains("Long Introduction"));
-            assert!(!executed_main.contains("\\section[Short Intro]"));
+            assert!(executed_main.contains("\\section[Short Intro]{Long Introduction}"));
+            assert_eq!(
+                load_document_ir_headings(build_root, 1),
+                [(Some("1".to_string()), "Long Introduction".to_string())]
+            );
         }
         ReferenceVariantsTocNumberingCase::Chapter => {
             let fixture = prepare_reference_variants_basic_refs_fixture(
@@ -388,13 +391,8 @@ async fn run_reference_variants_command_forms(case: ReferenceVariantsCommandForm
         ),
         ReferenceVariantsCommandFormsCase::Wrappers => (
             "\\documentclass{article}\\begin{document}\\begin{figure}\\caption{Long Figure Title}\\label{fig:first}a\\end{figure}\\begin{equation}\\label{eq:first}b\\end{equation}\\end{document}",
-            "Figure 1: Long Figure Titlea$b$",
-            &[
-                "\\begin{figure}",
-                "\\end{figure}",
-                "\\begin{equation}",
-                "\\end{equation}",
-            ],
+            "Figure 1: Long Figure Title a",
+            &["\\begin{figure}", "\\end{figure}", "\\caption"],
         ),
     };
 
@@ -413,9 +411,12 @@ async fn run_reference_variants_command_forms(case: ReferenceVariantsCommandForm
     .expect("parse sources");
     let executed_main = &stored_sources.executed_files[&Utf8PathBuf::from("main.tex")];
     if wrappers {
+        // The text beside the caption would be lost inside a float, so the
+        // figure is flattened to paragraphs. The equation stays a display.
         assert!(
-            executed_main
-                .contains(r"Figure 1: Long Figure Title\label{fig:first}a$\label{eq:first}b$"),
+            executed_main.contains(
+                r"\par Figure 1: Long Figure Title\par \label{fig:first}a\par \begin{equation}\label{eq:first}b\end{equation}"
+            ),
             "materialized source: {executed_main:?}"
         );
         assert_reference_label_shipouts(build_root, &[("fig:first", "1"), ("eq:first", "1")]);

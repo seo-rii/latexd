@@ -43,6 +43,34 @@ fn load_page_display_list_text_runs(build_root: &Utf8Path, rev: u64) -> Vec<Stri
         .collect()
 }
 
+/// The number and the text of every heading that the preview shows as a heading.
+fn load_document_ir_headings(build_root: &Utf8Path, rev: u64) -> Vec<(Option<String>, String)> {
+    let document = serde_json::from_slice::<tex_render_model::DocumentIr>(
+        &fs::read(build_root.join(format!("rev-{rev}/render-ir/document-ir.json")))
+            .expect("read document IR"),
+    )
+    .expect("parse document IR");
+    document
+        .blocks
+        .into_iter()
+        .filter_map(|block| match block {
+            tex_render_model::IrBlock::Heading(heading) => Some(heading),
+            _ => None,
+        })
+        .map(|heading| {
+            let text = heading
+                .content
+                .iter()
+                .filter_map(|node| match node {
+                    tex_render_model::InlineNode::Text { text, .. } => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect();
+            (heading.number, text)
+        })
+        .collect()
+}
+
 macro_rules! smoke_case_test {
     ($name:ident, $future:expr) => {
         #[tokio::test]

@@ -145,7 +145,9 @@ async fn run_reference_variants_theorem_setup_case(case: ReferenceVariantsTheore
         ReferenceVariantsTheoremSetupCase::AlgorithmKinds
         | ReferenceVariantsTheoremSetupCase::TheoremKinds => None,
         ReferenceVariantsTheoremSetupCase::TheoremAndProofHeaders => {
-            Some(&[r"Theorem 1 (Pythagoras). \label{thm:first}aProof (Sketch). See Pythagoras."])
+            Some(&[
+                r"\par Theorem 1 (Pythagoras). \label{thm:first}a\par \par Proof (Sketch). See Pythagoras.\par ",
+            ])
         }
         ReferenceVariantsTheoremSetupCase::TheoremstyleDeclarations => Some(&[
             r"Observation Lemma 1. \label{obs:first}a",
@@ -187,7 +189,7 @@ async fn run_reference_variants_theorem_setup_case(case: ReferenceVariantsTheore
         ),
         ReferenceVariantsTheoremSetupCase::TheoremAndProofHeaders => (
             "\\documentclass{article}\\begin{document}\\section{Intro}\\begin{theorem}[Pythagoras]\\label{thm:first}a\\end{theorem}\\begin{proof}[Sketch]See \\nameref{thm:first}.\\end{proof}\\end{document}",
-            vec!["Theorem 1 (Pythagoras). aProof (Sketch). See Pythagoras."],
+            vec!["Theorem 1 (Pythagoras). a  Proof (Sketch). See Pythagoras."],
             vec![
                 "\\begin{theorem}",
                 "\\end{theorem}",
