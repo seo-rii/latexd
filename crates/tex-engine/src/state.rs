@@ -347,6 +347,11 @@ pub struct Config {
     pub stop_after_commands: u32,
     /// Do not write the PDF file at the end; `Engine::write_pdf_file` does it.
     pub defer_pdf: bool,
+    /// Go on where the original asks a person or ends the job: without a missing
+    /// input file, with an empty answer to `\read`, and with `closing_line` if the
+    /// main file has no end.
+    pub unattended: bool,
+    pub closing_line: String,
 }
 
 impl Default for Config {
@@ -367,6 +372,8 @@ impl Default for Config {
             stop_after_pages: false,
             stop_after_commands: 0,
             defer_pdf: false,
+            unattended: false,
+            closing_line: "\\end".to_owned(),
         }
     }
 }
@@ -426,6 +433,9 @@ pub struct Engine {
     pub set_box_allowed: bool,
     pub history: i32,
     pub error_count: i32,
+    /// How often the engine has answered for a person.
+    pub answer_count: u32,
+    pub has_closing_line: bool,
     /// All error messages of the job.
     pub errors: Vec<ErrorRecord>,
     /// Length of the transcript when the last error message began.

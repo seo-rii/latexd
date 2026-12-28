@@ -470,7 +470,19 @@ impl Engine {
         if self.selector < LOG_ONLY {
             self.open_log_file()?;
         }
-        if self.interaction > NONSTOP_MODE {
+        if self.config.unattended && !self.has_closing_line && self.job_name != 0 {
+            self.has_closing_line = true;
+            self.print_err("The main file has no end");
+            self.help(&["I shall pretend that it ends with the usual last line."]);
+            self.error()?;
+            self.first = self.cur_input.start;
+            let line = self.config.closing_line.clone();
+            self.term_in.push_front(line.into_bytes());
+            self.term_input()?;
+            self.cur_input.limit = self.last;
+            self.enter_new_line();
+            Ok(())
+        } else if self.interaction > NONSTOP_MODE {
             if end_line_char_inactive(self.end_line_char()) {
                 self.cur_input.limit += 1;
             }

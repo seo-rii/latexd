@@ -35,8 +35,11 @@ impl Engine {
             return self.get_users_advice();
         }
         self.error_count += 1;
-        if self.error_count == 100 {
-            self.print_nl("(That makes 100 errors; please try again.)");
+        let limit = if self.config.unattended { 1000 } else { 100 };
+        if self.error_count == limit {
+            self.print_nl("(That makes ");
+            self.print_int(limit);
+            self.print_s(" errors; please try again.)");
             self.history = FATAL_ERROR_STOP;
             return self.jump_out();
         }
@@ -69,8 +72,28 @@ impl Engine {
             String::from_utf8_lossy(bytes.unwrap_or_default()).into_owned()
         };
         let message = text(self.log_file.get(self.message_start..end));
-        let words: Vec<&str> = message.split_whitespace().skip(1).collect();
         let context = text(self.log_file.get(end + 1..));
+        self.add_error_record(message.strip_prefix('!').unwrap_or(&message), &context);
+    }
+
+    /// An empty line answers a question of the document. LaTeX asks for the name of
+    /// another file after a message of its own that looks like one of TeX.
+    pub(crate) fn record_question(&mut self) {
+        let start = self.log_file.len().saturating_sub(2000);
+        let text = String::from_utf8_lossy(&self.log_file[start..]).into_owned();
+        let mut lines = text.lines().rev().filter(|line| !line.trim().is_empty());
+        let question = lines.next().unwrap_or_default().trim();
+        let message = lines.take(5).find_map(|line| line.strip_prefix("! "));
+        match message {
+            Some(message) => self.add_error_record(message, ""),
+            None => self.add_error_record(&format!("No answer to: {question}"), ""),
+        }
+        self.history = self.history.max(ERROR_MESSAGE_ISSUED);
+        self.print_ln();
+    }
+
+    fn add_error_record(&mut self, message: &str, context: &str) {
+        let words: Vec<&str> = message.split_whitespace().collect();
         let file = self
             .input_file
             .get(self.in_open as usize)

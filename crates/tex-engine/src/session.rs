@@ -526,6 +526,45 @@ mod tests {
     }
 
     #[test]
+    fn an_unattended_run_goes_on_without_a_person() {
+        with_stack(|| {
+            let host = Shared::default();
+            let document = document(&[10; 20]);
+            let (start, _) = document.split_once("\\vfill\\eject\\immediate").unwrap();
+            let question =
+                "\\immediate\\write16{More?}\\read16 to \\answer \\input missing \\hrule\n";
+            host.set("main.tex", &format!("{start}{question}"));
+            host.set("part.tex", "");
+            let config = Config {
+                unattended: true,
+                closing_line: "\\vfill\\end".to_owned(),
+                ..Config::default()
+            };
+            let options = SessionOptions::default();
+            let host = Box::new(host);
+            let mut session = Session::new(config, None, host, "main.tex", options).unwrap();
+            for _ in 0..2 {
+                let outcome = session.run(&mut |_| {});
+                assert_eq!((outcome.settled, outcome.history), (true, 2));
+                let messages: Vec<&str> = session
+                    .engine()
+                    .errors
+                    .iter()
+                    .map(|error| &*error.message)
+                    .collect();
+                let expected = [
+                    "No answer to: More?",
+                    "I can't find file `missing'",
+                    "The main file has no end",
+                ];
+                assert_eq!(messages, expected);
+                let pages = session.engine().pdf.pages.len();
+                assert!(pages > 2, "{pages}");
+            }
+        });
+    }
+
+    #[test]
     fn a_cancelled_run_leaves_a_usable_session() {
         with_stack(|| {
             let host = Shared::default();

@@ -217,6 +217,14 @@ impl Engine {
         }
     }
 
+    /// True if the engine takes the place of a person at the terminal once more. A
+    /// loop that waits for a certain answer must end.
+    pub(crate) fn answers_itself(&mut self) -> bool {
+        const MAX_ANSWERS: u32 = 1000;
+        self.answer_count += 1;
+        self.config.unattended && self.answer_count <= MAX_ANSWERS
+    }
+
     // 71
     pub fn term_input(&mut self) -> R {
         if !self.input_ln_from_terminal() {
@@ -594,6 +602,13 @@ impl Engine {
                 break file;
             }
             self.end_file_reading();
+            if self.job_name != 0 && self.answers_itself() {
+                self.print_err("I can't find file `");
+                self.print_file_name(self.cur_name, self.cur_area, self.cur_ext);
+                self.print_char(i32::from(b'\''));
+                self.help(&["The document goes on without this file."]);
+                return self.error();
+            }
             if self.cur_ext == EMPTY_STRING && !self.config.extended {
                 self.cur_ext = self.new_string(".tex");
             }

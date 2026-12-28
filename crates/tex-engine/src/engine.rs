@@ -51,6 +51,8 @@ impl Engine {
             set_box_allowed: false,
             history: 0,
             error_count: 0,
+            answer_count: 0,
+            has_closing_line: false,
             errors: Vec::new(),
             message_start: 0,
             help_line: Vec::new(),

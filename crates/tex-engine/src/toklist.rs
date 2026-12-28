@@ -313,19 +313,23 @@ impl Engine {
             match self.read_open[m as usize] {
                 CLOSED => {
                     // 484
-                    if self.interaction <= NONSTOP_MODE {
+                    if self.answers_itself() {
+                        self.record_question();
+                        self.last = self.first;
+                    } else if self.interaction <= NONSTOP_MODE {
                         return self
                             .fatal_error("*** (cannot \\read from terminal in nonstop modes)");
-                    }
-                    if n < 0 {
-                        self.print_s("");
                     } else {
-                        self.print_ln();
-                        self.sprint_cs(r);
-                        self.print_s("=");
-                        n = -1;
+                        if n < 0 {
+                            self.print_s("");
+                        } else {
+                            self.print_ln();
+                            self.sprint_cs(r);
+                            self.print_s("=");
+                            n = -1;
+                        }
+                        self.term_input()?;
                     }
-                    self.term_input()?;
                 }
                 JUST_OPEN => {
                     // 485

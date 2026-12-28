@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
@@ -234,6 +235,7 @@ pub struct NativeHost {
     overlay: HashMap<String, Arc<[u8]>>,
     /// Bitmap fonts that `mktexpk` was asked for.
     made: HashMap<String, Option<PathBuf>>,
+    stop: Arc<AtomicBool>,
 }
 
 impl NativeHost {
@@ -248,7 +250,14 @@ impl NativeHost {
             cache: HashMap::new(),
             overlay: HashMap::new(),
             made: HashMap::new(),
+            stop: Arc::default(),
         }
+    }
+
+    /// A run ends soon after `stop` becomes true. The owner sets it back.
+    pub fn with_stop(mut self, stop: Arc<AtomicBool>) -> Self {
+        self.stop = stop;
+        self
     }
 
     pub fn with_overlay(mut self, overlay: HashMap<String, Arc<[u8]>>) -> Self {
@@ -388,6 +397,10 @@ impl Host for NativeHost {
         let time = std::fs::metadata(path).ok()?.modified().ok()?;
         let since = time.duration_since(std::time::UNIX_EPOCH).ok()?;
         i64::try_from(since.as_secs()).ok()
+    }
+
+    fn cancelled(&mut self) -> bool {
+        self.stop.load(Ordering::Relaxed)
     }
 }
 
