@@ -1,0 +1,140 @@
+The top-level auxiliary file: broken.aux
+No "}"---line 2 of file broken.aux
+ : \citation{one,two
+ :                  
+I'm skipping whatever remains of this command
+White space in argument---line 3 of file broken.aux
+ : \citation{one
+ :               two}
+I'm skipping whatever remains of this command
+Stuff after "}"---line 4 of file broken.aux
+ : \citation{one
+ :              } text
+I'm skipping whatever remains of this command
+Multiple inclusions of entire database
+---line 5 of file broken.aux
+ : \citation{*,*
+ :              }
+I'm skipping whatever remains of this command
+Case mismatch error between cite keys One and one
+---line 6 of file broken.aux
+ : \citation{late,One
+ :                   ,LATE}
+I'm skipping whatever remains of this command
+I couldn't open auxiliary file none.aux
+---line 7 of file broken.aux
+ : \@input{none.aux
+ :                 }
+I'm skipping whatever remains of this command
+Already encountered file broken.aux
+---line 8 of file broken.aux
+ : \@input{broken.aux
+ :                   }
+I'm skipping whatever remains of this command
+chapter has a wrong extension---line 9 of file broken.aux
+ : \@input{chapter
+ :                }
+I'm skipping whatever remains of this command
+I couldn't open database file none.bib
+---line 10 of file broken.aux
+ : \bibdata{broken,none
+ :                     ,broken}
+I'm skipping whatever remains of this command
+The style file: labels.bst
+Illegal, another \bibstyle command---line 12 of file broken.aux
+ : \bibstyle
+ :          {labels}
+I'm skipping whatever remains of this command
+Illegal, another \bibdata command---line 13 of file broken.aux
+ : \bibdata
+ :         {more}
+I'm skipping whatever remains of this command
+Database file #1: broken.bib
+Warning--I'm ignoring one's extra "year" field
+--line 1 of file broken.bib
+I was expecting a `,' or a `}'---line 2 of file broken.bib
+ : @book{no-comma 
+ :                title = {x}}
+I'm skipping whatever remains of this entry
+I was expecting an "="---line 3 of file broken.bib
+ : @book{no.equals, title 
+ :                        {x}}
+I'm skipping whatever remains of this entry
+You're missing a field part---line 4 of file broken.bib
+ : @book{no.value, title = 
+ :                         }
+I'm skipping whatever remains of this entry
+I was expecting a `,' or a `}'---line 5 of file broken.bib
+ : @book{no.end, title = {x} 
+ :                           year = 1}
+I'm skipping whatever remains of this entry
+Unbalanced braces---line 6 of file broken.bib
+ : @book{unbalanced, title = "a 
+ :                              } b"}
+I'm skipping whatever remains of this entry
+I was expecting a `,' or a `)'---line 7 of file broken.bib
+ : @book(wrong.end, title = {x}
+ :                             }
+I'm skipping whatever remains of this entry
+Warning--string name "nothing" is undefined
+--line 8 of file broken.bib
+Warning--string name "itself" is undefined
+--line 8 of file broken.bib
+Warning--string name "itself" is used in its own definition
+--line 9 of file broken.bib
+You're missing a string name---line 11 of file broken.bib
+ : @string{
+ :         = {x}}
+I'm skipping whatever remains of this command
+"}" immediately follows a string name---line 12 of file broken.bib
+ : @string{jan
+ :            }
+I'm skipping whatever remains of this command
+Warning--string name "x" is undefined
+--line 13 of file broken.bib
+Missing "}" in preamble command---line 13 of file broken.bib
+ : @preamble{x 
+ :             y}
+I'm skipping whatever remains of this command
+You're missing an entry type---line 15 of file broken.bib
+ : @
+ :  1book{x}
+I'm skipping whatever remains of this entry
+You're missing an entry type---line 16 of file broken.bib
+ : @ 
+ :   {x}
+I'm skipping whatever remains of this entry
+Warning--entry type for "type" isn't style-file defined
+--line 17 of file broken.bib
+Warning--entry type for "wrong.type" isn't style-file defined
+--line 18 of file broken.bib
+Repeated entry---line 19 of file broken.bib
+ : @book{ONE
+ :          , title = {Again}}
+I'm skipping whatever remains of this entry
+I was expecting a `,' or a `}'---line 27 of file broken.bib
+ : 
+ : @book{
+(Error may have been on previous line)
+I'm skipping whatever remains of this entry
+Warning--you've nested cross references--entry "parent1"
+refers to entry "parent2", which also refers to something
+A bad cross reference---entry "orphan"
+refers to entry "nobody", which doesn't exist
+Warning--I didn't find a database entry for "late"
+`title' is a missing field, not a string, for entry no-comma
+while executing---line 153 of file labels.bst
+Warning--no publisher in no-comma
+Warning--no publisher in no.end
+`title' is a missing field, not a string, for entry no.equals
+while executing---line 153 of file labels.bst
+Warning--no publisher in no.equals
+`title' is a missing field, not a string, for entry no.value
+while executing---line 153 of file labels.bst
+Warning--no publisher in no.value
+Warning--no publisher in one
+`title' is a missing field, not a string, for entry unbalanced
+while executing---line 153 of file labels.bst
+Warning--no publisher in unbalanced
+Warning--no publisher in wrong.end
+(There were 29 error messages)

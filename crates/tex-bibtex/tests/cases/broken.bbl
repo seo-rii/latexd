@@ -1,0 +1,68 @@
+\relax
+\begin{thebibliography}{undb}
+
+\bibitem[hig]{high}
+high.
+\newblock {\em no end}, this { never ends},.
+
+\bibitem[inc]{in.comment}
+in.comment.
+\newblock {\em Seen}, P.
+
+\bibitem[no ]{no-comma}
+no-comma.
+}.
+
+\bibitem[noea]{no.end}
+no.end.
+\newblock {\em x}.
+
+\bibitem[noeb]{no.equals}
+no.equals.
+}.
+
+\bibitem[nov]{no.value}
+no.value.
+}.
+
+\bibitem[one1]{one}
+one.
+\newblock {\em One}, 1.
+
+\bibitem[orp]{orphan}
+orphan.
+\newblock {\em O}, P.
+
+\bibitem[par]{parent1}
+parent1.
+\newblock {\em P}, P.
+
+\bibitem[par1]{parent2}
+parent2.
+\newblock {\em Q}, P, 1.
+
+\bibitem[typ]{type}
+type.
+\newblock {\em Type}, P.
+
+\bibitem[unb]{unbalanced}
+unbalanced.
+}.
+
+\bibitem[unda]{undefined}
+undefined.
+\newblock {\em and January}.
+
+\bibitem[undb]{undefined.too}
+undefined.too.
+\newblock {\em x}, x.
+
+\bibitem[wroa]{wrong.end}
+wrong.end.
+\newblock {\em x}.
+
+\bibitem[wrob]{wrong.type}
+wrong.type.
+\newblock {\em Type}, P.
+
+\end{thebibliography}

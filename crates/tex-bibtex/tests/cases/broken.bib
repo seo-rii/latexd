@@ -1,0 +1,27 @@
+@book{one, title = {One}, year = 1, year = 2}
+@book{no-comma title = {x}}
+@book{no.equals, title {x}}
+@book{no.value, title = }
+@book{no.end, title = {x} year = 1}
+@book{unbalanced, title = "a } b"}
+@book(wrong.end, title = {x}}
+@book{undefined, title = nothing # { and } # jan, publisher = itself}
+@string{itself = itself # {x}}
+@book{undefined.too, title = {x}, publisher = itself}
+@string{= {x}}
+@string{jan}
+@preamble{x y}
+@preamble{{\relax}}
+@1book{x}
+@ {x}
+@unknown{type, title = {Type}, publisher = {P}}
+@while${wrong.type, title = {Type}, publisher = {P}}
+@book{ONE, title = {Again}}
+@book{parent1, title = {P}, publisher = {P}, crossref = {parent2}}
+@book{parent2, title = {Q}, publisher = {P}, crossref = {one}}
+@book{orphan, crossref = {nobody}, title = {O}, publisher = {P}}
+@comment{ @book{in.comment, title = {Seen}, publisher = {P}} }
+@book{high, title = {no end},
+  publisher = {this { never ends},
+}
+@book{

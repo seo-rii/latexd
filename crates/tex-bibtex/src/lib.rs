@@ -10,6 +10,8 @@
 //! installed program was seen to do with test files. No code of BibTeX is used.
 //! `scripts/compare_tex_bibtex.py` compares both programs.
 //!
+//! After a run of TeX, [`aux_files`] and [`need`] tell what has to be made (again).
+//!
 //! Differences on purpose: a style that does not end is stopped by [`Limits`], and
 //! the messages about table sizes and statistics are missing.
 
@@ -25,6 +27,7 @@ mod names;
 mod output;
 mod program;
 mod report;
+mod rerun;
 mod source;
 mod strings;
 mod style;
@@ -32,6 +35,7 @@ mod style;
 use std::sync::Arc;
 
 pub use report::{Message, Severity};
+pub use rerun::{Need, aux_files, need, uses_biber};
 
 /// The search path that a file belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -98,6 +102,8 @@ pub struct Output {
     /// The worst message, `None` if there was none.
     pub worst: Option<Severity>,
     pub reads: Vec<ReadRecord>,
+    /// The work of the style, as in [`Limits::steps`].
+    pub steps: u64,
 }
 
 impl Output {
@@ -121,7 +127,8 @@ pub fn run(aux: &str, options: &Options, read: &mut Read<'_>) -> Output {
     let mut job = files::Files::new(read);
     let mut report = report::Report::new(options.limits.output);
     let mut bbl = Vec::new();
-    let result = make(aux, options, &mut job, &mut report, &mut bbl);
+    let mut steps = 0;
+    let result = make(aux, options, &mut job, &mut report, &mut bbl, &mut steps);
     let (blg, messages, worst) = report.finish(result);
     Output {
         bbl,
@@ -129,6 +136,7 @@ pub fn run(aux: &str, options: &Options, read: &mut Read<'_>) -> Output {
         messages,
         worst,
         reads: job.reads,
+        steps,
     }
 }
 
@@ -144,10 +152,11 @@ fn make(
     files: &mut files::Files<'_, '_>,
     report: &mut report::Report,
     bbl: &mut Vec<u8>,
+    steps: &mut u64,
 ) -> Result<(), report::Stop> {
     let citations = auxfile::read(aux, files, report)?;
     match citations.and_then(|citations| style::Runner::new(citations, options, report, bbl)) {
-        Some(runner) => runner.run(),
+        Some(runner) => runner.run(steps),
         None => Ok(()),
     }
 }

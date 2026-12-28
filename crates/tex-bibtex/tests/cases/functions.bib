@@ -1,0 +1,43 @@
+% Values that are hard for the built-in functions of a style.
+@preamble{"\newcommand{\nothing}[1]{}" # " " # spaces # {{braces} }}
+@string{ long = {abcdefghijklmnopqrstuvwxyz} }
+@string(two = "2" # long)
+
+@article{special,
+  title = "{\TeX} and {\LaTeX}: {A} {\'E}tude on {\OE}uvres, {\ss} and {\aa}ngstr{\"o}ms",
+  journal = {A title: With Colons:And without? {\relax Special: Text}. IN CAPITALS},
+  note = {It ends with a point.},
+  year = {It asks {why?}},
+  month = jan # {~1},
+  number = 12,
+  pages = {{ab}cd{\ef gh}ij},
+  address = {x
+     y		 z },
+}
+
+@book(names,
+  author = "Ada Byron and Ludwig van Beethoven and van der Berg, Jan and
+    de la Cruz, Jr., Maria and Jean-Paul Sartre and {Barnes and Noble} and
+    {\'E}mile {\OE}uvre-Smith and others",
+  editor = {Charles Louis Xavier Joseph de la Vall{\'e}e Poussin AND Per Brinch
+    Hansen aNd Smith, III, J.-P. and plato and jean de la fontaine du corbeau blanc},
+  title = {Names in all forms},
+  crossref = {Strange},
+)
+
+@book{strange,
+  author = { , First and von, and Last, and A. B~C~~D--E and {\relax von} x Y and
+    One, Two, Three, Four and a{b and b}c and  and }and{\relax{}Q} b C},
+  editor = {and and A  and  B and C and},
+  title = {},
+  note = "   ",
+  number = 0012,
+  pages = {\'e {\'{e}}{\'} {} {{\'e}} {\i}{\j x} {\O X}?},
+  month = long # long # long # { } # long # long # {  a b} # long # " " # long,
+  journal = "}{",
+}
+
+@misc{Zeta, title = {zeta, {A} first}, year = {2000}}
+@misc{alpha, title = {Zeta $first$ a}, year = {2000}}
+@misc{beta, title = {ZETA-FIRST {A}}, year = {2000}}
+@article{béta, title = {Café Ã‰ ÿ}, author = {émile École and Émile de école}, year = 1}

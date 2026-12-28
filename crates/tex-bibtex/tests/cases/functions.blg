@@ -1,0 +1,44 @@
+The top-level auxiliary file: functions.aux
+The style file: functions.bst
+Database file #1: functions.bib
+I was expecting a `,' or a `}'---line 30 of file functions.bib
+ :     One, Two, Three, Four and a{b and b}c and  and }
+ :                                                     and{\relax{}Q} b C},
+I'm skipping whatever remains of this entry
+Warning--entry type for "Zeta" isn't style-file defined
+--line 40 of file functions.bib
+Warning--entry type for "alpha" isn't style-file defined
+--line 41 of file functions.bib
+Warning--entry type for "beta" isn't style-file defined
+--line 42 of file functions.bib
+Name 2 in ", First and von, and Last, and A. B~C~~D--E and {\relax von} x Y and One, Two, Three, Four and a{b and b}c and and" has a comma at the end for entry Strange
+while executing---line 100 of file functions.bst
+Name 2 in ", First and von, and Last, and A. B~C~~D--E and {\relax von} x Y and One, Two, Three, Four and a{b and b}c and and" has a comma at the end for entry Strange
+while executing---line 100 of file functions.bst
+Name 2 in ", First and von, and Last, and A. B~C~~D--E and {\relax von} x Y and One, Two, Three, Four and a{b and b}c and and" has a comma at the end for entry Strange
+while executing---line 100 of file functions.bst
+Name 2 in ", First and von, and Last, and A. B~C~~D--E and {\relax von} x Y and One, Two, Three, Four and a{b and b}c and and" has a comma at the end for entry Strange
+while executing---line 100 of file functions.bst
+Name 2 in ", First and von, and Last, and A. B~C~~D--E and {\relax von} x Y and One, Two, Three, Four and a{b and b}c and and" has a comma at the end for entry Strange
+while executing---line 100 of file functions.bst
+Name 3 in ", First and von, and Last, and A. B~C~~D--E and {\relax von} x Y and One, Two, Three, Four and a{b and b}c and and" has a comma at the end for entry Strange
+while executing---line 100 of file functions.bst
+Name 3 in ", First and von, and Last, and A. B~C~~D--E and {\relax von} x Y and One, Two, Three, Four and a{b and b}c and and" has a comma at the end for entry Strange
+while executing---line 100 of file functions.bst
+Name 3 in ", First and von, and Last, and A. B~C~~D--E and {\relax von} x Y and One, Two, Three, Four and a{b and b}c and and" has a comma at the end for entry Strange
+while executing---line 100 of file functions.bst
+Name 3 in ", First and von, and Last, and A. B~C~~D--E and {\relax von} x Y and One, Two, Three, Four and a{b and b}c and and" has a comma at the end for entry Strange
+while executing---line 100 of file functions.bst
+Name 3 in ", First and von, and Last, and A. B~C~~D--E and {\relax von} x Y and One, Two, Three, Four and a{b and b}c and and" has a comma at the end for entry Strange
+while executing---line 100 of file functions.bst
+Too many commas in name 6 of ", First and von, and Last, and A. B~C~~D--E and {\relax von} x Y and One, Two, Three, Four and a{b and b}c and and" for entry Strange
+while executing---line 100 of file functions.bst
+Too many commas in name 6 of ", First and von, and Last, and A. B~C~~D--E and {\relax von} x Y and One, Two, Three, Four and a{b and b}c and and" for entry Strange
+while executing---line 100 of file functions.bst
+Too many commas in name 6 of ", First and von, and Last, and A. B~C~~D--E and {\relax von} x Y and One, Two, Three, Four and a{b and b}c and and" for entry Strange
+while executing---line 100 of file functions.bst
+Too many commas in name 6 of ", First and von, and Last, and A. B~C~~D--E and {\relax von} x Y and One, Two, Three, Four and a{b and b}c and and" for entry Strange
+while executing---line 100 of file functions.bst
+Too many commas in name 6 of ", First and von, and Last, and A. B~C~~D--E and {\relax von} x Y and One, Two, Three, Four and a{b and b}c and and" for entry Strange
+while executing---line 100 of file functions.bst
+(There were 16 error messages)

@@ -1,0 +1,41 @@
+\begin{thebibliography}{Ant90b}
+
+\bibitem[Ant90a]{cat}
+Ann Ant.
+\newblock {\em A very long title that goes on and on, so that the line in the
+  output has to be broken more than once, as this is what happens to long
+  lines}, Example Press, 1990.
+
+\bibitem[Ant90b]{Ant}
+Ann Ant.
+\newblock {\em Ants}, Example Press, 1990.
+
+\bibitem[Ant90c]{bee}
+Ann Ant.
+\newblock {\em Bees}, Example Press, Ltd., 1990.
+
+\bibitem[Ear10]{in1}
+Eva Early.
+\newblock The first talk.
+\newblock In Example Conference~\cite{proc}, pages~1--10.
+
+\bibitem[Lat10]{in2}
+Lars Late and Eva Early.
+\newblock The second talk.
+\newblock In Its own Title~\cite{proc}, page~11.
+
+\bibitem[Org10]{proc}
+Olga Organizer and Others.
+\newblock {\em Proceedings of the Example Conference}, Example Press, 2010.
+
+\bibitem[vZa01a]{first}
+Zoe van Zandt and Adam Able.
+\newblock A study of {Things}.
+\newblock {\em Journal of Examples}, 2001.
+
+\bibitem[vZa01b]{second}
+Zoe van Zandt and Adam Able.
+\newblock Another study.
+\newblock {\em Journal of Examples}, 2001.
+
+\end{thebibliography}

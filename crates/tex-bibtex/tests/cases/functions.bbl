@@ -1,0 +1,238 @@
+<\newcommand{\nothing}[1]{} two spaces {braces} >
+-- special (article)
+address<x y z><x y z><2056><5><0>
+<X Y Z><x y z><x y z>
+<x><x y ><x y>< y z><y z><x y><x y z.>
+author is missing
+editor is missing
+journal<A title: With Colons:And without? {\relax Special: Text}. IN
+  CAPITALS><A title With ColonsAnd without SpecialText IN
+  CAPITALS><28206><48><0>
+<A TITLE: WITH COLONS:AND WITHOUT? {\relax SPECIAL: TEXT}. IN CAPITALS><a
+  title: with colons:and without? {\relax special: text}. in capitals><A title:
+  With colons:and without? {\relax special: text}. in capitals>
+<A><A ti><A t>< title: With Colons:And without? {\relax Special: Text}. IN
+  CAPITALS><ALS><PITA><A title: With Colons:And without? {\relax Special:
+  Text}. IN CAPITALS.>
+month<January~1><January 1><4546><9><0>
+<JANUARY~1><january~1><January~1>
+<J><Janu><Jan><anuary~1><y~1><uary><January~1.>
+note<It ends with a point.><It ends with a point><8814><21><0>
+<IT ENDS WITH A POINT.><it ends with a point.><It ends with a point.>
+<I><It e><It ><t ends with a point.><nt.><poin><It ends with a point.>
+number<12><12><1000><2><0>
+<12><12><12>
+<1><12><12><2><12><><12.>
+pages<{ab}cd{\ef gh}ij><abcdghij><4696><7><0>
+<{ab}CD{\ef GH}IJ><{ab}cd{\ef gh}ij><{ab}cd{\ef gh}ij>
+<{a}><{ab}cd><{ab><ab}cd{\ef gh}ij><}ij>< gh}><{ab}cd{\ef gh}ij.>
+title<{\TeX} and {\LaTeX}: {A} {\'E}tude on {\OE}uvres, {\ss} and
+  {\aa}ngstr{\"o}ms>< and  A Etude on OEuvres ss and angstroms><20000><43><0>
+<{\TeX} AND {\LaTeX}: {A} {\'E}TUDE ON {\OE}UVRES, {SS} AND
+  {\AA}NGSTR{\"O}MS><{\TeX} and {\LaTeX}: {A} {\'e}tude on {\oe}uvres, {\ss}
+  and {\aa}ngstr{\"o}ms><{\TeX} and {\LaTeX}: {A} {\'e}tude on {\oe}uvres,
+  {\ss} and {\aa}ngstr{\"o}ms>
+<{\TeX}><{\TeX} an><{\T><\TeX} and {\LaTeX}: {A} {\'E}tude on {\OE}uvres, {\ss}
+  and {\aa}ngstr{\"o}ms><}ms><\"o}><{\TeX} and {\LaTeX}: {A} {\'E}tude on
+  {\OE}uvres, {\ss} and {\aa}ngstr{\"o}ms.>
+year<It asks {why?}><It asks why><6400><12><0>
+<IT ASKS {why?}><it asks {why?}><It asks {why?}>
+<I><It a><It ><t asks {why?}><y?}><{why><It asks {why?}>
+crossref is missing
+<0><>
+-- names (book)
+address is missing
+author<Ada Byron and Ludwig van Beethoven and van der Berg, Jan and de la Cruz,
+  Jr., Maria and Jean-Paul Sartre and {Barnes and Noble} and {\'E}mile
+  {\OE}uvre-Smith and others><Ada Byron and Ludwig van Beethoven and van der
+  Berg Jan and de la Cruz Jr Maria and Jean Paul Sartre and Barnes and Noble
+  and Emile OEuvre Smith and others><74272><158><0>
+<ADA BYRON AND LUDWIG VAN BEETHOVEN AND VAN DER BERG, JAN AND DE LA CRUZ, JR.,
+  MARIA AND JEAN-PAUL SARTRE AND {Barnes and Noble} AND {\'E}MILE
+  {\OE}UVRE-SMITH AND OTHERS><ada byron and ludwig van beethoven and van der
+  berg, jan and de la cruz, jr., maria and jean-paul sartre and {Barnes and
+  Noble} and {\'e}mile {\oe}uvre-smith and others><Ada byron and ludwig van
+  beethoven and van der berg, jan and de la cruz, jr., maria and jean-paul
+  sartre and {Barnes and Noble} and {\'e}mile {\oe}uvre-smith and others>
+<A><Ada ><Ada><da Byron and Ludwig van Beethoven and van der Berg, Jan and de
+  la Cruz, Jr., Maria and Jean-Paul Sartre and {Barnes and Noble} and {\'E}mile
+  {\OE}uvre-Smith and others><ers><othe><Ada Byron and Ludwig van Beethoven and
+  van der Berg, Jan and de la Cruz, Jr., Maria and Jean-Paul Sartre and {Barnes
+  and Noble} and {\'E}mile {\OE}uvre-Smith and others.>
+editor<Charles Louis Xavier Joseph de la Vall{\'e}e Poussin AND Per Brinch
+  Hansen aNd Smith, III, J.-P. and plato and jean de la fontaine du corbeau
+  blanc><Charles Louis Xavier Joseph de la Vallee Poussin AND Per Brinch Hansen
+  aNd Smith III J P and plato and jean de la fontaine du corbeau
+  blanc><63730><143><0>
+<CHARLES LOUIS XAVIER JOSEPH DE LA VALL{\'E}E POUSSIN AND PER BRINCH HANSEN AND
+  SMITH, III, J.-P. AND PLATO AND JEAN DE LA FONTAINE DU CORBEAU BLANC><charles
+  louis xavier joseph de la vall{\'e}e poussin and per brinch hansen and smith,
+  iii, j.-p. and plato and jean de la fontaine du corbeau blanc><Charles louis
+  xavier joseph de la vall{\'e}e poussin and per brinch hansen and smith, iii,
+  j.-p. and plato and jean de la fontaine du corbeau blanc>
+<C><Char><Cha><harles Louis Xavier Joseph de la Vall{\'e}e Poussin AND Per
+  Brinch Hansen aNd Smith, III, J.-P. and plato and jean de la fontaine du
+  corbeau blanc><anc>< bla><Charles Louis Xavier Joseph de la Vall{\'e}e
+  Poussin AND Per Brinch Hansen aNd Smith, III, J.-P. and plato and jean de la
+  fontaine du corbeau blanc.>
+journal is missing
+month is missing
+note is missing
+number is missing
+pages is missing
+title<Names in all forms><Names in all forms><8070><18><0>
+<NAMES IN ALL FORMS><names in all forms><Names in all forms>
+<N><Name><Nam><ames in all forms><rms>< for><Names in all forms.>
+year is missing
+crossref<Strange><Strange><3337><7><0>
+<STRANGE><strange><Strange>
+<S><Stra><Str><trange><nge><tran><Strange.>
+<8>
+<Ada||Byron|><Ada Byron><Byron, A.><AB><Byron Ada>
+<Ludwig|van|Beethoven|><Ludwig van Beethoven><van Beethoven, L.><LvB><Beethoven
+  Ludwig(v) >
+<Jan|van~der|Berg|><Jan van~der Berg><van~der Berg, J.><JvdB><Berg Jan(v+d) >
+<Maria|de~la|Cruz|Jr.><Maria de~la Cruz, Jr.><de~la Cruz, Jr., M.><MdlCJ><Cruz
+  Maria: J~(d+l) >
+<Jean-Paul||Sartre|><Jean-Paul Sartre><Sartre, J.-P.><JPS><Sartre Jean-Paul>
+<||{Barnes and Noble}|><{Barnes and Noble}><{Barnes and Noble}><B><{Barnes and
+  Noble} >
+<{\'E}mile||{\OE}uvre-Smith|><{\'E}mile {\OE}uvre-Smith><{\OE}uvre-Smith,
+  {\'E}.><{\'E}{\OE}S><{\OE}uvre-Smith {\'E}mile>
+<||others|><others><others><o><others >
+<5>
+<Charles Louis Xavier~Joseph|de~la|Vall{\'e}e~Poussin|><Charles Louis
+  Xavier~Joseph de~la Vall{\'e}e~Poussin><de~la Vall{\'e}e~Poussin, C. L.
+  X.~J.><CLXJdlVP><Vall{\'e}e~Poussin Charles-Louis-Xavier-Joseph(d+l) >
+<Per~Brinch||Hansen|><Per~Brinch Hansen><Hansen, P.~B.><PBH><Hansen Per-Brinch>
+<J.-P.||Smith|III><J.-P. Smith, III><Smith, III, J.-P.><JPSI><Smith J.-P.: I~>
+<||plato|><plato><plato><p><plato >
+<|jean de la fontaine du~corbeau|blanc|><jean de la fontaine du~corbeau
+  blanc><jean de la fontaine du~corbeau blanc><jdlfdcb><blanc (j+d+l+f+d+c) >
+<0><>
+-- Strange (book)
+address is missing
+author<, First and von, and Last, and A. B~C~~D--E and {\relax von} x Y and
+  One, Two, Three, Four and a{b and b}c and and>< First and von and Last and A
+  B C  D  E and von x Y and One Two Three Four and ab and bc and
+  and><48536><101><0>
+<, FIRST AND VON, AND LAST, AND A. B~C~~D--E AND {\relax VON} X Y AND ONE, TWO,
+  THREE, FOUR AND A{b and b}C AND AND><, first and von, and last, and a.
+  b~c~~d--e and {\relax von} x y and one, two, three, four and a{b and b}c and
+  and><, first and von, and last, and a. b~c~~d--e and {\relax von} x y and
+  one, two, three, four and a{b and b}c and and>
+<,><, Fi><, F>< First and von, and Last, and A. B~C~~D--E and {\relax von} x Y
+  and One, Two, Three, Four and a{b and b}c and and><and><nd a><, First and
+  von, and Last, and A. B~C~~D--E and {\relax von} x Y and One, Two, Three,
+  Four and a{b and b}c and and.>
+editor is missing
+journal is missing
+month is missing
+note is missing
+number is missing
+pages is missing
+title is missing
+year is missing
+crossref is missing
+<8>
+<First|||><First ~><~, F.><F>< First() >
+<||von|><von><von><v><von >
+<||Last|><Last><Last><L><Last >
+<A.~B~C||D-E|><A.~B~C D-E><D-E, A. B.~C.><ABCDE><D-E A.-B-C>
+<|{\relax von}~x|Y|><{\relax von}~x Y><{\relax von}~x Y><{\relax von}xY><Y
+  ({\relax von}+x) >
+<Three~Four||One|Two><Three~Four One, Two><One, Two, T.~F.><TFOT><One
+  Three-Four: T~>
+<||a{b and b}c|><a{b and b}c><a{b and b}c><a><a{b and b}c >
+<||and|><and><and><a><and >
+<0><>
+-- Zeta ()
+address is missing
+author is missing
+editor is missing
+journal is missing
+month is missing
+note is missing
+number is missing
+pages is missing
+title<zeta, {A} first><zeta A first><6120><13><0>
+<ZETA, {A} FIRST><zeta, {A} first><zeta, {A} first>
+<z><zeta><zet><eta, {A} first><rst>< fir><zeta, {A} first.>
+year<2000><2000><2000><4><0>
+<2000><2000><2000>
+<2><2000><200><000><000><20><2000.>
+crossref is missing
+<0><>
+-- alpha ()
+address is missing
+author is missing
+editor is missing
+journal is missing
+month is missing
+note is missing
+number is missing
+pages is missing
+title<Zeta $first$ a><Zeta first a><5759><14><0>
+<ZETA $FIRST$ A><zeta $first$ a><Zeta $first$ a>
+<Z><Zeta><Zet><eta $first$ a><$ a><rst$><Zeta $first$ a.>
+year<2000><2000><2000><4><0>
+<2000><2000><2000>
+<2><2000><200><000><000><20><2000.>
+crossref is missing
+<0><>
+-- beta ()
+address is missing
+author is missing
+editor is missing
+journal is missing
+month is missing
+note is missing
+number is missing
+pages is missing
+title<ZETA-FIRST {A}><ZETA FIRST A><8153><12><0>
+<ZETA-FIRST {A}><zeta-first {A}><Zeta-first {A}>
+<Z><ZETA><ZET><ETA-FIRST {A}><{A}><ST {><ZETA-FIRST {A}.>
+year<2000><2000><2000><4><0>
+<2000><2000><2000>
+<2><2000><200><000><000><20><2000.>
+crossref is missing
+<0><>
+-- béta (article)
+address is missing
+author<émile École and Émile de école><émile École and Émile de
+  école><11000><30><0>
+<éMILE ÉCOLE AND ÉMILE DE éCOLE><émile École and Émile de école><émile École
+  and Émile de école>
+<é><émil><émi><mile École and Émile de école><ole>< éco><émile École and Émile
+  de école.>
+editor is missing
+journal is missing
+month is missing
+note is missing
+number is missing
+pages is missing
+title<Café Ã‰ ÿ><Café Ã‰ ÿ><2084><9><0>
+<CAFé Ã‰ ÿ><café Ã‰ ÿ><Café Ã‰ ÿ>
+<C><Café><Caf><afé Ã‰ ÿ><‰ ÿ><é Ã‰><Café Ã‰ ÿ.>
+year<1><1><500><1><0>
+<1><1><1>
+<1><1><1><><1><><1.>
+crossref is missing
+<2>
+<|émile|École|><émile École><émile École><éÉ><École (é) >
+<|Émile~de|école|><Émile~de école><Émile~de école><Édé><école (É+d) >
+<0><>
+Strange
+special  and  a etude on oeuvres ss and angstroms
+béta café Ã‰ ÿ
+names names in all forms
+Zeta zeta a first
+alpha zeta first a
+beta zeta first a
+beta zeta first a
+alpha zeta first a
+Zeta zeta a first
+names names in all forms
+béta café Ã‰ ÿ
+special  and  a etude on oeuvres ss and angstroms
+Strange

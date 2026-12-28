@@ -66,7 +66,14 @@ impl<'a> Runner<'a> {
         })
     }
 
-    pub fn run(mut self) -> Result<(), Stop> {
+    /// Runs all commands. `steps` gets the number of operations.
+    pub fn run(mut self, steps: &mut u64) -> Result<(), Stop> {
+        let result = self.commands();
+        *steps = self.machine.steps;
+        result
+    }
+
+    fn commands(&mut self) -> Result<(), Stop> {
         while skip_white(&mut self.source) {
             let name = self.source.take_until(|byte| !chars::is_letter(byte));
             let name = self.source.lower(name);
@@ -105,8 +112,7 @@ impl<'a> Runner<'a> {
             b"read" => self.read(),
             b"sort" => {
                 self.must_be_read(name)?;
-                self.machine.sort();
-                Ok(())
+                self.machine.sort().map_err(Wrong::Stop)
             }
             b"" => match self.source.peek() {
                 Some(byte) => {

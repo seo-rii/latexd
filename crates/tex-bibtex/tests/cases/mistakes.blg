@@ -1,0 +1,245 @@
+The top-level auxiliary file: mistakes.aux
+The style file: mistakes.bst
+Illegal, sort command before read command---line 2 of file mistakes.bst
+ : sort
+ :     
+author is already a type "field" function name
+---line 4 of file mistakes.bst
+ : entry {author title author
+ :                           } {} {}
+Illegal, another entry command---line 6 of file mistakes.bst
+ : entry
+ :       {author title year} {number} {label}
+"2" begins identifier, command: integers---line 8 of file mistakes.bst
+ : integers {index 
+ :                 2nd}
+title is already a type "field" function name
+---line 10 of file mistakes.bst
+ : integers {title
+ :                }
+A macro definition must be "-delimited---line 14 of file mistakes.bst
+ : macro {jan} {
+ :              January}
+jan is already defined as a macro---line 16 of file mistakes.bst
+ : macro {jan
+ :           } {"January"}
+jan is already defined as a macro---line 18 of file mistakes.bst
+ : macro {jan
+ :           } {"February"}
+do is an illegal style-file command---line 20 of file mistakes.bst
+ : do
+ :    {something}
+Curse you, wizard, before you recurse me:
+function itself is illegal in its own definition
+---line 24 of file mistakes.bst
+unknown is an unknown function---line 26 of file mistakes.bst
+Illegal integer in integer literal---line 26 of file mistakes.bst
+"a" can't follow a literal---line 26 of file mistakes.bst
+No `"' to end string literal---line 26 of file mistakes.bst
+"a" can't follow a literal---line 27 of file mistakes.bst
+unknown is an unknown function---line 27 of file mistakes.bst
+1 is an unknown function---line 27 of file mistakes.bst
+skip$ is already a type "built-in" function name
+---line 29 of file mistakes.bst
+ : function {skip$
+ :                } {}
+Illegal, iterate command before read command---line 70 of file mistakes.bst
+ : iterate
+ :         {show}
+Database file #1: labels.bib
+Warning--entry type for "first" isn't style-file defined
+--line 20 of file labels.bib
+Warning--I didn't find a database entry for "a"
+Warning--I didn't find a database entry for "b"
+Illegal, another read command---line 74 of file mistakes.bst
+ : read
+ :     
+"a" is a string literal, 1 is an integer literal
+---they aren't the same literal types
+while executing---line 76 of file mistakes.bst
+"a" is a string literal, not an integer,
+while executing---line 76 of file mistakes.bst
+2 is an integer literal, not a string,
+while executing---line 76 of file mistakes.bst
+"b" is a string literal, not an integer,
+while executing---line 76 of file mistakes.bst
+1 is an integer literal, not a string,
+while executing---line 76 of file mistakes.bst
+"a" is a string literal, not an integer,
+while executing---line 76 of file mistakes.bst
+You can't assign to type wizard-defined, a nonvariable function class
+while executing---line 76 of file mistakes.bst
+"b" is a string literal, not a function,
+while executing---line 76 of file mistakes.bst
+1 is an integer literal, not a string,
+while executing---line 76 of file mistakes.bst
+You can't mess with entries here
+while executing---line 76 of file mistakes.bst
+"ab" isn't a single character
+while executing---line 76 of file mistakes.bst
+x is an illegal case-conversion string
+while executing---line 76 of file mistakes.bst
+1 is an integer literal, not a string,
+while executing---line 76 of file mistakes.bst
+300 isn't valid ASCII
+while executing---line 76 of file mistakes.bst
+"a" is a string literal, not an integer,
+while executing---line 76 of file mistakes.bst
+1 is an integer literal, not a string or missing field,
+while executing---line 76 of file mistakes.bst
+You can't mess with entries here
+while executing---line 76 of file mistakes.bst
+1 is an integer literal, not a string,
+while executing---line 76 of file mistakes.bst
+There aren't 3 names in "a and b"
+while executing---line 76 of file mistakes.bst
+Name 1 in "a, b, c, d," has a comma at the end
+while executing---line 76 of file mistakes.bst
+Too many commas in name 1 of "a, b, c, d,"
+while executing---line 76 of file mistakes.bst
+The format string "{ll}{x}" has an illegal brace-level-1 letter
+while executing---line 76 of file mistakes.bst
+Warning--"a}" isn't a brace-balanced string
+while executing--line 76 of file mistakes.bst
+Name 1 of "a}" isn't brace balanced
+while executing---line 76 of file mistakes.bst
+Warning--"{ll" isn't a brace-balanced string
+while executing--line 76 of file mistakes.bst
+"b" is a string literal, not an integer,
+while executing---line 76 of file mistakes.bst
+"abc" is a string literal, not an integer,
+while executing---line 76 of file mistakes.bst
+"abc" is a string literal, not an integer,
+while executing---line 76 of file mistakes.bst
+1 is an integer literal, not a string,
+while executing---line 76 of file mistakes.bst
+1 is an integer literal, not a string,
+while executing---line 76 of file mistakes.bst
+1 is an integer literal, not a string,
+while executing---line 76 of file mistakes.bst
+1 is an integer literal, not a string,
+while executing---line 76 of file mistakes.bst
+1 is an integer literal, not a string,
+while executing---line 76 of file mistakes.bst
+"a" is a string literal, not an integer,
+while executing---line 76 of file mistakes.bst
+"a" is a string literal, not an integer,
+while executing---line 76 of file mistakes.bst
+"b" is a string literal, not a function,
+while executing---line 76 of file mistakes.bst
+You can't mess with entries here
+while executing---line 76 of file mistakes.bst
+You can't mess with entries here
+while executing---line 76 of file mistakes.bst
+You can't pop an empty literal stack
+while executing---line 76 of file mistakes.bst
+unknown is an unknown function---line 78 of file mistakes.bst
+ : execute {unknown
+ :                 }
+title has bad function type field---line 80 of file mistakes.bst
+ : execute {title
+ :               }
+label is an unknown function---line 84 of file mistakes.bst
+label is an unknown function---line 84 of file mistakes.bst
+year is an unknown function---line 84 of file mistakes.bst
+"A Study of {Things}" is a string literal, not an integer, for entry first
+while executing---line 87 of file mistakes.bst
+A Study of {Things}
+0
+0
+You can't pop an empty literal stack for entry first
+while executing---line 87 of file mistakes.bst
+"A Study of {Things}" is a string literal, not a function, for entry first
+while executing---line 87 of file mistakes.bst
+You can't pop an empty literal stack for entry first
+while executing---line 87 of file mistakes.bst
+Empty literal
+You can't pop an empty literal stack for entry first
+while executing---line 87 of file mistakes.bst
+0
+ptr=1, stack=
+left
+---the literal stack isn't empty for entry first
+while executing---line 87 of file mistakes.bst
+"a" is a string literal, 1 is an integer literal
+---they aren't the same literal types for entry first
+while executing---line 89 of file mistakes.bst
+"a" is a string literal, not an integer, for entry first
+while executing---line 89 of file mistakes.bst
+2 is an integer literal, not a string, for entry first
+while executing---line 89 of file mistakes.bst
+"b" is a string literal, not an integer, for entry first
+while executing---line 89 of file mistakes.bst
+1 is an integer literal, not a string, for entry first
+while executing---line 89 of file mistakes.bst
+"a" is a string literal, not an integer, for entry first
+while executing---line 89 of file mistakes.bst
+You can't assign to type wizard-defined, a nonvariable function class for entry first
+while executing---line 89 of file mistakes.bst
+"b" is a string literal, not a function, for entry first
+while executing---line 89 of file mistakes.bst
+1 is an integer literal, not a string, for entry first
+while executing---line 89 of file mistakes.bst
+"ab" isn't a single character for entry first
+while executing---line 89 of file mistakes.bst
+x is an illegal case-conversion string for entry first
+while executing---line 89 of file mistakes.bst
+1 is an integer literal, not a string, for entry first
+while executing---line 89 of file mistakes.bst
+300 isn't valid ASCII for entry first
+while executing---line 89 of file mistakes.bst
+"a" is a string literal, not an integer, for entry first
+while executing---line 89 of file mistakes.bst
+1 is an integer literal, not a string or missing field, for entry first
+while executing---line 89 of file mistakes.bst
+1 is an integer literal, not a string or missing field, for entry first
+while executing---line 89 of file mistakes.bst
+1 is an integer literal, not a string, for entry first
+while executing---line 89 of file mistakes.bst
+There aren't 3 names in "a and b" for entry first
+while executing---line 89 of file mistakes.bst
+Name 1 in "a, b, c, d," has a comma at the end for entry first
+while executing---line 89 of file mistakes.bst
+Too many commas in name 1 of "a, b, c, d," for entry first
+while executing---line 89 of file mistakes.bst
+The format string "{ll}{x}" has an illegal brace-level-1 letter for entry first
+while executing---line 89 of file mistakes.bst
+Warning--"a}" isn't a brace-balanced string for entry first
+while executing--line 89 of file mistakes.bst
+Name 1 of "a}" isn't brace balanced for entry first
+while executing---line 89 of file mistakes.bst
+Warning--"{ll" isn't a brace-balanced string for entry first
+while executing--line 89 of file mistakes.bst
+"b" is a string literal, not an integer, for entry first
+while executing---line 89 of file mistakes.bst
+"abc" is a string literal, not an integer, for entry first
+while executing---line 89 of file mistakes.bst
+"abc" is a string literal, not an integer, for entry first
+while executing---line 89 of file mistakes.bst
+1 is an integer literal, not a string, for entry first
+while executing---line 89 of file mistakes.bst
+1 is an integer literal, not a string, for entry first
+while executing---line 89 of file mistakes.bst
+1 is an integer literal, not a string, for entry first
+while executing---line 89 of file mistakes.bst
+1 is an integer literal, not a string, for entry first
+while executing---line 89 of file mistakes.bst
+1 is an integer literal, not a string, for entry first
+while executing---line 89 of file mistakes.bst
+"first" is a string literal, not an integer, for entry first
+while executing---line 89 of file mistakes.bst
+"a" is a string literal, not an integer, for entry first
+while executing---line 89 of file mistakes.bst
+"a" is a string literal, not an integer, for entry first
+while executing---line 89 of file mistakes.bst
+"b" is a string literal, not a function, for entry first
+while executing---line 89 of file mistakes.bst
+ptr=2, stack=
+0
+0
+---the literal stack isn't empty for entry first
+while executing---line 89 of file mistakes.bst
+Illegal end of style file in command: iterate---line 91 of file mistakes.bst
+ : iterate
+ :        
+(There were 104 error messages)

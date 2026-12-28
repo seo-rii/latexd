@@ -6,14 +6,16 @@
 
 use std::ops::Range;
 
+use crate::Severity;
 use crate::chars;
 use crate::strings::{Piece, Pieces};
 
-/// What went wrong.
-pub enum Problem {
-    /// The braces of this text do not match.
-    Unbalanced(Vec<u8>),
-    Error(Vec<u8>),
+/// Takes the parts of a message.
+pub type Report<'a> = dyn FnMut(Severity, &[&[u8]]) + 'a;
+
+pub fn report_unbalanced(text: &[u8], report: &mut Report<'_>) {
+    let end = b"\" isn't a brace-balanced string";
+    report(Severity::Warning, &[b"\"", text, end]);
 }
 
 /// Finds the names in a list one after the other.
@@ -107,11 +109,11 @@ fn split_words(
     name: &[u8],
     number: i32,
     list: &[u8],
-    problems: &mut Vec<Problem>,
+    report: &mut Report<'_>,
 ) -> (Vec<Word>, Vec<usize>) {
     let mut error = |before: &str, after: &str, end: &[u8]| {
         let start = format!("{before} {number} {after} \"");
-        problems.push(Problem::Error([start.as_bytes(), list, end].concat()));
+        report(Severity::Error, &[start.as_bytes(), list, end]);
     };
     let is_gap = |byte: u8| chars::is_white(byte) || chars::is_separator(byte);
     let mut name = name;
@@ -251,12 +253,7 @@ impl Name {
 }
 
 /// Formats name `number` of a list. Returns what there is even if there are problems.
-pub fn format_name(
-    list: &[u8],
-    number: i32,
-    format: &[u8],
-    problems: &mut Vec<Problem>,
-) -> Vec<u8> {
+pub fn format_name(list: &[u8], number: i32, format: &[u8], report: &mut Report<'_>) -> Vec<u8> {
     let mut names = NameList::new(list);
     let mut range = 0..0;
     let mut found = 0;
@@ -267,17 +264,16 @@ pub fn format_name(
         range = next;
     }
     for _ in 0..names.unbalanced() {
-        problems.push(Problem::Unbalanced(list.to_vec()));
+        report_unbalanced(list, report);
     }
     if found < number {
         let start = match number {
             1 => "There is no name in \"".to_owned(),
             _ => format!("There aren't {number} names in \""),
         };
-        let text = [start.as_bytes(), list, b"\""].concat();
-        problems.push(Problem::Error(text));
+        report(Severity::Error, &[start.as_bytes(), list, b"\""]);
     }
-    let (words, commas) = split_words(&list[range], number, list, problems);
+    let (words, commas) = split_words(&list[range], number, list, report);
     let name = Name::new(words, &commas);
     let mut result = Vec::new();
     let mut rest = format;
@@ -285,9 +281,9 @@ pub fn format_name(
         match byte {
             b'{' => {
                 let end = closing_brace(after);
-                let group = Group::parse(&after[..end], format, problems);
+                let group = Group::parse(&after[..end], format, report);
                 if end == after.len() {
-                    problems.push(Problem::Unbalanced(format.to_vec()));
+                    report_unbalanced(format, report);
                     break;
                 }
                 if let Some(group) = group {
@@ -296,7 +292,7 @@ pub fn format_name(
                 rest = &after[end + 1..];
                 continue;
             }
-            b'}' => problems.push(Problem::Unbalanced(format.to_vec())),
+            b'}' => report_unbalanced(format, report),
             _ => result.push(byte),
         }
         rest = after;
@@ -331,7 +327,7 @@ struct Group<'a> {
 }
 
 impl<'a> Group<'a> {
-    fn parse(text: &'a [u8], format: &[u8], problems: &mut Vec<Problem>) -> Option<Self> {
+    fn parse(text: &'a [u8], format: &[u8], report: &mut Report<'_>) -> Option<Self> {
         let mut group = Self {
             before: text,
             letter: None,
@@ -355,7 +351,7 @@ impl<'a> Group<'a> {
                         good = false;
                         let start = b"The format string \"";
                         let end = b"\" has an illegal brace-level-1 letter";
-                        problems.push(Problem::Error([&start[..], format, end].concat()));
+                        report(Severity::Error, &[&start[..], format, end]);
                         continue;
                     }
                     group.letter = Some(lower);
@@ -389,6 +385,7 @@ impl<'a> Group<'a> {
             return;
         }
         let start = result.len();
+        let mut short = true;
         result.extend_from_slice(self.before);
         for (index, word) in words.iter().enumerate() {
             match self.full {
@@ -405,9 +402,10 @@ impl<'a> Group<'a> {
             if !self.full {
                 result.push(b'.');
             }
+            short = short && is_short(&result[start..]);
             result.push(if chars::is_separator(next.before) {
                 next.before
-            } else if index + 2 == words.len() || is_short(&result[start..]) {
+            } else if short || index + 2 == words.len() {
                 b'~'
             } else {
                 b' '
@@ -429,7 +427,7 @@ impl<'a> Group<'a> {
 /// Texts of one or two characters should not be alone at the end of a line. Here braces
 /// count, too.
 fn is_short(text: &[u8]) -> bool {
-    Pieces::new(text).count() < 3
+    Pieces::new(text).take(3).count() < 3
 }
 
 /// The first letter of a word, or its first special character. Here this can also be in

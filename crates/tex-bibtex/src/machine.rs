@@ -7,7 +7,7 @@ use crate::chars;
 use crate::database::Names;
 use crate::entries::Entry;
 use crate::heap::{Heap, Text};
-use crate::names::{self, Problem};
+use crate::names;
 use crate::output::Output;
 use crate::program::{Builtin, ENTRY_MAX, GLOBAL_MAX, Kind, Op, Program, SORT_KEY};
 use crate::report::{Place, Report, Severity, Stop};
@@ -43,7 +43,7 @@ pub struct Machine<'a> {
     pub heap: Heap,
     pub preamble: Vec<u8>,
     limits: Limits,
-    steps: u64,
+    pub steps: u64,
     output: Output<'a>,
     entries: Vec<Entry>,
     /// The entries in the order of `SORT`.
@@ -75,11 +75,16 @@ impl<'a> Machine<'a> {
         self.entries = entries;
     }
 
-    pub fn sort(&mut self) {
+    pub fn sort(&mut self) -> Result<(), Stop> {
+        self.steps += self.entries.len() as u64;
         // Entries with the same key get their order in the list, not that of the last sort.
         let entries = &self.entries;
         self.order
             .sort_by_key(|&entry| (&entries[entry].strings[SORT_KEY][..], entry));
+        match self.steps > self.limits.steps {
+            true => Err(Stop::Steps(self.limits.steps)),
+            false => Ok(()),
+        }
     }
 
     /// Runs `function` once, or for each entry.
@@ -198,11 +203,14 @@ impl Run<'_, '_> {
 
     /// Work with a text takes time.
     fn charge(&mut self, length: usize) {
-        self.machine.steps += length as u64 / 16;
+        self.machine.steps = self.machine.steps.saturating_add(length as u64 / 16);
     }
 
     /// Adds the entry and the place to a message.
     fn note(&mut self, severity: Severity, text: &[u8]) {
+        if self.report.check_size().is_err() {
+            return;
+        }
         let mut text = text.to_vec();
         if let Some(entry) = self.entry {
             text.extend_from_slice(b" for entry ");
@@ -217,8 +225,11 @@ impl Run<'_, '_> {
 
     fn warn_unbalanced(&mut self, text: &[u8], count: usize) {
         for _ in 0..count {
-            let text = [b"\"", text, b"\" isn't a brace-balanced string"].concat();
-            self.note(Severity::Warning, &text);
+            if self.report.check_size().is_err() {
+                return;
+            }
+            let report = &mut |severity, text: &[&[u8]]| self.note(severity, &text.concat());
+            names::report_unbalanced(text, report);
         }
     }
 
@@ -617,15 +628,12 @@ impl Run<'_, '_> {
         let format = self.text(&format)?;
         let number = self.integer(&number)?;
         let list = self.text(&list)?;
-        let mut problems = Vec::new();
-        let name = names::format_name(&list, number, &format, &mut problems);
-        for problem in problems {
-            match problem {
-                Problem::Unbalanced(text) => self.warn_unbalanced(&text, 1),
-                Problem::Error(text) => self.error(&text),
-            }
+        self.charge(list.len() * format.len());
+        if self.check_limits().is_err() {
+            return None;
         }
-        Some(name)
+        let report = &mut |severity, text: &[&[u8]]| self.note(severity, &text.concat());
+        Some(names::format_name(&list, number, &format, report))
     }
 
     fn substring(&mut self) -> Option<Vec<u8>> {
