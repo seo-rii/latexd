@@ -8,12 +8,16 @@ use tex_render_model::{
 use tex_tokens::Token;
 
 use crate::{
-    Vm, author_metadata_ranges, normalize_author_metadata,
+    Meaning, Primitive, Vm, author_metadata_ranges, normalize_author_metadata,
     normalize_latex_text_with_inline_placeholders,
     semantic_reconciliation::{call_invocation_primary_anchor, source_locations_overlap},
     semantic_text::event_origin_for_executed_producer,
     snapshot::VmSemanticFrontMatterSnapshot,
 };
+
+// Keep the one-shot hook in the persisted command table alongside \@title.
+// A checkpoint can fall between the title declaration and the abstract.
+const ELSEVIER_TITLE_HOOK: &str = "latexd@elsevier@frontmattertitle";
 
 #[derive(Debug, Default)]
 pub(super) struct SemanticFrontMatterState {
@@ -226,6 +230,35 @@ impl Vm<'_> {
         visible_values
     }
 
+    pub(super) fn begin_elsevier_front_matter(&mut self) {
+        if self.render_event_capture
+            && self.execution_in_document
+            && self.loaded_class_options.keys().any(|path| {
+                path.file_name().is_some_and(|class| {
+                    ["elsart.cls", "elsartmod.cls", "elsarticle.cls"]
+                        .iter()
+                        .any(|name| class.eq_ignore_ascii_case(name))
+                })
+            })
+        {
+            self.define(
+                ELSEVIER_TITLE_HOOK.into(),
+                Meaning::Primitive(Primitive::FlushTitleBlock),
+                true,
+            );
+        }
+    }
+
+    pub(super) fn flush_elsevier_title(&mut self, start_utf8: u32, end_utf8: u32) {
+        if matches!(
+            self.lookup_meaning(ELSEVIER_TITLE_HOOK),
+            Some(Meaning::Primitive(Primitive::FlushTitleBlock))
+        ) && matches!(self.lookup_meaning("@title"), Some(Meaning::Macro(title)) if !title.body.is_empty())
+        {
+            self.emit_executed_flush_title_block(start_utf8, end_utf8);
+        }
+    }
+
     pub(super) fn emit_executed_flush_title_block(&mut self, start_utf8: u32, end_utf8: u32) {
         if !self.render_event_capture || !self.execution_in_document {
             return;
@@ -250,6 +283,18 @@ impl Vm<'_> {
         source: SourceProvenance,
         producer: EventProducer,
     ) {
+        // Either an explicit \maketitle or the environment boundary can fire first.
+        match self.lookup_meaning(ELSEVIER_TITLE_HOOK) {
+            Some(Meaning::Primitive(Primitive::Relax)) => return,
+            Some(Meaning::Primitive(Primitive::FlushTitleBlock)) => {
+                self.define(
+                    ELSEVIER_TITLE_HOOK.into(),
+                    Meaning::Primitive(Primitive::Relax),
+                    true,
+                );
+            }
+            _ => {}
+        }
         if self
             .semantic_front_matter
             .executed_events

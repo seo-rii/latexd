@@ -5,6 +5,86 @@ use tex_tokens::ControlSequenceInterner;
 use tex_vm::Vm;
 
 #[test]
+fn elsevier_frontmatter_emits_one_title_before_the_abstract() {
+    for class in ["elsart", "elsartmod", "elsarticle"] {
+        for (before, after) in [("", ""), (r"\maketitle", ""), ("", r"\maketitle")] {
+            let mut interner = ControlSequenceInterner::new();
+            let mut vm = Vm::new(&mut interner);
+            vm.set_entry_source_path("main.tex");
+            vm.enable_render_event_capture();
+            let source = format!(
+                r"\documentclass{{{class}}}\begin{{document}}\begin{{frontmatter}}\title{{A Study}}\author{{Ada}}{before}\begin{{abstract}}Summary\end{{abstract}}\end{{frontmatter}}{after} Body\end{{document}}"
+            );
+            let outcome = vm.run_plain(&source);
+            let stream = tex_render_model::RenderEventStream::new(
+                Some("main.tex".into()),
+                outcome.render_events,
+            );
+            let flushes = stream
+                .events
+                .iter()
+                .filter(|event| matches!(event.event, RenderEvent::FlushTitleBlock(_)))
+                .count();
+            assert_eq!(flushes, 1, "{source}");
+            let text = tex_layout::build_document_ir(&stream, &()).extracted_text();
+            assert_eq!(
+                text.split_whitespace().collect::<String>(),
+                "AStudyAdaSummaryBody",
+                "{source}"
+            );
+        }
+    }
+}
+
+#[test]
+fn elsevier_frontmatter_pending_and_consumed_hooks_survive_restore() {
+    let mut interner = ControlSequenceInterner::new();
+    let mut vm = Vm::new(&mut interner);
+    vm.set_entry_source_path("main.tex");
+    vm.enable_render_event_capture();
+    vm.run_plain(r"\documentclass{elsart}\begin{document}\begin{frontmatter}\title{Orchard}\iffalse\maketitle\fi");
+    let pending = vm.snapshot();
+    let mut restored = Vm::restore(&mut interner, &pending);
+    let title = restored.run_plain_fragment(r"\end{frontmatter}", true);
+    assert_eq!(
+        title
+            .render_events
+            .iter()
+            .filter(|event| matches!(event.event, RenderEvent::FlushTitleBlock(_)))
+            .count(),
+        1
+    );
+    let consumed = restored.snapshot();
+    let mut resumed = Vm::restore(&mut interner, &consumed);
+    let tail = resumed.run_plain_fragment(r"\maketitle Body\end{document}", true);
+    assert!(
+        !tail
+            .render_events
+            .iter()
+            .any(|event| matches!(event.event, RenderEvent::FlushTitleBlock(_)))
+    );
+}
+
+#[test]
+fn elsevier_autotitle_requires_an_executed_class_specific_environment() {
+    for source in [
+        r"\documentclass{article}\begin{document}\begin{frontmatter}\title{Other}\end{frontmatter}\end{document}",
+        r"\documentclass{elsarticle}\begin{document}\iffalse\begin{frontmatter}\fi\title{Other}\begin{abstract}Text\end{abstract}\end{document}",
+    ] {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.enable_render_event_capture();
+        let outcome = vm.run_plain(source);
+        assert!(
+            !outcome
+                .render_events
+                .iter()
+                .any(|event| matches!(event.event, RenderEvent::FlushTitleBlock(_)))
+        );
+    }
+}
+
+#[test]
 fn false_conditionals_do_not_emit_front_matter() {
     let source = r"\iffalse
 \title{Wrong}

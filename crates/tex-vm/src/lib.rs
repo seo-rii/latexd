@@ -314,6 +314,7 @@ fn is_upstream_hyperref_source(source: &str) -> bool {
 fn builtin_latex_module_source(label: &str, path: &Utf8Path) -> Option<&'static str> {
     let file_name = path.file_name().unwrap_or(path.as_str());
     match (label, file_name) {
+        ("class", class) if class.eq_ignore_ascii_case("acmart.cls") => Some(ACMART_CLASS_SHIM),
         ("class", class) if class.eq_ignore_ascii_case("article.cls") => Some(ARTICLE_CLASS_SHIM),
         ("class", class) if class.eq_ignore_ascii_case("JHEP3.cls") => Some(JHEP_CLASS_SHIM),
         ("class", class) if class.eq_ignore_ascii_case("llncs.cls") => Some(LLNCS_CLASS_SHIM),
@@ -355,6 +356,12 @@ fn builtin_latex_module_source(label: &str, path: &Utf8Path) -> Option<&'static 
         ("package", package) if package.eq_ignore_ascii_case("algorithmic.sty") => {
             Some(ALGORITHMIC_PACKAGE_SHIM)
         }
+        ("package", package) if package.eq_ignore_ascii_case("soul.sty") => Some(
+            r"\ProvidesPackage{soul}\providecommand{\hl}[1]{#1}\providecommand{\sethlcolor}[1]{}",
+        ),
+        ("package", package) if package.eq_ignore_ascii_case("amsthm.sty") => Some(
+            r"\ProvidesPackage{amsthm}\providecommand{\openbox}{□}\providecommand{\qedsymbol}{\openbox}",
+        ),
         ("package", package) if package.eq_ignore_ascii_case("todonotes.sty") => {
             Some(r"\ProvidesPackage{todonotes}\providecommand{\todo}[2][]{}")
         }
@@ -555,6 +562,16 @@ const ARTICLE_CLASS_SHIM: &str = r##"
 \@ifundefined{c@table}{\newcount\c@table}{}
 \@ifundefined{c@footnote}{\newcount\c@footnote}{}
 \providecommand{\thefootnote}{\arabic{footnote}}
+\providecommand{\@thefnmark}{\thefootnote}
+\providecommand{\@makefnmark}{\@thefnmark}
+\providecommand{\rmdefault}{cmr}
+\providecommand{\sfdefault}{cmss}
+\providecommand{\ttdefault}{cmtt}
+\providecommand{\ttfamily}{}
+\providecommand{\tt}{\ttfamily}
+\providecommand{\fnum@figure}{\figurename\space\thefigure}
+\providecommand{\fnum@table}{\tablename\space\thetable}
+\providecommand{\@makecaption}[2]{#1: #2}
 \providecommand{\baselinestretch}{}
 \providecommand{\P}{¶}
 \providecommand{\S}{§}
@@ -625,6 +642,27 @@ const JHEP_CLASS_SHIM: &str = r"
 \def\email#1{\latexdsetcorrespondence{#1}}
 \def\maketitle{}
 \AtBeginDocument{\latexdflushtitle\latexd@abstract}
+\makeatother
+";
+
+// Keep ACM submission metadata out of the preview body. The inherited
+// article title still owns author text, including after preamble restore.
+const ACMART_CLASS_SHIM: &str = r"
+\ProvidesClass{acmart}
+\LoadClass{article}
+\makeatletter
+\providecommand{\shortauthors}{\@author}
+\providecommand{\footnotetextcopyrightpermission}[1]{\footnotetext{#1}}
+\providecommand{\settopmatter}[1]{}
+\providecommand{\setcopyright}[1]{}
+\providecommand{\copyrightyear}[1]{}
+\providecommand{\acmYear}[1]{}
+\providecommand{\acmConference}[4][]{}
+\providecommand{\acmBooktitle}[1]{}
+\providecommand{\acmSubmissionID}[1]{}
+\providecommand{\acmDOI}[1]{}
+\providecommand{\acmISBN}[1]{}
+\providecommand{\acmPrice}[1]{}
 \makeatother
 ";
 
@@ -862,7 +900,6 @@ const COMMON_PACKAGE_SHIM: &str = r"
 \providecommand{\thanks}[1]{#1}
 \providecommand{\sout}[1]{#1}
 \providecommand{\uline}[1]{#1}
-\providecommand{\hl}[1]{#1}
 \providecommand{\nicefrac}[2]{#1/#2}
 \providecommand{\subfloat}[2][]{#2}
 \providecommand{\subfigure}[2][]{#2}
@@ -992,6 +1029,12 @@ const HYPERREF_PACKAGE_SHIM: &str = r"
 \providecommand{\hyperref}[2][]{#2}
 \providecommand{\hyperlink}[2]{#2}
 \providecommand{\hypertarget}[2]{#2}
+\providecommand{\sectionautorefname}{section}
+\providecommand{\subsectionautorefname}{subsection}
+\providecommand{\subsubsectionautorefname}{subsubsection}
+\providecommand{\figureautorefname}{Figure}
+\providecommand{\tableautorefname}{Table}
+\providecommand{\equationautorefname}{Equation}
 \providecommand{\autoref}[1]{\ref{#1}}
 \providecommand{\autopageref}[1]{\pageref{#1}}
 \providecommand{\texorpdfstring}[2]{#1}
@@ -1020,7 +1063,6 @@ const BUILTIN_PACKAGE_SHIMS: &[&str] = &[
     "amsfonts.sty",
     "amsmath.sty",
     "amssymb.sty",
-    "amsthm.sty",
     "arydshln.sty",
     "array.sty",
     "atlasphysics.sty",
@@ -1111,7 +1153,6 @@ const BUILTIN_PACKAGE_SHIMS: &[&str] = &[
     "siunitx.sty",
     "silence.sty",
     "slashbox.sty",
-    "soul.sty",
     "stfloats.sty",
     "subcaption.sty",
     "subeqnarray.sty",
@@ -19206,6 +19247,13 @@ impl<'i> Vm<'i> {
                     self.skip_hidden_environment_body(environment, queue);
                     return;
                 }
+                match environment {
+                    "frontmatter" => self.begin_elsevier_front_matter(),
+                    "abstract" | "keyword" => {
+                        self.flush_elsevier_title(source_offset_utf8, source_end_utf8);
+                    }
+                    _ => {}
+                }
                 if environment == "equation" {
                     self.step_latex_counter("equation");
                 } else if let Some(Meaning::Macro(counter)) =
@@ -19388,6 +19436,9 @@ impl<'i> Vm<'i> {
                 };
                 let environment = environment.trim();
                 let environment_boundary_end_utf8 = environment_end_utf8.max(source_end_utf8);
+                if environment == "frontmatter" {
+                    self.flush_elsevier_title(source_offset_utf8, source_end_utf8);
+                }
                 self.end_included_environment_authority(environment, source_offset_utf8);
                 if environment == "thebibliography" {
                     self.end_executed_bibliography_environment(environment_boundary_end_utf8);
@@ -36225,6 +36276,73 @@ mod tests {
         assert_eq!(
             invalid.diagnostics[0].detail,
             r"renewcommand \theremark undefined"
+        );
+    }
+
+    #[test]
+    fn acmart_metadata_is_silent_and_author_defaults_survive_restore() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.mount_file("acmart.cls", "Raw class implementation");
+        let preamble = vm.run_plain(
+            r"\documentclass[sigconf]{acmart}\settopmatter{printacmref=false}\setcopyright{none}\acmYear{2025}\acmConference[Short]{Event}{Date}{Place}\acmBooktitle{Proceedings}\acmISBN{123}\acmDOI{456}\acmPrice{0}\acmSubmissionID{789}\author{Writer}\renewcommand{\footnotetextcopyrightpermission}[1]{}",
+        );
+        assert!(
+            preamble.diagnostics.is_empty(),
+            "{:?}",
+            preamble.diagnostics
+        );
+        assert!(preamble.output.trim().is_empty(), "{}", preamble.output);
+        let snapshot = vm.snapshot();
+        let mut restored = Vm::restore(&mut interner, &snapshot);
+        let outcome = restored.run_plain_fragment(
+            r"\begin{document}[\shortauthors]\renewcommand{\shortauthors}{W}\footnotetextcopyrightpermission{hidden}[\shortauthors]\end{document}",
+            true,
+        );
+        assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
+        assert_eq!(outcome.output.trim(), "[Writer][W]");
+    }
+
+    #[test]
+    fn article_caption_and_family_defaults_can_be_renewed_in_styles() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.mount_file("captionstyle.sty",r"\renewcommand{\rmdefault}{serif}\renewcommand{\sfdefault}{sans}\renewcommand{\fnum@figure}{Fig.}\renewcommand{\fnum@table}{Tab.}\renewcommand{\@makecaption}[2]{#1/#2}\renewcommand{\@makefnmark}{Note}");
+        let run = vm.run_plain(
+            r"\documentclass{article}\usepackage{captionstyle}\makeatletter\begin{document}[\rmdefault/\sfdefault/\ttdefault][\@makecaption{\fnum@figure}{\fnum@table}][\@makefnmark]\end{document}",
+        );
+        assert!(run.diagnostics.is_empty(), "{:?}", run.diagnostics);
+        assert_eq!(run.output.trim(), "[serif/sans/cmtt][Fig./Tab.][Note]");
+    }
+
+    #[test]
+    fn package_labels_allow_local_highlights_and_explicit_overrides() {
+        for (source, expected) in [
+            (
+                r"\documentclass{article}\usepackage{geometry,amsthm}\newcommand{\hl}[1]{[#1]}\renewcommand{\qedsymbol}{end}\begin{document}\hl{local}\qedsymbol\end{document}",
+                "[local]end",
+            ),
+            (
+                r"\documentclass{article}\usepackage{soul,hyperref}\sethlcolor{cyan}\renewcommand{\sectionautorefname}{Sec.}\begin{document}\hl{text}[\sectionautorefname]\end{document}",
+                "text[Sec.]",
+            ),
+        ] {
+            let mut interner = ControlSequenceInterner::new();
+            let mut vm = Vm::new(&mut interner);
+            let outcome = vm.run_plain(source);
+            assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
+            assert_eq!(outcome.output.trim(), expected);
+        }
+    }
+
+    #[test]
+    fn plain_article_leaves_acm_commands_undefined() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        let run = vm.run_plain(r"\documentclass{article}\renewcommand{\shortauthors}{Local}");
+        assert_eq!(
+            run.diagnostics[0].detail,
+            r"renewcommand \shortauthors undefined"
         );
     }
 

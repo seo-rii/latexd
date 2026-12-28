@@ -863,6 +863,15 @@ The article defaults now include the footnote counter and line spacing macro.
 The fancyhdr and todonotes shims register their own commands on package load.
 Both algorithmic and algpseudocode accept changes to their loop labels.
 
+Epoch 16 invalidates old class and package definitions. An executed
+Elsevier frontmatter environment records its pending title in the VM.
+The abstract, keywords, environment end or an explicit title command can
+flush it once. Restoration retains pending and consumed states. The ACM
+preview consumes publication metadata and supports author and copyright
+overrides. These changes do not implement publisher-specific formatting.
+Article caption and font-family defaults can be renewed by styles.
+Highlighting and proof symbols are scoped to their respective packages.
+
 The published viewer preloads a content-addressed gzip asset on supported
 browsers. A worker restart can share the compiled WebAssembly module. The
 raw file remains available for clients without gzip decompression support.
