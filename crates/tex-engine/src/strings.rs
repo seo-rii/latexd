@@ -95,7 +95,9 @@ mod tests {
         let e = engine(true);
         assert_eq!(e.str_bytes(0xE9), [0xE9]);
         assert_eq!(e.str_bytes(127), b"^^?");
-        assert_eq!(e.str_bytes(9), b"^^I");
+        // Of the control characters, the formats of TeX Live print these three.
+        assert_eq!(e.str_bytes(9), b"\t");
+        assert_eq!(e.str_bytes(13), b"^^M");
     }
 
     #[test]

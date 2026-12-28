@@ -123,7 +123,7 @@ l.26 ...s() y+\left.{1\atopwithdelims[) 2}\right)}
 .....\hbox(0.0+0.0)x1.2, shifted -2.5
 .....\vbox(14.9051+11.64674)x28.14232
 ......\hbox(8.14003+0.83333)x28.14232
-.......\teni ^^K
+.......\teni
 .......\kern0.03702
 .......\hbox(4.51111+0.0)x4.48613, shifted -3.62892
 ........\sevenrm 2
@@ -655,12 +655,12 @@ l.36 ...ht]\over 2}\right|^{a_{b_c}}_{{a}{\over}}}
 ..\kern1.59991
 ..\hbox(4.63193+0.0)x3.32928
 ...\seveni i
-.\teni ^^K
+.\teni
 .\kern0.03702
 .\hbox(5.17056+0.0)x10.76535, shifted -3.62892
-..\seveni ^^K
+..\seveni
 ..\hbox(2.15277+0.0)x5.06659, shifted -3.01779
-...\fivei ^^K
+...\fivei
 .\mathoff
 ! OK.
 l.37 ..._e}{a^b}_cg_j'V_i^i\alpha^{\alpha^\alpha}}
