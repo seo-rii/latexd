@@ -6393,7 +6393,7 @@ fn rewrite_source(
             | "smallskip" | "medskip" | "bigskip" | "noindent" | "indent" | "newpage"
             | "clearpage" | "cleardoublepage" | "pagebreak" | "nopagebreak" | "linebreak"
             | "nolinebreak" | "vfill" | "hfill" => {
-                let spacing_end = skip_layout_spacing_command(source, command_end);
+                let spacing_end = skip_layout_spacing_command(source, command_end, &command_name);
                 let output_start_utf8 = output.len() as u32;
                 let should_keep_gap = output.chars().last().is_some_and(|ch| !ch.is_whitespace())
                     && source[spacing_end..].chars().next().is_some_and(|ch| {
@@ -7092,7 +7092,7 @@ fn clean_bibliography_text(source: &str) -> String {
                     if text.chars().last().is_some_and(|ch| !ch.is_whitespace()) {
                         text.push(' ');
                     }
-                    index = skip_layout_spacing_command(&source, command_end);
+                    index = skip_layout_spacing_command(&source, command_end, &command_name);
                     continue;
                 }
                 if command_name == "ignorespaces" {
@@ -8324,7 +8324,16 @@ fn skip_whitespace(source: &str, mut index: usize) -> usize {
     index
 }
 
-fn skip_layout_spacing_command(source: &str, command_end: usize) -> usize {
+fn skip_layout_spacing_command(source: &str, command_end: usize, command_name: &str) -> usize {
+    match command_name {
+        "smallskip" | "medskip" | "bigskip" | "noindent" | "indent" | "newpage" | "clearpage"
+        | "cleardoublepage" | "vfill" | "hfill" => return command_end,
+        "pagebreak" | "nopagebreak" | "linebreak" | "nolinebreak" => {
+            return read_bracket_argument(source, command_end)
+                .map_or(command_end, |(argument_end, _)| argument_end);
+        }
+        _ => {}
+    }
     let mut cursor = skip_optional_command_star(source, command_end);
     cursor = skip_optional_bracket_arguments(source, cursor);
     if let Some((argument_end, _)) = read_braced_argument(source, cursor) {
@@ -10009,6 +10018,27 @@ mod tests {
             "\\relax",
         ] {
             assert!(!main.contains(hidden), "{hidden} leaked into {main:?}");
+        }
+    }
+
+    #[test]
+    fn spacing_commands_without_arguments_keep_the_following_content() {
+        let directory = tempdir().unwrap();
+        let root = Utf8Path::from_path(directory.path()).unwrap();
+        let path = Utf8Path::new("main.tex");
+        for (source, expected) in [
+            (r"A.\noindent{\bf Kept} text", r"A. {\bf Kept} text"),
+            ("A.\\pagebreak\n{\\small kept}", "A.\n{\\small kept}"),
+            (r"A.\pagebreak[2]{\small kept}", r"A. {\small kept}"),
+            (r"A.\hfill 1998", "A. 1998"),
+            (r"A.\medskip in the text", "A. in the text"),
+            (r"A.\vspace{2pt}{kept}", "A. {kept}"),
+        ] {
+            fs::write(root.join(path), source).unwrap();
+            for materialize in [materialize_project, materialize_project_for_vm] {
+                let project = materialize(root, path, &SemanticAux::default()).unwrap();
+                assert_eq!(project.files[path], expected, "{source}");
+            }
         }
     }
 
