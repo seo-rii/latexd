@@ -3054,6 +3054,14 @@ fn pdf_visible_text(text: &str) -> String {
         let replacement = match ch {
             '\u{00ad}' => continue,
             '\u{0300}'..='\u{036f}' => continue,
+            // Joiners, direction marks, invisible operators, variation
+            // selectors, and the byte order mark of an input file.
+            '\u{200b}'..='\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{fe00}'..='\u{fe0f}'
+            | '\u{feff}' => continue,
             '\u{fb00}' => "ff",
             '\u{fb01}' => "fi",
             '\u{fb02}' => "fl",
@@ -3703,6 +3711,20 @@ mod tests {
     #[test]
     fn whitespace_only_computer_modern_runs_leave_no_ink() {
         assert_eq!(body_text_operators(FontFamilyRequest::Serif, " \n"), "");
+    }
+
+    #[test]
+    fn invisible_characters_leave_no_box() {
+        for invisible in [
+            '\u{200b}', '\u{200c}', '\u{200d}', '\u{200e}', '\u{202c}', '\u{2060}', '\u{2061}',
+            '\u{2069}', '\u{fe0f}', '\u{feff}',
+        ] {
+            assert_eq!(
+                body_text_operators(FontFamilyRequest::Serif, &format!("in{invisible}in")),
+                body_text_operators(FontFamilyRequest::Serif, "inin"),
+                "{invisible:?}"
+            );
+        }
     }
 
     #[test]
