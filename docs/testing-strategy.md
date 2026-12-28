@@ -424,6 +424,9 @@ Fetch the configured corpus outside the repository:
 python3 scripts/fetch_arxiv_cc0_corpus.py --output /tmp/latexd-arxiv-cc0
 ```
 
+The script waits three seconds between requests and writes `corpus-lock.json`
+with the version and hashes of each paper. The CC0 live-policy test reads it.
+
 Run the oracle test:
 
 ```bash
@@ -476,7 +479,8 @@ and the size of `.latexd` and of the raster cache for each revision. With
 `--previous` it adds the ratio to an earlier report of the same edits. No limit
 applies. Compare the work counters first: they are equal in repeated runs of one
 binary, while times depend on the runner. The sweep fails when the daemon stops,
-an edit times out, or a build does not have its planned result.
+an edit times out, or a build does not have its planned result or its trace. An
+earlier report that is damaged or lacks a metric does not fail it.
 
 ### Oracle Metrics
 

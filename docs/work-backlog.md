@@ -675,7 +675,8 @@
 
 - 본문 줄 뒤의 comment 줄이 다음 빈 줄의 문단 나눔을 없앤다
   - `Para one.` / `% c` / 빈 줄 / `Text one.`이 한 문단이 된다. 줄 끝 comment 뒤의 빈 줄도 같다. pdfLaTeX은 두 문단으로 조판한다
-  - `render-ir`과 daemon 모두에서 나타난다. licensed corpus 100편 중 53편에 이 형태가 있다(정규식 집계)
+  - `render-ir`과 daemon 모두에서 나타난다. licensed corpus 100편 중 43편의 `.tex`에 글자로 시작하는 줄, comment 줄, 빈 줄이 이어지는 곳이 있다(정규식 집계, 출력이 바뀌는지는 확인하지 않았다)
+  - `tex-lexer`는 이 빈 줄에서 `\par`를 낸다. event 출력을 보면 `tex-vm`의 `capture_text_events`가 comment 앞뒤 구간의 줄바꿈을 따로 세어서 `ParagraphBreak`를 만들지 않는다
 - `.tex` 파일 안에 쓴 `thebibliography`의 citation이 풀리지 않는다
   - `\cite{k1}`이 `[?]`로 남는다. `tex-aux`는 외부 bibliography 파일만 읽는다
 - 일부 two-column 논문의 첫 page에 제목과 저자만 남고 본문은 둘째 page에서 시작한다
