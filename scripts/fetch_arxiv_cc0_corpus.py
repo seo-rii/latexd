@@ -33,20 +33,43 @@ def read_manifest(path: Path) -> list[dict[str, object]]:
     return cases
 
 
-def is_cached(target: Path, force: bool) -> bool:
-    return not force and target.exists() and target.stat().st_size > 0
+class SpacedOpener(urllib.request.HTTPRedirectHandler):
+    """Open URLs with a pause before every request except the first.
+
+    arXiv answers a source URL with a redirect, and a redirect is a request too.
+    """
+
+    def __init__(self, delay: float) -> None:
+        self.delay = delay
+        self.requested = False
+        self.opener = urllib.request.build_opener(self)
+
+    def wait(self) -> None:
+        if self.requested and self.delay:
+            time.sleep(self.delay)
+        self.requested = True
+
+    def open(self, url: str):
+        self.wait()
+        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        return self.opener.open(request, timeout=60)
+
+    def redirect_request(self, *arguments):
+        redirected = super().redirect_request(*arguments)
+        if redirected is not None:
+            self.wait()
+        return redirected
 
 
-def download(url: str, target: Path, force: bool) -> None:
-    if is_cached(target, force):
+def download(opener: SpacedOpener, url: str, target: Path, force: bool) -> None:
+    if target.exists() and target.stat().st_size > 0 and not force:
         if target.stat().st_size > MAX_DOWNLOAD_BYTES:
             raise ValueError("cached corpus download exceeds byte budget")
         return
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_suffix(target.suffix + ".tmp")
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
+        with opener.open(url) as response:
             with tmp.open("wb") as handle:
                 total = 0
                 while chunk := response.read(1024 * 1024):
@@ -171,6 +194,21 @@ def corpus_lock(cases: list[dict[str, object]], output: Path) -> dict[str, objec
     return {"schema_version": 1, "cases": locked}
 
 
+def check_cached_versions(cases: list[dict[str, object]], lock_path: Path) -> None:
+    """Cached files have no version in their names, so compare it with the lock."""
+    if not lock_path.is_file():
+        return
+    lock = json.loads(lock_path.read_text(encoding="utf-8"))
+    locked = {case["arxiv_id"]: case["version"] for case in lock["cases"]}
+    stale = [
+        str(case["arxiv_id"]) for case in cases
+        if locked.get(case["arxiv_id"], case["version"]) != case["version"]
+    ]
+    if stale:
+        options = " ".join(f"--case {arxiv_id}" for arxiv_id in stale)
+        raise SystemExit(f"cached in another version, fetch again with: --force {options}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Fetch local CC0 arXiv PDF/source corpus for latexd oracle tests."
@@ -192,19 +230,19 @@ def main() -> None:
         cases = cases[: args.limit]
 
     args.output.mkdir(parents=True, exist_ok=True)
-    requested = False
+    lock_path = args.output / "corpus-lock.json"
+    check_cached_versions(
+        [case for case in manifest_cases if not (args.force and case in cases)], lock_path
+    )
+    opener = SpacedOpener(args.delay)
     for case in cases:
         arxiv_id = str(case["arxiv_id"])
         toplevel = str(case["toplevel"])
         print(f"fetching {arxiv_id} ({case['title']})")
         raw_source = args.output / "raw" / f"{arxiv_id}.src"
         pdf = args.output / "pdfs" / f"{arxiv_id}.pdf"
-        for url, target in ((case["source_url"], raw_source), (case["pdf_url"], pdf)):
-            if not is_cached(target, args.force):
-                if requested and args.delay:
-                    time.sleep(args.delay)
-                requested = True
-            download(str(url), target, args.force)
+        download(opener, str(case["source_url"]), raw_source, args.force)
+        download(opener, str(case["pdf_url"]), pdf, args.force)
         extract_source(
             raw_source,
             args.output / "sources" / arxiv_id,
@@ -213,9 +251,7 @@ def main() -> None:
         )
 
     lock = corpus_lock(manifest_cases, args.output)
-    (args.output / "corpus-lock.json").write_text(
-        json.dumps(lock, indent=2) + "\n", encoding="utf-8"
-    )
+    lock_path.write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
     print(f"corpus ready: {args.output}")
 
 

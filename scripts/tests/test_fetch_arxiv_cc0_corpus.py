@@ -1,11 +1,14 @@
+import contextlib
 import gzip
 import hashlib
 import importlib.util
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
 from pathlib import Path
 import tarfile
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -95,30 +98,55 @@ class CorpusLockTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.output = Path(self.tmp.name) / "corpus"
         self.manifest = Path(self.tmp.name) / "manifest.json"
-        self.manifest.write_text(json.dumps({"cases": [
-            {"arxiv_id": name, "version": "v1", "title": name, "toplevel": "main.tex",
-             "license": "http://creativecommons.org/publicdomain/zero/1.0/",
-             "source_url": f"https://example.invalid/{name}.src",
-             "pdf_url": f"https://example.invalid/{name}.pdf"}
-            for name in ("first", "second")]}))
         self.events = []
+        events = self.events
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *arguments):
+                pass
+
+            def do_GET(self):
+                events.append(self.path)
+                # arXiv redirects a source URL in the same way.
+                redirect = self.path.startswith("/e-print/")
+                body = b"" if redirect else self.path.encode()
+                self.send_response(301 if redirect else 200)
+                if redirect:
+                    self.send_header("Location", self.path.replace("/e-print/", "/src/"))
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{server.server_port}"
+        self.write_manifest("v1")
+
+    def write_manifest(self, version):
+        self.manifest.write_text(json.dumps({"cases": [
+            {"arxiv_id": name, "version": version, "title": name, "toplevel": "main.tex",
+             "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+             "source_url": f"{self.url}/e-print/{name}{version}",
+             "pdf_url": f"{self.url}/pdf/{name}{version}"}
+            for name in ("first", "second")]}))
 
     def fetch(self, *arguments):
-        def urlopen(request, timeout):
-            self.events.append(request.full_url.rsplit("/", 1)[1])
-            return io.BytesIO(request.full_url.encode())
-
-        with (patch.object(fetch.urllib.request, "urlopen", urlopen),
-              patch.object(fetch.time, "sleep", self.events.append),
+        with (patch.object(fetch.time, "sleep", self.events.append),
+              patch.dict("os.environ", {"no_proxy": "127.0.0.1"}),
               patch("sys.argv", ["fetch", "--manifest", str(self.manifest),
-                                 "--output", str(self.output), *arguments])):
+                                 "--output", str(self.output), *arguments]),
+              contextlib.redirect_stdout(io.StringIO())):
             fetch.main()
         return json.loads((self.output / "corpus-lock.json").read_text())
 
-    def test_every_pair_of_requests_is_spaced_and_a_cached_run_sends_none(self):
+    def test_every_request_is_spaced_also_after_a_redirect_and_a_cached_run_sends_none(self):
         self.fetch()
-        self.assertEqual(self.events, ["first.src", 3.0, "first.pdf", 3.0,
-                                       "second.src", 3.0, "second.pdf"])
+        requests = ["/e-print/firstv1", "/src/firstv1", "/pdf/firstv1",
+                    "/e-print/secondv1", "/src/secondv1", "/pdf/secondv1"]
+        self.assertEqual(self.events[::2], requests)
+        self.assertEqual(self.events[1::2], [3.0] * 5)
         self.events.clear()
         self.fetch()
         self.assertEqual(self.events, [])
@@ -133,3 +161,15 @@ class CorpusLockTests(unittest.TestCase):
         for kind, path in (("source", "raw/first.src"), ("pdf", "pdfs/first.pdf")):
             digest = hashlib.sha256((self.output / path).read_bytes()).hexdigest()
             self.assertEqual(case[f"{kind}_sha256"], digest)
+
+    def test_files_of_an_older_version_never_get_the_new_version_in_the_lock(self):
+        self.fetch()
+        self.write_manifest("v2")
+        # Also refused when only the other paper would be fetched again.
+        for arguments in ((), ("--case", "first"), ("--case", "first", "--force")):
+            with self.subTest(arguments=arguments), self.assertRaisesRegex(
+                    SystemExit, "--force .*--case second"):
+                self.fetch(*arguments)
+        lock = self.fetch("--force", "--case", "first", "--case", "second")
+        self.assertEqual({case["version"] for case in lock["cases"]}, {"v2"})
+        self.assertEqual((self.output / "sources/first/main.tex").read_text(), "/src/firstv2")
