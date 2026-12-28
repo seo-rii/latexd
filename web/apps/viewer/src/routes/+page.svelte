@@ -99,8 +99,10 @@
   let enginePreview = $state.raw<
     InstanceType<typeof import("$lib/engine-preview.svelte").EnginePreview> | null
   >(null);
-  // The project of the last build that the engine has finished.
+  // The project that the pages of the engine show.
   let engineFiles: Record<string, Uint8Array> | null = null;
+  // The same if the last build has succeeded.
+  let engineCurrent: Record<string, Uint8Array> | null = null;
   let browserFiles = $state<Record<string, Uint8Array>>({});
   let browserTextFiles = $state<Record<string, string>>({});
   let browserRenderedTextFiles = $state<Record<string, string>>({});
@@ -144,7 +146,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
     };
     document.addEventListener("visibilitychange", visibilityChanged);
     if (browserOnly) {
-      compilerChoice = initialCompilerChoice(new URL(location.href), window.localStorage);
+      compilerChoice = initialCompilerChoice(new URL(location.href));
       void activateBrowserMode();
     }
     return () => {
@@ -238,14 +240,14 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
 
   async function changeCompiler(choice: BrowserCompilerChoice) {
     if (choice === compilerChoice) return;
-    rememberCompilerChoice(choice, window.localStorage);
+    rememberCompilerChoice(choice);
     replaceState(withoutCompilerChoice(new URL(location.href)), {});
     editorSaves.cancel();
     latency.cancel();
     browserCompiler.cancel();
     enginePreview?.dispose();
     enginePreview = null;
-    engineFiles = null;
+    engineFiles = engineCurrent = null;
     compilerChoice = choice;
     await compileBrowserSource(editorText);
   }
@@ -269,13 +271,14 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
     }
     const files = browserFiles;
     const textFiles = browserTextFiles;
+    engineCurrent = null;
     try {
       const engine = await openEnginePreview();
       const build = await engine.compile(files, browserEntry);
       if (requestId !== browserCompileSerial) return;
       const previousPages = engine.slots.map(({ page }) => page.page_id);
       engine.show(build);
-      engineFiles = files;
+      engineFiles = engineCurrent = files;
       browserRenderedTextFiles = textFiles;
       browserHoveredSource = null;
       browserSelectedSourceKey = null;
@@ -303,6 +306,11 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
     } finally {
       if (requestId === browserCompileSerial) previewState.building = false;
     }
+  }
+
+  /** The engine holds something else than the project, for example an abandoned build. */
+  function engineNeedsBuild() {
+    return compilerChoice === "engine" && engineCurrent !== browserFiles;
   }
 
   async function downloadEnginePdf() {
@@ -672,9 +680,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
 
   async function saveEditor() {
     if (browserMode) {
-      // An abandoned build leaves the engine with files that no page shows.
-      const unfinished = compilerChoice === "engine" && engineFiles !== browserFiles;
-      if (editorText !== lastSavedContent || unfinished) {
+      if (editorText !== lastSavedContent || engineNeedsBuild()) {
         await compileBrowserSource(editorText);
       }
       return;
@@ -736,7 +742,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       previewState.building = false;
     }
     // Undo during a PUT must restore the previous content *after* it succeeds.
-    const writeInFlight = browserMode ? previewState.building : editorSaves.busy;
+    const writeInFlight = browserMode ? engineNeedsBuild() : editorSaves.busy;
     if (!writeInFlight && event.currentTarget.value === lastSavedContent) {
       editorSaves.cancel();
       latency.cancel("unchanged");

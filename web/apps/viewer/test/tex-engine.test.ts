@@ -60,23 +60,23 @@ test("the engine is used only after an explicit choice", () => {
     setItem: (key: string, value: string) => { values.set(key, value); },
     removeItem: (key: string) => { values.delete(key); }
   };
-  const choice = (query: string) => initialCompilerChoice(new URL(`https://example.test/${query}`), store);
+  const choice = (query: string) =>
+    initialCompilerChoice(new URL(`https://example.test/${query}`), () => store);
   assert.equal(choice(""), "wasi");
   assert.equal(choice("?compiler=other"), "wasi");
   assert.equal(choice("?compiler=engine"), "engine");
   assert.equal(choice(""), "engine");
   assert.equal(choice("?compiler=wasi"), "wasi");
   assert.equal(choice(""), "wasi");
-  rememberCompilerChoice("engine", store);
+  rememberCompilerChoice("engine", () => store);
   assert.equal(choice(""), "engine");
   assert.equal(
     withoutCompilerChoice(new URL("https://example.test/a?compiler=engine&b=1#c")).href,
     "https://example.test/a?b=1#c"
   );
   const forbidden = () => { throw new Error("forbidden"); };
-  assert.equal(initialCompilerChoice(new URL("https://example.test/?compiler=engine"), {
-    getItem: forbidden, setItem: forbidden, removeItem: forbidden
-  }), "engine");
+  assert.equal(initialCompilerChoice(new URL("https://example.test/?compiler=engine"), forbidden), "engine");
+  assert.equal(initialCompilerChoice(new URL("https://example.test/"), forbidden), "wasi");
 });
 
 test("a point of a page leads to the text that made it", () => {
