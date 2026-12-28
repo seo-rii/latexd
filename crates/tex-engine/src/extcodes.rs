@@ -647,6 +647,20 @@ pub static EXT_PRIMITIVES: &[Primitive] = &[
     ("pdffakespace", EXTENSION, PDF_FAKE_SPACE_NODE),
 ];
 
+/// The name of an extension with these codes.
+pub fn extended_name(cmd: i32, chr: i32) -> Option<&'static str> {
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+    static NAMES: OnceLock<HashMap<(i32, i32), &'static str>> = OnceLock::new();
+    let names = NAMES.get_or_init(|| {
+        EXT_PRIMITIVES
+            .iter()
+            .map(|&(name, cmd, chr)| ((cmd, chr), name))
+            .collect()
+    });
+    names.get(&(cmd, chr)).copied()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

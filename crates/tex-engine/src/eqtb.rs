@@ -2,6 +2,7 @@
 //! and restoring (parts 17 and 19).
 
 use crate::constants::*;
+use crate::extcodes::extended_name;
 use crate::state::*;
 
 /// Names of the glue parameters in the order of their codes (224).
@@ -144,7 +145,10 @@ impl Engine {
     pub fn print_param(&mut self, n: i32) {
         match INT_PAR_NAMES.get(n as usize) {
             Some(name) => self.print_esc(name),
-            None => self.print_s("[unknown integer parameter!]"),
+            None => match extended_name(ASSIGN_INT, INT_BASE + n) {
+                Some(name) => self.print_esc(name),
+                None => self.print_s("[unknown integer parameter!]"),
+            },
         }
     }
 
@@ -189,7 +193,10 @@ impl Engine {
     pub fn print_length_param(&mut self, n: i32) {
         match DIMEN_PAR_NAMES.get(n as usize) {
             Some(name) => self.print_esc(name),
-            None => self.print_s("[unknown dimen parameter!]"),
+            None => match extended_name(ASSIGN_DIMEN, DIMEN_BASE + n) {
+                Some(name) => self.print_esc(name),
+                None => self.print_s("[unknown dimen parameter!]"),
+            },
         }
     }
 

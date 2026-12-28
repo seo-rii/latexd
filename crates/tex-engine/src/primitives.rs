@@ -3,6 +3,7 @@
 
 use crate::constants::*;
 use crate::eqtb::{DIMEN_PAR_NAMES, GLUE_PAR_NAMES, INT_PAR_NAMES};
+use crate::extcodes::{EXT_PRIMITIVES, extended_name};
 use crate::state::*;
 
 /// Name, command code and operand of the primitives that are not parameters.
@@ -295,7 +296,13 @@ pub(crate) fn primitives_fingerprint() -> u64 {
     let tokens = TOKEN_PARAMETERS.iter().map(|&(name, loc)| (name, 0, loc));
     let mut h: u64 = 0xCBF2_9CE4_8422_2325;
     let mut add = |c: u32| h = (h ^ u64::from(c)).wrapping_mul(0x0100_0000_01B3);
-    for (name, command, operand) in PRIMITIVES.into_iter().chain(parameters).chain(tokens) {
+    let extensions = EXT_PRIMITIVES.iter().copied();
+    let all = PRIMITIVES
+        .into_iter()
+        .chain(parameters)
+        .chain(tokens)
+        .chain(extensions);
+    for (name, command, operand) in all {
         name.bytes().for_each(|c| add(u32::from(c)));
         add(command as u32);
         add(operand as u32);
@@ -669,6 +676,10 @@ fn character_description(cmd: i32) -> Option<&'static str> {
 impl Engine {
     /// 298
     pub fn print_cmd_chr(&mut self, cmd: i32, chr_code: i32) {
+        if let Some(name) = extended_name(cmd, chr_code) {
+            self.print_esc(name);
+            return;
+        }
         if let Some(name) = escaped_name(cmd, chr_code) {
             self.print_esc(name);
             return;
@@ -821,6 +832,11 @@ impl Engine {
             // 265, 491, 553, 780, 1188: a permanent copy of the primitive
             self.set_cs_text(frozen, self.cs_text(self.cur_val));
             self.eqtb.set(frozen, self.eqtb.get(self.cur_val));
+        }
+        if self.config.extended {
+            for &(name, command, operand) in EXT_PRIMITIVES {
+                self.primitive(name, command, operand);
+            }
         }
         // 780
         let name = self.new_string("endtemplate");

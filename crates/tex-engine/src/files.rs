@@ -486,7 +486,9 @@ impl Engine {
             has_extension = self.ask_for_file_name("input file name", ".tex")?;
         };
         if self.config.extended {
-            self.name_of_file = file.path.to_string();
+            // TeX Live finds project files through the path entry `.`.
+            let in_project = !file.path.starts_with(['/', '.']);
+            self.name_of_file = format!("{}{}", if in_project { "./" } else { "" }, file.path);
         }
         let index = self.cur_input.index;
         self.input_file[index as usize] = Some(file);

@@ -1,0 +1,123 @@
+//! Runs small TeX programs and compares the transcripts with those of pdfTeX.
+//!
+//! `scripts/compare_tex_engine.py --record tests/programs/NAME.tex` writes the
+//! expected transcript with an installed pdfTeX. The programs start without a
+//! format and may use the fonts that are bundled in `tex-fonts`.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use tex_engine::{Config, Engine, FileKind, Host, HostFile, md5};
+
+struct Files {
+    programs: PathBuf,
+    fonts: PathBuf,
+}
+
+impl Host for Files {
+    fn read(&mut self, name: &str, kind: FileKind) -> Option<HostFile> {
+        let dir = match kind {
+            FileKind::Tfm => &self.fonts,
+            _ => &self.programs,
+        };
+        let data = std::fs::read(dir.join(name)).ok()?;
+        Some(HostFile {
+            path: name.into(),
+            data: data.into(),
+        })
+    }
+}
+
+/// The transcript without the banner, the memory statistics and empty lines.
+/// Must agree with `normalized` in `scripts/compare_tex_engine.py`.
+fn normalized(log: &[u8]) -> Vec<String> {
+    let text: String = log.iter().map(|&byte| char::from(byte)).collect();
+    let mut out = Vec::new();
+    let mut skipping = false;
+    for line in text
+        .lines()
+        .skip_while(|line| !line.starts_with("**"))
+        .skip(1)
+    {
+        if line.starts_with("Here is how much of") {
+            skipping = true;
+        } else if skipping && !line.starts_with(' ') {
+            skipping = false;
+        }
+        if !skipping && !line.trim().is_empty() {
+            out.push(line.trim_end().to_owned());
+        }
+    }
+    out
+}
+
+fn run(program: &Path) -> Vec<String> {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let host = Files {
+        programs: manifest.join("tests/programs"),
+        fonts: manifest.join("../tex-fonts/assets/classic/tfm"),
+    };
+    let config = Config {
+        epoch_seconds: 1_000_000_000,
+        ..Config::default()
+    };
+    let mut engine = Engine::initex(config, Some(Box::new(host)));
+    engine.run(&program.file_name().unwrap().to_string_lossy());
+    let mut lines = normalized(&engine.log_file);
+    let dvi = &engine.ship.dvi;
+    let digest = if dvi.is_empty() {
+        "none".to_owned()
+    } else {
+        md5::hex(&md5::md5(dvi)).to_lowercase()
+    };
+    lines.push(format!("MD5 of the DVI file: {digest}"));
+    lines
+}
+
+#[test]
+fn transcripts_and_dvi_files_equal_those_of_pdftex() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs");
+    let mut programs: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            path.with_extension("log").is_file() && path.extension() == Some("tex".as_ref())
+        })
+        .collect();
+    programs.sort();
+    assert!(!programs.is_empty());
+    let threads: Vec<_> = programs
+        .into_iter()
+        .map(|program| {
+            // Nested expansion needs more than the 2 MB of a test thread.
+            let worker = std::thread::Builder::new().stack_size(64 << 20);
+            worker.spawn(move || (run(&program), program)).unwrap()
+        })
+        .collect();
+    let mut report = String::new();
+    for thread in threads {
+        let (got, program) = thread.join().unwrap();
+        let expected: Arc<[u8]> = std::fs::read(program.with_extension("log")).unwrap().into();
+        let expected: Vec<String> = expected
+            .split(|&byte| byte == b'\n')
+            .map(|line| line.iter().map(|&byte| char::from(byte)).collect())
+            .filter(|line: &String| !line.is_empty())
+            .collect();
+        if got == expected {
+            continue;
+        }
+        let at = got
+            .iter()
+            .zip(&expected)
+            .take_while(|(a, b)| a == b)
+            .count();
+        report.push_str(&format!(
+            "{}: line {}\n  want {:?}\n  got  {:?}\n",
+            program.file_name().unwrap().to_string_lossy(),
+            at + 1,
+            expected.get(at),
+            got.get(at)
+        ));
+    }
+    assert!(report.is_empty(), "{report}");
+}
