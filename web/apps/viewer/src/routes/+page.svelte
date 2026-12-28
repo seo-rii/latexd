@@ -25,6 +25,7 @@
   import {
     type BrowserPageSlot,
     countBrowserTextFallbacks,
+    createBrowserPageObserver,
     reconcileBrowserPages
   } from "$lib/display-list-renderer";
   import {
@@ -73,6 +74,7 @@
   const browserOnly = import.meta.env.VITE_LATEXD_BROWSER_ONLY === "true";
   let browserMode = $state(browserOnly);
   let browserSlots = $state.raw<BrowserPageSlot[]>([]);
+  const observeBrowserPage = createBrowserPageObserver();
   const browserPages = $derived(browserSlots.map((slot) => slot.page));
   let browserFonts = $state.raw<BrowserFontAsset[]>([]);
   let browserBuildMetadata = $state.raw<BrowserBuildMetadata | null>(null);
@@ -1001,6 +1003,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
                 <DisplayListPage
                   page={slot.page}
                   pageNumber={index + 1}
+                  observePage={browserSlots.length > 16 ? observeBrowserPage : undefined}
                   assetUrls={browserAssetUrls}
                   fonts={browserFonts}
                   zoom={browserZoomPercent / 100}
@@ -1353,6 +1356,10 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
 
   .browser-preview {
     display: grid;
+    /* Replacing source runs must not anchor the viewport to a stale glyph. */
+    overflow-anchor: none;
+    /* The document width is independent of toolbar text. */
+    grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     flex: 1;
     gap: 1.25rem;
@@ -1365,6 +1372,11 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
 
   .browser-preview__meta {
     position: sticky;
+    box-sizing: border-box;
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    overflow-wrap: anywhere;
     top: 0;
     z-index: 1;
     display: flex;
@@ -1375,6 +1387,19 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
     color: #f8f2e5;
     font-size: 0.75rem;
     backdrop-filter: blur(12px);
+  }
+
+  /* Showing the hovered source must not shift the link under the pointer. */
+  .browser-preview__meta [data-browser-source-hover] {
+    position: absolute;
+    top: calc(100% + 0.25rem);
+    right: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 0.4rem 0.8rem;
+    border-radius: 0.5rem;
+    background: rgba(15, 23, 42, 0.9);
+    pointer-events: none;
   }
 
   .browser-preview__meta a {

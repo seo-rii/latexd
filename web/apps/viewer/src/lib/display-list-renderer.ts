@@ -27,6 +27,43 @@ type BrowserTextRun = Extract<BrowserDrawOp, { kind: "text_run" }>;
 
 export type BrowserPageSlot = { key: symbol; page: BrowserPageDisplayList };
 
+// Share one observer per preview. Keep the focused link mounted when the
+// reader scrolls away, until focus actually leaves its page.
+export function createBrowserPageObserver() {
+  const callbacks = new Map<Element, (visible: boolean) => void>();
+  let observer: IntersectionObserver | undefined;
+  return (node: HTMLElement, render: (visible: boolean) => void) => {
+    if (typeof IntersectionObserver === "undefined") {
+      render(true);
+      return;
+    }
+    observer ??= new IntersectionObserver((entries) => {
+      for (const entry of entries) callbacks.get(entry.target)?.(entry.isIntersecting);
+    }, { root: node.closest(".browser-preview"), rootMargin: "1200px 0px" });
+    let nearby = true;
+    callbacks.set(node, (visible) => {
+      nearby = visible;
+      render(visible || node.matches(":focus-within"));
+    });
+    function onFocusOut(event: FocusEvent) {
+      if (!nearby && !(event.relatedTarget instanceof Node && node.contains(event.relatedTarget))) {
+        render(false);
+      }
+    }
+    node.addEventListener("focusout", onFocusOut);
+    observer.observe(node);
+    return () => {
+      node.removeEventListener("focusout", onFocusOut);
+      callbacks.delete(node);
+      observer?.unobserve(node);
+      if (callbacks.size === 0) {
+        observer?.disconnect();
+        observer = undefined;
+      }
+    };
+  };
+}
+
 // Keep a moved page's DOM with its content. For an in-place replacement,
 // let Svelte update existing glyph nodes instead of rebuilding the whole SVG.
 // A page ID alone can carry over just the DOM key. Source spans and hit
@@ -135,8 +172,12 @@ type PreparedPage = {
 // fallback. A weak key avoids keeping a document's old pages or fonts alive.
 const preparedPages = new WeakMap<BrowserPageDisplayList, PreparedPage>();
 
-export function prepareBrowserPage(page: BrowserPageDisplayList, fonts: BrowserFontAsset[]): PreparedPage {
-  const previous = preparedPages.get(page);
+export function prepareBrowserPage(
+  page: BrowserPageDisplayList, fonts: BrowserFontAsset[], cache = true
+): PreparedPage {
+  // A long document keeps every page object alive. Viewport-only rendering
+  // must release the per-glyph transforms when the page leaves the viewport.
+  const previous = cache ? preparedPages.get(page) : undefined;
   if (previous?.ops.every(({ op, outlines }) => {
     if (op.kind !== "text_run") return true;
     const index = resolveGlyphIndex(op, fonts);
@@ -155,7 +196,7 @@ export function prepareBrowserPage(page: BrowserPageDisplayList, fonts: BrowserF
     })),
     diagnostics
   };
-  preparedPages.set(page, next);
+  if (cache) preparedPages.set(page, next);
   return next;
 }
 

@@ -105,3 +105,20 @@ test("display-list source selection rejects generated, missing, and invalid span
     null
   );
 });
+
+test("selection keeps raw byte anchors but normalizes mixed textarea line endings", () => {
+  const prefix = "α\r\n🌍\r";
+  const word = "hello\r\nworld";
+  const start = encoder.encode(prefix).length;
+  const end = encoder.encode(prefix + word).length;
+  const selection = resolveBrowserSourceSelection(
+    fileProvenance("main.tex", start, end),
+    { "main.tex": prefix + word + "!" }
+  );
+  assert.deepEqual(selection, {
+    key: "main.tex:" + start + ":" + end,
+    path: "main.tex", start_utf8: start, end_utf8: end,
+    start_index: 5, end_index: 16,
+    line: 3, column: 1, end_line: 4, end_column: 6
+  });
+});

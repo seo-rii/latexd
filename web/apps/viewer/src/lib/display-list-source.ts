@@ -67,15 +67,19 @@ export function resolveBrowserSourceSelection(
     return null;
   }
 
-  const startLines = source.slice(0, startIndex).split("\n");
-  const endLines = source.slice(0, endIndex).split("\n");
+  // Byte offsets and keys refer to the imported file. Textarea selection
+  // indices count UTF-16 units after the browser normalizes CRLF and CR.
+  const before = source.slice(0, startIndex).replace(/\r\n?/g, "\n");
+  const through = source.slice(0, endIndex).replace(/\r\n?/g, "\n");
+  const startLines = before.split("\n");
+  const endLines = through.split("\n");
   return {
     key,
     path: span.path,
     start_utf8: span.start_utf8,
     end_utf8: span.end_utf8,
-    start_index: startIndex,
-    end_index: endIndex,
+    start_index: before.length,
+    end_index: through.length,
     line: startLines.length,
     column: (startLines.at(-1)?.length ?? 0) + 1,
     end_line: endLines.length,

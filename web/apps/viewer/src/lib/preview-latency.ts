@@ -208,7 +208,7 @@ export async function waitForPreviewPaint(
   };
   const candidates = [];
   for (const page of viewport.querySelectorAll<HTMLElement>("[data-page-id]")) {
-    if (!changed.has(page.dataset.pageId!)) continue;
+    if (!changed.has(page.dataset.pageId!) || page.dataset.pageRendered === "false") continue;
     const target = page.querySelector(mode === "wasi" ? ":scope > svg" : ".page-image[src]");
     if (!target || !visible(target)) continue;
     candidates.push(painted(target));

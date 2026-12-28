@@ -310,6 +310,15 @@ test("a reused page respects glyph coverage and changed paths independently of p
   assert.notEqual(prepareBrowserPage(structuredClone(page), [fontAsset]), original);
 });
 
+test("viewport-only page preparation releases per-page data without changing outlines", () => {
+  const page = { ...pagesArtifact().pages[0]!, ops: [textRun] };
+  const first = prepareBrowserPage(page, [fontAsset], false);
+  const revisit = prepareBrowserPage(page, [fontAsset], false);
+  assert.deepEqual(first, revisit);
+  assert.notEqual(first, revisit);
+  assert.notEqual(prepareBrowserPage(page, [fontAsset]), revisit);
+});
+
 test("positioned Type1 glyphs use normalized paths and preserve empty glyphs", () => {
   assert.equal(
     browserGlyphPathData(fontAsset.glyphs[1]!),

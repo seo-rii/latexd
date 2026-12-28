@@ -889,6 +889,27 @@ report lost automatic entry selections separately
 from compile failures. The harness verifies availability and freshness.
 Visual fidelity, content coverage and edit latency have independent gates.
 
+Above 16 pages, the browser keeps the SVG viewports and destination anchors
+for the full document. It prepares glyphs and interactive content near the
+scroll position and on the focused page. Leaving the buffered viewport
+releases that page's outlines. The underlying page data and complete PDF
+remain resident. The browser harness checks every viewport and visits the
+first, middle and last page of a long document. A page crash is a failed
+import even when the rest of Chromium remains available.
+
+The offline harness checks a separate frontend digest across restarts. At
+least one sampled page must contain a drawable primitive. Internal links
+scroll the preview to the scaled destination in one operation. Source keys
+use the original byte offsets. The editor converts them to UTF-16 indices
+with the textarea's normalized line endings.
+
+Use the external suite's optional `--visible-edits 2` on the smoke tier to
+measure changes to a source-linked word in each project. The worker requires
+a new revision, one paint sample per keyboard input and the replacement word
+in the clipped viewport. Missing targets and excluded edits fail the trial.
+This workload measures sequential edits in the browser only. It leaves the
+paired daemon and browser latency gate and holdout quality targets open.
+
 The published viewer preloads a content-addressed gzip asset on supported
 browsers. A worker restart can share the compiled WebAssembly module. The
 raw file remains available for clients without gzip decompression support.

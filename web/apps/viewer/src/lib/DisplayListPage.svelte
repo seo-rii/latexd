@@ -8,6 +8,7 @@
   import {
     browserDestinationId,
     browserLinkHref,
+    type createBrowserPageObserver,
     prepareBrowserPage
   } from "./display-list-renderer";
   import { browserSourceKey } from "./display-list-source";
@@ -15,24 +16,36 @@
   let {
     page,
     pageNumber,
+    observePage,
     assetUrls = {},
     fonts = [],
     zoom = 1,
     activeSourceKey = null,
     onSourceHover,
     onSourceSelect
-  } = $props<{
+  }: {
     page: BrowserPageDisplayList;
     pageNumber: number;
+    observePage?: ReturnType<typeof createBrowserPageObserver>;
     assetUrls?: Record<string, string>;
     fonts?: BrowserFontAsset[];
     zoom?: number;
     activeSourceKey?: string | null;
     onSourceHover?: (source: BrowserSourceProvenance | null) => void;
     onSourceSelect?: (source: BrowserSourceProvenance) => void;
-  }>();
+  } = $props();
 
-  const prepared = $derived(prepareBrowserPage(page, fonts));
+  let nearby = $state<boolean>();
+  const rendered = $derived(!observePage || (nearby ?? pageNumber === 1));
+  const prepared = $derived(rendered
+    ? prepareBrowserPage(page, fonts, !observePage)
+    : { ops: [], diagnostics: [] });
+  const destinations = $derived(page.ops.filter((op) => op.kind === "named_destination"));
+
+  function trackViewport(node: HTMLElement) {
+    nearby = undefined;
+    return observePage?.(node, (visible) => { nearby = visible; });
+  }
 
   function clipId(index: number) {
     return `display-list-${page.page_id}-clip-${index}`;
@@ -68,6 +81,29 @@
     return `rotate(${rotation.angle_degrees} ${centerX} ${centerY})`;
   }
 
+  // A fragment in a nested SVG does not reliably scroll its containing
+  // HTML viewport. The target survives even when its glyphs are unmounted.
+  function followDestination(event: MouseEvent, href: string) {
+    if (!href.startsWith("#") || event.button !== 0 || event.defaultPrevented ||
+      event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const destination = document.getElementById(href.slice(1));
+    const article = destination?.closest<HTMLElement>(".display-list-page");
+    const viewport = article?.closest<HTMLElement>(".browser-preview");
+    if (!destination || !article || !viewport) return;
+    event.preventDefault();
+    // Scroll the preview once, using the actual scaled target. Centering the
+    // article and then scrolling the SVG separately can interrupt the jump.
+    article.focus({ preventScroll: true });
+    const target = destination.getBoundingClientRect();
+    const bounds = viewport.getBoundingClientRect();
+    const x = target.left - bounds.left;
+    viewport.scrollBy({
+      top: target.top - bounds.top - viewport.clientHeight / 3,
+      left: x < 0 || x > viewport.clientWidth ? x - viewport.clientWidth / 2 : 0,
+      behavior: "instant"
+    });
+  }
+
   function selectSource(
     event: MouseEvent,
     source: BrowserSourceProvenance,
@@ -82,9 +118,12 @@
 </script>
 
 <article
+  {@attach trackViewport}
   class="display-list-page"
+  tabindex="-1"
   aria-label={`Rendered page ${pageNumber}`}
   data-page-id={page.page_id}
+  data-page-rendered={rendered ? "true" : "false"}
   data-content-hash={page.content_hash}
   style={`aspect-ratio: ${page.width_pt} / ${page.height_pt}; width: min(${zoom * 100}%, ${page.width_pt * 4 / 3 * zoom}px)`}
 >
@@ -94,6 +133,12 @@
     viewBox={`0 0 ${page.width_pt} ${page.height_pt}`}
     preserveAspectRatio="xMidYMid meet"
   >
+    <!-- Keep native fragment navigation available on distant pages. -->
+    {#each destinations as destination}
+      <g id={browserDestinationId(destination.name)}>
+        <circle cx={destination.point.x} cy={destination.point.y} r="0.1" fill="none" pointer-events="none" />
+      </g>
+    {/each}
     <defs>
       {#each prepared.ops as entry, index}
         {#if entry.clip_rect}
@@ -233,6 +278,7 @@
         {#if linkHref}
           <a
             href={linkHref}
+            onclick={(event) => followDestination(event, linkHref)}
             aria-label={`Open ${op.target}`}
             data-source-key={sourceKey}
             class:display-list-source-active={sourceKey === activeSourceKey}
@@ -272,10 +318,6 @@
             />
           </a>
         {/if}
-      {:else if op.kind === "named_destination"}
-        <g id={browserDestinationId(op.name)}>
-          <circle cx={op.point.x} cy={op.point.y} r="0" />
-        </g>
       {/if}
     {/each}
   </svg>

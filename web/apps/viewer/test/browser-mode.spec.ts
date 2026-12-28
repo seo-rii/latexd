@@ -291,6 +291,78 @@ Page three stable.
   expect(pageErrors).toEqual([]);
 });
 
+test("long previews keep SVG destinations and source links across viewport changes", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("./", { waitUntil: "domcontentloaded" });
+  const preview = page.locator('[aria-label="WebAssembly document preview"]');
+  await expect(preview).toHaveAttribute("data-build-revision", "1", { timeout: 15_000 });
+  const editor = page.getByPlaceholder("Type LaTeX here…");
+  const sections = Array.from({ length: 36 }, (_, index) => "WindowPage" + index);
+  sections[0] = "Firstpage";
+  sections[17] = "\\label{midpoint}Middlepage";
+  sections[35] = "Bottompage\\par\\href{midpoint}{Jump}";
+  await editor.fill("\\documentclass{article}\n\\usepackage{hyperref}\n\\begin{document}\n"
+    + sections.join("\n\\newpage\n") + "\n\\end{document}");
+  await expect(preview).toHaveAttribute("data-build-revision", "2", { timeout: 15_000 });
+  const pages = preview.locator(".display-list-page");
+  const first = pages.first();
+  const middle = pages.nth(17);
+  const last = pages.last();
+  await expect(pages.locator("svg[viewBox]")).toHaveCount(36);
+  await expect(first).toHaveAttribute("data-page-rendered", "true");
+  await expect(first.locator("path").first()).toBeAttached();
+  await expect(middle).toHaveAttribute("data-page-rendered", "false");
+  await expect(middle.locator("#destination-midpoint")).toBeAttached();
+  await expect(last.locator("path, text")).toHaveCount(0);
+
+  const focused = first.getByRole("link", { name: "Select source for Firstpage", exact: true });
+  await focused.focus();
+  await last.evaluate((node) => node.scrollIntoView({ block: "center" }));
+  await expect(last).toHaveAttribute("data-page-rendered", "true");
+  await expect(last).toContainText("Bottompage");
+  await expect(focused).toBeFocused();
+  await editor.focus();
+  await expect(first).toHaveAttribute("data-page-rendered", "false");
+  await expect(first.locator("path, text")).toHaveCount(0);
+
+  const link = last.getByRole("link", { name: "Open midpoint" });
+  await expect(link).toHaveAttribute("href", "#destination-midpoint");
+  await link.click();
+  await expect(middle).toBeFocused();
+  await expect(middle).toBeInViewport();
+  await expect(middle).toHaveAttribute("data-page-rendered", "true");
+  const source = middle.getByRole("link", { name: "Select source for Middlepage", exact: true });
+  await source.click();
+  await expect(editor).toBeFocused();
+  await expect.poll(() => editor.evaluate((node) => {
+    const input = node as HTMLTextAreaElement;
+    return input.value.slice(input.selectionStart, input.selectionEnd);
+  })).toBe("Middlepage");
+  await expect(last).toHaveAttribute("data-page-rendered", "false");
+});
+
+test("source links respect Windows line endings in imported projects", async ({ page }, testInfo) => {
+  const dir = testInfo.outputPath("crlf");
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(dir, "main.tex"),
+    "\\documentclass{article}\r\n% π\r\n\\begin{document}\r\nClicked word\r\n\\end{document}");
+  await page.goto("./", { waitUntil: "domcontentloaded" });
+  const preview = page.locator('[aria-label="WebAssembly document preview"]');
+  await expect(preview).toHaveAttribute("data-build-revision", "1", { timeout: 15_000 });
+  await page.locator('input[type="file"][webkitdirectory]').setInputFiles(dir);
+  await expect(preview).toHaveAttribute("data-build-revision", "2", { timeout: 15_000 });
+  await preview.getByRole("link", { name: "Select source for Clicked", exact: true }).click();
+  const editor = page.getByPlaceholder("Type LaTeX here…");
+  await expect(editor).toBeFocused();
+  await expect.poll(() => editor.evaluate((node) => {
+    const input = node as HTMLTextAreaElement;
+    return input.value.slice(input.selectionStart, input.selectionEnd);
+  })).toBe("Clicked");
+  await page.keyboard.insertText("Replaced");
+  await expect(preview).toHaveAttribute("data-build-revision", "3");
+  await expect(preview).toContainText("Replaced word");
+});
+
 test("mixed-encoding project retains both entry and included text", async ({ page }, testInfo) => {
   const dir = testInfo.outputPath("mixed-encoding");
   await mkdir(dir, { recursive: true });
