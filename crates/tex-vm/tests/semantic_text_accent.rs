@@ -146,6 +146,40 @@ fn redefined_accent_names_are_not_accents() {
 }
 
 #[test]
+fn names_that_the_preamble_redefines_are_not_accents_in_a_separate_body_run() {
+    // Project builds run the body on its own, after the preamble or from a
+    // restored checkpoint of it.
+    let body =
+        r"\begin{document}A \d b \begin{unknown}C \c quark, Caf\'e\end{unknown}\end{document}";
+    for definition in [r"\def\d{D}", r"\renewcommand{\d}{D}", r"\let\d\D"] {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        vm.set_entry_source_path("main.tex");
+        vm.enable_render_event_capture();
+        vm.run_plain(&format!(
+            r"\documentclass{{article}}\def\D{{D}}\def\c{{}}{definition}"
+        ));
+        let checkpoint = vm.snapshot();
+        let expected = "[A] [D][b] |C quark, Café|";
+        assert_eq!(
+            runs(&vm.run_plain(body).render_events),
+            expected,
+            "{definition}"
+        );
+
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::try_restore(&mut interner, &checkpoint).expect("restore the preamble");
+        vm.set_entry_source_path("main.tex");
+        vm.enable_render_event_capture();
+        assert_eq!(
+            runs(&vm.run_plain(body).render_events),
+            expected,
+            "{definition} after a restore"
+        );
+    }
+}
+
+#[test]
 fn accents_do_not_replace_the_fallback_of_an_unknown_environment() {
     let outcome = capture(
         r#"\begin{document}\begin{unknown}The na\"{\i}ve role, see \ref{a}.\end{unknown}\end{document}"#,

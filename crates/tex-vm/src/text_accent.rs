@@ -16,6 +16,10 @@ use crate::{
 const MAX_ACCENT_DEPTH: usize = 4;
 
 impl TextAccentCommand {
+    const NAMES: [&str; 17] = [
+        "'", "`", "\"", "^", "~", "=", ".", "u", "v", "H", "r", "c", "k", "d", "b", "t", "a",
+    ];
+
     pub(super) fn from_name(name: &str) -> Option<Self> {
         Some(match name {
             "'" => Self::Acute,
@@ -347,6 +351,23 @@ pub(super) fn blank_false_accents(
 }
 
 impl Vm<'_> {
+    /// The accent names that the definitions executed so far give another
+    /// meaning. The body of a document is scanned without its preamble.
+    pub(super) fn redefined_text_accents(&self) -> HashSet<String> {
+        TextAccentCommand::NAMES
+            .into_iter()
+            .filter(|name| {
+                self.lookup_meaning(name).is_some_and(|meaning| {
+                    !matches!(
+                        meaning,
+                        Meaning::Primitive(Primitive::TextAccent(accent)) if accent.name() == *name
+                    )
+                })
+            })
+            .map(str::to_string)
+            .collect()
+    }
+
     pub(super) fn execute_text_accent(
         &mut self,
         accent: TextAccentCommand,
@@ -484,6 +505,16 @@ impl Vm<'_> {
 mod tests {
     use super::*;
     use crate::semantic_verbatim::restore_verbatim_text;
+
+    #[test]
+    fn every_accent_name_selects_its_own_command() {
+        for name in TextAccentCommand::NAMES {
+            assert_eq!(
+                TextAccentCommand::from_name(name).map(TextAccentCommand::name),
+                Some(name)
+            );
+        }
+    }
 
     #[test]
     fn source_accents_follow_tex_argument_rules() {

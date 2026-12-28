@@ -1351,7 +1351,8 @@ struct RenderEventScanState {
     hidden_environments: HashSet<String>,
     heading_counters: [u32; 6],
     pending_footnote_mark: Option<(FootnoteId, Option<String>)>,
-    /// Accent names such as `d` that the document defines as something else.
+    /// Accent names such as `d` that mean something else, from the definitions
+    /// in force when the scan starts and those that the source adds.
     redefined_text_accents: HashSet<String>,
 }
 
@@ -1369,10 +1370,12 @@ impl RenderEventScanState {
         root_source_continues: bool,
         hidden_environments: HashSet<String>,
         included_comment_environments: &HashSet<String>,
+        redefined_text_accents: HashSet<String>,
     ) -> Self {
         let mut state = Self {
             root_source_continues,
             hidden_environments,
+            redefined_text_accents,
             ..Self::default()
         };
         for environment in [
@@ -2173,6 +2176,7 @@ impl<'i> Vm<'i> {
             false,
             self.execution_hidden_environments.clone(),
             &self.execution_included_comment_environments,
+            self.redefined_text_accents(),
         );
         self.capture_render_events_from_source(
             path,
@@ -2410,6 +2414,7 @@ impl<'i> Vm<'i> {
                 source_continues,
                 self.execution_hidden_environments.clone(),
                 &self.execution_included_comment_environments,
+                self.redefined_text_accents(),
             );
             self.capture_render_events_from_source(
                 &source_path,
