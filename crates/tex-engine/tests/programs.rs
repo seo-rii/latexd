@@ -5,7 +5,8 @@
 //! format and may use the fonts that are bundled in `tex-fonts`.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use tex_engine::{Config, Engine, FileKind, Host, HostFile, md5};
 
@@ -90,17 +91,28 @@ fn transcripts_and_dvi_files_equal_those_of_pdftex() {
         .collect();
     programs.sort();
     assert!(!programs.is_empty());
-    let threads: Vec<_> = programs
-        .into_iter()
-        .map(|program| {
+    // An engine has large tables, so there must not be one for each program at a time.
+    let workers = std::thread::available_parallelism().map_or(1, |count| count.get());
+    let next = AtomicUsize::new(0);
+    let results = Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
             // Nested expansion needs more than the 2 MB of a test thread.
             let worker = std::thread::Builder::new().stack_size(64 << 20);
-            worker.spawn(move || (run(&program), program)).unwrap()
-        })
-        .collect();
+            let work = || {
+                while let Some(program) = programs.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let got = run(program);
+                    results.lock().unwrap().push((program, got));
+                }
+            };
+            worker.spawn_scoped(scope, work).unwrap();
+        }
+    });
+    let mut results = results.into_inner().unwrap();
+    results.sort();
+    assert_eq!(results.len(), programs.len());
     let mut report = String::new();
-    for thread in threads {
-        let (got, program) = thread.join().unwrap();
+    for (program, got) in results {
         let expected: Arc<[u8]> = std::fs::read(program.with_extension("log")).unwrap().into();
         let expected: Vec<String> = expected
             .split(|&byte| byte == b'\n')
