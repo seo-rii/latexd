@@ -420,15 +420,14 @@ impl Engine {
     pub(crate) fn print_condition_trace(&mut self) {
         self.print_s(": ");
         let mut level = self.condition_level();
-        let line;
-        if self.cur_cmd == FI_OR_ELSE {
+        let line = if self.cur_cmd == FI_OR_ELSE {
             self.print_cmd_chr(IF_TEST, self.cur_if);
             self.print_char(i32::from(b' '));
-            line = self.if_line;
+            self.if_line
         } else {
             level += 1;
-            line = self.line;
-        }
+            self.line
+        };
         self.print_s("(level ");
         self.print_int(level);
         self.print_char(i32::from(b')'));

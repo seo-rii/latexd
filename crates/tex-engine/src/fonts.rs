@@ -490,7 +490,9 @@ impl Engine {
         Ok(f)
     }
 
-    /// 581. With the extensions, `\tracinglostchars=2` always shows the warning on
+    /// 581
+    ///
+    /// With the extensions, `\tracinglostchars=2` always shows the warning on
     /// the terminal as well, and a greater value makes it an error.
     pub fn char_warning(&mut self, f: i32, c: i32) -> R {
         let extended = self.config.extended;

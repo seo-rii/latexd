@@ -94,7 +94,9 @@ impl Engine {
         self.error()
     }
 
-    /// 413. A quantity can need another one, as in `\count\count1`. The depth is
+    /// 413
+    ///
+    /// A quantity can need another one, as in `\count\count1`. The depth is
     /// limited because an endless macro would exhaust the native stack.
     pub fn scan_something_internal(&mut self, level: i32, negative: bool) -> R {
         self.quantity_depth += 1;
