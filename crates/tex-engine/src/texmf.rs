@@ -114,31 +114,46 @@ impl Texmf {
             return Self::open(std::env::split_paths(&list));
         }
         let mut roots = home_trees();
-        roots.extend(
-            [
-                "/usr/local/share/texmf",
-                "/etc/texmf",
-                "/var/lib/texmf",
-                "/usr/share/texmf",
-                "/usr/share/texlive/texmf-dist",
-                "/usr/share/texmf-dist",
-            ]
-            .map(PathBuf::from),
-        );
-        if let Ok(years) = std::fs::read_dir("/usr/local/texlive") {
-            let mut years: Vec<_> = years.flatten().map(|year| year.path()).collect();
-            years.sort();
-            if let Some(year) = years
-                .iter()
-                .rev()
-                .find(|year| year.join("texmf-dist").is_dir())
-            {
-                for tree in ["texmf-config", "texmf-var", "texmf-dist"] {
-                    roots.push(year.join(tree));
+        roots.extend(system_trees());
+        Self::open(roots)
+    }
+
+    /// Like [`Self::discover`], but without the trees of the user and without
+    /// `TEXMFROOTS`: only files that belong to the installation.
+    pub fn installed() -> Self {
+        Self::open(system_trees())
+    }
+
+    /// The files that [`Self::find`] can return for a kind: the name inside of the
+    /// tree and the path. The best of several files with one base name is first.
+    pub fn list(&self, kind: FileKind) -> Vec<(String, PathBuf)> {
+        let mut found = Vec::new();
+        for (base, dirs) in &self.files {
+            for &dir in dirs {
+                if let Some(rank) = self.rank(dir, kind) {
+                    found.push((base, rank, dir));
                 }
             }
         }
-        Self::open(roots)
+        found.sort();
+        found
+            .into_iter()
+            .map(|(base, _, dir)| {
+                let (root, path) = &self.dirs[dir as usize];
+                let name = format!("{path}{base}");
+                let full = self.roots[*root as usize].join(&name);
+                (name, full)
+            })
+            .collect()
+    }
+
+    /// The place of a directory in the search order for a kind.
+    fn rank(&self, dir: u32, kind: FileKind) -> Option<(u32, usize, u32)> {
+        let (root, path) = &self.dirs[dir as usize];
+        let subtree = subtrees(kind)
+            .iter()
+            .position(|prefix| path.starts_with(prefix))?;
+        Some((*root, subtree, dir))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -152,26 +167,44 @@ impl Texmf {
             None => (String::new(), name),
         };
         let candidates = self.files.get(base)?;
-        let mut best: Option<((u32, usize, usize), u32)> = None;
-        for &dir in candidates {
-            let (root, path) = &self.dirs[dir as usize];
-            if !inner.is_empty() && !format!("/{path}").ends_with(&inner) {
-                continue;
-            }
-            let Some(rank) = subtrees(kind)
-                .iter()
-                .position(|prefix| path.starts_with(prefix))
-            else {
-                continue;
-            };
-            let key = (*root, rank, dir as usize);
-            if best.is_none_or(|(old, _)| key < old) {
-                best = Some((key, dir));
-            }
-        }
-        let (root, path) = &self.dirs[best?.1 as usize];
+        let (_, _, best) = candidates
+            .iter()
+            .filter(|&&dir| {
+                inner.is_empty() || format!("/{}", self.dirs[dir as usize].1).ends_with(&inner)
+            })
+            .filter_map(|&dir| self.rank(dir, kind))
+            .min()?;
+        let (root, path) = &self.dirs[best as usize];
         Some(self.roots[*root as usize].join(&**path).join(base))
     }
+}
+
+/// The usual places of Debian and of TeX Live itself.
+fn system_trees() -> Vec<PathBuf> {
+    let mut roots = [
+        "/usr/local/share/texmf",
+        "/etc/texmf",
+        "/var/lib/texmf",
+        "/usr/share/texmf",
+        "/usr/share/texlive/texmf-dist",
+        "/usr/share/texmf-dist",
+    ]
+    .map(PathBuf::from)
+    .to_vec();
+    if let Ok(years) = std::fs::read_dir("/usr/local/texlive") {
+        let mut years: Vec<_> = years.flatten().map(|year| year.path()).collect();
+        years.sort();
+        if let Some(year) = years
+            .iter()
+            .rev()
+            .find(|year| year.join("texmf-dist").is_dir())
+        {
+            for tree in ["texmf-config", "texmf-var", "texmf-dist"] {
+                roots.push(year.join(tree));
+            }
+        }
+    }
+    roots
 }
 
 /// The trees in the home directory: that for files of the user, and those of the
@@ -455,5 +488,20 @@ mod tests {
         assert_eq!(find("other/article.cls"), None);
         assert_eq!(find("cmr10.tfm"), None);
         assert!(texmf.find("cmr10.tfm", FileKind::Tfm).is_some());
+
+        let listed = texmf.list(FileKind::Tex);
+        let named = |base: &str| -> Vec<&str> {
+            let names = listed.iter().map(|(name, _)| name.as_str());
+            names.filter(|name| name.ends_with(base)).collect()
+        };
+        assert_eq!(
+            named("/x.sty"),
+            [
+                "tex/plain/base/x.sty",
+                "tex/latex/base/x.sty",
+                "tex/generic/x/x.sty"
+            ]
+        );
+        assert_eq!(texmf.list(FileKind::Tfm).len(), 1);
     }
 }
