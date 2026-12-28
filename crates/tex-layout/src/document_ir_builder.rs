@@ -207,6 +207,14 @@ impl OpenBlock {
     }
 }
 
+fn reference_text(command: &str, target: Option<&str>) -> String {
+    match (command, target) {
+        ("eqref", target) => format!("({})", target.unwrap_or("?")),
+        (_, Some(target)) => target.to_string(),
+        (_, None) => "[?]".to_string(),
+    }
+}
+
 /// The source of the command that emitted an event, which keys its aux entry.
 fn invocation_span(source: &SourceProvenance) -> Option<&SourceSpan> {
     source
@@ -386,6 +394,26 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
             pacs: Vec::new(),
             metadata_sources: Vec::new(),
         }
+    }
+
+    /// The numbers, or for page references the pages, of all `keys`.
+    fn reference_target(&self, keys: &[String], command: &str) -> Option<String> {
+        let wants_page = matches!(
+            command,
+            "pageref" | "vpageref" | "cpageref" | "Cpageref" | "autopageref" | "labelcpageref"
+        );
+        let targets = keys
+            .iter()
+            .map(|key| {
+                let target = self.aux.label_target(key)?;
+                if wants_page {
+                    target.page.map(|page| page.to_string())
+                } else {
+                    Some(target.number)
+                }
+            })
+            .collect::<Option<Vec<_>>>()?;
+        (!targets.is_empty()).then(|| targets.join(","))
     }
 
     pub fn build(mut self, stream: &RenderEventStream) -> DocumentIr {
@@ -988,24 +1016,8 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                     );
                 }
                 RenderEvent::InlineReference(event) => {
-                    let mut labels = Vec::new();
-                    for key in &event.keys {
-                        if let Some(target) = self.aux.label_target(key) {
-                            labels.push(target.number);
-                        }
-                    }
-                    let resolved_target = if labels.len() == event.keys.len() && !labels.is_empty()
-                    {
-                        Some(labels.join(","))
-                    } else {
-                        None
-                    };
-                    let display_text = match (event.command.as_str(), &resolved_target) {
-                        ("eqref", Some(target)) => format!("({target})"),
-                        ("eqref", None) => "(?)".to_string(),
-                        (_, Some(target)) => target.clone(),
-                        (_, None) => "[?]".to_string(),
-                    };
+                    let resolved_target = self.reference_target(&event.keys, &event.command);
+                    let display_text = reference_text(&event.command, resolved_target.as_deref());
                     self.push_inline(
                         InlineNode::Reference(ReferenceInline {
                             keys: event.keys.clone(),
@@ -1474,44 +1486,9 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                     for placeholder in &event.inline_placeholders {
                         let replacement = match placeholder {
                             CaptionInlinePlaceholderEvent::Reference(reference) => {
-                                let targets = reference
-                                    .keys
-                                    .iter()
-                                    .filter_map(|key| self.aux.label_target(key))
-                                    .collect::<Vec<_>>();
-                                if targets.len() != reference.keys.len() || targets.is_empty() {
-                                    if reference.command == "eqref" {
-                                        "(?)".to_string()
-                                    } else {
-                                        "[?]".to_string()
-                                    }
-                                } else if matches!(
-                                    reference.command.as_str(),
-                                    "pageref"
-                                        | "vpageref"
-                                        | "cpageref"
-                                        | "Cpageref"
-                                        | "autopageref"
-                                        | "labelcpageref"
-                                ) {
-                                    targets
-                                        .iter()
-                                        .filter_map(|target| target.page)
-                                        .map(|page| page.to_string())
-                                        .collect::<Vec<_>>()
-                                        .join(",")
-                                } else {
-                                    let target = targets
-                                        .iter()
-                                        .map(|target| target.number.as_str())
-                                        .collect::<Vec<_>>()
-                                        .join(",");
-                                    if reference.command == "eqref" {
-                                        format!("({target})")
-                                    } else {
-                                        target
-                                    }
-                                }
+                                let target =
+                                    self.reference_target(&reference.keys, &reference.command);
+                                reference_text(&reference.command, target.as_deref())
                             }
                             CaptionInlinePlaceholderEvent::Citation(citation) => {
                                 let labels = citation
@@ -2441,6 +2418,54 @@ mod tests {
         );
 
         assert_eq!(ir.extracted_text(), "(2.1)");
+    }
+
+    #[test]
+    fn page_references_print_the_page_of_their_target() {
+        struct Pages;
+        impl tex_render_model::AuxView for Pages {
+            fn citation_label(&self, _: &str, _: CitationStyleHint) -> Option<CitationLabel> {
+                None
+            }
+            fn bibliography_record(
+                &self,
+                _: &str,
+            ) -> Option<tex_render_model::BibliographyRecordView> {
+                None
+            }
+            fn label_target(&self, key: &str) -> Option<LabelTargetView> {
+                let page = match key {
+                    "placed" => Some(7),
+                    "unplaced" => None,
+                    _ => return None,
+                };
+                Some(LabelTargetView {
+                    key: key.to_string(),
+                    number: "2.1".to_string(),
+                    page,
+                })
+            }
+        }
+        let text = |command: &str, key: &str| {
+            let stream = RenderEventStream::new(
+                Some("page-reference".to_string()),
+                vec![synthetic_envelope(
+                    1,
+                    RenderEvent::InlineReference(InlineReferenceEvent {
+                        keys: vec![key.to_string()],
+                        command: command.to_string(),
+                    }),
+                    SourceProvenance::file("main.tex", 0, 12),
+                )],
+            );
+            build_document_ir(&stream, &Pages).extracted_text()
+        };
+
+        assert_eq!(text("pageref", "placed"), "7");
+        assert_eq!(text("cpageref", "placed"), "7");
+        assert_eq!(text("ref", "placed"), "2.1");
+        assert_eq!(text("pageref", "unplaced"), "[?]");
+        assert_eq!(text("pageref", "missing"), "[?]");
     }
 
     #[test]
