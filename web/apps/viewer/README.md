@@ -121,7 +121,7 @@ engine. After a change of the engine the viewer asks for a new `build:tex-files`
 | PDFium, for the first drawing | 5,298,237 | 2,485,980 |
 
 `benchmarks/tex-engine-cost-budget.json` limits the size of the engine. The default page
-grows by 2.7 kB (gzip) for the choice.
+grows by 3 kB (gzip) for the choice.
 
 Times are from Chromium 159 on a shared machine with 4 cores and a load of 12 to 14, so they
 are rough. The document is a generated article with 31 pages, 36 sections, formulas,
