@@ -77,7 +77,9 @@ impl Collector {
         }
         for key in &citations.keys[first..] {
             let index = collector.late.len();
-            collector.late_by_key.insert(key.to_ascii_lowercase(), index);
+            collector
+                .late_by_key
+                .insert(key.to_ascii_lowercase(), index);
             collector.late.push((heap.text(&key[..]), false));
         }
         collector
@@ -163,12 +165,15 @@ impl Collector {
         })
     }
 
-    /// The key of a parent, written as in the list.
-    fn parent_key(&self, name: &Text, parent: Option<usize>) -> Text {
+    /// The key of a parent, written as in the `.aux` file if it is there.
+    fn cited_key(&self, name: &Text) -> Text {
         let lower = name.to_ascii_lowercase();
         let known = self.by_key.get(&lower).map(|&index| &self.slots[index].key);
-        let late = self.late_by_key.get(&lower).map(|&index| &self.late[index].0);
-        known.or(late).filter(|_| parent.is_some()).unwrap_or(name).clone()
+        let late = self
+            .late_by_key
+            .get(&lower)
+            .map(|&index| &self.late[index].0);
+        known.or(late).unwrap_or(name).clone()
     }
 
     /// Entries take the fields that they lack from the entry in their `crossref`.
@@ -196,11 +201,11 @@ impl Collector {
                 continue;
             };
             let parent = self.parent(index);
-            let value_name = self.parent_key(&name, parent);
-            let name = parent.map_or(name, |parent| self.slots[parent].key.clone());
+            let cited = self.cited_key(&name);
+            let name = parent.map_or(&cited, |parent| &self.slots[parent].key);
             let refers = |start: &str, end: &str| {
                 let key = &self.slots[index].key;
-                let mut text = [start.as_bytes(), key, b"\"\nrefers to entry \"", &name].concat();
+                let mut text = [start.as_bytes(), key, b"\"\nrefers to entry \"", name].concat();
                 text.extend_from_slice(end.as_bytes());
                 text
             };
@@ -218,7 +223,7 @@ impl Collector {
                         report.warning(&text, Place::None);
                     }
                     if self.is_listed(parent, min_crossrefs) {
-                        value = Some(value_name);
+                        value = Some(cited.clone());
                     }
                 }
             }

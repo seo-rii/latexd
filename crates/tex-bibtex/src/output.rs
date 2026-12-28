@@ -53,15 +53,15 @@ impl<'a> Output<'a> {
 
     fn finish_line(&mut self, end: usize) {
         let text = chars::trim_end(&self.line[..end]);
-        self.file.extend_from_slice(text);
-        self.file.push(b'\n');
+        // A line of nothing but spaces disappears.
+        if end == 0 || !text.is_empty() {
+            self.file.extend_from_slice(text);
+            self.file.push(b'\n');
+        }
     }
 
     pub fn new_line(&mut self) {
-        // A line of nothing but spaces disappears.
-        if self.line.is_empty() || !chars::trim_end(&self.line).is_empty() {
-            self.finish_line(self.line.len());
-        }
+        self.finish_line(self.line.len());
         self.line.clear();
     }
 }

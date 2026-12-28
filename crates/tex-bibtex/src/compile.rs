@@ -122,11 +122,13 @@ impl Compiler<'_> {
         }
         // Too large numbers wrap around, like all arithmetic.
         let value = digits.iter().fold(0i32, |value, digit| {
-            value
-                .wrapping_mul(10)
-                .wrapping_add(i32::from(digit - b'0'))
+            value.wrapping_mul(10).wrapping_add(i32::from(digit - b'0'))
         });
-        Some(if negative { value.wrapping_neg() } else { value })
+        Some(if negative {
+            value.wrapping_neg()
+        } else {
+            value
+        })
     }
 
     fn string(&mut self) -> Option<Text> {

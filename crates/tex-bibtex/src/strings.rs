@@ -251,7 +251,9 @@ fn special_width(text: &[u8], start: usize, add: &mut impl FnMut(i32)) -> (usize
                     b"oe" => 778,
                     b"AE" => 903,
                     b"OE" => 1014,
-                    name => foreign_letters(name).first().map_or(0, |&byte| chars::width(byte)),
+                    name => foreign_letters(name)
+                        .first()
+                        .map_or(0, |&byte| chars::width(byte)),
                 });
                 at += length.max(usize::from(!rest.is_empty()));
                 at += text[at..]

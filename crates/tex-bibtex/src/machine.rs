@@ -76,9 +76,10 @@ impl<'a> Machine<'a> {
     }
 
     pub fn sort(&mut self) {
+        // Entries with the same key get their order in the list, not that of the last sort.
         let entries = &self.entries;
         self.order
-            .sort_by(|&a, &b| entries[a].strings[SORT_KEY].cmp(&entries[b].strings[SORT_KEY]));
+            .sort_by_key(|&entry| (&entries[entry].strings[SORT_KEY][..], entry));
     }
 
     /// Runs `function` once, or for each entry.
@@ -504,8 +505,7 @@ impl Run<'_, '_> {
             }
             ref kind => {
                 let kind = kind.describe();
-                let text =
-                    format!("You can't assign to type {kind}, a nonvariable function class");
+                let text = format!("You can't assign to type {kind}, a nonvariable function class");
                 self.error(text.as_bytes());
             }
         }

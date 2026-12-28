@@ -109,13 +109,12 @@ impl Report {
         self.place(b"---", place);
     }
 
+    /// See `error`.
     pub fn warning(&mut self, text: &[u8], place: Place<'_>) {
         self.note(Severity::Warning, text, place);
         self.print(b"Warning--");
-        self.line(text);
-        if !matches!(place, Place::None) {
-            self.place(b"--", place);
-        }
+        self.print(text);
+        self.place(b"--", place);
     }
 
     /// A message of the running style.
@@ -174,10 +173,7 @@ impl Report {
         self.log.extend(shown);
     }
 
-    pub fn finish(
-        mut self,
-        result: Result<(), Stop>,
-    ) -> (Vec<u8>, Vec<Message>, Option<Severity>) {
+    pub fn finish(mut self, result: Result<(), Stop>) -> (Vec<u8>, Vec<Message>, Option<Severity>) {
         if let Err(stop) = &result {
             let text = match stop {
                 Stop::Steps(limit) => format!("The style did not end after {limit} steps"),

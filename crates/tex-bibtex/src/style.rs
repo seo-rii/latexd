@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use crate::Options;
 use crate::auxfile::Citations;
 use crate::chars;
 use crate::compile::{self, Compiler, skip_paragraph, skip_white};
@@ -12,7 +13,6 @@ use crate::machine::Machine;
 use crate::program::{Kind, Program};
 use crate::report::{Report, Stop};
 use crate::source::Source;
-use crate::Options;
 
 pub struct Runner<'a> {
     source: Source,
@@ -180,11 +180,17 @@ impl<'a> Runner<'a> {
         if std::mem::replace(&mut self.entry_seen, true) {
             return wrong("Illegal, another entry command");
         }
+        let before = self.program.fields;
         self.names(b"entry", |program| {
             let index = program.fields;
             program.fields += 1;
             Kind::Field(index)
         })?;
+        self.skip_white()?;
+        if self.program.fields == before {
+            let text = b"I didn't find any fields";
+            self.report.warning(text, self.source.place());
+        }
         self.names(b"entry", |program| {
             let index = program.entry_integers;
             program.entry_integers += 1;
@@ -226,7 +232,9 @@ impl<'a> Runner<'a> {
     fn function(&mut self) -> Result<(), Wrong> {
         self.expect(b'{', b"function")?;
         let name = self.new_name(b"function")?;
-        let function = self.program.define(&name, Kind::Defined(std::rc::Rc::new([])));
+        let function = self
+            .program
+            .define(&name, Kind::Defined(std::rc::Rc::new([])));
         self.expect(b'}', b"function")?;
         self.expect(b'{', b"function")?;
         let mut compiler = Compiler {
@@ -293,8 +301,7 @@ impl<'a> Runner<'a> {
             reader.read(&mut Source::new(file.name.clone(), file.data.clone()))?;
         }
         let variables = (self.program.entry_integers, self.program.entry_strings);
-        let entries =
-            collector.finish(self.options.min_crossrefs, variables, heap, self.report);
+        let entries = collector.finish(self.options.min_crossrefs, variables, heap, self.report);
         self.machine.set_entries(entries);
         Ok(())
     }

@@ -1,6 +1,7 @@
 //! Reads `.bib` files.
 
 use std::collections::HashMap;
+use std::ops::Range;
 
 use crate::chars;
 use crate::entries::{Collector, Found};
@@ -76,13 +77,10 @@ impl Reader<'_> {
     }
 
     /// Sets `rest` to what the reader is in.
-    fn item_or_error(
-        &mut self,
-        source: &mut Source,
-        rest: &mut &'static str,
-    ) -> Result<(), Wrong> {
+    fn item_or_error(&mut self, source: &mut Source, rest: &mut &'static str) -> Result<(), Wrong> {
         skip_white(source)?;
         let kind = take_name(source, "an entry type", b"{(")?;
+        let kind = source.lower(kind);
         match &kind[..] {
             b"comment" => Ok(()),
             b"preamble" => {
@@ -104,7 +102,9 @@ impl Reader<'_> {
         let close = open(source)?;
         skip_white(source)?;
         let name = take_name(source, "a string name", b"=")?;
-        self.strings.remove(&name);
+        let name = source.lower(name);
+        // This stays if there is an error in the value.
+        self.strings.insert(name.clone(), self.heap.text(&name[..]));
         expect_equals(source)?;
         let value = self.value(source, close, Use::Define(&name))?;
         self.strings.insert(name, self.heap.text(value));
@@ -127,7 +127,11 @@ impl Reader<'_> {
             let function = self.names.kind(kind);
             self.collector.set_kind(index, function);
             if function.is_none() {
-                let text = [b"entry type for \"", &key[..], b"\" isn't style-file defined"];
+                let text = [
+                    b"entry type for \"",
+                    &key[..],
+                    b"\" isn't style-file defined\n",
+                ];
                 self.report.warning(&text.concat(), source.place());
             }
         }
@@ -149,13 +153,9 @@ impl Reader<'_> {
         }
     }
 
-    fn field(
-        &mut self,
-        source: &mut Source,
-        close: u8,
-        entry: Option<usize>,
-    ) -> Result<(), Wrong> {
+    fn field(&mut self, source: &mut Source, close: u8, entry: Option<usize>) -> Result<(), Wrong> {
         let name = take_name(source, "a field name", b"=")?;
+        let name = entry.map(|_| source.lower(name)).unwrap_or_default();
         expect_equals(source)?;
         let field = entry.and_then(|entry| Some((entry, self.names.field(&name)?)));
         let Some((entry, field)) = field else {
@@ -164,7 +164,13 @@ impl Reader<'_> {
         let value = self.value(source, close, Use::Store)?;
         if self.collector.has_field(entry, field) {
             let key = self.collector.key(entry);
-            let text = [b"I'm ignoring ", &key[..], b"'s extra \"", &name, b"\" field"];
+            let text = [
+                b"I'm ignoring ",
+                &key[..],
+                b"'s extra \"",
+                &name,
+                b"\" field\n",
+            ];
             self.report.warning(&text.concat(), source.place());
         } else {
             let value = self.heap.text(chars::trim(&value));
@@ -174,12 +180,7 @@ impl Reader<'_> {
     }
 
     /// Reads `part # part ...` and stops at what follows it.
-    fn value(
-        &mut self,
-        source: &mut Source,
-        close: u8,
-        usage: Use<'_>,
-    ) -> Result<Vec<u8>, Wrong> {
+    fn value(&mut self, source: &mut Source, close: u8, usage: Use<'_>) -> Result<Vec<u8>, Wrong> {
         let mut value = Value::default();
         loop {
             skip_white(source)?;
@@ -208,8 +209,11 @@ impl Reader<'_> {
         value: &mut Value,
     ) -> Result<(), Wrong> {
         let name = take_name(source, "a field part", &[b',', b'#', close])?;
+        if matches!(usage, Use::Skip) {
+            return Ok(());
+        }
+        let name = source.lower(name);
         let problem = match (usage, self.strings.get(&name)) {
-            (Use::Skip, _) => return Ok(()),
             (Use::Define(own), _) if own == name => "used in its own definition",
             (_, Some(text)) => {
                 value.append(text);
@@ -217,7 +221,13 @@ impl Reader<'_> {
             }
             (_, None) => "undefined",
         };
-        let text = [b"string name \"", &name[..], b"\" is ", problem.as_bytes()];
+        let text = [
+            b"string name \"",
+            &name[..],
+            b"\" is ",
+            problem.as_bytes(),
+            b"\n",
+        ];
         self.report.warning(&text.concat(), source.place());
         Ok(())
     }
@@ -286,7 +296,7 @@ fn skip_white(source: &mut Source) -> Result<(), Wrong> {
 }
 
 /// Reads a name that must end at white space or one of `ends`.
-fn take_name(source: &mut Source, what: &str, ends: &[u8]) -> Result<Vec<u8>, Wrong> {
+fn take_name(source: &mut Source, what: &str, ends: &[u8]) -> Result<Range<usize>, Wrong> {
     let name = source.take_name();
     match source.peek() {
         _ if name.is_empty() => wrong(format!("You're missing {what}")),
@@ -299,7 +309,7 @@ fn take_name(source: &mut Source, what: &str, ends: &[u8]) -> Result<Vec<u8>, Wr
             ];
             wrong(text.concat())
         }
-        _ => Ok(source.lower(name)),
+        _ => Ok(name),
     }
 }
 

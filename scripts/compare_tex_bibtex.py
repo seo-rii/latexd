@@ -42,6 +42,11 @@ CASES = ROOT / "crates/tex-bibtex/tests/cases"
 PATIENCE = 20
 
 
+# After a syntax error between FUNCTION and the end of its body, the name is known, but
+# BibTeX has no body for it. It then runs other functions of the style in its place.
+UNDEFINED = re.compile(r"(is missing|Illegal end of style file) in command: function")
+
+
 @dataclass
 class Case:
     name: str
@@ -88,7 +93,8 @@ def run(command: list[str], case: Case, good: tuple[int, ...]) -> Result:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
         # Only the files of the case, and the same limit of the memory for both.
-        environment = dict(os.environ, BSTINPUTS=".", BIBINPUTS=".", max_strings="200000")
+        environment = dict(os.environ, BSTINPUTS=".", BIBINPUTS=".", max_strings="200000",
+            texmf_casefold_search="0")
         try:
             status = subprocess.run(
                 [*command, case.aux],
@@ -112,8 +118,8 @@ def run(command: list[str], case: Case, good: tuple[int, ...]) -> Result:
     return Result(status if status in good else None, bbl, normalized(blg))
 
 
-def compare(case: Case, args: argparse.Namespace) -> tuple[list[str], bool]:
-    """The differences, and whether BibTeX could not finish the case."""
+def compare(case: Case, args: argparse.Namespace) -> tuple[list[str], bool, int]:
+    """The differences, whether the results of BibTeX could not be used, and its .bbl size."""
     reference = run(["bibtex"], case, (0, 1, 2, 3))
     if args.record:
         target = args.files_by_name[case.name]
@@ -122,11 +128,13 @@ def compare(case: Case, args: argparse.Namespace) -> tuple[list[str], bool]:
         target.with_suffix(".blg").write_text(text, encoding="latin-1", newline="")
     ours = run([str(args.binary)], case, (0, 1, 2, 3))
     if ours.status is None:
-        return ["tex-bibtex crashed or did not end"], False
+        return ["tex-bibtex crashed or did not end"], False, 0
+    if UNDEFINED.search("\n".join(reference.log)):
+        return [], True, 0
     if reference.status is None:
         # A style that does not end, or that calls itself until the stack is full.
         good = ours.status == 3
-        return [] if good else [f"status {ours.status}, but BibTeX did not end"], True
+        return [] if good else [f"status {ours.status}, but BibTeX did not end"], True, 0
     problems = []
     if reference.status != ours.status:
         problems.append(f"status {ours.status} instead of {reference.status}")
@@ -137,7 +145,7 @@ def compare(case: Case, args: argparse.Namespace) -> tuple[list[str], bool]:
     for (want, got), suffix in zip(pairs, ("bbl", "blg")):
         names = f"{suffix} of BibTeX", f"{suffix} of tex-bibtex"
         problems += difflib.unified_diff(want, got, *names, lineterm="", n=1)
-    return problems, False
+    return problems, False, len(reference.bbl)
 
 
 def read_case(aux: Path) -> Case:
@@ -532,13 +540,15 @@ def main() -> int:
         args.files_by_name = {path.stem: path for path in args.files}
         cases = [read_case(path) for path in args.files]
     args.record = args.record and hasattr(args, "files_by_name")
-    failed = endless = 0
+    failed = unusable = empty = 0
     with ThreadPoolExecutor(args.jobs) as pool:
-        for case, (problems, stopped) in zip(cases, pool.map(lambda c: compare(c, args), cases)):
-            endless += stopped
+        results = pool.map(lambda case: compare(case, args), cases)
+        for case, (problems, skipped, size) in zip(cases, results):
+            unusable += skipped
             failed += bool(problems)
+            empty += size == 0
             if problems or not args.fuzz:
-                print(f"{'differs' if problems else 'same   '} {case.name}")
+                print(f"{'differs' if problems else 'same   '} {case.name} ({size} bytes)")
             for line in problems[: args.lines]:
                 print("   ", shown(line))
             if len(problems) > args.lines:
@@ -549,8 +559,10 @@ def main() -> int:
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_bytes(data)
     print(f"{len(cases) - failed} of {len(cases)} cases give the same result")
-    if endless:
-        print(f"{endless} cases do not end in BibTeX; tex-bibtex has to stop with an error")
+    if empty:
+        print(f"{empty} of them have an empty .bbl file")
+    if unusable:
+        print(f"in {unusable} of them BibTeX did not end or ran an unfinished function")
     return int(failed > 0)
 
 

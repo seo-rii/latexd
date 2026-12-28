@@ -33,8 +33,10 @@ struct Reader<'r, 'a, 'b> {
     report: &'r mut Report,
     /// The files that are being read; each one includes the next.
     open: Vec<Source>,
-    /// All names so far.
+    /// The names of all `.aux` files so far.
     names: Vec<Vec<u8>>,
+    /// The names of the databases as in the document.
+    databases: Vec<Vec<u8>>,
     citation_seen: bool,
     data_seen: bool,
     style_seen: bool,
@@ -74,6 +76,7 @@ pub fn read(
         report,
         open: vec![Source::new(name.clone(), data)],
         names: vec![name],
+        databases: Vec::new(),
         citation_seen: false,
         data_seen: false,
         style_seen: false,
@@ -197,19 +200,20 @@ impl Reader<'_, '_, '_> {
         Ok(())
     }
 
-    fn open_database(&mut self, mut name: Vec<u8>) -> Result<(), Wrong> {
+    fn open_database(&mut self, written: Vec<u8>) -> Result<(), Wrong> {
+        let mut name = written.clone();
         if !name.ends_with(b".bib") {
             name.extend_from_slice(b".bib");
         }
-        // BibTeX only compares what the document wrote; `b` and `b.bib` are the same
-        // file, but this does not matter to it.
-        if self.found.databases.iter().any(|old| old.name == name) {
+        // To BibTeX `b` and `b.bib` are different files here.
+        if self.databases.contains(&written) {
             let text = "This database file appears more than once: ";
             return Err(wrong_file(text, &name));
         }
         let Some(data) = self.files.read(&name, FileKind::Bib) else {
             return Err(wrong_file("I couldn't open database file ", &name));
         };
+        self.databases.push(written);
         self.found.databases.push(Named { name, data });
         Ok(())
     }
@@ -227,8 +231,7 @@ impl Reader<'_, '_, '_> {
         let Some(data) = data else {
             return Err(wrong_file("I couldn't open style file ", &long));
         };
-        self.report
-            .line(&[b"The style file: ", &long[..]].concat());
+        self.report.line(&[b"The style file: ", &long[..]].concat());
         self.found.style = Some(Named { name: long, data });
         Ok(())
     }

@@ -38,10 +38,10 @@ impl<'a> NameList<'a> {
     fn is_and(&self) -> bool {
         let white = |byte: &u8| chars::is_white(*byte);
         matches!(&self.text[self.at..], [first, word @ .., last]
-            if white(first) && word.len() >= 3 && {
-                let after = word.get(3).unwrap_or(last);
-                word[..3].eq_ignore_ascii_case(b"and") && white(after)
-            })
+        if white(first) && word.len() >= 3 && {
+            let after = word.get(3).unwrap_or(last);
+            word[..3].eq_ignore_ascii_case(b"and") && white(after)
+        })
     }
 
     fn unbalanced(&self) -> usize {
@@ -285,14 +285,15 @@ pub fn format_name(
         match byte {
             b'{' => {
                 let end = closing_brace(after);
+                let group = Group::parse(&after[..end], format, problems);
                 if end == after.len() {
                     problems.push(Problem::Unbalanced(format.to_vec()));
-                } 
-                let group = &after[..end];
-                rest = &after[(end + 1).min(after.len())..];
-                if let Some(group) = Group::parse(group, format, problems) {
+                    break;
+                }
+                if let Some(group) = group {
                     group.format(&name, &mut result);
                 }
+                rest = &after[end + 1..];
                 continue;
             }
             b'}' => problems.push(Problem::Unbalanced(format.to_vec())),
@@ -347,7 +348,7 @@ impl<'a> Group<'a> {
             match byte {
                 b'{' => depth += 1,
                 b'}' => depth -= 1,
-                _ if depth > 0 || !byte.is_ascii_alphabetic() => {}
+                _ if depth > 0 || !chars::is_letter(byte) => {}
                 _ => {
                     let lower = byte.to_ascii_lowercase();
                     if !good || group.letter.is_some() || !b"fvlj".contains(&lower) {
@@ -359,7 +360,10 @@ impl<'a> Group<'a> {
                     }
                     group.letter = Some(lower);
                     group.before = &text[..start];
-                    if text.get(at).is_some_and(|next| next.eq_ignore_ascii_case(&byte)) {
+                    if text
+                        .get(at)
+                        .is_some_and(|next| next.eq_ignore_ascii_case(&byte))
+                    {
                         group.full = true;
                         at += 1;
                     }
@@ -409,17 +413,15 @@ impl<'a> Group<'a> {
                 b' '
             });
         }
-        match self.after {
-            [text @ .., b'~', b'~'] => {
-                result.extend_from_slice(text);
-                result.push(b'~');
-            }
-            [text @ .., b'~'] => {
-                result.extend_from_slice(text);
+        result.extend_from_slice(self.after);
+        // One tie at the end of a group is a proposal, two are an order. The first one
+        // can also be from the group before.
+        if self.after.ends_with(b"~") {
+            result.pop();
+            if !result.ends_with(b"~") {
                 let tie = is_short(&result[start..]);
                 result.push(if tie { b'~' } else { b' ' });
             }
-            text => result.extend_from_slice(text),
         }
     }
 }
@@ -430,18 +432,16 @@ fn is_short(text: &[u8]) -> bool {
     Pieces::new(text).count() < 3
 }
 
-/// The first letter of a word, or its first special character.
+/// The first letter of a word, or its first special character. Here this can also be in
+/// braces.
 fn initial(word: &[u8]) -> &[u8] {
-    let mut pieces = Pieces::new(word);
-    loop {
-        let start = pieces.at;
-        match pieces.next() {
-            Some(Piece::Special(range, _)) => return &word[range],
-            Some(Piece::Char(byte, _)) if chars::is_letter(byte) => {
-                return &word[start..pieces.at];
-            }
-            Some(_) => {}
-            None => return &[],
+    for (at, &byte) in word.iter().enumerate() {
+        if chars::is_letter(byte) {
+            return &word[at..=at];
+        }
+        if let Some(Piece::Special(range, _)) = Pieces::new(&word[at..]).next() {
+            return &word[at..][range];
         }
     }
+    &[]
 }
