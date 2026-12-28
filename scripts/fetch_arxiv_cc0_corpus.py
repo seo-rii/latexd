@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import bz2
 import gzip
+import hashlib
 import json
 import lzma
 import shutil
@@ -17,7 +18,7 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MANIFEST = ROOT / "fixtures" / "arxiv-oracle" / "cc0-smoke.json"
 DEFAULT_OUTPUT = Path.home() / ".cache" / "latexd" / "arxiv-cc0"
-USER_AGENT = "latexd-local-corpus/0.1 (mailto:none@example.com)"
+USER_AGENT = "corpus-fetch/0.1"
 MAX_DOWNLOAD_BYTES = 256 * 1024 * 1024
 MAX_SOURCE_BYTES = 512 * 1024 * 1024
 MAX_SOURCE_FILE_BYTES = 128 * 1024 * 1024
@@ -32,8 +33,12 @@ def read_manifest(path: Path) -> list[dict[str, object]]:
     return cases
 
 
+def is_cached(target: Path, force: bool) -> bool:
+    return not force and target.exists() and target.stat().st_size > 0
+
+
 def download(url: str, target: Path, force: bool) -> None:
-    if target.exists() and target.stat().st_size > 0 and not force:
+    if is_cached(target, force):
         if target.stat().st_size > MAX_DOWNLOAD_BYTES:
             raise ValueError("cached corpus download exceeds byte budget")
         return
@@ -136,6 +141,36 @@ def extract_source(source: Path, target: Path, toplevel: str, force: bool) -> No
         prepared.replace(target)
 
 
+def file_sha256(path: Path) -> str:
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
+
+
+def corpus_lock(cases: list[dict[str, object]], output: Path) -> dict[str, object]:
+    """Describe every complete manifest case under output, with its real hashes."""
+    locked = []
+    for case in cases:
+        arxiv_id = str(case["arxiv_id"])
+        source = output / "raw" / f"{arxiv_id}.src"
+        pdf = output / "pdfs" / f"{arxiv_id}.pdf"
+        toplevel = output / "sources" / arxiv_id / str(case["toplevel"])
+        if not (source.is_file() and pdf.is_file() and toplevel.is_file()):
+            continue
+        locked.append(
+            {
+                "arxiv_id": arxiv_id,
+                "version": case["version"],
+                "license": case["license"],
+                "toplevel": case["toplevel"],
+                "source_url": case["source_url"],
+                "source_sha256": file_sha256(source),
+                "pdf_url": case["pdf_url"],
+                "pdf_sha256": file_sha256(pdf),
+            }
+        )
+    return {"schema_version": 1, "cases": locked}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Fetch local CC0 arXiv PDF/source corpus for latexd oracle tests."
@@ -148,7 +183,8 @@ def main() -> None:
     parser.add_argument("--delay", type=float, default=3.0, help="delay between arXiv requests")
     args = parser.parse_args()
 
-    cases = read_manifest(args.manifest)
+    manifest_cases = read_manifest(args.manifest)
+    cases = manifest_cases
     selected = set(args.case)
     if selected:
         cases = [case for case in cases if str(case["arxiv_id"]) in selected]
@@ -156,25 +192,30 @@ def main() -> None:
         cases = cases[: args.limit]
 
     args.output.mkdir(parents=True, exist_ok=True)
-    for index, case in enumerate(cases):
+    requested = False
+    for case in cases:
         arxiv_id = str(case["arxiv_id"])
         toplevel = str(case["toplevel"])
         print(f"fetching {arxiv_id} ({case['title']})")
         raw_source = args.output / "raw" / f"{arxiv_id}.src"
         pdf = args.output / "pdfs" / f"{arxiv_id}.pdf"
-        download(str(case["source_url"]), raw_source, args.force)
-        if args.delay and index + 1 < len(cases):
-            time.sleep(args.delay)
-        download(str(case["pdf_url"]), pdf, args.force)
+        for url, target in ((case["source_url"], raw_source), (case["pdf_url"], pdf)):
+            if not is_cached(target, args.force):
+                if requested and args.delay:
+                    time.sleep(args.delay)
+                requested = True
+            download(str(url), target, args.force)
         extract_source(
             raw_source,
             args.output / "sources" / arxiv_id,
             toplevel,
             args.force,
         )
-        if args.delay and index + 1 < len(cases):
-            time.sleep(args.delay)
 
+    lock = corpus_lock(manifest_cases, args.output)
+    (args.output / "corpus-lock.json").write_text(
+        json.dumps(lock, indent=2) + "\n", encoding="utf-8"
+    )
     print(f"corpus ready: {args.output}")
 
 
