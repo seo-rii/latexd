@@ -104,13 +104,17 @@ struct Name {
     comma_first: bool,
 }
 
-/// Splits a name into words. Also returns the numbers of the words that follow a comma.
+/// Splits a name into words. Also returns the numbers of the words that follow a comma,
+/// and the number of braces that are open after the last word.
+/// `unclosed` is the number of braces that are open at the end of the name. For BibTeX
+/// they are open at its start as well, but it sees this only in the first group.
 fn split_words(
     name: &[u8],
+    unclosed: usize,
     number: i32,
     list: &[u8],
     report: &mut Report<'_>,
-) -> (Vec<Word>, Vec<usize>) {
+) -> (Vec<Word>, Vec<usize>, usize) {
     let mut error = |before: &str, after: &str, end: &[u8]| {
         let start = format!("{before} {number} {after} \"");
         report(Severity::Error, &[start.as_bytes(), list, end]);
@@ -129,9 +133,10 @@ fn split_words(
     let mut commas = Vec::new();
     let mut before = b' ';
     let mut in_word = false;
-    let mut depth = 0;
+    let mut in_group = false;
+    let mut depth = unclosed;
     for &byte in name {
-        if depth == 0 && (is_gap(byte) || byte == b',') {
+        if !in_group && (is_gap(byte) || byte == b',') {
             if byte == b',' {
                 match commas.len() {
                     2 => error("Too many commas in name", "of", b"\""),
@@ -144,15 +149,6 @@ fn split_words(
             in_word = false;
             continue;
         }
-        match byte {
-            b'{' => depth += 1,
-            b'}' if depth == 0 => {
-                error("Name", "of", b"\" isn't brace balanced");
-                continue;
-            }
-            b'}' => depth -= 1,
-            _ => {}
-        }
         if !in_word {
             in_word = true;
             words.push(Word {
@@ -160,11 +156,26 @@ fn split_words(
                 before,
             });
         }
+        match byte {
+            b'{' => {
+                in_group = true;
+                depth += 1;
+            }
+            b'}' if in_group => {
+                depth -= 1;
+                in_group = depth > 0;
+            }
+            b'}' => {
+                error("Name", "of", b"\" isn't brace balanced");
+                continue;
+            }
+            _ => {}
+        }
         if let Some(word) = words.last_mut() {
             word.text.push(byte);
         }
     }
-    (words, commas)
+    (words, commas, depth)
 }
 
 /// True if the first letter outside of braces is lower case. Special characters count.
@@ -273,7 +284,7 @@ pub fn format_name(list: &[u8], number: i32, format: &[u8], report: &mut Report<
         };
         report(Severity::Error, &[start.as_bytes(), list, b"\""]);
     }
-    let (words, commas) = split_words(&list[range], number, list, report);
+    let (words, commas, mut depth) = split_words(&list[range], names.depth, number, list, report);
     let name = Name::new(words, &commas);
     let mut result = Vec::new();
     let mut rest = format;
@@ -287,7 +298,7 @@ pub fn format_name(list: &[u8], number: i32, format: &[u8], report: &mut Report<
                     break;
                 }
                 if let Some(group) = group {
-                    group.format(&name, &mut result);
+                    group.format(&name, &mut depth, &mut result);
                 }
                 rest = &after[end + 1..];
                 continue;
@@ -375,16 +386,17 @@ impl<'a> Group<'a> {
         good.then_some(group)
     }
 
-    fn format(&self, name: &Name, result: &mut Vec<u8>) {
+    fn format(&self, name: &Name, depth: &mut usize, result: &mut Vec<u8>) {
+        let start = result.len();
         let Some(letter) = self.letter else {
             result.extend_from_slice(self.before);
+            adjust_tie(result, start, depth);
             return;
         };
         let words = name.part(letter);
         if words.is_empty() && !(name.comma_first && matches!(letter, b'v' | b'l')) {
             return;
         }
-        let start = result.len();
         let mut short = true;
         result.extend_from_slice(self.before);
         for (index, word) in words.iter().enumerate() {
@@ -402,7 +414,7 @@ impl<'a> Group<'a> {
             if !self.full {
                 result.push(b'.');
             }
-            short = short && is_short(&result[start..]);
+            short = short && is_short(&result[start..], depth);
             result.push(if chars::is_separator(next.before) {
                 next.before
             } else if short || index + 2 == words.len() {
@@ -412,22 +424,61 @@ impl<'a> Group<'a> {
             });
         }
         result.extend_from_slice(self.after);
-        // One tie at the end of a group is a proposal, two are an order. The first one
-        // can also be from the group before.
-        if self.after.ends_with(b"~") {
-            result.pop();
-            if !result.ends_with(b"~") {
-                let tie = is_short(&result[start..]);
-                result.push(if tie { b'~' } else { b' ' });
-            }
-        }
+        adjust_tie(result, start, depth);
+    }
+}
+
+/// One tie at the end of a group is a proposal, two are an order. It does not matter
+/// where they are from: the text before the group can have the first one.
+fn adjust_tie(result: &mut Vec<u8>, start: usize, depth: &mut usize) {
+    if !result.ends_with(b"~") {
+        return;
+    }
+    result.pop();
+    if !result.ends_with(b"~") {
+        let tie = is_short(result.get(start..).unwrap_or_default(), depth);
+        result.push(if tie { b'~' } else { b' ' });
     }
 }
 
 /// Texts of one or two characters should not be alone at the end of a line. Here braces
 /// count, too.
-fn is_short(text: &[u8]) -> bool {
-    Pieces::new(text).take(3).count() < 3
+///
+/// `depth` is the number of open braces. BibTeX does not reset it after it has read a part
+/// of a text, and then `{\'e}` counts as several characters.
+fn is_short(text: &[u8], depth: &mut usize) -> bool {
+    let mut count = 0;
+    let mut at = 0;
+    while let Some(&byte) = text.get(at)
+        && count < 3
+    {
+        count += 1;
+        at += 1;
+        match byte {
+            b'{' => *depth += 1,
+            b'}' => *depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        if byte == b'{' && *depth == 1 && text.get(at) == Some(&b'\\') {
+            at = end_of_group(text, at, depth);
+        }
+    }
+    count < 3
+}
+
+/// The place behind the `}` with which `depth` gets zero.
+fn end_of_group(text: &[u8], mut at: usize, depth: &mut usize) -> usize {
+    while let Some(byte) = text.get(at)
+        && *depth > 0
+    {
+        match byte {
+            b'{' => *depth += 1,
+            b'}' => *depth -= 1,
+            _ => {}
+        }
+        at += 1;
+    }
+    at
 }
 
 /// The first letter of a word, or its first special character. Here this can also be in
@@ -437,8 +488,8 @@ fn initial(word: &[u8]) -> &[u8] {
         if chars::is_letter(byte) {
             return &word[at..=at];
         }
-        if let Some(Piece::Special(range, _)) = Pieces::new(&word[at..]).next() {
-            return &word[at..][range];
+        if word[at..].starts_with(b"{\\") {
+            return &word[at..end_of_group(word, at + 1, &mut 1)];
         }
     }
     &[]

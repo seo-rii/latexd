@@ -285,11 +285,13 @@ impl Case {
 }
 
 /// Characters in braces stay, except in special characters.
-pub fn change_case(text: &[u8], case: Case) -> Vec<u8> {
+///
+/// For titles, `after_colon` tells whether a colon is in front, with or without white
+/// space. BibTeX does not forget the one at the end of the title before.
+pub fn change_case(text: &[u8], case: Case, after_colon: &mut bool) -> Vec<u8> {
     let mut result = Vec::with_capacity(text.len());
     // For titles: the next character keeps its case.
     let mut keep = true;
-    let mut after_colon = false;
     let mut pieces = Pieces::new(text);
     loop {
         let start = pieces.at;
@@ -298,15 +300,18 @@ pub fn change_case(text: &[u8], case: Case) -> Vec<u8> {
         };
         let kept = keep && case == Case::Title;
         match piece {
-            Piece::Special(range, _) if !kept => {
+            // BibTeX does not see a text such as `{\L` without an end.
+            Piece::Special(range, _) if !kept && range.len() > 3 => {
                 change_special(&text[range], case, &mut result);
             }
             Piece::Char(byte, 0) if !kept => result.push(case.change(byte)),
             _ => result.extend_from_slice(&text[start..pieces.at]),
         }
-        let byte = text[start];
-        keep = after_colon && chars::is_white(byte);
-        after_colon = byte == b':' || keep;
+        if case == Case::Title {
+            let byte = text[start];
+            keep = *after_colon && chars::is_white(byte);
+            *after_colon = byte == b':' || keep;
+        }
     }
 }
 

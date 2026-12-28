@@ -482,9 +482,51 @@ def random_style(random: random.Random) -> str:
     return "\n\n".join(parts) + "\n"
 
 
+CALLS = (
+    '#1 "{ff}|{vv}|{ll}|{jj}" format.name$',
+    '#2 "{f.}|{v.}|{ll~}|{j{}}" format.name$',
+    "num.names$ int.to.str$",
+    '"u" change.case$',
+    '"l" change.case$',
+    '"t" change.case$',
+    "purify$",
+    "width$ int.to.str$",
+    "text.length$ int.to.str$",
+    "#3 text.prefix$",
+    "#2 #3 substring$",
+    "#-2 #3 substring$",
+    "add.period$",
+    "empty$ int.to.str$",
+)
+# Parts of texts, and groups of the function `format.name$`.
+PIECES = (
+    r"{ } { } \ {\ a b A B \oe \OE \i \j \ss \aa \AA \L \o \x \ae {\'e} {\'{E}} {\relax~A} ~ - , : . ! "
+    "? ' 1 \xe9 \xc9 $ and # % & _ / \x01 \x7f"
+).split() + [" ", " ", " ", "  ", "\t", ": ", " and ", " And ", " von ", "{\\ae b}"]
+GROUPS = (
+    "{f.} {f} {f~} {ff~} {ff~~} {f~~} {~f} {~~f~~} {ff} {vv~} {v~} {vv} {l~} {ll~} {ll} {l} {l.~} "
+    "{jj~} {~~} {~} {} {f{}} {f{~}} {f{~~}~} {v{-}~} ~ ~~ x {{l}ll} {ll{}~} {ff{~}~~}"
+).split()
+
+
+def random_calls(random: random.Random) -> str:
+    """A style that calls functions with random texts."""
+    code = []
+    for _ in range(60):
+        text = "".join(random.choices(PIECES, k=random.randint(0, 9)))
+        call = random.choice(CALLS)
+        if random.random() < 0.3:
+            text = random.choice(NAMES)
+            call = f'#1 "{"".join(random.choices(GROUPS, k=random.randint(1, 4)))}" format.name$'
+        text = text.replace('"', "")
+        code.append(f'"{text}" {call} "<" swap$ * ">" * write$ newline$')
+    code = "\n".join(code)
+    return f"ENTRY {{title}} {{}} {{}}\nREAD\nFUNCTION {{x}}\n{{ {code} }}\nEXECUTE {{x}}\n"
+
+
 def fuzz_case(seed: int) -> Case:
     random_ = random.Random(seed)
-    kind = ("bib", "style", "bst", "aux", "bib")[seed % 5]
+    kind = ("bib", "style", "bst", "calls", "aux", "bib")[seed % 6]
     functions = (CASES / "functions.bst").read_text()
     database = random_database(random_)
     style = random_style(random_) if kind == "style" else functions
@@ -492,6 +534,8 @@ def fuzz_case(seed: int) -> Case:
     changes = random_.choice([0, 1, 1, 2, 3, 6])
     if kind == "bib":
         database = mutate(random_, database, changes)
+    elif kind == "calls":
+        style = random_calls(random_)
     elif kind == "aux":
         aux = mutate(random_, aux, changes)
     elif kind == "bst":

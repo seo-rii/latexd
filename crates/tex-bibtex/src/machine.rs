@@ -44,6 +44,8 @@ pub struct Machine<'a> {
     pub preamble: Vec<u8>,
     limits: Limits,
     pub steps: u64,
+    /// See [`strings::change_case`].
+    after_colon: bool,
     output: Output<'a>,
     entries: Vec<Entry>,
     /// The entries in the order of `SORT`.
@@ -62,6 +64,7 @@ impl<'a> Machine<'a> {
             preamble: Vec::new(),
             limits,
             steps: 0,
+            after_colon: false,
             output: Output::new(bbl),
             entries: Vec::new(),
             order: Vec::new(),
@@ -578,7 +581,11 @@ impl Run<'_, '_> {
             }
         };
         self.warn_unbalanced(&text, strings::unbalanced(&text));
-        Some(strings::change_case(&text, kind))
+        Some(strings::change_case(
+            &text,
+            kind,
+            &mut self.machine.after_colon,
+        ))
     }
 
     fn code_of_character(&mut self) -> Option<u8> {
