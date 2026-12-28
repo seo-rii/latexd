@@ -18,9 +18,12 @@ use crate::state::*;
 /// Segments of a formula, which was split by a line break.
 pub const BEGIN_M_CODE: i32 = 2;
 pub const END_M_CODE: i32 = 3;
-/// `subtype` of leaders whose boxes have fixed places: the `stretch` field of the
-/// glue is an index of `ShipState::leader_rows`.
-pub const PLACED_LEADERS: i32 = X_LEADERS + 1;
+/// `subtype` of leaders in right-to-left text. The `stretch` field of their glue is
+/// the space to the left of the first box, `shrink` the space between two boxes.
+pub const RIGHT_LEADERS: i32 = X_LEADERS + 1;
+/// `subtype` of aligned leaders in left-to-right text within right-to-left text, with
+/// the same fields.
+pub const LEFT_LEADERS: i32 = X_LEADERS + 2;
 /// `subtype` of a vertical box in right-to-left text. Its reference point is at the
 /// right edge, where rules end and whatsits are.
 pub const RIGHT_VBOX: i32 = 1;
@@ -55,12 +58,25 @@ pub(crate) fn formula_boundary(subtype: i32) -> Option<bool> {
     (kind_of(subtype) == MATH_SEGMENT).then(|| !is_end(subtype))
 }
 
+/// Numbers of segments without an end and of ends without a segment.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct SegmentProblems {
+    missing: i32,
+    extra: i32,
+}
+
+impl SegmentProblems {
+    fn add(&mut self, other: Self) {
+        self.missing += other.missing;
+        self.extra += other.extra;
+    }
+}
+
 /// The segments that are open at a place in a list, and the errors so far.
 #[derive(Debug, Default)]
 pub(crate) struct Segments {
     open: Vec<i32>,
-    missing: i32,
-    extra: i32,
+    problems: SegmentProblems,
 }
 
 /// A segment while a list is being put into its visible order.
@@ -105,7 +121,7 @@ impl Engine {
         } else if segments.open.last() == Some(&kind) {
             segments.open.pop();
         } else {
-            segments.extra += 1;
+            segments.problems.extra += 1;
             self.set_type(p, KERN_NODE);
             self.set_subtype(p, EXPLICIT);
         }
@@ -120,26 +136,26 @@ impl Engine {
                 tail = self.link(tail);
             }
             while let Some(kind) = segments.open.pop() {
-                segments.missing += 1;
+                segments.problems.missing += 1;
                 let end = self.new_math(0, end_code(kind));
                 self.set_link(tail, end);
                 tail = end;
             }
         }
-        if segments.missing + segments.extra == 0 {
+        if segments.problems == SegmentProblems::default() {
             return false;
         }
         self.print_ln();
-        self.print_segment_problem(&segments);
+        self.print_segment_problems(segments.problems);
         true
     }
 
     /// The message ends before its closing parenthesis.
-    fn print_segment_problem(&mut self, segments: &Segments) {
+    fn print_segment_problems(&mut self, problems: SegmentProblems) {
         self.print_nl("\\endL or \\endR problem (");
-        self.print_int(segments.missing);
+        self.print_int(problems.missing);
         self.print_s(" missing, ");
-        self.print_int(segments.extra);
+        self.print_int(problems.extra);
         self.print_s(" extra");
     }
 
@@ -323,11 +339,16 @@ impl Engine {
         self.set_height(frame, 0);
         self.set_depth(frame, 0);
         self.copy_frame(line, frame);
-        let mut last = self.list_ptr(line);
-        while last != NULL && self.link(last) != NULL {
-            last = self.link(last);
+        let first = self.list_ptr(line);
+        // Only the rule that marks an overfull line comes after `\rightskip`.
+        let (mut last, mut p) = (first, first);
+        while p != NULL {
+            if self.is_char_node(p) || self.type_(p) != RULE_NODE {
+                last = p;
+            }
+            p = self.link(p);
         }
-        let left = self.edge_glue(self.list_ptr(line), LEFT_SKIP_CODE);
+        let left = self.edge_glue(first, LEFT_SKIP_CODE);
         let right = self.edge_glue(last, RIGHT_SKIP_CODE);
         self.set_list_ptr(frame, left);
         self.set_link(left, right);
@@ -443,71 +464,82 @@ impl Engine {
 
 impl Engine {
     /// Prepares the page `p` for shipping: puts the lists in it into the order in
-    /// which they appear from left to right. Returns the segments that were not
-    /// closed or not opened.
-    pub(crate) fn turn_page(&mut self, p: Ptr) -> Segments {
-        let mut problems = Segments::default();
-        self.ship.leader_rows.clear();
+    /// which they appear from left to right.
+    pub(crate) fn turn_page(&mut self, p: Ptr) {
         if self.config.extended {
-            self.turn_box(p, false, &mut problems);
+            self.ship.leader_problems.clear();
+            self.ship.problems = self.turn_box(p, false);
         }
-        problems
     }
 
-    /// Reports the problems of `turn_page` at the end of the page.
-    pub(crate) fn report_page_segments(&mut self, problems: &Segments) {
-        if problems.missing + problems.extra > 0 {
+    /// Reports the segments of the page that were not closed or not opened.
+    pub(crate) fn report_page_segments(&mut self) {
+        let problems = std::mem::take(&mut self.ship.problems);
+        if problems != SegmentProblems::default() {
             self.print_ln();
-            self.print_segment_problem(problems);
+            self.print_segment_problems(problems);
             self.print_char(i32::from(b')'));
             self.print_ln();
         }
     }
 
-    fn turn_box(&mut self, this_box: Ptr, right_to_left: bool, problems: &mut Segments) {
+    /// The first copy of a leader box is on the page. Its problems count now, and only
+    /// once; those of a box without a copy never count.
+    pub(crate) fn count_leader_problems(&mut self, leader_box: Ptr) {
+        let list = &mut self.ship.leader_problems;
+        if let Some(k) = list.iter().position(|entry| entry.0 == leader_box) {
+            let (_, problems) = list.swap_remove(k);
+            self.ship.problems.add(problems);
+        }
+    }
+
+    fn turn_box(&mut self, this_box: Ptr, right_to_left: bool) -> SegmentProblems {
         if self.type_(this_box) == VLIST_NODE {
-            self.turn_vlist(this_box, right_to_left, problems);
+            self.turn_vlist(this_box, right_to_left)
         } else {
             // A display is always set from left to right.
             let right_to_left = right_to_left && self.subtype(this_box) != DISPLAY_BOX;
-            self.turn_hlist(this_box, right_to_left, problems);
+            self.turn_hlist(this_box, right_to_left)
         }
     }
 
     /// In right-to-left text the boxes in a vertical list are aligned at its right
     /// edge.
-    fn turn_vlist(&mut self, this_box: Ptr, right_to_left: bool, problems: &mut Segments) {
+    fn turn_vlist(&mut self, this_box: Ptr, right_to_left: bool) -> SegmentProblems {
+        let mut problems = SegmentProblems::default();
         if right_to_left {
             self.set_subtype(this_box, RIGHT_VBOX);
         }
         let mut p = self.list_ptr(this_box);
         while p != NULL {
-            let item = if self.type_(p) == GLUE_NODE && self.subtype(p) >= A_LEADERS {
-                self.leader_ptr(p)
-            } else {
-                p
-            };
-            if matches!(self.type_(item), HLIST_NODE | VLIST_NODE) {
-                self.turn_box(item, right_to_left, problems);
-                if right_to_left {
-                    let shift = self
-                        .width(this_box)
-                        .wrapping_sub(self.width(item))
-                        .wrapping_sub(self.shift_amount(item));
-                    self.set_shift_amount(item, shift);
+            let mut item = p;
+            match self.type_(p) {
+                HLIST_NODE | VLIST_NODE => problems.add(self.turn_box(p, right_to_left)),
+                GLUE_NODE if self.subtype(p) >= A_LEADERS => {
+                    self.turn_leaders(p, right_to_left);
+                    item = self.leader_ptr(p);
                 }
+                _ => {}
+            }
+            if right_to_left && matches!(self.type_(item), HLIST_NODE | VLIST_NODE) {
+                let shift = self
+                    .width(this_box)
+                    .wrapping_sub(self.width(item))
+                    .wrapping_sub(self.shift_amount(item));
+                self.set_shift_amount(item, shift);
             }
             p = self.link(p);
         }
+        problems
     }
 
-    fn turn_hlist(&mut self, this_box: Ptr, right_to_left: bool, problems: &mut Segments) {
+    fn turn_hlist(&mut self, this_box: Ptr, right_to_left: bool) -> SegmentProblems {
+        let mut problems = SegmentProblems::default();
         if self.list_ptr(this_box) == NULL {
-            return;
+            return problems;
         }
         if !right_to_left && !self.has_directions(this_box) {
-            self.turn_inner_boxes(this_box, problems);
-            return;
+            return self.turn_inner_boxes(this_box);
         }
         let mut runs = vec![Run::new(MATH_SEGMENT, right_to_left)];
         let (mut cur_g, mut cur_glue) = (0, 0.0);
@@ -522,15 +554,14 @@ impl Engine {
             } else {
                 match self.type_(p) {
                     HLIST_NODE | VLIST_NODE => {
-                        self.turn_box(p, reversed, problems);
+                        problems.add(self.turn_box(p, reversed));
                         width = self.width(p);
                     }
                     RULE_NODE | KERN_NODE | MATH_NODE => width = self.width(p),
                     LIGATURE_NODE => width = self.printed_width(self.lig_char(p)),
                     GLUE_NODE => {
                         width = self.fix_glue(this_box, p, &mut cur_glue, &mut cur_g);
-                        self.turn_leaders(p, reversed, problems);
-                        // Leaders that are not in a segment are where they seem to be.
+                        self.turn_leaders(p, reversed);
                         if reversed || runs.len() > 1 {
                             self.place_leaders(p, x, reversed);
                         }
@@ -555,6 +586,7 @@ impl Engine {
         }
         self.set_glue_sign(this_box, NORMAL);
         self.relink(this_box + LIST_OFFSET, &nodes);
+        problems
     }
 
     /// Whether the list of `this_box` contains one of the direction commands.
@@ -573,18 +605,20 @@ impl Engine {
     }
 
     /// Prepares the boxes in a horizontal list that has no segments itself.
-    fn turn_inner_boxes(&mut self, this_box: Ptr, problems: &mut Segments) {
+    fn turn_inner_boxes(&mut self, this_box: Ptr) -> SegmentProblems {
+        let mut problems = SegmentProblems::default();
         let mut p = self.list_ptr(this_box);
         while p != NULL {
             if !self.is_char_node(p) {
                 match self.type_(p) {
-                    HLIST_NODE | VLIST_NODE => self.turn_box(p, false, problems),
-                    GLUE_NODE => self.turn_leaders(p, false, problems),
+                    HLIST_NODE | VLIST_NODE => problems.add(self.turn_box(p, false)),
+                    GLUE_NODE => self.turn_leaders(p, false),
                     _ => {}
                 }
             }
             p = self.link(p);
         }
+        problems
     }
 
     /// Links the nodes to a list behind `head`.
@@ -627,79 +661,69 @@ impl Engine {
     }
 
     /// Prepares the box of the leaders `p`, if there is one.
-    fn turn_leaders(&mut self, p: Ptr, reversed: bool, problems: &mut Segments) {
-        if self.subtype(p) >= A_LEADERS && self.type_(self.leader_ptr(p)) != RULE_NODE {
-            self.turn_box(self.leader_ptr(p), reversed, problems);
+    fn turn_leaders(&mut self, p: Ptr, reversed: bool) {
+        if self.subtype(p) < A_LEADERS || self.type_(self.leader_ptr(p)) == RULE_NODE {
+            return;
+        }
+        let leader_box = self.leader_ptr(p);
+        let problems = self.turn_box(leader_box, reversed);
+        if problems != SegmentProblems::default() {
+            self.ship.leader_problems.push((leader_box, problems));
         }
     }
 
-    /// Fixes the places of the boxes in the leaders `p`, which start at distance `x`
-    /// from the start of the line. Aligned leaders are aligned in the order of the
-    /// text, not in the order on the page.
+    /// Fixes the places of the boxes in the leaders `p` within a segment. The leaders
+    /// start at distance `x` from the start of the line. Aligned leaders are aligned
+    /// in the order of the text, not in the order on the page.
     fn place_leaders(&mut self, p: Ptr, x: Scaled, reversed: bool) {
         let leader_box = self.leader_ptr(p);
-        if self.subtype(p) < A_LEADERS || self.type_(leader_box) == RULE_NODE {
+        let subtype = self.subtype(p);
+        if subtype < A_LEADERS || self.type_(leader_box) == RULE_NODE {
             return;
         }
         let glue = self.glue_ptr(p);
         let (width, leader_width) = (self.width(glue), self.width(leader_box));
-        if leader_width > 0 && width > 0 {
-            let row = LeaderRow::new(self.subtype(p), x, width, leader_width, reversed);
-            self.set_stretch(glue, self.ship.leader_rows.len() as i32);
-            self.set_subtype(p, PLACED_LEADERS);
-            self.ship.leader_rows.push(row);
+        if leader_width <= 0 || width <= 0 {
+            return;
+        }
+        if reversed {
+            let (before, spacing) = right_leaders(subtype, x, width, leader_width);
+            self.set_stretch(glue, before);
+            self.set_shrink(glue, spacing);
+            self.set_subtype(p, RIGHT_LEADERS);
+        } else if subtype == A_LEADERS {
+            self.set_stretch(glue, x.wrapping_neg().rem_euclid(leader_width));
+            self.set_subtype(p, LEFT_LEADERS);
         }
     }
 }
 
-/// Places of the boxes of leaders on the page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct LeaderRow {
-    /// Space to the left of the first box.
-    pub before: Scaled,
-    /// Space between two boxes.
-    pub spacing: Scaled,
-    pub copies: i32,
-}
-
-impl LeaderRow {
-    /// Distributes boxes of width `leader_width` over leaders of the given width
-    /// that start at `x` (626, 627).
-    fn new(
-        subtype: i32,
-        x: Scaled,
-        width: Scaled,
-        leader_width: Scaled,
-        reversed: bool,
-    ) -> LeaderRow {
-        const ALLOWANCE: i64 = 10; // for rounding errors, as in section 626
-        let (x, width, leader_width) = (i64::from(x), i64::from(width), i64::from(leader_width));
-        let room = width + ALLOWANCE;
-        let mut spacing = 0;
-        let (copies, before);
-        if subtype == A_LEADERS {
-            let to_next = x.wrapping_neg().rem_euclid(leader_width);
-            copies = (room - to_next).max(0) / leader_width;
-            before = if reversed {
-                width - to_next - copies * leader_width
-            } else {
-                to_next
-            };
+/// Distributes boxes of width `leader_width` over right-to-left leaders of the given
+/// width that start at `x` (626, 627). Returns the space to the left of the first
+/// box and the space between two boxes.
+fn right_leaders(subtype: i32, x: Scaled, width: Scaled, leader_width: Scaled) -> (Scaled, Scaled) {
+    const ALLOWANCE: i64 = 10; // for rounding errors, as in section 626
+    let (x, width, leader_width) = (i64::from(x), i64::from(width), i64::from(leader_width));
+    let room = width + ALLOWANCE;
+    let mut spacing = 0;
+    let before = if subtype == A_LEADERS {
+        let to_next = (-x).rem_euclid(leader_width);
+        let copies = (room - to_next).max(0) / leader_width;
+        if copies == 0 {
+            width
         } else {
-            copies = room / leader_width;
-            let mut free = room % leader_width;
-            if subtype == X_LEADERS {
-                spacing = free / (copies + 1);
-                free -= (copies - 1) * spacing;
-            }
-            before = free / 2 - if reversed { ALLOWANCE } else { 0 };
+            width - to_next - copies * leader_width
         }
-        LeaderRow {
-            before: before as Scaled,
-            spacing: spacing as Scaled,
-            copies: copies as i32,
+    } else {
+        let copies = room / leader_width;
+        let mut free = room % leader_width;
+        if subtype == X_LEADERS {
+            spacing = free / (copies + 1);
+            free -= (copies - 1) * spacing;
         }
-    }
+        free / 2 - ALLOWANCE
+    };
+    (before as Scaled, spacing as Scaled)
 }
 
 impl Run {
@@ -741,16 +765,11 @@ mod tests {
 
     #[test]
     fn aligned_leaders_follow_the_text() {
-        let row = |x, width, reversed| {
-            let row = LeaderRow::new(A_LEADERS, x, width, 1000, reversed);
-            (row.before, row.spacing, row.copies)
-        };
         // Boxes at 3000 and 4000; the leaders start at 2300 and end at 5500.
-        assert_eq!(row(2300, 3200, false), (700, 0, 2));
-        assert_eq!(row(2300, 3200, true), (500, 0, 2));
+        assert_eq!(right_leaders(A_LEADERS, 2300, 3200, 1000), (500, 0));
         // No box fits, or the only one is a little too wide.
-        assert_eq!(row(2300, 700, true).2, 0);
-        assert_eq!(row(3000, 995, true), (-5, 0, 1));
+        assert_eq!(right_leaders(A_LEADERS, 2300, 700, 1000), (700, 0));
+        assert_eq!(right_leaders(A_LEADERS, 3000, 995, 1000), (-5, 0));
     }
 
     #[test]

@@ -42,6 +42,8 @@ y
 .\endR
 [0] [0
 \endL or \endR problem (1 missing, 2 extra)
+] [0] [0
+\endL or \endR problem (1 missing, 2 extra)
 ]
 Completed box being shipped out [0]
 \hbox(6.94444+0.0)x25.55562
@@ -58,5 +60,5 @@ Completed box being shipped out [0]
 .\tenrm b
 .\endR
  )
-Output written on nodes_texxet_pages.dvi (39 pages, 5552 bytes).
-MD5 of the DVI file: 4c8e466d0988fbc35c7a20c3bdf4b6f5
+Output written on nodes_texxet_pages.dvi (41 pages, 5688 bytes).
+MD5 of the DVI file: 6b0851d3b077e6ac882dd6823139cf45

@@ -28,6 +28,8 @@
 \shipout\copy1
 \setbox2\hbox{\global\TeXXeTstate=1 \beginR ab\endL\endL\global\TeXXeTstate=0 }
 \shipout\vbox{\copy1\copy2\leaders\copy1\vskip30pt}
+\shipout\vbox{\leaders\copy1\vskip6pt}
+\shipout\vbox{\leaders\vbox{\copy1\leaders\copy2\vskip8pt\cleaders\copy1\vskip3pt}\vskip40pt}
 \TeXXeTstate=1 \tracingoutput=1
 \shipout\hbox{\beginR a\copy1 b\endR}
 \end

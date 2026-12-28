@@ -5,7 +5,7 @@ use crate::constants::*;
 use crate::pdfext::is_pdf_node;
 use crate::pdfship::OuterBox;
 use crate::state::*;
-use crate::texxet::{LeaderRow, PLACED_LEADERS, RIGHT_VBOX};
+use crate::texxet::{LEFT_LEADERS, RIGHT_LEADERS, RIGHT_VBOX, SegmentProblems};
 
 /// Bound for glue values before rounding (section 625).
 const BILLION: f64 = 1_000_000_000.0;
@@ -19,8 +19,6 @@ pub struct ShipState {
     pub max_h: Scaled,
     pub max_push: i32,
     pub last_bop: i32,
-    /// Places of the leaders in right-to-left text on the current page.
-    pub leader_rows: Vec<LeaderRow>,
     pub dead_cycles: i32,
     pub doing_leaders: bool,
     /// The complete DVI file so far; `dvi_offset + dvi_ptr` is its length.
@@ -39,6 +37,10 @@ pub struct ShipState {
     pub cur_v: Scaled,
     pub dvi_f: i32,
     pub cur_s: i32,
+    /// Unpaired direction commands on the current page.
+    pub(crate) problems: SegmentProblems,
+    /// The same for the leader boxes of which no copy is on the page yet.
+    pub(crate) leader_problems: Vec<(Ptr, SegmentProblems)>,
 }
 
 impl ShipState {
@@ -328,6 +330,9 @@ impl Engine {
 
     // 628, 637
     fn leader_box_out(&mut self, leader_box: Ptr) -> R {
+        if !self.ship.leader_problems.is_empty() {
+            self.count_leader_problems(leader_box);
+        }
         let outer_doing_leaders = self.ship.doing_leaders;
         self.ship.doing_leaders = true;
         self.box_out(leader_box)?;
@@ -547,14 +552,14 @@ impl Engine {
         let mut edge = end.wrapping_add(10);
         let mut lx = 0;
         // 627
-        if self.subtype(p) == PLACED_LEADERS {
-            let index = self.stretch(self.glue_ptr(p));
-            let row = self.ship.leader_rows[index as usize];
-            lx = row.spacing;
-            self.move_h(row.before);
-            let step = leader_wd.wrapping_add(lx);
-            edge = step.wrapping_mul(row.copies).wrapping_sub(lx);
-            edge = edge.wrapping_add(self.ship.cur_h);
+        if matches!(self.subtype(p), LEFT_LEADERS | RIGHT_LEADERS) {
+            let glue = self.glue_ptr(p);
+            self.move_h(self.stretch(glue));
+            lx = self.shrink(glue);
+            if self.subtype(p) == RIGHT_LEADERS {
+                // The allowance is on the other side.
+                edge = end;
+            }
         } else if self.subtype(p) == A_LEADERS {
             let save_h = self.ship.cur_h;
             let copies = save_h.wrapping_sub(left_edge) / leader_wd;
@@ -798,9 +803,9 @@ impl Engine {
             self.show_box(p);
             self.end_diagnostic(true);
         }
-        let problems = self.turn_page(p);
+        self.turn_page(p);
         self.ship_box(p)?;
-        self.report_page_segments(&problems);
+        self.report_page_segments();
         if self.tracing_output() <= 0 {
             self.print_char(i32::from(b']'));
         }

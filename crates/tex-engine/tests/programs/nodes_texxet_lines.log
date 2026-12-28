@@ -902,6 +902,44 @@ l.33   \beginL a$$\r{5}$$}}$$}
 ! OK.
 \t ...setbox 1\vbox {\noindent #1\par }\showbox 1
 l.34 \t{\beginL\TeXXeTstate=0 a$$\r{10}$$}
+Overfull \hbox (23.0pt too wide) in paragraph at lines 35--35
+[]| [] |
+\hbox(4.0+2.0)x100.0
+.\beginL
+.\rule(4.0+2.0)x120.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0 plus 1.0fil
+.\endL
+.\glue(\rightskip) 3.0
+.\rule(*+*)x5.0
+148.00003pt, 1
+> \box1=
+\vbox(41.0+0.0)x100.0
+.\hbox(4.0+2.0)x100.0
+..\beginL
+..\rule(4.0+2.0)x120.0
+..\penalty 10000
+..\glue(\parfillskip) 0.0 plus 1.0fil
+..\endL
+..\glue(\rightskip) 3.0
+..\rule(*+*)x5.0
+.\penalty 0
+.\glue(\abovedisplayskip) 11.0
+.\glue(\baselineskip) 6.0
+.\hbox(4.0+2.0)x100.0
+..\beginM
+..\kern45.0
+..\hbox(4.0+2.0)x10.0, display
+...\rule(4.0+2.0)x10.0
+..\glue(\rightskip) 42.0
+..\endM
+..\glue(\rightskip) 3.0
+.\penalty 0
+.\glue(\belowdisplayskip) 12.0
+! OK.
+\t ...setbox 1\vbox {\noindent #1\par }\showbox 1
+l.35 ...t{\rightskip=3pt \beginL\r{120}$$\r{10}$$}
+                                                  }
  )
 No pages of output.
 MD5 of the DVI file: none

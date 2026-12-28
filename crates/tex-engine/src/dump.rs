@@ -814,6 +814,8 @@ fn load_format(
     if !file.bytes.is_empty() {
         return Err(DAMAGED);
     }
+    // The state variable of e-TeX is not inherited from the format.
+    engine.set_int_par(TEXXET_STATE_CODE, 0);
     engine.choose_interaction();
     Ok(engine)
 }
