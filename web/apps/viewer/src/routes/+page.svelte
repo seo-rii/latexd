@@ -18,6 +18,7 @@
     revokeBrowserAssetUrls
   } from "$lib/browser-assets";
   import type { BrowserSourceProvenance } from "$lib/browser-artifacts";
+  import { initialBrowserEntry } from "$lib/browser-entry";
   import { EditScheduler } from "$lib/edit-scheduler";
   import { PreviewLatency, waitForPreviewPaint } from "$lib/preview-latency";
   import {
@@ -79,6 +80,8 @@
   let browserDiagnostics = $state<string[]>([]);
   let browserEventCount = $state(0);
   let browserCompileSerial = 0;
+  let browserEntry = $state("main.tex");
+  const browserEntries = $derived(availableFiles.filter((file) => /\.tex$/i.test(file)));
   const browserCompiler = createBrowserCompiler({ reuseImmutablePages: true });
   let browserFiles = $state<Record<string, Uint8Array>>({});
   let browserTextFiles = $state<Record<string, string>>({});
@@ -198,6 +201,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
     }
     browserMode = true;
     availableFiles = ["main.tex"];
+    browserEntry = "main.tex";
     activeFile = "main.tex";
     editorText = browserStarterSource;
     browserFiles = { "main.tex": new TextEncoder().encode(browserStarterSource) };
@@ -214,7 +218,8 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
     latency.submit("wasi", requestId, sourceFile, source);
     previewState.building = true;
     editorStatus = "saving";
-    editorMessage = "Compiling main.tex locally with WebAssembly…";
+    const entry = browserEntry;
+    editorMessage = `Compiling ${entry} locally with WebAssembly…`;
     try {
       const encoder = new TextEncoder();
       const projectFiles = {
@@ -222,7 +227,6 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
         [sourceFile]: encoder.encode(source)
       };
       const nextTextFiles = { ...browserTextFiles, [sourceFile]: source };
-      const entry = projectFiles["main.tex"] ? "main.tex" : activeFile;
       const result = Object.keys(projectFiles).length === 1 && entry === "main.tex"
         ? await browserCompiler.compileSource(source, requestId)
         : await browserCompiler.compileProject(projectFiles, entry, requestId);
@@ -656,9 +660,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       }
     }
     const sourceFiles = Object.keys(nextTextFiles).sort((left, right) => left.localeCompare(right));
-    const entry = sourceFiles.includes("main.tex")
-      ? "main.tex"
-      : sourceFiles.find((file) => file.endsWith(".tex"));
+    const entry = initialBrowserEntry(nextTextFiles);
     if (!entry) {
       editorStatus = "error";
       editorMessage = "The selected project does not contain a TeX entry file.";
@@ -669,11 +671,20 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
     browserFiles = nextFiles;
     browserTextFiles = nextTextFiles;
     availableFiles = sourceFiles;
+    browserEntry = entry;
     activeFile = entry;
     editorText = nextTextFiles[entry];
     lastSavedContent = editorText;
     await compileBrowserSource(editorText);
     input.value = "";
+  }
+
+  async function changeBrowserEntry(entry: string) {
+    if (entry === browserEntry || !browserEntries.includes(entry)) return;
+    editorSaves.cancel();
+    latency.cancel();
+    browserEntry = entry;
+    await compileBrowserSource(editorText);
   }
 
   async function focusEditorLine(line: number, column = 1) {
@@ -841,6 +852,19 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
             Open project directory
             <input type="file" multiple webkitdirectory onchange={loadBrowserProject} />
           </label>
+          {#if browserEntries.length > 1}
+            <label class="field">
+              <span>Compile from</span>
+              <select
+                value={browserEntry}
+                onchange={(event) => void changeBrowserEntry((event.currentTarget as HTMLSelectElement).value)}
+              >
+                {#each browserEntries as file (file)}
+                  <option value={file}>{file}</option>
+                {/each}
+              </select>
+            </label>
+          {/if}
         {/if}
         <label class="field">
           <span>LaTeX file</span>

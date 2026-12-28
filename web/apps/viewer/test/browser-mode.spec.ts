@@ -1,4 +1,4 @@
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -289,6 +289,34 @@ Page three stable.
     return [input.selectionStart, input.selectionEnd];
   })).toEqual(shifted);
   expect(pageErrors).toEqual([]);
+});
+
+test("editing a child preserves the entry document and allows an explicit change", async ({ page }, testInfo) => {
+  const dir = testInfo.outputPath("project");
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(dir, "chapter.tex"), "Initial");
+  await writeFile(path.join(dir, "report.tex"),
+    "\\documentclass{article}\n\\begin{document}Parent\\par\\input{chapter}\\end{document}");
+  await writeFile(path.join(dir, "second.tex"),
+    "\\documentclass{article}\n\\begin{document}Alternate\\par\\input{chapter}\\end{document}");
+  await page.goto("./", { waitUntil: "domcontentloaded" });
+  const preview = page.locator('[aria-label="WebAssembly document preview"]');
+  await expect(preview).toHaveAttribute("data-build-revision", "1", { timeout: 15_000 });
+  await page.locator('input[type="file"][webkitdirectory]').setInputFiles(dir);
+  const entry = page.getByRole("combobox", { name: "Compile from" });
+  const file = page.getByRole("combobox", { name: "LaTeX file" });
+  await expect(entry).toHaveValue("report.tex");
+  await expect(preview).toContainText("Initial");
+  await file.selectOption("chapter.tex");
+  const editor = page.getByPlaceholder("Type LaTeX here…");
+  await editor.fill("Revised");
+  await expect(preview).toContainText("Revised");
+  await expect(preview).toContainText("Parent");
+  await entry.selectOption("second.tex");
+  await expect(preview).toContainText("Alternate");
+  await expect(preview).toContainText("Revised");
+  await expect(file).toHaveValue("chapter.tex");
+  await expect(editor).toHaveValue("Revised");
 });
 
 test("browser project images survive failed builds and release replaced URLs", async ({ page }) => {

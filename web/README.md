@@ -55,6 +55,15 @@ supports multiple TeX/class/style/auxiliary sources, keeps binary graphics in
 memfs, and exposes the generated PDF for download. External programs such as
 Ghostscript, Poppler, and shell-escape commands remain native-only.
 
+For project directories, the viewer uses a root-level `main.tex` when it
+declares a document, starts the document body, or includes another file.
+Otherwise it prefers a TeX file with a document class and a document body,
+breaking ties by root location and then by path. A plain `main.tex` body
+remains the default when no file has a document declaration or body marker.
+In a multi-file project, **Compile from** sets the entry file while **LaTeX
+file** selects the file being edited. Editing an included file keeps the
+current entry.
+
 The static build publishes a gzip copy of the WASI module under a filename
 containing the original module's SHA-256. Browser-only HTML preloads that
 asset. The app streams it through `DecompressionStream` into the browser's

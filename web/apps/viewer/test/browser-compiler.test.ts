@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
 
+import { initialBrowserEntry } from "../src/lib/browser-entry.ts";
 import { BrowserCompilerClient, type BrowserCompilerWorker } from "../src/lib/browser-compiler-client.ts";
 import { createModuleLoader } from "../src/lib/browser-compiler-module.ts";
 import { encodePages } from "../src/lib/browser-compiler-protocol.ts";
@@ -10,6 +11,23 @@ import type { BrowserCompileRequest, BrowserCompileResponse, BrowserCompileResul
 const emptyWasm = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0);
 const module = new WebAssembly.Module(emptyWasm);
 const loadModule = async () => module;
+
+test("directory imports prefer an entry document over alphabetically earlier fragments", () => {
+  const project = {
+    "abstract.tex": "% \\documentclass{letter}\nBody",
+    "appendix.tex": "\\begin{document}",
+    "old/example.tex": "\\documentclass{book}\n\\begin{document}",
+    "paper.tex": "  \\documentclass[11pt]{article}\n\\begin {document}",
+    "paper.sty": "\\documentclass{ignored}"
+  };
+  assert.equal(initialBrowserEntry(project), "paper.tex");
+  assert.equal(initialBrowserEntry({ ...project, "main.tex": "An included chapter" }), "paper.tex");
+  assert.equal(initialBrowserEntry({ "a.tex": "A", "main.tex": "B" }), "main.tex");
+  assert.equal(initialBrowserEntry({ ...project, "main.tex": "\\input{paper}" }), "main.tex");
+  assert.equal(initialBrowserEntry({ "a.tex": "", "b.TEX": "\\documentstyle{report}" }), "b.TEX");
+  assert.equal(initialBrowserEntry({ "a.cls": "", "b.sty": "" }), undefined);
+  assert.equal(initialBrowserEntry({ "z.tex": "", "a.tex": "" }), "a.tex");
+});
 
 class ControlledWorker implements BrowserCompilerWorker {
   onmessage: BrowserCompilerWorker["onmessage"] = null;
