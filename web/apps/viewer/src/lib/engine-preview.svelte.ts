@@ -47,9 +47,10 @@ export class EnginePreview {
     return drawing;
   };
 
-  /** Resolves when the pages near the window are drawn. */
+  /** Resolves when the pages near the window show the last build. */
   async drawn() {
     // The pages ask for their drawings in tasks of their own.
+    await tick();
     await new Promise((resolve) => setTimeout(resolve, 0));
     await Promise.allSettled(this.drawings);
     await tick();

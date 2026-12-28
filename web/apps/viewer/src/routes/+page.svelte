@@ -289,6 +289,10 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
         editorMessage = `Compiled locally: ${build.pages.length} page(s), `
           + `${build.pages.filter((page) => page.new).length} new, in ${Math.round(build.engineMs)} ms.`;
       }
+      previewState.building = false;
+      // While somebody types, the next build would take the new pages away before they
+      // are drawn.
+      await engine.drawn();
     } catch (error) {
       // An abandoned build is followed by one with the newer text.
       if (requestId !== browserCompileSerial || (error as Error)?.name === "AbortError") return;

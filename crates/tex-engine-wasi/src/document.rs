@@ -108,6 +108,8 @@ impl Document {
             epoch_seconds: settings.epoch_seconds,
             // Messages are shown in a list and not on an old terminal.
             max_print_line: 100_000,
+            unattended: true,
+            closing_line: r"\end{document}".to_owned(),
             ..Config::default()
         };
         let first_line = match entry.contains(' ') {
@@ -530,6 +532,23 @@ mod tests {
             assert!(report.pages.is_empty());
             assert!(!report.diagnostics.is_empty());
             assert!(document.pdf().is_err());
+        });
+    }
+
+    #[test]
+    fn an_unfinished_document_keeps_its_pages() {
+        with_stack(|| {
+            let project = Project::default();
+            let text = b"\\input missing \\page{one}\\page{two}\n".to_vec();
+            project.set("main.tex", text).unwrap();
+            // The format of the test has no environments: `\end` ends the job.
+            let report = document(&project, &Fonts::default()).build();
+            assert_eq!(report.pages.len(), 2);
+            let messages = report.diagnostics.iter().map(|item| item.message.as_str());
+            assert_eq!(
+                messages.collect::<Vec<_>>(),
+                ["I can't find file `missing'", "The main file has no end"]
+            );
         });
     }
 
