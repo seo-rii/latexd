@@ -513,7 +513,7 @@ impl Engine {
                 self.ship.dead_cycles += 1;
                 self.push_nest()?;
                 self.cur_list.mode = -VMODE;
-                self.cur_list.prev_depth = IGNORE_DEPTH;
+                self.cur_list.prev_depth = self.ignored_depth();
                 self.cur_list.mode_line = -self.line;
                 self.begin_token_list(self.output_routine(), OUTPUT_TEXT)?;
                 self.new_save_level(OUTPUT_GROUP)?;

@@ -240,6 +240,9 @@ impl Engine {
             param_base: -1,
             ..Font::default()
         }]);
+        if self.config.extended {
+            self.set_initial_line_dimensions();
+        }
         self.font_info.ensure(6);
         for k in 0..=6 {
             self.font_info.set(k, Word::ZERO);

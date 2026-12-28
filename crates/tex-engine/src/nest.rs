@@ -83,7 +83,7 @@ impl Engine {
             match m.abs() / (MAX_COMMAND + 1) {
                 0 => {
                     self.print_nl("prevdepth ");
-                    if list.prev_depth <= IGNORE_DEPTH {
+                    if list.prev_depth <= self.ignored_depth() {
                         self.print_s("ignored");
                     } else {
                         self.print_scaled(list.prev_depth);

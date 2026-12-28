@@ -151,6 +151,9 @@ pub const KN_BC_CODE_BASE: i32 = 9;
 pub const KN_AC_CODE_BASE: i32 = 10;
 pub const NO_LIG_CODE: i32 = 11;
 /// `kern_node` subtype of `\marginkern` material.
+/// Subtypes of kern nodes: kerns from `\pdfprependkern` and `\pdfappendkern`, and
+/// the protrusion of a line into its margins.
+pub const AUTO_KERN: i32 = 3;
 pub const MARGIN_KERN_NODE: i32 = 40;
 
 // --- extension: pdfTeX commands and the whatsit subtypes of the same numbers -----

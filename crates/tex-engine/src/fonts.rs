@@ -10,7 +10,7 @@ use crate::strings::EMPTY_STRING;
 
 /// Most words of font data that a job may use, the default of TeX Live. The
 /// table itself grows on demand.
-const FONT_MEM_SIZE: i32 = 8_000_000;
+pub(crate) const FONT_MEM_SIZE: i32 = 8_000_000;
 
 /// Why a font was not loaded.
 enum Reject {

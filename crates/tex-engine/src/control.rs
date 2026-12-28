@@ -83,7 +83,7 @@ impl Engine {
                     Next::Reswitch
                 }
                 (HMODE, SPACER) => {
-                    if self.cur_list.space_factor == 1000 {
+                    if self.cur_list.space_factor == 1000 || self.adjusts_interword_glue() {
                         self.append_normal_space();
                     } else {
                         self.app_space();
@@ -180,6 +180,13 @@ impl Engine {
         }
         self.lig_stack = self.new_main_char(main_f);
         self.cur_l = self.cur_chr;
+        let auto_kerns = self.has_auto_kerns();
+        if auto_kerns {
+            let kern = self.new_auto_kern(self.auto_kern_width(main_f, NON_CHAR, self.cur_l));
+            if kern != NULL {
+                self.tail_append(kern);
+            }
+        }
         self.cur_q = self.cur_list.tail;
         let mut main_i = Word::ZERO;
         let mut main_k = if self.cancel_boundary {
@@ -198,7 +205,7 @@ impl Engine {
         loop {
             label = match label {
                 Label::Wrapup => {
-                    self.wrapup(main_f, true);
+                    self.wrapup(main_f, true, NULL);
                     Label::Move
                 }
                 // 1036
@@ -237,7 +244,9 @@ impl Engine {
                 }
                 // 1039
                 Label::LigLoop => {
-                    if self.char_tag(main_i) != LIG_TAG || self.cur_r == NON_CHAR {
+                    if auto_kerns && self.end_with_auto_kern(main_f) {
+                        Label::Move
+                    } else if self.char_tag(main_i) != LIG_TAG || self.cur_r == NON_CHAR {
                         Label::Wrapup
                     } else {
                         main_k = self.lig_kern_start(main_f, main_i);
@@ -298,13 +307,37 @@ impl Engine {
             self.rt_hit = false;
         }
         self.set_link(self.cur_q, main_p);
+        if self.has_auto_kerns() {
+            let kern = self.new_auto_kern(self.auto_kern_width(main_f, NON_CHAR, self.cur_l));
+            if kern != NULL {
+                self.set_link(kern, main_p);
+                self.set_link(self.cur_q, kern);
+            }
+        }
         self.cur_list.tail = main_p;
         self.ligature_present = false;
     }
 
-    /// 1035: `wrapup`, with the same parameter as `pack_lig`.
+    /// Handles the kern of `\pdfprependkern` and `\pdfappendkern` between `cur_l` and
+    /// the next character. If there is one, it replaces the kern or the ligature of
+    /// the font.
+    fn end_with_auto_kern(&mut self, main_f: i32) -> bool {
+        let right = if self.lig_stack == NULL {
+            NON_CHAR
+        } else {
+            self.character(self.lig_stack)
+        };
+        let kern = self.new_auto_kern(self.auto_kern_width(main_f, self.cur_l, right));
+        if kern != NULL {
+            self.wrapup(main_f, true, kern);
+        }
+        kern != NULL
+    }
+
+    /// 1035: `wrapup`, with the same parameter as `pack_lig`. If `kern` is not null,
+    /// it goes behind the character or ligature.
     #[inline(always)]
-    fn wrapup(&mut self, main_f: i32, rt_hit: bool) {
+    fn wrapup(&mut self, main_f: i32, rt_hit: bool, kern: Ptr) {
         if self.cur_l < NON_CHAR {
             if self.link(self.cur_q) > NULL
                 && self.character(self.cur_list.tail) == self.fnt(main_f).hyphen_char
@@ -313,6 +346,9 @@ impl Engine {
             }
             if self.ligature_present {
                 self.pack_lig(main_f, rt_hit);
+            }
+            if kern != NULL {
+                self.tail_append(kern);
             }
             if self.ins_disc {
                 self.ins_disc = false;
@@ -379,7 +415,7 @@ impl Engine {
     ) -> R<Label> {
         let (op, rem) = (main_j.b2(), main_j.b3());
         if op >= KERN_FLAG {
-            self.wrapup(main_f, true);
+            self.wrapup(main_f, true, NULL);
             let p = self.new_kern(self.char_kern(main_f, main_j));
             self.tail_append(p);
             return Ok(Label::Move);
@@ -417,7 +453,7 @@ impl Engine {
                 self.set_link(self.lig_stack, main_p);
             }
             7 | 11 => {
-                self.wrapup(main_f, false);
+                self.wrapup(main_f, false, NULL);
                 self.cur_q = self.cur_list.tail;
                 self.cur_l = rem;
                 *main_i = self.char_info(main_f, rem);
@@ -452,6 +488,9 @@ impl Engine {
             self.new_param_glue(SPACE_SKIP_CODE)
         };
         self.set_origin(self.temp_ptr, self.cur_org);
+        if self.adjusts_interword_glue() {
+            self.adjust_interword_glue(self.temp_ptr);
+        }
         self.tail_append(self.temp_ptr);
     }
 
@@ -540,7 +579,7 @@ impl Engine {
                 let p = self.scan_rule_spec()?;
                 self.tail_append(p);
                 if mode == VMODE {
-                    self.cur_list.prev_depth = IGNORE_DEPTH;
+                    self.cur_list.prev_depth = self.ignored_depth();
                 } else if mode == HMODE {
                     self.cur_list.space_factor = 1000;
                 }
@@ -698,7 +737,7 @@ impl Engine {
                 self.normal_paragraph()?;
                 self.push_nest()?;
                 self.cur_list.mode = -VMODE;
-                self.cur_list.prev_depth = IGNORE_DEPTH;
+                self.cur_list.prev_depth = self.ignored_depth();
                 if self.every_vbox() != NULL {
                     self.begin_token_list(self.every_vbox(), EVERY_VBOX_TEXT)?;
                 }

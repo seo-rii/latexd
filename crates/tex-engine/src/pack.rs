@@ -444,7 +444,7 @@ impl Engine {
 
     /// 679
     pub fn append_to_vlist(&mut self, b: i32) {
-        if self.cur_list.prev_depth > IGNORE_DEPTH {
+        if self.cur_list.prev_depth > self.ignored_depth() {
             let d = self
                 .width(self.baseline_skip())
                 .wrapping_sub(self.cur_list.prev_depth)

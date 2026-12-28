@@ -272,7 +272,7 @@ impl Engine {
         if self.cur_list.mode == -HMODE {
             self.cur_list.space_factor = 1000;
         } else {
-            self.cur_list.prev_depth = IGNORE_DEPTH;
+            self.cur_list.prev_depth = self.ignored_depth();
             self.normal_paragraph()?;
         }
         self.cur_span = p;

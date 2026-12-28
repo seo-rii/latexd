@@ -398,7 +398,7 @@ impl Engine {
         self.push_nest()?;
         self.cur_list.mode = -k;
         if k == VMODE {
-            self.cur_list.prev_depth = IGNORE_DEPTH;
+            self.cur_list.prev_depth = self.ignored_depth();
             if self.every_vbox() != NULL {
                 self.begin_token_list(self.every_vbox(), EVERY_VBOX_TEXT)?;
             }
@@ -568,7 +568,7 @@ impl Engine {
         self.normal_paragraph()?;
         self.push_nest()?;
         self.cur_list.mode = -VMODE;
-        self.cur_list.prev_depth = IGNORE_DEPTH;
+        self.cur_list.prev_depth = self.ignored_depth();
         Ok(())
     }
 
@@ -710,7 +710,13 @@ impl Engine {
     fn append_node_list(&mut self, list: Ptr) {
         self.set_link(self.cur_list.tail, list);
         while self.link(self.cur_list.tail) != NULL {
-            self.cur_list.tail = self.link(self.cur_list.tail);
+            let p = self.link(self.cur_list.tail);
+            if self.is_margin_kern(p) {
+                self.set_link(self.cur_list.tail, self.link(p));
+                self.free_node(p, SMALL_NODE_SIZE);
+            } else {
+                self.cur_list.tail = p;
+            }
         }
     }
 
@@ -744,6 +750,7 @@ impl Engine {
                 if q != NULL {
                     self.set_origin(q, self.cur_org);
                 }
+                let q = self.kern_around(f, q);
                 self.set_pre_break(p, q);
             }
             Ok(())

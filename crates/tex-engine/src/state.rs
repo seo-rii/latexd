@@ -242,29 +242,34 @@ pub struct ErrorRecord {
     pub line: i32,
 }
 
-/// Per-font codes of the pdfTeX microtypography primitives.
+/// What the pdfTeX microtypography primitives add to a font. Each table of codes
+/// is empty as long as all codes have their default value.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct FontMicro {
     pub lp_code: Vec<i32>,
     pub rp_code: Vec<i32>,
     pub ef_code: Vec<i32>,
-    pub tag_code: Vec<i32>,
     pub kn_bs_code: Vec<i32>,
     pub st_bs_code: Vec<i32>,
     pub sh_bs_code: Vec<i32>,
     pub kn_bc_code: Vec<i32>,
     pub kn_ac_code: Vec<i32>,
-    pub no_ligatures: bool,
     /// Expansion limits and step, in thousandths; zero step means none.
     pub stretch: i32,
     pub shrink: i32,
     pub step: i32,
     pub auto_expand: bool,
-    /// This font is `base_font` expanded by `expand_ratio` thousandths.
-    pub expand_ratio: i32,
+    /// The instances of this font at both limits, and all instances so far.
+    pub stretch_font: i32,
+    pub shrink_font: i32,
+    pub instances: Vec<i32>,
+    /// The glyphs of this font are those of `base_font`. An instance is expanded
+    /// by `expand_ratio` thousandths, which is not zero.
     pub base_font: i32,
-    /// Letterspacing in thousandths of the font size; zero means none.
-    pub letter_space: i32,
+    pub expand_ratio: i32,
+    /// A letterspaced font has this many thousandths of its quad added to the
+    /// width of each character, one half on each side.
+    pub letter_space: Option<i32>,
 }
 
 /// The hyphenation trie and exceptions in the form used while typesetting

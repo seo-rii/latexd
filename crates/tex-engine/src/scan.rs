@@ -226,11 +226,11 @@ impl Engine {
             ASSIGN_FONT_INT => {
                 // 426
                 self.scan_font_ident()?;
-                let font = self.fnt(self.cur_val);
-                let value = if m == 0 {
-                    font.hyphen_char
-                } else {
-                    font.skew_char
+                let f = self.cur_val;
+                let value = match m {
+                    0 => self.fnt(f).hyphen_char,
+                    1 => self.fnt(f).skew_char,
+                    _ => self.scan_font_code(m, f)?,
                 };
                 self.scanned_result(value, INT_VAL);
             }

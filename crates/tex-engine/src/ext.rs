@@ -299,6 +299,7 @@ impl Engine {
             RESET_TIMER_CODE => {}
             SET_RANDOM_SEED_CODE => self.set_random_seed()?,
             PDF_SPACE_FONT_CODE => self.set_space_font()?,
+            PDF_FONT_EXPAND_CODE => self.expand_font()?,
             _ => self.do_pdf_extension()?,
         }
         Ok(())

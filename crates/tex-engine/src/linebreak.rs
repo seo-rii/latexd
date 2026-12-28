@@ -7,6 +7,7 @@
 
 use crate::constants::*;
 use crate::etexnodes::LastLineFit;
+use crate::microline::ParMicro;
 use crate::state::*;
 use crate::texxet::formula_boundary;
 
@@ -63,6 +64,8 @@ pub struct ParState {
     pub line_diff: i32,
     /// `\lastlinefit` in this paragraph.
     pub fit: LastLineFit,
+    /// Expansion and protrusion in this paragraph.
+    pub micro: ParMicro,
 }
 
 impl Engine {
@@ -217,6 +220,7 @@ impl Engine {
         self.par.pass_number += 1;
         self.set_serial(q, self.par.pass_number);
         self.set_prev_break(q, self.par.best_place[fit]);
+        self.par.micro.keep_break();
         let q = self.get_node(ACTIVE_NODE_SIZE);
         self.set_break_node(q, self.par.passive);
         self.set_line_number(q, self.par.best_pl_line[fit].wrapping_add(1));
@@ -290,6 +294,7 @@ impl Engine {
                     if no_break_yet {
                         no_break_yet = false;
                         self.compute_break_width(break_type)?;
+                        self.compute_break_give(break_type);
                     }
                     let break_width = self.par.break_width;
                     // 843
@@ -352,7 +357,10 @@ impl Engine {
             let mut artificial_demerits = false;
             let mut feasible = true;
             let node_r_stays_active;
-            let shortfall = line_width.wrapping_sub(cur_active_width[1]);
+            let mut shortfall = line_width.wrapping_sub(cur_active_width[1]);
+            if self.par.micro.active() {
+                shortfall = self.micro_shortfall(r, shortfall);
+            }
             let mut b;
             let mut fit_class;
             if shortfall > 0 {
@@ -610,6 +618,7 @@ impl Engine {
         background[6] = self.shrink(q).wrapping_add(self.shrink(r));
         self.par.background = background;
         self.start_last_line_fit();
+        self.start_par_micro();
         // 834
         self.par.minimum_demerits = AWFUL_BAD;
         self.par.minimal_demerits = [AWFUL_BAD; 4];
@@ -697,6 +706,7 @@ impl Engine {
             self.par.printed_node = TEMP_HEAD;
             self.par.pass_number = 0;
             self.par.fit.start_pass();
+            self.par.micro.start_pass();
             self.font_in_short_display = NULL_FONT;
 
             self.par.cur_p = self.link(TEMP_HEAD);
@@ -777,6 +787,9 @@ impl Engine {
             if self.is_char_node(self.par.cur_p) {
                 prev_p = self.par.cur_p;
                 self.pass_characters();
+                if self.par.micro.active() {
+                    prev_p = self.pass_character_nodes(prev_p, self.par.cur_p)?;
+                }
             }
             let cur_p = self.par.cur_p;
             match self.type_(cur_p) {
@@ -830,11 +843,15 @@ impl Engine {
                             s = self.link(s);
                         }
                         self.add_act_width(self.par.disc_width);
-                        self.try_break(self.hyphen_penalty(), HYPHENATED)?;
+                        self.try_break_after(self.pre_break(cur_p), self.hyphen_penalty())?;
                         self.add_act_width(self.par.disc_width.wrapping_neg());
                     }
                     let mut r = self.replace_count(cur_p);
                     s = self.link(cur_p);
+                    if self.par.micro.active() {
+                        self.pass_node(prev_p, cur_p)?;
+                        self.pass_nodes(s, r)?;
+                    }
                     while r > 0 {
                         let w = self.disc_item_width(s, "disc4")?;
                         self.add_act_width(w);
@@ -854,6 +871,9 @@ impl Engine {
                 PENALTY_NODE => self.try_break(self.penalty(cur_p), UNHYPHENATED)?,
                 MARK_NODE | INS_NODE | ADJUST_NODE => {}
                 _ => return self.confusion("paragraph"),
+            }
+            if self.par.micro.active() {
+                self.pass_node(prev_p, cur_p)?;
             }
             prev_p = cur_p;
             self.par.cur_p = self.link(cur_p);
@@ -1100,8 +1120,16 @@ impl Engine {
             (self.mem_sc(entry), self.mem_sc(entry - 1))
         };
         self.adjust_tail = ADJUST_HEAD;
-        self.just_box = self.hpack(q, cur_width, EXACTLY)?;
+        self.just_box = if self.config.extended {
+            self.pack_line(q, cur_width, self.cur_break(self.par.cur_p))?
+        } else {
+            self.hpack(q, cur_width, EXACTLY)?
+        };
         self.set_shift_amount(self.just_box, cur_indent);
+        if self.config.extended {
+            let is_first = cur_line == self.cur_list.prev_graf.wrapping_add(1);
+            self.set_line_dimensions(is_first, cur_line.wrapping_add(1) == self.par.best_line);
+        }
         // 888
         self.append_to_vlist(self.just_box);
         if self.adjust_tail != ADJUST_HEAD {

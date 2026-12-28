@@ -279,6 +279,10 @@ impl Engine {
                 let n = self.cur_chr;
                 self.scan_font_ident()?;
                 let f = self.cur_val;
+                if n > 1 {
+                    self.assign_font_code(n, f)?;
+                    return Ok(After::Done);
+                }
                 self.scan_optional_equals()?;
                 self.scan_int()?;
                 let value = self.cur_val;
@@ -756,6 +760,7 @@ impl Engine {
 
     // 1257
     pub fn new_font(&mut self, a: i32) -> R {
+        let command = self.cur_chr;
         if self.job_name == 0 {
             self.open_log_file()?; // avoid confusing `texput` with the font name
         }
@@ -776,12 +781,16 @@ impl Engine {
             self.make_string()
         };
         self.define(a, u, SET_FONT, NULL_FONT)?;
-        self.scan_optional_equals()?;
-        self.scan_file_name()?;
-        let s = self.scan_font_size()?;
-        let f = match self.find_loaded_font(s) {
-            Some(f) => f,
-            None => self.read_font_info(u, self.cur_name, self.cur_area, s)?,
+        let f = if command == 0 {
+            self.scan_optional_equals()?;
+            self.scan_file_name()?;
+            let s = self.scan_font_size()?;
+            match self.find_loaded_font(s) {
+                Some(f) => f,
+                None => self.read_font_info(u, self.cur_name, self.cur_area, s)?,
+            }
+        } else {
+            self.derived_font(command, u)?
         };
         if self.config.extended {
             self.define(a, u, SET_FONT, f)?;

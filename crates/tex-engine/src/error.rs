@@ -244,7 +244,7 @@ impl Engine {
     }
 
     /// The macro `succumb` of section 93, with the help line of `fatal_error`.
-    fn succumb<T>(&mut self, reason: Option<&str>) -> R<T> {
+    pub(crate) fn succumb<T>(&mut self, reason: Option<&str>) -> R<T> {
         if self.interaction == ERROR_STOP_MODE {
             self.interaction = SCROLL_MODE;
         }

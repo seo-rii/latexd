@@ -75,6 +75,9 @@ impl Engine {
         } else {
             // 267
             self.print_esc_num(self.font_id_text(f));
+            if self.config.extended {
+                self.print_font_details(f);
+            }
         }
     }
 
@@ -275,12 +278,18 @@ impl Engine {
                 // 191
                 if self.subtype(p) != MU_GLUE {
                     self.print_esc("kern");
-                    if self.subtype(p) != NORMAL {
+                    if self.subtype(p) != NORMAL && !self.is_margin_kern(p) {
                         self.print_s(" ");
                     }
                     self.print_scaled(self.width(p));
-                    if self.subtype(p) == ACC_KERN {
-                        self.print_s(" (for accent)");
+                    match self.subtype(p) {
+                        ACC_KERN => self.print_s(" (for accent)"),
+                        AUTO_KERN => self.print_s(" (for \\pdfprependkern/\\pdfappendkern)"),
+                        MARGIN_KERN_NODE if self.is_right_margin_kern(p) => {
+                            self.print_s(" (right margin)");
+                        }
+                        MARGIN_KERN_NODE => self.print_s(" (left margin)"),
+                        _ => {}
                     }
                 } else {
                     self.print_esc("mkern");

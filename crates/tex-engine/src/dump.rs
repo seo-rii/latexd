@@ -921,32 +921,42 @@ fn encode_micro(file: &mut Writer, micro: &FontMicro) {
         lp_code,
         rp_code,
         ef_code,
-        tag_code,
         kn_bs_code,
         st_bs_code,
         sh_bs_code,
         kn_bc_code,
         kn_ac_code,
-        no_ligatures,
         stretch,
         shrink,
         step,
         auto_expand,
-        expand_ratio,
+        stretch_font,
+        shrink_font,
+        instances,
         base_font,
+        expand_ratio,
         letter_space,
     } = micro;
     for codes in [
-        lp_code, rp_code, ef_code, tag_code, kn_bs_code, st_bs_code, sh_bs_code, kn_bc_code,
-        kn_ac_code,
+        lp_code, rp_code, ef_code, kn_bs_code, st_bs_code, sh_bs_code, kn_bc_code, kn_ac_code,
+        instances,
     ] {
         file.ints(codes);
     }
-    file.flag(*no_ligatures);
-    file.flag(*auto_expand);
-    for value in [stretch, shrink, step, expand_ratio, base_font, letter_space] {
+    for value in [
+        stretch,
+        shrink,
+        step,
+        stretch_font,
+        shrink_font,
+        base_font,
+        expand_ratio,
+    ] {
         file.int(*value);
     }
+    file.flag(*auto_expand);
+    file.flag(letter_space.is_some());
+    file.int(letter_space.unwrap_or(0));
 }
 
 fn decode_micro(file: &mut Reader) -> Load<FontMicro> {
@@ -955,20 +965,26 @@ fn decode_micro(file: &mut Reader) -> Load<FontMicro> {
         lp_code: file.ints()?,
         rp_code: file.ints()?,
         ef_code: file.ints()?,
-        tag_code: file.ints()?,
         kn_bs_code: file.ints()?,
         st_bs_code: file.ints()?,
         sh_bs_code: file.ints()?,
         kn_bc_code: file.ints()?,
         kn_ac_code: file.ints()?,
-        no_ligatures: file.flag()?,
-        auto_expand: file.flag()?,
+        instances: file.ints()?,
         stretch: file.int()?,
         shrink: file.int()?,
         step: file.int()?,
-        expand_ratio: file.int()?,
+        stretch_font: file.int()?,
+        shrink_font: file.int()?,
         base_font: file.int()?,
-        letter_space: file.int()?,
+        expand_ratio: file.int()?,
+        auto_expand: file.flag()?,
+        letter_space: if file.flag()? {
+            Some(file.int()?)
+        } else {
+            file.int()?;
+            None
+        },
     })
 }
 
@@ -1068,7 +1084,8 @@ mod tests {
                 lp_code: vec![1, 2, 3],
                 kn_ac_code: vec![-4],
                 auto_expand: true,
-                letter_space: 100,
+                instances: vec![2, 3],
+                letter_space: Some(-100),
                 ..FontMicro::default()
             })),
             ..Font::default()

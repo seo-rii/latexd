@@ -1,0 +1,33 @@
+% Margin kerns at the ends of the lines in a box.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \def\w#1{\immediate\write-1{[#1]}}
+\font\t=cmr10 \t \pdfprotrudechars=2 \rpcode\t`\-=300 \lpcode\t`T=400 \rpcode\t`y=250 \lpcode\t`a=500 \rpcode\t`.=700
+\hsize=60pt \parindent=0pt \tolerance=9999 \hbadness10000 \parfillskip=0pt plus1fil \showboxbreadth99 \showboxdepth9
+\def\split#1{\setbox3\vbox{#1\par\unskip\unpenalty\global\setbox9\lastbox }\showbox9 \w{\leftmarginkern9|\rightmarginkern9}}
+\def\x{Try a.}
+\split\x
+{\rightskip=2pt \split\x}
+{\leftskip=2pt \split\x}
+{\parfillskip=0pt \split\x}
+{\parfillskip=1pt plus1fil \split\x}
+{\rightskip=0pt plus -1fil \split\x}
+{\parfillskip=0pt \rightskip0pt plus 1fil \split\x}
+{\parfillskip=1pt \rightskip0pt plus 1fil \split\x}
+\def\r#1{\setbox5\hbox{\unhcopy9 #1}\w{\rightmarginkern5}}
+{\rightskip=2pt \split\x} \setbox5\copy9
+\r{}\r{\kern0pt}\r{\kern1pt}\r{\penalty0}\r{\hskip0pt}\r{\hskip1pt}\r{\hbox{}}\r{\vrule}\r{\special{}}\r{\vadjust{}}\r{\mark{}}\r{\insert1{}}\r{\discretionary{}{}{}}\r{$$}\r{$x$}\r{\write1{}}\r{\hbox{a}}\r{\hbox to 1pt{}}\r{\vbox{}}
+\def\n#1{\def\x{a\penalty10000\hskip0pt plus1fil a.#1a.}\immediate\write-1{== \string#1}%
+\setbox3\vbox{\x\par\setbox0\lastbox\loop}\showbox8 \w{\leftmarginkern8|\rightmarginkern8}}
+\def\loop{\unskip\unpenalty\setbox0\lastbox\ifvoid0 \else\global\setbox8\box0 \expandafter\loop\fi}
+\n{\penalty-10000 }
+\n{\kern5pt\hskip150pt }
+\n{\hskip150pt }
+\n{\hbox{}\hskip150pt }
+\n{\penalty3\hskip150pt }
+\n{\hskip0pt\penalty-10000 }
+\n{\kern1pt\penalty-10000 }
+\n{\discretionary{-}{}{}\hbox to 55pt{}}
+\n{\discretionary{}{}{-}\hbox to 55pt{}}
+\n{\leftskip=0pt plus 0fil\hskip150pt }
+\setbox4\hbox{\unhcopy8}\w{\leftmarginkern4|\rightmarginkern4}
+\setbox5\hbox{}\w{\leftmarginkern5|\rightmarginkern5}
+\end

@@ -1,0 +1,375 @@
+(./convert_margins.tex
+> \box9=
+\hbox(6.83331+1.94444)x60.0, glue set 44.30553fil
+.\kern-4.0 (left margin)
+.\hbox(0.0+0.0)x0.0
+.\t T
+.\kern-0.83334
+.\t r
+.\t y
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\t a
+.\t .
+.\penalty 10000
+.\kern-7.00002 (right margin)
+.\glue(\parfillskip) 0.0 plus 1.0fil
+.\glue(\rightskip) 0.0
+! OK.
+\split ...y \global \setbox 9\lastbox }\showbox 9
+                                                  \w {\leftmarginkern 9|\rig...
+l.7 \split\x
+[-4.0pt|0pt]
+> \box9=
+\hbox(6.83331+1.94444)x60.0, glue set 42.30553fil
+.\kern-4.0 (left margin)
+.\hbox(0.0+0.0)x0.0
+.\t T
+.\kern-0.83334
+.\t r
+.\t y
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\t a
+.\t .
+.\penalty 10000
+.\kern-7.00002 (right margin)
+.\glue(\parfillskip) 0.0 plus 1.0fil
+.\glue(\rightskip) 2.0
+! OK.
+\split ...y \global \setbox 9\lastbox }\showbox 9
+                                                  \w {\leftmarginkern 9|\rig...
+l.8 {\rightskip=2pt \split\x
+                            }
+[-4.0pt|0pt]
+> \box9=
+\hbox(6.83331+1.94444)x60.0, glue set 42.30553fil
+.\glue(\leftskip) 2.0
+.\kern-4.0 (left margin)
+.\hbox(0.0+0.0)x0.0
+.\t T
+.\kern-0.83334
+.\t r
+.\t y
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\t a
+.\t .
+.\penalty 10000
+.\kern-7.00002 (right margin)
+.\glue(\parfillskip) 0.0 plus 1.0fil
+.\glue(\rightskip) 0.0
+! OK.
+\split ...y \global \setbox 9\lastbox }\showbox 9
+                                                  \w {\leftmarginkern 9|\rig...
+l.9 {\leftskip=2pt \split\x
+                           }
+[-4.0pt|0pt]
+> \box9=
+\hbox(6.83331+1.94444)x60.0, glue set 26.58348
+.\kern-4.0 (left margin)
+.\hbox(0.0+0.0)x0.0
+.\t T
+.\kern-0.83334
+.\t r
+.\t y
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\t a
+.\t .
+.\penalty 10000
+.\kern-7.00002 (right margin)
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+! OK.
+\split ...y \global \setbox 9\lastbox }\showbox 9
+                                                  \w {\leftmarginkern 9|\rig...
+l.10 {\parfillskip=0pt \split\x
+                               }
+[-4.0pt|-7.00002pt]
+> \box9=
+\hbox(6.83331+1.94444)x60.0, glue set 43.30553fil
+.\kern-4.0 (left margin)
+.\hbox(0.0+0.0)x0.0
+.\t T
+.\kern-0.83334
+.\t r
+.\t y
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\t a
+.\t .
+.\penalty 10000
+.\kern-7.00002 (right margin)
+.\glue(\parfillskip) 1.0 plus 1.0fil
+.\glue(\rightskip) 0.0
+! OK.
+\split ...y \global \setbox 9\lastbox }\showbox 9
+                                                  \w {\leftmarginkern 9|\rig...
+l.11 {\parfillskip=1pt plus1fil \split\x
+                                        }
+[-4.0pt|0pt]
+> \box9=
+\hbox(4.30554+0.0)x60.0
+.\kern-5.00002 (left margin)
+.\t a
+.\t .
+.\penalty 10000
+.\kern-7.00002 (right margin)
+.\glue(\parfillskip) 0.0 plus 1.0fil
+.\glue(\rightskip) 0.0 plus -1.0fil
+! OK.
+\split ...y \global \setbox 9\lastbox }\showbox 9
+                                                  \w {\leftmarginkern 9|\rig...
+l.12 {\rightskip=0pt plus -1fil \split\x
+                                        }
+[-5.00002pt|0pt]
+> \box9=
+\hbox(4.30554+0.0)x60.0, glue set 64.22223fil
+.\kern-5.00002 (left margin)
+.\t a
+.\t .
+.\penalty 10000
+.\kern-7.00002 (right margin)
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0 plus 1.0fil
+! OK.
+\split ...y \global \setbox 9\lastbox }\showbox 9
+                                                  \w {\leftmarginkern 9|\rig...
+l.13 ...lskip=0pt \rightskip0pt plus 1fil \split\x
+                                                  }
+[-5.00002pt|-7.00002pt]
+> \box9=
+\hbox(4.30554+0.0)x60.0, glue set 63.22223fil
+.\kern-5.00002 (left margin)
+.\t a
+.\t .
+.\penalty 10000
+.\kern-7.00002 (right margin)
+.\glue(\parfillskip) 1.0
+.\glue(\rightskip) 0.0 plus 1.0fil
+! OK.
+\split ...y \global \setbox 9\lastbox }\showbox 9
+                                                  \w {\leftmarginkern 9|\rig...
+l.14 ...lskip=1pt \rightskip0pt plus 1fil \split\x
+                                                  }
+[-5.00002pt|0pt]
+> \box9=
+\hbox(6.83331+1.94444)x60.0, glue set 42.30553fil
+.\kern-4.0 (left margin)
+.\hbox(0.0+0.0)x0.0
+.\t T
+.\kern-0.83334
+.\t r
+.\t y
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\t a
+.\t .
+.\penalty 10000
+.\kern-7.00002 (right margin)
+.\glue(\parfillskip) 0.0 plus 1.0fil
+.\glue(\rightskip) 2.0
+! OK.
+\split ...y \global \setbox 9\lastbox }\showbox 9
+                                                  \w {\leftmarginkern 9|\rig...
+l.16 {\rightskip=2pt \split\x
+                             } \setbox5\copy9
+[-4.0pt|0pt]
+[0pt]
+[0pt]
+[0pt]
+[0pt]
+[0pt]
+[0pt]
+[0pt]
+[0pt]
+[0pt]
+[0pt]
+[0pt]
+[0pt]
+[0pt]
+[0pt]
+[0pt]
+[0pt]
+[0pt]
+[0pt]
+[0pt]
+== \penalty-10000
+> \box8=
+\hbox(4.30554+0.0)x60.0, glue set 59.22221fil
+.\kern-5.00002 (left margin)
+.\hbox(0.0+0.0)x0.0
+.\t a
+.\penalty 10000
+.\glue 0.0 plus 1.0fil
+.\t a
+.\t .
+.\kern-7.00002 (right margin)
+.\penalty -10000
+.\glue(\rightskip) 0.0
+! OK.
+\n ...\x \par \setbox 0\lastbox \loop }\showbox 8
+                                                  \w {\leftmarginkern 8|\rig...
+l.21 \n{\penalty-10000 }
+[-5.00002pt|-7.00002pt]
+== \kern5pt\hskip 150pt
+> \box8=
+\hbox(4.30554+0.0)x60.0, glue set 59.22221fil
+.\kern-5.00002 (left margin)
+.\hbox(0.0+0.0)x0.0
+.\t a
+.\penalty 10000
+.\glue 0.0 plus 1.0fil
+.\t a
+.\t .
+.\kern-7.00002 (right margin)
+.\kern 0.0
+.\glue(\rightskip) 0.0
+! OK.
+\n ...\x \par \setbox 0\lastbox \loop }\showbox 8
+                                                  \w {\leftmarginkern 8|\rig...
+l.22 \n{\kern5pt\hskip150pt }
+[-5.00002pt|-7.00002pt]
+== \hskip150pt
+> \box8=
+\hbox(4.30554+0.0)x60.0, glue set 59.22221fil
+.\kern-5.00002 (left margin)
+.\hbox(0.0+0.0)x0.0
+.\t a
+.\penalty 10000
+.\glue 0.0 plus 1.0fil
+.\t a
+.\t .
+.\kern-7.00002 (right margin)
+.\glue(\rightskip) 0.0
+! OK.
+\n ...\x \par \setbox 0\lastbox \loop }\showbox 8
+                                                  \w {\leftmarginkern 8|\rig...
+l.23 \n{\hskip150pt }
+[-5.00002pt|-7.00002pt]
+== \hbox{}\hskip 150pt
+> \box8=
+\hbox(4.30554+0.0)x60.0, glue set 59.22221fil
+.\kern-5.00002 (left margin)
+.\hbox(0.0+0.0)x0.0
+.\t a
+.\penalty 10000
+.\glue 0.0 plus 1.0fil
+.\t a
+.\t .
+.\hbox(0.0+0.0)x0.0
+.\kern-7.00002 (right margin)
+.\glue(\rightskip) 0.0
+! OK.
+\n ...\x \par \setbox 0\lastbox \loop }\showbox 8
+                                                  \w {\leftmarginkern 8|\rig...
+l.24 \n{\hbox{}\hskip150pt }
+[-5.00002pt|-7.00002pt]
+== \penalty3\hskip 150pt
+> \box8=
+\hbox(4.30554+0.0)x60.0, glue set 59.22221fil
+.\kern-5.00002 (left margin)
+.\hbox(0.0+0.0)x0.0
+.\t a
+.\penalty 10000
+.\glue 0.0 plus 1.0fil
+.\t a
+.\t .
+.\kern-7.00002 (right margin)
+.\penalty 3
+.\glue(\rightskip) 0.0
+! OK.
+\n ...\x \par \setbox 0\lastbox \loop }\showbox 8
+                                                  \w {\leftmarginkern 8|\rig...
+l.25 \n{\penalty3\hskip150pt }
+[-5.00002pt|-7.00002pt]
+== \hskip0pt\penalty -10000
+> \box8=
+\hbox(4.30554+0.0)x60.0, glue set 52.2222fil
+.\kern-5.00002 (left margin)
+.\hbox(0.0+0.0)x0.0
+.\t a
+.\penalty 10000
+.\glue 0.0 plus 1.0fil
+.\t a
+.\t .
+.\glue 0.0
+.\penalty -10000
+.\glue(\rightskip) 0.0
+! OK.
+\n ...\x \par \setbox 0\lastbox \loop }\showbox 8
+                                                  \w {\leftmarginkern 8|\rig...
+l.26 \n{\hskip0pt\penalty-10000 }
+[-5.00002pt|0pt]
+== \kern1pt\penalty -10000
+> \box8=
+\hbox(4.30554+0.0)x60.0, glue set 51.2222fil
+.\kern-5.00002 (left margin)
+.\hbox(0.0+0.0)x0.0
+.\t a
+.\penalty 10000
+.\glue 0.0 plus 1.0fil
+.\t a
+.\t .
+.\kern 1.0
+.\penalty -10000
+.\glue(\rightskip) 0.0
+! OK.
+\n ...\x \par \setbox 0\lastbox \loop }\showbox 8
+                                                  \w {\leftmarginkern 8|\rig...
+l.27 \n{\kern1pt\penalty-10000 }
+[-5.00002pt|0pt]
+== \discretionary{-}{}{}\hbox to 55pt{}
+> \box8=
+\hbox(4.30554+0.0)x60.0, glue set 51.88887fil
+.\kern-5.00002 (left margin)
+.\hbox(0.0+0.0)x0.0
+.\t a
+.\penalty 10000
+.\glue 0.0 plus 1.0fil
+.\t a
+.\t .
+.\discretionary
+.\t -
+.\kern-3.0 (right margin)
+.\glue(\rightskip) 0.0
+! OK.
+\n ...\x \par \setbox 0\lastbox \loop }\showbox 8
+                                                  \w {\leftmarginkern 8|\rig...
+l.28 \n{\discretionary{-}{}{}\hbox to 55pt{}}
+[-5.00002pt|-3.0pt]
+== \discretionary{}{}{-}\hbox to 55pt{}
+> \box8=
+\hbox(4.30554+0.0)x60.0, glue set 59.22221fil
+.\kern-5.00002 (left margin)
+.\hbox(0.0+0.0)x0.0
+.\t a
+.\penalty 10000
+.\glue 0.0 plus 1.0fil
+.\t a
+.\t .
+.\kern-7.00002 (right margin)
+.\discretionary
+.\glue(\rightskip) 0.0
+! OK.
+\n ...\x \par \setbox 0\lastbox \loop }\showbox 8
+                                                  \w {\leftmarginkern 8|\rig...
+l.29 \n{\discretionary{}{}{-}\hbox to 55pt{}}
+[-5.00002pt|-7.00002pt]
+== \leftskip=0pt plus 0fil\hskip 150pt
+> \box8=
+\hbox(4.30554+0.0)x60.0, glue set 59.22221fil
+.\kern-5.00002 (left margin)
+.\hbox(0.0+0.0)x0.0
+.\t a
+.\penalty 10000
+.\glue 0.0 plus 1.0fil
+.\t a
+.\t .
+.\kern-7.00002 (right margin)
+.\glue(\rightskip) 0.0
+! OK.
+\n ...\x \par \setbox 0\lastbox \loop }\showbox 8
+                                                  \w {\leftmarginkern 8|\rig...
+l.30 \n{\leftskip=0pt plus 0fil\hskip150pt }
+[-5.00002pt|-7.00002pt]
+[0pt|0pt]
+[0pt|0pt]
+ )
+No pages of output.
+MD5 of the DVI file: none
