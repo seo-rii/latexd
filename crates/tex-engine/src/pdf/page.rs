@@ -1,0 +1,161 @@
+//! Typeset pages, independent of the output format.
+//!
+//! Positions are in scaled points from the top left corner of the page, with
+//! `v` growing downwards.
+
+use std::sync::Arc;
+
+/// Bytes that are copied to the output.
+pub type Bytes = Arc<[u8]>;
+
+/// How a literal sees the coordinate system.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LiteralMode {
+    /// The current point becomes the origin.
+    #[default]
+    SetOrigin,
+    /// The lower left corner of the page stays the origin.
+    Page,
+    /// Nothing changes, not even text mode.
+    Direct,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlacedChar {
+    pub code: u8,
+    pub h: i32,
+    /// See [`crate::origin`].
+    pub origin: u32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum PageOp {
+    /// `chars[start..end]`, set in one font on one baseline.
+    Chars {
+        font: i32,
+        v: i32,
+        start: u32,
+        end: u32,
+    },
+    /// `v` is the lower edge.
+    Rule {
+        h: i32,
+        v: i32,
+        width: i32,
+        height: i32,
+        origin: u32,
+    },
+    Literal {
+        mode: LiteralMode,
+        h: i32,
+        v: i32,
+        data: Bytes,
+    },
+    Save {
+        h: i32,
+        v: i32,
+    },
+    Restore {
+        h: i32,
+        v: i32,
+    },
+    /// The four numbers of `\pdfsetmatrix`.
+    SetMatrix {
+        h: i32,
+        v: i32,
+        data: Bytes,
+    },
+    /// A form or image object; `v` is the lower edge.
+    Object {
+        object: i32,
+        h: i32,
+        v: i32,
+        width: i32,
+        height: i32,
+        origin: u32,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PageRect {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
+/// An annotation or one part of a link.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlacedAnnotation {
+    pub object: i32,
+    pub rect: PageRect,
+    /// Index of the `Spec` that describes it.
+    pub spec: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DestId {
+    Number(i32),
+    Name(Bytes),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DestKind {
+    Xyz { zoom: Option<i32> },
+    FitBh,
+    FitBv,
+    FitB,
+    FitH,
+    FitV,
+    FitR,
+    Fit,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlacedDest {
+    pub id: DestId,
+    pub kind: DestKind,
+    pub rect: PageRect,
+}
+
+/// One page, or the contents of a form object.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Page {
+    pub width: i32,
+    pub height: i32,
+    /// `\count0` to `\count9` when the page was shipped.
+    pub counts: [i32; 10],
+    pub ops: Vec<PageOp>,
+    pub chars: Vec<PlacedChar>,
+    pub annotations: Vec<PlacedAnnotation>,
+    pub dests: Vec<PlacedDest>,
+    /// Objects that `\pdfrefobj` asked for on this page.
+    pub objects: Vec<i32>,
+    /// `\pdfpageattr` and `\pdfpageresources`.
+    pub attr: Option<Bytes>,
+    pub resources: Option<Bytes>,
+}
+
+impl Page {
+    /// Adds a character and joins it with the previous ones if possible.
+    pub fn push_char(&mut self, font: i32, code: u8, h: i32, v: i32, origin: u32) {
+        let at = self.chars.len() as u32;
+        self.chars.push(PlacedChar { code, h, origin });
+        match self.ops.last_mut() {
+            Some(PageOp::Chars {
+                font: f,
+                v: line,
+                end,
+                ..
+            }) if *f == font && *line == v && *end == at => {
+                *end = at + 1;
+            }
+            _ => self.ops.push(PageOp::Chars {
+                font,
+                v,
+                start: at,
+                end: at + 1,
+            }),
+        }
+    }
+}

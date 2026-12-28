@@ -1,0 +1,72 @@
+//! A TeX-compatible typesetting core.
+//!
+//! The engine executes TeX documents with the semantics of "TeX: The Program"
+//! (Knuth) and adds the e-TeX and pdfTeX primitives that LaTeX needs. Its
+//! structure and names follow that book, so comments such as `// 366` refer to
+//! its sections. In contrast to the original
+//!
+//! - all state lives in [`Engine`], and [`paged::Paged`] tables make snapshots
+//!   cheap, so a changed document can resume at a page boundary;
+//! - every token and node can carry the source position it came from;
+//! - files come from a [`host::Host`], so the engine runs in a browser as well.
+//!
+//! Parts of this crate are a port of `tex.web`, which Donald Knuth allows to be
+//! used in programs that are not called TeX. The e-TeX and pdfTeX features are
+//! independent implementations of the behaviour in their manuals.
+
+pub mod chunked;
+pub mod constants;
+pub mod extcodes;
+pub mod host;
+pub mod md5;
+pub mod origin;
+pub mod paged;
+pub mod random;
+pub mod state;
+
+mod engine;
+mod nodes;
+mod params;
+pub mod pdf;
+pub mod pdfstate;
+pub mod snapshot;
+pub mod texmf;
+
+mod align;
+mod arith;
+mod cond;
+mod control;
+mod display;
+mod dump;
+mod eqtb;
+mod error;
+mod expand;
+mod ext;
+mod files;
+mod fonts;
+mod getnext;
+mod hash;
+pub mod hyph;
+mod init;
+mod inputstack;
+pub mod linebreak;
+mod lists;
+mod mathbuild;
+mod mathlist;
+mod mathsub;
+mod memory;
+mod nest;
+mod pack;
+mod page;
+mod prefixed;
+mod primitives;
+mod print;
+mod scan;
+pub mod ship;
+mod strings;
+mod toklist;
+mod tokshow;
+mod vsplit;
+
+pub use host::{FileKind, Host, HostFile};
+pub use state::{Config, Engine, Halt};

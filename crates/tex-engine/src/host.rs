@@ -1,0 +1,79 @@
+//! What the engine asks of its surroundings: file contents and nothing else.
+
+use std::sync::Arc;
+
+/// Which search path a file name belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum FileKind {
+    /// `\input`, `\openin` and friends.
+    Tex,
+    Tfm,
+    VirtualFont,
+    Format,
+    FontMap,
+    Encoding,
+    Type1,
+    TrueType,
+    Image,
+}
+
+/// A file delivered by the host.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostFile {
+    /// The resolved name, for messages and for source positions.
+    pub path: Arc<str>,
+    pub data: Arc<[u8]>,
+}
+
+pub trait Host {
+    /// Finds and reads a file. The name is what the document wrote, with the
+    /// default extension added by TeX's own rules.
+    fn read(&mut self, name: &str, kind: FileKind) -> Option<HostFile>;
+
+    /// Modification time as seconds since 1970, for `\pdffilemoddate`.
+    fn modified(&mut self, _name: &str) -> Option<i64> {
+        None
+    }
+
+    /// Lets the host stop a long run. Called between commands of the main loop.
+    fn cancelled(&mut self) -> bool {
+        false
+    }
+}
+
+/// Holds the host. Clones of the engine (snapshots) do not carry it.
+#[derive(Default)]
+pub struct HostSlot(pub Option<Box<dyn Host + Send>>);
+
+impl Clone for HostSlot {
+    fn clone(&self) -> Self {
+        HostSlot(None)
+    }
+}
+
+/// A file that is being read line by line.
+#[derive(Debug, Clone)]
+pub struct InFile {
+    pub path: Arc<str>,
+    pub data: Arc<[u8]>,
+    pub pos: usize,
+    /// Origin of the first byte, 0 when the position is not tracked.
+    pub org_base: u32,
+}
+
+/// A file opened by `\openout`.
+#[derive(Debug, Clone)]
+pub struct OutFile {
+    pub name: String,
+    pub data: Vec<u8>,
+}
+
+/// One request to the host. Missing files are recorded as well: creating the
+/// file later must invalidate the result.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadRecord {
+    pub name: String,
+    pub kind: FileKind,
+    /// The contents, or `None` when the file was not found.
+    pub data: Option<Arc<[u8]>>,
+}

@@ -12,6 +12,7 @@ members = [
     "crates/tex-render-assets",
     "crates/tex-vm",
     "crates/tex-bootstrap",
+    "crates/tex-engine",
     "crates/tex-layout",
     "crates/tex-fonts",
     "crates/tex-tfm-metrics",

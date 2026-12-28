@@ -1,0 +1,284 @@
+//! Extensions (part 53): `\openout`, `\write`, `\closeout`, `\special`,
+//! `\immediate` and `\setlanguage`.
+
+use std::sync::Arc;
+
+use crate::constants::*;
+use crate::host::OutFile;
+use crate::state::*;
+use crate::strings::EMPTY_STRING;
+
+impl Engine {
+    /// 1355
+    pub fn print_write_whatsit(&mut self, s: &str, p: i32) {
+        self.print_esc(s);
+        let stream = self.write_stream(p);
+        if stream < 16 {
+            self.print_int(stream);
+        } else if stream == 16 {
+            self.print_char(i32::from(b'*'));
+        } else {
+            self.print_char(i32::from(b'-'));
+        }
+    }
+
+    /// 1368
+    pub fn special_out(&mut self, p: i32) {
+        self.synch_h();
+        self.synch_v();
+        let old_setting = self.selector;
+        self.selector = NEW_STRING;
+        // The string pool grows, so the length has no limit.
+        self.show_token_list(self.link(self.write_tokens(p)), NULL, i32::MAX);
+        self.selector = old_setting;
+        let length = self.cur_length();
+        if length < 256 {
+            self.dvi_out(XXX1);
+            self.dvi_out(length);
+        } else {
+            self.dvi_out(XXX4);
+            self.dvi_four(length);
+        }
+        self.dvi_out_cur_string();
+    }
+
+    /// 1370
+    pub fn write_out(&mut self, p: i32) -> R {
+        // 1371
+        let q = self.get_avail();
+        self.set_info(q, RIGHT_BRACE_TOKEN + i32::from(b'}'));
+        let r = self.get_avail();
+        self.set_link(q, r);
+        self.set_info(r, END_WRITE_TOKEN);
+        self.ins_list(q)?;
+        self.begin_token_list(self.write_tokens(p), WRITE_TEXT)?;
+        let q = self.get_avail();
+        self.set_info(q, LEFT_BRACE_TOKEN + i32::from(b'{'));
+        self.ins_list(q)?;
+        let old_mode = self.cur_list.mode;
+        self.cur_list.mode = 0;
+        self.cur_cs = self.write_loc;
+        self.scan_toks(false, true)?;
+        self.get_token()?;
+        if self.cur_tok != END_WRITE_TOKEN {
+            // 1372
+            self.print_err("Unbalanced write command");
+            self.help(&[
+                "On this page there's a \\write with fewer real {'s than }'s.",
+                "I can't handle that very well; good luck.",
+            ]);
+            self.error()?;
+            loop {
+                self.get_token()?;
+                if self.cur_tok == END_WRITE_TOKEN {
+                    break;
+                }
+            }
+        }
+        self.cur_list.mode = old_mode;
+        self.end_token_list()?;
+
+        let old_setting = self.selector;
+        let j = self.write_stream(p);
+        if self.write_open[j as usize] {
+            self.selector = j;
+        } else {
+            if j == 17 && self.selector == TERM_AND_LOG {
+                self.selector = LOG_ONLY;
+            }
+            self.print_nl("");
+        }
+        self.token_show(self.def_ref);
+        self.print_ln();
+        self.flush_list(self.def_ref);
+        self.selector = old_setting;
+        Ok(())
+    }
+
+    /// 1373
+    pub fn out_what(&mut self, p: i32) -> R {
+        match self.subtype(p) {
+            OPEN_NODE | WRITE_NODE | CLOSE_NODE => self.write_work(p)?,
+            SPECIAL_NODE => self.special_out(p),
+            LANGUAGE_NODE => {}
+            _ => return self.confusion("ext4"),
+        }
+        Ok(())
+    }
+
+    // 1374: opening an output file cannot fail.
+    fn write_work(&mut self, p: Ptr) -> R {
+        if self.ship.doing_leaders {
+            return Ok(());
+        }
+        if self.subtype(p) == WRITE_NODE {
+            return self.write_out(p);
+        }
+        let j = self.write_stream(p);
+        self.close_write_file(j);
+        if self.subtype(p) != CLOSE_NODE && j < 16 {
+            self.cur_name = self.open_name(p);
+            self.cur_area = self.open_area(p);
+            self.cur_ext = self.open_ext(p);
+            self.pack_file_name(self.cur_name, self.cur_area, self.cur_ext);
+            if self.cur_ext == EMPTY_STRING {
+                self.name_of_file.push_str(".tex");
+            }
+            self.outputs.remove(&self.name_of_file);
+            self.write_file[j as usize] = Some(OutFile {
+                name: self.name_of_file.clone(),
+                data: Vec::new(),
+            });
+            self.write_open[j as usize] = true;
+        }
+        Ok(())
+    }
+
+    /// `a_close(write_file[j])` if the stream is open: the data becomes one of the
+    /// files written by this job.
+    pub(crate) fn close_write_file(&mut self, j: i32) {
+        let j = j as usize;
+        if self.write_open[j] {
+            self.write_open[j] = false;
+            if let Some(file) = self.write_file[j].take() {
+                self.outputs.insert(file.name, Arc::from(file.data));
+            }
+        }
+    }
+
+    /// 1349: the node gets the origin of the current token.
+    pub fn new_whatsit(&mut self, s: i32, w: i32) {
+        let p = self.get_node(w);
+        self.set_type(p, WHATSIT_NODE);
+        self.set_subtype(p, s);
+        self.set_origin(p, self.cur_org);
+        self.tail_append(p);
+    }
+
+    /// 1350
+    pub fn new_write_whatsit(&mut self, w: i32) -> R {
+        self.new_whatsit(self.cur_chr, w);
+        if w != WRITE_NODE_SIZE {
+            self.scan_four_bit_int()?;
+        } else {
+            self.scan_int()?;
+            if self.cur_val < 0 {
+                self.cur_val = 17;
+            } else if self.cur_val > 15 {
+                self.cur_val = 16;
+            }
+        }
+        self.set_write_stream(self.cur_list.tail, self.cur_val);
+        Ok(())
+    }
+
+    /// 1348
+    pub fn do_extension(&mut self) -> R {
+        match self.cur_chr {
+            OPEN_NODE => {
+                // 1351
+                self.new_write_whatsit(OPEN_NODE_SIZE)?;
+                self.scan_optional_equals()?;
+                self.scan_file_name()?;
+                let tail = self.cur_list.tail;
+                self.set_open_name(tail, self.cur_name);
+                self.set_open_area(tail, self.cur_area);
+                self.set_open_ext(tail, self.cur_ext);
+            }
+            WRITE_NODE => {
+                // 1352
+                let k = self.cur_cs;
+                self.new_write_whatsit(WRITE_NODE_SIZE)?;
+                self.cur_cs = k;
+                self.scan_toks(false, false)?;
+                self.set_write_tokens(self.cur_list.tail, self.def_ref);
+            }
+            CLOSE_NODE => {
+                // 1353
+                self.new_write_whatsit(WRITE_NODE_SIZE)?;
+                self.set_write_tokens(self.cur_list.tail, NULL);
+            }
+            SPECIAL_NODE => {
+                // 1354
+                self.new_whatsit(SPECIAL_NODE, WRITE_NODE_SIZE);
+                self.set_write_stream(self.cur_list.tail, NULL);
+                self.scan_toks(false, true)?;
+                self.set_write_tokens(self.cur_list.tail, self.def_ref);
+            }
+            IMMEDIATE_CODE => {
+                // 1375
+                self.get_x_token()?;
+                if self.cur_cmd == EXTENSION && self.cur_chr <= CLOSE_NODE {
+                    let p = self.cur_list.tail;
+                    self.do_extension()?;
+                    self.out_what(self.cur_list.tail)?;
+                    self.flush_node_list(self.cur_list.tail);
+                    self.cur_list.tail = p;
+                    self.set_link(p, NULL);
+                } else {
+                    self.back_input()?;
+                }
+            }
+            SET_LANGUAGE_CODE => {
+                // 1377
+                if self.cur_list.mode.abs() != HMODE {
+                    self.report_illegal_case()?;
+                } else {
+                    self.new_whatsit(LANGUAGE_NODE, SMALL_NODE_SIZE);
+                    self.scan_int()?;
+                    self.cur_list.clang = if self.cur_val <= 0 || self.cur_val > 255 {
+                        0
+                    } else {
+                        self.cur_val
+                    };
+                    self.set_language_fields();
+                }
+            }
+            _ => return self.confusion("ext1"),
+        }
+        Ok(())
+    }
+
+    /// 1376
+    pub fn fix_language(&mut self) {
+        let l = match self.language() {
+            language @ 1..=255 => language,
+            _ => 0,
+        };
+        if l != self.cur_list.clang {
+            self.new_whatsit(LANGUAGE_NODE, SMALL_NODE_SIZE);
+            self.cur_list.clang = l;
+            self.set_language_fields();
+        }
+    }
+
+    // The common end of 1376 and 1377: fills the language node at the tail.
+    fn set_language_fields(&mut self) {
+        let tail = self.cur_list.tail;
+        self.set_what_lang(tail, self.cur_list.clang);
+        let lhm = self.norm_min(self.left_hyphen_min());
+        self.set_what_lhm(tail, lhm);
+        let rhm = self.norm_min(self.right_hyphen_min());
+        self.set_what_rhm(tail, rhm);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_closed_stream_becomes_a_file_of_the_job() {
+        let mut e = Engine::blank(Config::default(), None);
+        e.close_write_file(3);
+        e.close_write_file(17);
+        e.write_open[3] = true;
+        e.write_file[3] = Some(OutFile {
+            name: "a.aux".into(),
+            data: b"x\n".to_vec(),
+        });
+        e.close_write_file(3);
+        assert!(!e.write_open[3] && e.write_file[3].is_none());
+        assert_eq!(&*e.outputs["a.aux"], b"x\n");
+    }
+}

@@ -1,0 +1,670 @@
+//! Images: natural size, and conversion to PDF image or form objects.
+
+use std::collections::HashMap;
+use std::fmt::Write as _;
+use std::sync::Arc;
+
+use super::writer::{PdfWriter, compress, number};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImageKind {
+    Png,
+    Jpeg,
+    Pdf,
+}
+
+/// Which box of a PDF page counts, with the numbers of `\pdfpagebox`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum PageBox {
+    Media = 1,
+    Crop = 2,
+    Bleed = 3,
+    Trim = 4,
+    Art = 5,
+}
+
+impl PageBox {
+    pub fn from_number(number: i32) -> Option<Self> {
+        [Self::Media, Self::Crop, Self::Bleed, Self::Trim, Self::Art]
+            .into_iter()
+            .find(|&which| which as i32 == number)
+    }
+
+    fn key(self) -> &'static [u8] {
+        match self {
+            Self::Media => b"MediaBox",
+            Self::Crop => b"CropBox",
+            Self::Bleed => b"BleedBox",
+            Self::Trim => b"TrimBox",
+            Self::Art => b"ArtBox",
+        }
+    }
+}
+
+/// Everything known about an image file.
+#[derive(Clone)]
+pub struct ImageInfo {
+    pub path: Arc<str>,
+    pub kind: ImageKind,
+    pub data: Arc<[u8]>,
+    /// Pixels, or PDF units for a page.
+    pub width: f64,
+    pub height: f64,
+    /// Dots per inch; 0 when the file does not say.
+    pub x_res: i32,
+    pub y_res: i32,
+    pub color_depth: i32,
+    pub pages: i32,
+    pub page: i32,
+    /// The chosen box of a PDF page.
+    pub bbox: [f64; 4],
+    /// `/Rotate` of a PDF page.
+    pub rotate: i32,
+    document: Option<Arc<lopdf::Document>>,
+}
+
+impl std::fmt::Debug for ImageInfo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "ImageInfo({}, {:?}, {}x{})",
+            self.path, self.kind, self.width, self.height
+        )
+    }
+}
+
+impl PartialEq for ImageInfo {
+    fn eq(&self, other: &Self) -> bool {
+        self.path == other.path
+            && self.page == other.page
+            && self.bbox == other.bbox
+            && self.data == other.data
+    }
+}
+
+fn be32(data: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_be_bytes(data.get(at..at + 4)?.try_into().ok()?))
+}
+
+fn be16(data: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from(u16::from_be_bytes(
+        data.get(at..at + 2)?.try_into().ok()?,
+    )))
+}
+
+/// Chunks of a PNG file: kind and contents.
+fn png_chunks(data: &[u8]) -> impl Iterator<Item = (&[u8], &[u8])> {
+    let mut at = 8;
+    std::iter::from_fn(move || {
+        let length = be32(data, at)? as usize;
+        let kind = data.get(at + 4..at + 8)?;
+        let body = data.get(at + 8..(at + 8).checked_add(length)?)?;
+        at += 12 + length;
+        Some((kind, body))
+    })
+}
+
+/// Image size, components and bits of a JPEG file, and its resolution.
+struct JpegHeader {
+    width: u32,
+    height: u32,
+    bits: u8,
+    components: u8,
+    x_res: i32,
+    y_res: i32,
+    adobe: bool,
+}
+
+fn jpeg_header(data: &[u8]) -> Option<JpegHeader> {
+    let (mut at, mut x_res, mut y_res, mut adobe) = (2, 0, 0, false);
+    loop {
+        while *data.get(at)? != 0xFF {
+            at += 1;
+        }
+        while *data.get(at)? == 0xFF {
+            at += 1;
+        }
+        let marker = data[at];
+        at += 1;
+        if marker == 0x01 || (0xD0..=0xD8).contains(&marker) {
+            continue;
+        }
+        let length = be16(data, at)? as usize;
+        let body = data.get(at + 2..at.checked_add(length)?)?;
+        match marker {
+            0xC0..=0xCF if !matches!(marker, 0xC4 | 0xC8 | 0xCC) => {
+                return Some(JpegHeader {
+                    bits: *body.first()?,
+                    height: be16(body, 1)?,
+                    width: be16(body, 3)?,
+                    components: *body.get(5)?,
+                    x_res,
+                    y_res,
+                    adobe,
+                });
+            }
+            0xE0 if body.starts_with(b"JFIF\0") && body.len() >= 12 => {
+                let (x, y) = (be16(body, 8)? as i32, be16(body, 10)? as i32);
+                match body[7] {
+                    1 => (x_res, y_res) = (x, y),
+                    2 => {
+                        let inch = |value: i32| (f64::from(value) * 2.54).round() as i32;
+                        (x_res, y_res) = (inch(x), inch(y));
+                    }
+                    _ => {}
+                }
+            }
+            0xEE if body.starts_with(b"Adobe") => adobe = true,
+            0xD9 | 0xDA => return None,
+            _ => {}
+        }
+        at += length;
+    }
+}
+
+fn number_of(document: &lopdf::Document, object: &lopdf::Object) -> Option<f64> {
+    match document.dereference(object).ok()?.1 {
+        lopdf::Object::Integer(value) => Some(*value as f64),
+        lopdf::Object::Real(value) => Some(f64::from(*value)),
+        _ => None,
+    }
+}
+
+/// An entry of a page dictionary, inherited from the page tree if necessary.
+fn page_entry<'a>(
+    document: &'a lopdf::Document,
+    page: lopdf::ObjectId,
+    key: &[u8],
+) -> Option<&'a lopdf::Object> {
+    let mut dictionary = document.get_dictionary(page).ok()?;
+    for _ in 0..64 {
+        if let Ok(value) = dictionary.get(key) {
+            return document.dereference(value).ok().map(|(_, value)| value);
+        }
+        let parent = dictionary.get(b"Parent").ok()?.as_reference().ok()?;
+        dictionary = document.get_dictionary(parent).ok()?;
+    }
+    None
+}
+
+fn page_rectangle(
+    document: &lopdf::Document,
+    page: lopdf::ObjectId,
+    key: &[u8],
+) -> Option<[f64; 4]> {
+    let array = page_entry(document, page, key)?.as_array().ok()?;
+    let mut values = [0.0; 4];
+    for (slot, object) in values.iter_mut().zip(array.get(..4)?) {
+        *slot = number_of(document, object)?;
+    }
+    let [a, b, c, d] = values;
+    Some([a.min(c), b.min(d), a.max(c), b.max(d)])
+}
+
+impl ImageInfo {
+    /// Reads the header of an image. `page` counts from 1.
+    pub fn read(
+        path: Arc<str>,
+        data: Arc<[u8]>,
+        page: i32,
+        page_box: PageBox,
+    ) -> Result<Self, String> {
+        let mut info = Self {
+            path,
+            kind: ImageKind::Png,
+            data: data.clone(),
+            width: 0.0,
+            height: 0.0,
+            x_res: 0,
+            y_res: 0,
+            color_depth: 0,
+            pages: 1,
+            page,
+            bbox: [0.0; 4],
+            rotate: 0,
+            document: None,
+        };
+        if data.starts_with(b"\x89PNG\r\n\x1a\n") {
+            info.read_png().ok_or("reading PNG image failed")?;
+        } else if data.starts_with(&[0xFF, 0xD8]) {
+            info.kind = ImageKind::Jpeg;
+            let header = jpeg_header(&data).ok_or("reading JPEG image failed")?;
+            info.width = f64::from(header.width);
+            info.height = f64::from(header.height);
+            info.x_res = header.x_res;
+            info.y_res = header.y_res;
+            info.color_depth = i32::from(header.bits);
+        } else if data.windows(5).take(1024).any(|window| window == b"%PDF-") {
+            info.kind = ImageKind::Pdf;
+            info.read_pdf(page_box)?;
+        } else {
+            return Err("unknown type of image".into());
+        }
+        if info.width <= 0.0 || info.height <= 0.0 {
+            return Err("invalid image dimensions".into());
+        }
+        Ok(info)
+    }
+
+    fn read_png(&mut self) -> Option<()> {
+        let data = self.data.clone();
+        for (kind, body) in png_chunks(&data) {
+            match kind {
+                b"IHDR" => {
+                    self.width = f64::from(be32(body, 0)?);
+                    self.height = f64::from(be32(body, 4)?);
+                    self.color_depth = i32::from(*body.get(8)?);
+                }
+                b"pHYs" if body.get(8) == Some(&1) => {
+                    let inch = |value: u32| (f64::from(value) * 0.0254).round() as i32;
+                    self.x_res = inch(be32(body, 0)?);
+                    self.y_res = inch(be32(body, 4)?);
+                }
+                b"IDAT" => break,
+                _ => {}
+            }
+        }
+        (self.width > 0.0).then_some(())
+    }
+
+    fn read_pdf(&mut self, page_box: PageBox) -> Result<(), String> {
+        let document = lopdf::Document::load_mem(&self.data)
+            .map_err(|error| format!("reading PDF image failed: {error}"))?;
+        let pages = document.get_pages();
+        self.pages = pages.len() as i32;
+        let id = *u32::try_from(self.page)
+            .ok()
+            .and_then(|page| pages.get(&page))
+            .ok_or("required page does not exist")?;
+        let media = page_rectangle(&document, id, b"MediaBox").unwrap_or([0.0, 0.0, 612.0, 792.0]);
+        let crop = page_rectangle(&document, id, b"CropBox").unwrap_or(media);
+        let chosen = match page_box {
+            PageBox::Media => media,
+            PageBox::Crop => crop,
+            _ => page_rectangle(&document, id, page_box.key()).unwrap_or(crop),
+        };
+        // A box cannot reach beyond the medium.
+        let clipped = [
+            chosen[0].max(media[0]),
+            chosen[1].max(media[1]),
+            chosen[2].min(media[2]),
+            chosen[3].min(media[3]),
+        ];
+        self.bbox = if clipped[0] < clipped[2] && clipped[1] < clipped[3] {
+            clipped
+        } else {
+            media
+        };
+        self.rotate = page_entry(&document, id, b"Rotate")
+            .and_then(|value| number_of(&document, value))
+            .map_or(0, |angle| (angle as i32).rem_euclid(360));
+        self.width = self.bbox[2] - self.bbox[0];
+        self.height = self.bbox[3] - self.bbox[1];
+        if self.rotate % 180 == 90 {
+            std::mem::swap(&mut self.width, &mut self.height);
+        }
+        self.document = Some(Arc::new(document));
+        Ok(())
+    }
+
+    /// The matrix that maps the unit square (bitmaps) or the page box (PDF) to a
+    /// rectangle with the given corner and size.
+    pub fn placement(&self, x: f64, y: f64, width: f64, height: f64) -> [f64; 6] {
+        if self.kind != ImageKind::Pdf {
+            return [width, 0.0, 0.0, height, x, y];
+        }
+        let (sx, sy) = (width / self.width, height / self.height);
+        let [left, bottom, right, top] = self.bbox;
+        // First the rotation around the box, then scaling and shifting.
+        match self.rotate {
+            90 => [0.0, -sy, sx, 0.0, x - bottom * sx, y + right * sy],
+            180 => [-sx, 0.0, 0.0, -sy, x + right * sx, y + top * sy],
+            270 => [0.0, sy, -sx, 0.0, x + top * sx, y - left * sy],
+            _ => [sx, 0.0, 0.0, sy, x - left * sx, y - bottom * sy],
+        }
+    }
+
+    /// Writes the image as object `target`. `attr` and `color_space` come from
+    /// `\pdfximage`.
+    pub fn embed(
+        &self,
+        writer: &mut PdfWriter,
+        target: usize,
+        attr: &str,
+        color_space: Option<i32>,
+        copies: &mut HashMap<usize, CopiedObjects>,
+    ) -> Result<(), String> {
+        match self.kind {
+            ImageKind::Jpeg => self.embed_jpeg(writer, target, attr, color_space),
+            ImageKind::Png => self.embed_png(writer, target, attr),
+            ImageKind::Pdf => self.embed_pdf(writer, target, attr, copies),
+        }
+    }
+
+    fn header(&self, attr: &str) -> String {
+        format!(
+            "/Type /XObject\n/Subtype /Image\n{attr}\n/Width {}\n/Height {}",
+            self.width as i64, self.height as i64
+        )
+    }
+
+    fn embed_jpeg(
+        &self,
+        writer: &mut PdfWriter,
+        target: usize,
+        attr: &str,
+        color_space: Option<i32>,
+    ) -> Result<(), String> {
+        let header = jpeg_header(&self.data).ok_or("reading JPEG image failed")?;
+        let mut dictionary = self.header(attr);
+        let _ = write!(dictionary, "\n/BitsPerComponent {}", header.bits);
+        let space = match (color_space, header.components) {
+            (Some(object), _) => format!("{object} 0 R"),
+            (None, 1) => "/DeviceGray".into(),
+            (None, 3) => "/DeviceRGB".into(),
+            (None, 4) => "/DeviceCMYK".into(),
+            _ => return Err("unsupported number of color components in JPEG image".into()),
+        };
+        let _ = write!(dictionary, "\n/ColorSpace {space}");
+        if header.components == 4 && header.adobe {
+            dictionary.push_str("\n/Decode [1 0 1 0 1 0 1 0]");
+        }
+        dictionary.push_str("\n/Filter /DCTDecode");
+        writer.set_stream(target, dictionary, self.data.to_vec());
+        Ok(())
+    }
+
+    fn embed_png(&self, writer: &mut PdfWriter, target: usize, attr: &str) -> Result<(), String> {
+        let (mut idat, mut palette) = (Vec::new(), None);
+        let (mut bits, mut color, mut interlaced, mut transparent) = (8, 2, false, false);
+        for (kind, body) in png_chunks(&self.data) {
+            match kind {
+                b"IHDR" if body.len() >= 13 => {
+                    (bits, color, interlaced) = (body[8], body[9], body[12] != 0);
+                }
+                b"PLTE" => palette = Some(body),
+                b"tRNS" => transparent = true,
+                b"IDAT" => idat.extend_from_slice(body),
+                _ => {}
+            }
+        }
+        let mut dictionary = self.header(attr);
+        if !interlaced && !transparent && matches!(color, 0 | 2 | 3) {
+            // The data can be used as it is: PDF knows the same prediction.
+            let colors = if color == 2 { 3 } else { 1 };
+            let space = match (color, palette) {
+                (0, _) => "/DeviceGray".into(),
+                (3, Some(palette)) => {
+                    let mut text =
+                        format!("[/Indexed /DeviceRGB {} <", (palette.len() / 3).max(1) - 1);
+                    for byte in &palette[..palette.len() / 3 * 3] {
+                        let _ = write!(text, "{byte:02X}");
+                    }
+                    text + ">]"
+                }
+                _ => "/DeviceRGB".to_owned(),
+            };
+            let _ = write!(
+                dictionary,
+                "\n/BitsPerComponent {bits}\n/ColorSpace {space}\n/Filter /FlateDecode\n\
+                 /DecodeParms << /Colors {colors} /Columns {} /BitsPerComponent {bits} \
+                 /Predictor 15 >>",
+                self.width as i64
+            );
+            writer.set_stream(target, dictionary, idat);
+            return Ok(());
+        }
+        let picture = image::load_from_memory_with_format(&self.data, image::ImageFormat::Png)
+            .map_err(|error| format!("reading PNG image failed: {error}"))?;
+        let gray = !picture.color().has_color();
+        let rgba = picture.to_rgba8();
+        let (mut samples, mut alpha) = (Vec::new(), Vec::new());
+        for pixel in rgba.pixels() {
+            samples.extend_from_slice(if gray { &pixel.0[..1] } else { &pixel.0[..3] });
+            alpha.push(pixel.0[3]);
+        }
+        let level = writer.compress_level.max(1);
+        if alpha.iter().any(|&value| value != 255) {
+            let mask = writer.add_stream(
+                format!(
+                    "{}\n/BitsPerComponent 8\n/ColorSpace /DeviceGray\n/Filter /FlateDecode",
+                    self.header("")
+                ),
+                compress(&alpha, level),
+            );
+            let _ = write!(dictionary, "\n/SMask {mask} 0 R");
+        }
+        let space = if gray { "/DeviceGray" } else { "/DeviceRGB" };
+        let _ = write!(
+            dictionary,
+            "\n/BitsPerComponent 8\n/ColorSpace {space}\n/Filter /FlateDecode"
+        );
+        writer.set_stream(target, dictionary, compress(&samples, level));
+        Ok(())
+    }
+
+    fn embed_pdf(
+        &self,
+        writer: &mut PdfWriter,
+        target: usize,
+        attr: &str,
+        copies: &mut HashMap<usize, CopiedObjects>,
+    ) -> Result<(), String> {
+        let document = self.document.as_ref().ok_or("no PDF document")?;
+        let id = *document
+            .get_pages()
+            .get(&(self.page as u32))
+            .ok_or("no such page")?;
+        // Pages of one file share fonts and images.
+        let copied = copies.entry(self.data.as_ptr() as usize).or_default();
+        let mut dictionary = format!(
+            "/Type /XObject\n/Subtype /Form\n/FormType 1\n{attr}\n/BBox [{}]",
+            self.bbox.map(|value| number(value, 4)).join(" ")
+        )
+        .into_bytes();
+        if let Some(resources) = page_entry(document, id, b"Resources") {
+            dictionary.extend_from_slice(b"\n/Resources ");
+            copied.write_value(document, resources, writer, &mut dictionary, 0);
+        }
+        if let Some(group) = page_entry(document, id, b"Group") {
+            dictionary.extend_from_slice(b"\n/Group ");
+            copied.write_value(document, group, writer, &mut dictionary, 0);
+        }
+        let mut contents = document.get_page_content(id);
+        contents.push(b'\n');
+        writer.set_stream(target, dictionary, contents);
+        Ok(())
+    }
+}
+
+/// Objects of an included file that are already in the output.
+#[derive(Debug, Default)]
+pub struct CopiedObjects {
+    numbers: HashMap<lopdf::ObjectId, usize>,
+}
+
+impl CopiedObjects {
+    /// Copies the referenced object once and gives its new number.
+    fn copy(
+        &mut self,
+        document: &lopdf::Document,
+        id: lopdf::ObjectId,
+        writer: &mut PdfWriter,
+        depth: usize,
+    ) -> Option<usize> {
+        if let Some(&number) = self.numbers.get(&id) {
+            return Some(number);
+        }
+        let object = document.get_object(id).ok()?;
+        let number = writer.reserve();
+        self.numbers.insert(id, number);
+        if let lopdf::Object::Stream(stream) = object {
+            let mut inside = Vec::new();
+            for (key, value) in stream.dict.iter().filter(|(key, _)| *key != b"Length") {
+                write_name(key, &mut inside);
+                inside.push(b' ');
+                self.write_value(document, value, writer, &mut inside, depth + 1);
+                inside.push(b'\n');
+            }
+            writer.set_stream(number, inside, stream.content.clone());
+        } else {
+            let mut body = Vec::new();
+            self.write_value(document, object, writer, &mut body, depth + 1);
+            writer.set(number, body);
+        }
+        Some(number)
+    }
+
+    fn write_value(
+        &mut self,
+        document: &lopdf::Document,
+        value: &lopdf::Object,
+        writer: &mut PdfWriter,
+        out: &mut Vec<u8>,
+        depth: usize,
+    ) {
+        use lopdf::Object;
+        if depth > 200 {
+            out.extend_from_slice(b"null");
+            return;
+        }
+        match value {
+            Object::Null => out.extend_from_slice(b"null"),
+            Object::Boolean(value) => out.extend_from_slice(value.to_string().as_bytes()),
+            Object::Integer(value) => out.extend_from_slice(value.to_string().as_bytes()),
+            Object::Real(value) => {
+                out.extend_from_slice(number(f64::from(*value), 6).as_bytes());
+            }
+            Object::Name(name) => write_name(name, out),
+            Object::String(bytes, _) => {
+                out.push(b'<');
+                for byte in bytes {
+                    out.extend_from_slice(format!("{byte:02X}").as_bytes());
+                }
+                out.push(b'>');
+            }
+            Object::Array(items) => {
+                out.push(b'[');
+                for (index, item) in items.iter().enumerate() {
+                    if index > 0 {
+                        out.push(b' ');
+                    }
+                    self.write_value(document, item, writer, out, depth + 1);
+                }
+                out.push(b']');
+            }
+            Object::Dictionary(dictionary) => {
+                out.extend_from_slice(b"<<");
+                for (key, item) in dictionary.iter() {
+                    // Links back to the page tree would copy the whole file.
+                    if key == b"Parent" || key == b"StructParents" || key == b"StructParent" {
+                        continue;
+                    }
+                    write_name(key, out);
+                    out.push(b' ');
+                    self.write_value(document, item, writer, out, depth + 1);
+                }
+                out.extend_from_slice(b">>");
+            }
+            Object::Stream(_) => out.extend_from_slice(b"null"),
+            Object::Reference(id) => match self.copy(document, *id, writer, depth) {
+                Some(number) => out.extend_from_slice(format!("{number} 0 R").as_bytes()),
+                None => out.extend_from_slice(b"null"),
+            },
+        }
+    }
+}
+
+fn write_name(name: &[u8], out: &mut Vec<u8>) {
+    out.push(b'/');
+    for &byte in name {
+        if byte.is_ascii_graphic() && !b"()<>[]{}/%#".contains(&byte) {
+            out.push(byte);
+        } else {
+            out.extend_from_slice(format!("#{byte:02X}").as_bytes());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn png(color: image::DynamicImage) -> Arc<[u8]> {
+        let mut out = std::io::Cursor::new(Vec::new());
+        color.write_to(&mut out, image::ImageFormat::Png).unwrap();
+        out.into_inner().into()
+    }
+
+    fn embedded(info: &ImageInfo) -> lopdf::Document {
+        let mut writer = PdfWriter::new(5, false, (1, 5));
+        let target = writer.reserve();
+        info.embed(
+            &mut writer,
+            target,
+            "/Extra true",
+            None,
+            &mut HashMap::new(),
+        )
+        .unwrap();
+        let pages = writer.add("<< /Type /Pages /Kids [] /Count 0 >>");
+        let catalog = writer.add(format!("<< /Type /Catalog /Pages {pages} 0 R >>"));
+        lopdf::Document::load_mem(&writer.finish(&format!("/Root {catalog} 0 R"))).unwrap()
+    }
+
+    #[test]
+    fn png_with_and_without_transparency() {
+        let mut picture = image::RgbaImage::from_pixel(3, 2, image::Rgba([10, 20, 30, 255]));
+        let opaque = image::DynamicImage::ImageRgba8(picture.clone()).to_rgb8();
+        let info = ImageInfo::read("a.png".into(), png(opaque.into()), 1, PageBox::Crop).unwrap();
+        assert_eq!((info.width, info.height, info.color_depth), (3.0, 2.0, 8));
+        let document = embedded(&info);
+        let stream = document.get_object((1, 0)).unwrap().as_stream().unwrap();
+        assert!(stream.dict.get(b"Extra").is_ok() && stream.dict.get(b"SMask").is_err());
+
+        picture.put_pixel(1, 1, image::Rgba([1, 2, 3, 128]));
+        let info = ImageInfo::read("a.png".into(), png(picture.into()), 1, PageBox::Crop).unwrap();
+        let document = embedded(&info);
+        let stream = document.get_object((1, 0)).unwrap().as_stream().unwrap();
+        let mask = stream.dict.get(b"SMask").unwrap().as_reference().unwrap();
+        let mask = document.get_object(mask).unwrap().as_stream().unwrap();
+        assert_eq!(
+            mask.decompressed_content().unwrap(),
+            [255, 255, 255, 255, 128, 255]
+        );
+    }
+
+    #[test]
+    fn a_pdf_page_becomes_a_form_with_its_resources() {
+        let mut writer = PdfWriter::new(9, true, (1, 5));
+        let shared = writer.add("<< /ExtGState << /G << /ca 0.5 >> >> >>");
+        let content = writer.add_stream("", b"/G gs 0 0 1 1 re f".to_vec());
+        let pages = writer.reserve();
+        let page = writer.add(format!(
+            "<< /Type /Page /Parent {pages} 0 R /Contents {content} 0 R /Rotate 90 >>"
+        ));
+        writer.set(
+            pages,
+            format!(
+                "<< /Type /Pages /Kids [{page} 0 R] /Count 1 /MediaBox [0 0 200 100] \
+                 /CropBox [10 20 110 70] /Resources {shared} 0 R >>"
+            ),
+        );
+        let catalog = writer.add(format!("<< /Type /Catalog /Pages {pages} 0 R >>"));
+        let data: Arc<[u8]> = writer.finish(&format!("/Root {catalog} 0 R")).into();
+
+        let info = ImageInfo::read("a.pdf".into(), data.clone(), 1, PageBox::Crop).unwrap();
+        assert_eq!((info.width, info.height, info.pages), (50.0, 100.0, 1));
+        // The rotated box fills the target rectangle.
+        let [a, b, c, d, e, f] = info.placement(5.0, 7.0, 100.0, 200.0);
+        let map = |x: f64, y: f64| (a * x + c * y + e, b * x + d * y + f);
+        assert_eq!(map(10.0, 20.0), (5.0, 207.0));
+        assert_eq!(map(110.0, 70.0), (105.0, 7.0));
+
+        let document = embedded(&info);
+        let form = document.get_object((1, 0)).unwrap().as_stream().unwrap();
+        let state = form.dict.get(b"Resources").unwrap().as_dict().unwrap();
+        assert!(state.get(b"ExtGState").is_ok());
+        assert!(ImageInfo::read("a.pdf".into(), data, 2, PageBox::Crop).is_err());
+    }
+}

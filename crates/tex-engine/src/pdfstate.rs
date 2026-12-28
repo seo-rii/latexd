@@ -1,0 +1,304 @@
+//! State of the e-TeX and pdfTeX extensions.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use crate::chunked::Chunked;
+use crate::pdf::image::ImageInfo;
+use crate::pdf::page::{Bytes, DestId, DestKind, LiteralMode, Page};
+use crate::state::Ptr;
+
+/// What a link or an outline entry does.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Action {
+    /// `user`: the raw contents of the annotation.
+    User(Bytes),
+    Goto {
+        file: Option<Bytes>,
+        target: Target,
+        new_window: Option<bool>,
+    },
+    Thread {
+        file: Option<Bytes>,
+        id: DestId,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Target {
+    Dest(DestId),
+    /// Page number and the rest of the destination array.
+    Page(i32, Bytes),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StackAction {
+    Set,
+    Push,
+    Pop,
+    Current,
+}
+
+/// Contents of a whatsit node. The node holds the index in `PdfState::specs`,
+/// so copies of a node share it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Spec {
+    Literal {
+        mode: LiteralMode,
+        data: Bytes,
+    },
+    /// `\pdfliteral shipout`: a token list that is expanded when it is shipped.
+    LateLiteral {
+        mode: LiteralMode,
+        tokens: Ptr,
+    },
+    ColorStack {
+        stack: usize,
+        action: StackAction,
+        data: Bytes,
+    },
+    SetMatrix(Bytes),
+    Annotation {
+        object: i32,
+        data: Bytes,
+    },
+    Link {
+        object: i32,
+        attr: Option<Bytes>,
+        action: Arc<Action>,
+    },
+    Dest {
+        id: DestId,
+        kind: DestKind,
+    },
+    /// Used by nodes without further data.
+    Object(i32),
+}
+
+/// A numbered PDF object that the document can refer to.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum Object {
+    /// Only the number is taken.
+    #[default]
+    Reserved,
+    Raw(Arc<RawObject>),
+    Form(Arc<Form>),
+    Image(Arc<Image>),
+    Outline(Arc<Outline>),
+    /// The number of the page, from 1.
+    Page(i32),
+    /// The dictionary of the engine font with this number.
+    Font(i32),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RawObject {
+    /// `Some` for a stream, with its extra dictionary entries.
+    pub stream: Option<Bytes>,
+    pub data: Bytes,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Form {
+    /// Number in the resource name `/Fm...`.
+    pub name: i32,
+    pub attr: Option<Bytes>,
+    pub resources: Option<Bytes>,
+    /// The box, until the form is used for the first time.
+    pub list: Ptr,
+    pub width: i32,
+    pub height: i32,
+    pub depth: i32,
+    pub contents: Option<Arc<Page>>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Image {
+    /// Number in the resource name `/Im...`.
+    pub name: i32,
+    pub info: Arc<ImageInfo>,
+    pub attr: Option<Bytes>,
+    pub color_space: Option<i32>,
+    pub width: i32,
+    pub height: i32,
+    pub depth: i32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Outline {
+    pub attr: Option<Bytes>,
+    pub action: Arc<Action>,
+    pub count: i32,
+    pub title: Bytes,
+}
+
+/// A stack of graphics states (`\pdfcolorstackinit`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ColorStack {
+    pub mode: LiteralMode,
+    /// Restore the current value at the start of each page.
+    pub per_page: bool,
+    pub initial: Bytes,
+    pub current: Bytes,
+    pub saved: Vec<Bytes>,
+}
+
+/// An open `\pdfstartlink`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OpenLink {
+    pub node: Ptr,
+    pub level: i32,
+    /// Index of its last rectangle on the current page.
+    pub part: Option<usize>,
+}
+
+/// Variables that only the extensions use.
+#[derive(Debug, Clone)]
+pub struct PdfState {
+    pub specs: Chunked<Spec>,
+    /// Object `n` is at index `n - 1`.
+    pub objects: Chunked<Object>,
+    pub pages: Chunked<Arc<Page>>,
+    /// Object numbers of pages, also of pages that do not exist yet.
+    pub page_objects: BTreeMap<i32, i32>,
+    /// Raw objects that must be written.
+    pub referenced: Arc<BTreeSet<i32>>,
+    pub color_stacks: Vec<ColorStack>,
+    pub outlines: Chunked<i32>,
+    pub form_count: i32,
+    pub image_count: i32,
+    pub images: BTreeMap<(String, i32, i32), Arc<ImageInfo>>,
+
+    pub last_obj: i32,
+    pub last_xform: i32,
+    pub last_ximage: i32,
+    pub last_ximage_pages: i32,
+    pub last_ximage_colordepth: i32,
+    pub last_annot: i32,
+    pub last_link: i32,
+    pub last_x_pos: i32,
+    pub last_y_pos: i32,
+    pub retval: i32,
+
+    /// The value of `\pdfoutput` at the first page, which then holds for all.
+    pub fixed_output: Option<bool>,
+    pub shipping_form: bool,
+    pub cur_page_height: i32,
+    pub open_links: Vec<OpenLink>,
+    pub running_links: bool,
+
+    pub info: Vec<u8>,
+    pub catalog: Vec<u8>,
+    pub open_action: Option<Arc<Action>>,
+    pub names: Vec<u8>,
+    pub trailer: Vec<u8>,
+    pub trailer_id: Option<Bytes>,
+
+    /// `\pdfmapfile` and `\pdfmapline`, in order: mode character, file or line.
+    pub map_changes: Vec<(bool, char, String)>,
+    pub glyph_to_unicode: Arc<BTreeMap<String, String>>,
+    pub font_objects: BTreeMap<i32, i32>,
+    pub font_attrs: BTreeMap<i32, Bytes>,
+    pub included_chars: BTreeMap<i32, BTreeSet<u8>>,
+
+    /// Subject of the last `\pdfmatch` and the byte ranges it found.
+    pub match_subject: Bytes,
+    pub match_ranges: Vec<Option<(usize, usize)>>,
+    pub random: crate::random::Random,
+}
+
+impl Default for PdfState {
+    fn default() -> Self {
+        let black: Bytes = Arc::from(*b"0 g 0 G");
+        Self {
+            specs: Chunked::default(),
+            objects: Chunked::default(),
+            pages: Chunked::default(),
+            page_objects: BTreeMap::new(),
+            referenced: Arc::default(),
+            color_stacks: vec![ColorStack {
+                mode: LiteralMode::Direct,
+                per_page: true,
+                initial: black.clone(),
+                current: black,
+                saved: Vec::new(),
+            }],
+            outlines: Chunked::default(),
+            form_count: 0,
+            image_count: 0,
+            images: BTreeMap::new(),
+            last_obj: 0,
+            last_xform: 0,
+            last_ximage: 0,
+            last_ximage_pages: 0,
+            last_ximage_colordepth: 0,
+            last_annot: 0,
+            last_link: 0,
+            last_x_pos: 0,
+            last_y_pos: 0,
+            retval: 0,
+            fixed_output: None,
+            shipping_form: false,
+            cur_page_height: 0,
+            open_links: Vec::new(),
+            running_links: true,
+            info: Vec::new(),
+            catalog: Vec::new(),
+            open_action: None,
+            names: Vec::new(),
+            trailer: Vec::new(),
+            trailer_id: None,
+            map_changes: Vec::new(),
+            glyph_to_unicode: Arc::default(),
+            font_objects: BTreeMap::new(),
+            font_attrs: BTreeMap::new(),
+            included_chars: BTreeMap::new(),
+            match_subject: Arc::from([]),
+            match_ranges: Vec::new(),
+            random: crate::random::Random::default(),
+        }
+    }
+}
+
+impl PdfState {
+    /// Takes the next object number.
+    pub fn new_object(&mut self, object: Object) -> i32 {
+        self.objects.push(object) as i32 + 1
+    }
+
+    pub fn object(&self, number: i32) -> Option<&Object> {
+        self.objects
+            .get(usize::try_from(number).ok()?.checked_sub(1)?)
+    }
+
+    pub fn object_mut(&mut self, number: i32) -> Option<&mut Object> {
+        self.objects
+            .get_mut(usize::try_from(number).ok()?.checked_sub(1)?)
+    }
+
+    /// The object of a page; it can be requested before the page exists.
+    pub fn page_object(&mut self, page: i32) -> i32 {
+        if let Some(&object) = self.page_objects.get(&page) {
+            return object;
+        }
+        let object = self.new_object(Object::Page(page));
+        self.page_objects.insert(page, object);
+        object
+    }
+
+    pub fn font_object(&mut self, font: i32) -> i32 {
+        if let Some(&object) = self.font_objects.get(&font) {
+            return object;
+        }
+        let object = self.new_object(Object::Font(font));
+        self.font_objects.insert(font, object);
+        object
+    }
+
+    /// Marks an object for output, with everything that depends on it.
+    pub fn refer(&mut self, number: i32) {
+        if !self.referenced.contains(&number) {
+            Arc::make_mut(&mut self.referenced).insert(number);
+        }
+    }
+}

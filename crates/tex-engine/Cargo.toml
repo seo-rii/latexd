@@ -1,0 +1,11 @@
+[package]
+name = "tex-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "TeX-compatible typesetting core with source origins and snapshots"
+
+[dependencies]
+flate2.workspace = true
+image.workspace = true
+lopdf.workspace = true

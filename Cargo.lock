@@ -1656,6 +1656,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tex-engine"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "image",
+ "lopdf",
+]
+
+[[package]]
 name = "tex-fonts"
 version = "0.1.0"
 dependencies = [

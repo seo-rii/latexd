@@ -1,0 +1,1412 @@
+//! Writes typeset pages as a PDF file.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt::Write as _;
+use std::sync::Arc;
+
+use super::fontmap::FontMap;
+use super::fonts::{Drawn, FontProgram, FontSet, Glyph};
+use super::page::{DestId, DestKind, LiteralMode, Page, PageOp, PageRect};
+use super::type1::subset_tag;
+use super::writer::{PdfWriter, number};
+use crate::host::Host;
+use crate::md5::{hex, md5};
+use crate::pdfstate::{Action, Object, PdfState, Spec, Target};
+
+/// Scaled points in one PDF unit.
+pub const SP_PER_BP: f64 = 65536.0 * 72.27 / 72.0;
+
+/// A font of the engine, by its number.
+#[derive(Debug, Clone, Default)]
+pub struct EngineFont {
+    pub tfm: String,
+    pub size: i32,
+    pub expand: i32,
+}
+
+/// Values of the parameters that matter at the end of the job.
+#[derive(Debug, Clone)]
+pub struct OutputParams {
+    pub compress_level: u32,
+    pub object_streams: bool,
+    pub version: (u8, u8),
+    pub decimal_digits: usize,
+    pub to_unicode: bool,
+    pub pages_attr: Vec<u8>,
+    pub omit_info: bool,
+    /// `D:YYYYMMDDhhmmssZ`
+    pub creation_date: Option<String>,
+}
+
+/// Everything that goes into the file.
+pub struct Document<'a> {
+    pub state: &'a PdfState,
+    pub fonts: &'a [EngineFont],
+    pub params: OutputParams,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct PdfOutput {
+    pub data: Vec<u8>,
+    pub warnings: Vec<String>,
+}
+
+/// A font dictionary: one for each TFM name.
+struct FontUse {
+    name: String,
+    program: Arc<FontProgram>,
+    codes: BTreeSet<u8>,
+    /// Printed `/Widths` entries, in thousandths of the font size.
+    widths: Vec<f64>,
+    /// Engine fonts with this name.
+    engine: BTreeSet<i32>,
+}
+
+struct Output<'a> {
+    document: &'a Document<'a>,
+    writer: PdfWriter,
+    set: FontSet<'a>,
+    uses: Vec<FontUse>,
+    use_index: HashMap<String, usize>,
+    form_done: BTreeSet<i32>,
+    queue: Vec<i32>,
+    copies: HashMap<usize, super::image::CopiedObjects>,
+    warnings: Vec<String>,
+}
+
+/// Resources of one content stream.
+#[derive(Default)]
+struct Used {
+    fonts: BTreeSet<usize>,
+    objects: BTreeSet<i32>,
+}
+
+pub fn write_pdf<'a>(
+    document: &'a Document<'a>,
+    map: FontMap,
+    host: Option<&'a mut (dyn Host + Send + 'static)>,
+) -> PdfOutput {
+    let params = &document.params;
+    let mut writer = PdfWriter::new(params.compress_level, params.object_streams, params.version);
+    writer.reserve_through(document.state.objects.len());
+    let output = Output {
+        document,
+        writer,
+        set: FontSet::new(host, map),
+        uses: Vec::new(),
+        use_index: HashMap::new(),
+        form_done: BTreeSet::new(),
+        queue: Vec::new(),
+        copies: HashMap::new(),
+        warnings: Vec::new(),
+    };
+    output.run()
+}
+
+fn text(bytes: &[u8]) -> String {
+    // Latin-1, so that `bytes_of` gives the same bytes back.
+    bytes.iter().map(|&byte| char::from(byte)).collect()
+}
+
+fn bytes_of(text: &str) -> Vec<u8> {
+    text.chars()
+        .map(|ch| u8::try_from(u32::from(ch)).unwrap_or(b'?'))
+        .collect()
+}
+
+/// A PDF string: used as it is when it already has delimiters.
+fn string(bytes: &[u8]) -> String {
+    let done = (bytes.starts_with(b"(") && bytes.ends_with(b")"))
+        || (bytes.starts_with(b"<") && bytes.ends_with(b">"));
+    if done {
+        text(bytes)
+    } else {
+        format!("({})", text(bytes))
+    }
+}
+
+fn has_key(dictionary: &[u8], key: &str) -> bool {
+    dictionary
+        .windows(key.len())
+        .enumerate()
+        .any(|(at, window)| {
+            window == key.as_bytes()
+                && !dictionary
+                    .get(at + key.len())
+                    .is_some_and(u8::is_ascii_alphanumeric)
+        })
+}
+
+fn bp(value: i32) -> f64 {
+    f64::from(value) / SP_PER_BP
+}
+
+/// Builds one content stream.
+struct Content {
+    out: String,
+    digits: usize,
+    height: i32,
+    /// The current origin, as printed.
+    origin: (f64, f64),
+    saved: Vec<(f64, f64)>,
+    text: Option<TextState>,
+}
+
+struct TextState {
+    font: usize,
+    /// Start of the current line, relative to the origin.
+    line: (f64, f64),
+    /// Where the next glyph would go without an adjustment.
+    pen: f64,
+    v: i32,
+    matrix: (f64, f64),
+    array_open: bool,
+    string_open: bool,
+}
+
+/// What `Content` must know about a font.
+struct TextFont {
+    index: usize,
+    size: f64,
+    /// Horizontal scale and slant.
+    matrix: (f64, f64),
+}
+
+impl Content {
+    fn num(&self, value: f64) -> String {
+        number(value, self.digits)
+    }
+
+    fn rounded(&self, value: f64) -> f64 {
+        let unit = 10_f64.powi(self.digits as i32);
+        (value * unit).round() / unit
+    }
+
+    fn close_array(&mut self) {
+        if let Some(state) = &mut self.text {
+            if std::mem::take(&mut state.string_open) {
+                self.out.push(')');
+            }
+            if std::mem::take(&mut state.array_open) {
+                self.out.push_str("]TJ\n");
+            }
+        }
+    }
+
+    fn end_text(&mut self) {
+        self.close_array();
+        if self.text.take().is_some() {
+            self.out.push_str("ET\n");
+        }
+    }
+
+    fn point(&self, h: i32, v: i32) -> (f64, f64) {
+        (
+            bp(h) - self.origin.0,
+            bp(self.height.wrapping_sub(v)) - self.origin.1,
+        )
+    }
+
+    fn set_origin(&mut self, h: i32, v: i32) {
+        self.end_text();
+        let (x, y) = self.point(h, v);
+        let (x, y) = (self.rounded(x), self.rounded(y));
+        if x != 0.0 || y != 0.0 {
+            let _ = writeln!(self.out, "1 0 0 1 {} {} cm", self.num(x), self.num(y));
+            self.origin.0 += x;
+            self.origin.1 += y;
+        }
+    }
+
+    fn glyph(&mut self, font: &TextFont, code: u8, width: f64, h: i32, v: i32) {
+        let (x, y) = self.point(h, v);
+        if self.text.is_none() {
+            self.out.push_str("BT\n");
+        }
+        let scale = font.size * font.matrix.0;
+        let same_font = self.text.as_ref().is_some_and(|state| {
+            state.font == font.index && state.matrix == font.matrix && state.v == v
+        });
+        let shift = match &self.text {
+            Some(state) if same_font => (state.pen - x) / scale * 1000.0,
+            _ => f64::INFINITY,
+        };
+        if !same_font || shift.abs() > 20000.0 {
+            self.close_array();
+            let (px, py) = (self.rounded(x), self.rounded(y));
+            let old = self.text.take();
+            if old.as_ref().is_none_or(|state| state.font != font.index) {
+                let _ = writeln!(
+                    self.out,
+                    "/F{} {} Tf",
+                    font.index + 1,
+                    number(font.size, self.digits.max(4))
+                );
+            }
+            let plain = (1.0, 0.0);
+            let from = old.as_ref().map_or(plain, |state| state.matrix);
+            if from == plain && font.matrix == plain {
+                let (lx, ly) = old.as_ref().map_or((0.0, 0.0), |state| state.line);
+                let _ = writeln!(self.out, "{} {} Td", self.num(px - lx), self.num(py - ly));
+            } else {
+                let _ = writeln!(
+                    self.out,
+                    "{} 0 {} 1 {} {} Tm",
+                    number(font.matrix.0, 5),
+                    number(font.matrix.1, 5),
+                    self.num(px),
+                    self.num(py)
+                );
+            }
+            self.text = Some(TextState {
+                font: font.index,
+                line: (px, py),
+                pen: px,
+                v,
+                matrix: font.matrix,
+                array_open: false,
+                string_open: false,
+            });
+        }
+        let Some(state) = &mut self.text else { return };
+        if !state.array_open {
+            self.out.push('[');
+            state.array_open = true;
+        }
+        let adjust = ((state.pen - x) / scale * 1000.0).round();
+        if adjust != 0.0 {
+            if std::mem::take(&mut state.string_open) {
+                self.out.push(')');
+            }
+            let _ = write!(self.out, "{adjust}");
+            state.pen -= adjust / 1000.0 * scale;
+        }
+        if !state.string_open {
+            self.out.push('(');
+            state.string_open = true;
+        }
+        match code {
+            b'(' | b')' | b'\\' => {
+                self.out.push('\\');
+                self.out.push(char::from(code));
+            }
+            33..=126 => self.out.push(char::from(code)),
+            _ => {
+                let _ = write!(self.out, "\\{code:03o}");
+            }
+        }
+        state.pen += width / 1000.0 * scale;
+    }
+
+    fn rule(&mut self, h: i32, v: i32, width: i32, height: i32) {
+        self.end_text();
+        let (x, y) = self.point(h, v);
+        let digits = self.digits.max(3);
+        let _ = writeln!(
+            self.out,
+            "{} {} {} {} re f",
+            number(x, digits),
+            number(y, digits),
+            number(bp(width), digits),
+            number(bp(height), digits)
+        );
+    }
+
+    fn literal(&mut self, mode: LiteralMode, h: i32, v: i32, data: &[u8]) {
+        match mode {
+            LiteralMode::SetOrigin => self.set_origin(h, v),
+            LiteralMode::Page => self.end_text(),
+            LiteralMode::Direct => self.close_array(),
+        }
+        self.out.push_str(&text(data));
+        self.out.push('\n');
+    }
+}
+
+impl Output<'_> {
+    fn run(mut self) -> PdfOutput {
+        let state = self.document.state;
+        let pages: Vec<Arc<Page>> = state.pages.iter().cloned().collect();
+        let page_objects: Vec<usize> = (1..=pages.len() as i32)
+            .map(|page| match state.page_objects.get(&page) {
+                Some(&object) => object as usize,
+                None => self.writer.reserve(),
+            })
+            .collect();
+        let tree = self.writer.reserve();
+
+        let dests = self.write_dests(&pages, &page_objects);
+        for (page, &object) in pages.iter().zip(&page_objects) {
+            self.write_page(page, object, tree, &page_objects, &dests);
+        }
+        let mut wanted: Vec<i32> = state.referenced.iter().copied().collect();
+        wanted.extend(pages.iter().flat_map(|page| page.objects.iter().copied()));
+        self.queue.extend(wanted);
+        while let Some(object) = self.queue.pop() {
+            self.write_object(object);
+        }
+        // Pages that were referenced and never came.
+        for (&page, &object) in &state.page_objects {
+            if !self.writer.is_set(object as usize) && page as usize > pages.len() {
+                self.warnings.push(format!(
+                    "Page {page} has been referenced but does not exist"
+                ));
+                self.writer.set(object as usize, "null");
+            }
+        }
+        self.write_fonts();
+
+        let kids: Vec<String> = page_objects
+            .iter()
+            .map(|object| format!("{object} 0 R"))
+            .collect();
+        self.writer.set(
+            tree,
+            bytes_of(&format!(
+                "<<\n/Type /Pages\n{}\n/Count {}\n/Kids [{}]\n>>",
+                text(&self.document.params.pages_attr),
+                pages.len(),
+                kids.join(" ")
+            )),
+        );
+        let trailer = self.write_catalog(tree, &page_objects, &dests);
+        for tfm in &self.set.missing {
+            self.warnings
+                .push(format!("Font {tfm} has no font program"));
+        }
+        self.warnings.sort();
+        self.warnings.dedup();
+        PdfOutput {
+            data: self.writer.finish(&trailer),
+            warnings: self.warnings,
+        }
+    }
+
+    /// The number of the font dictionary for a real font.
+    fn font_use(&mut self, real: usize, engine: i32) -> Option<usize> {
+        let font = &self.set.fonts[real];
+        let program = font.program.clone()?;
+        let index = match self.use_index.get(&font.tfm) {
+            Some(&index) => index,
+            None => {
+                let extend = program.entry.extend;
+                let widths = font
+                    .widths
+                    .widths
+                    .iter()
+                    .map(|&width| {
+                        let width = f64::from(width) / 1_048_576.0 * 1000.0 / extend;
+                        (width * 100.0).round() / 100.0
+                    })
+                    .collect();
+                self.uses.push(FontUse {
+                    name: font.tfm.clone(),
+                    program,
+                    codes: BTreeSet::new(),
+                    widths,
+                    engine: BTreeSet::new(),
+                });
+                self.use_index.insert(font.tfm.clone(), self.uses.len() - 1);
+                self.uses.len() - 1
+            }
+        };
+        self.uses[index].engine.insert(engine);
+        Some(index)
+    }
+
+    fn content(&mut self, page: &Page, used: &mut Used) -> Vec<u8> {
+        let mut content = Content {
+            out: String::new(),
+            digits: self.document.params.decimal_digits,
+            height: page.height,
+            origin: (0.0, 0.0),
+            saved: Vec::new(),
+            text: None,
+        };
+        let mut drawn = Vec::new();
+        for op in &page.ops {
+            match op {
+                PageOp::Chars {
+                    font,
+                    v,
+                    start,
+                    end,
+                } => {
+                    let Some(engine) = self.document.fonts.get(*font as usize) else {
+                        continue;
+                    };
+                    let real = self.set.font(&engine.tfm, engine.size, engine.expand);
+                    for char in &page.chars[*start as usize..*end as usize] {
+                        drawn.clear();
+                        self.set.draw(
+                            Glyph {
+                                font: real,
+                                code: char.code,
+                                h: char.h,
+                                v: *v,
+                            },
+                            &mut drawn,
+                        );
+                        for item in &drawn {
+                            self.draw(item, *font, &mut content, used);
+                        }
+                    }
+                }
+                PageOp::Rule {
+                    h,
+                    v,
+                    width,
+                    height,
+                    ..
+                } => content.rule(*h, *v, *width, *height),
+                PageOp::Literal { mode, h, v, data } => content.literal(*mode, *h, *v, data),
+                PageOp::Save { h, v } => {
+                    content.set_origin(*h, *v);
+                    content.out.push_str("q\n");
+                    content.saved.push(content.origin);
+                }
+                PageOp::Restore { h, v } => {
+                    content.set_origin(*h, *v);
+                    content.out.push_str("Q\n");
+                    content.origin = content.saved.pop().unwrap_or(content.origin);
+                }
+                PageOp::SetMatrix { h, v, data } => {
+                    content.set_origin(*h, *v);
+                    let _ = writeln!(content.out, "{} 0 0 cm", text(data));
+                }
+                PageOp::Object {
+                    object,
+                    h,
+                    v,
+                    width,
+                    height,
+                    ..
+                } => {
+                    content.end_text();
+                    let (x, y) = content.point(*h, *v);
+                    let (name, matrix) = match self.document.state.object(*object) {
+                        Some(Object::Image(image)) => (
+                            format!("Im{}", image.name),
+                            image.info.placement(x, y, bp(*width), bp(*height)),
+                        ),
+                        Some(Object::Form(form)) => {
+                            (format!("Fm{}", form.name), [1.0, 0.0, 0.0, 1.0, x, y])
+                        }
+                        _ => continue,
+                    };
+                    let matrix = matrix.map(|value| number(value, 5)).join(" ");
+                    let _ = writeln!(content.out, "q\n{matrix} cm\n/{name} Do\nQ");
+                    used.objects.insert(*object);
+                }
+            }
+        }
+        content.end_text();
+        bytes_of(&content.out)
+    }
+
+    fn draw(&mut self, item: &Drawn, engine: i32, content: &mut Content, used: &mut Used) {
+        match item {
+            Drawn::Glyph(glyph) => {
+                let Some(index) = self.font_use(glyph.font, engine) else {
+                    return;
+                };
+                let real = &self.set.fonts[glyph.font];
+                let entry = &self.uses[index].program.entry;
+                let font = TextFont {
+                    index,
+                    size: bp(real.size),
+                    matrix: (
+                        entry.extend * (1.0 + f64::from(real.expand) / 1000.0),
+                        entry.slant,
+                    ),
+                };
+                let width = self.uses[index].widths[usize::from(glyph.code)];
+                content.glyph(&font, glyph.code, width, glyph.h, glyph.v);
+                self.uses[index].codes.insert(glyph.code);
+                used.fonts.insert(index);
+            }
+            Drawn::Rule {
+                h,
+                v,
+                width,
+                height,
+            } => content.rule(*h, *v, *width, *height),
+            Drawn::Special { h, v, data } => {
+                if let Some(data) = data.strip_prefix(b"pdf:") {
+                    content.literal(LiteralMode::SetOrigin, *h, *v, data);
+                }
+            }
+        }
+    }
+
+    fn resources(&mut self, used: &Used, extra: Option<&[u8]>) -> String {
+        let mut out = String::from("<<\n");
+        if let Some(extra) = extra {
+            out.push_str(&text(extra));
+            out.push('\n');
+        }
+        if !used.fonts.is_empty() {
+            out.push_str("/Font <<");
+            for &font in &used.fonts {
+                let object = self.font_dictionary(font);
+                let _ = write!(out, " /F{} {object} 0 R", font + 1);
+            }
+            out.push_str(" >>\n");
+        }
+        if !used.objects.is_empty() {
+            out.push_str("/XObject <<");
+            for &object in &used.objects {
+                let name = match self.document.state.object(object) {
+                    Some(Object::Image(image)) => format!("Im{}", image.name),
+                    Some(Object::Form(form)) => format!("Fm{}", form.name),
+                    _ => continue,
+                };
+                let _ = write!(out, " /{name} {object} 0 R");
+                self.queue.push(object);
+            }
+            out.push_str(" >>\n");
+        }
+        out.push_str("/ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]\n>>");
+        out
+    }
+
+    /// Object number of a font dictionary: the one that the document asked for,
+    /// if it did.
+    fn font_dictionary(&mut self, font: usize) -> usize {
+        let key = format!("\0{}", self.uses[font].name);
+        if let Some(&object) = self.use_index.get(&key) {
+            return object;
+        }
+        let state = self.document.state;
+        let object = self.uses[font]
+            .engine
+            .iter()
+            .find_map(|engine| state.font_objects.get(engine))
+            .map_or_else(|| self.writer.reserve(), |&object| object as usize);
+        self.use_index.insert(key, object);
+        object
+    }
+
+    fn write_page(
+        &mut self,
+        page: &Page,
+        object: usize,
+        tree: usize,
+        page_objects: &[usize],
+        dests: &BTreeMap<DestId, usize>,
+    ) {
+        let mut used = Used::default();
+        let data = self.content(page, &mut used);
+        let contents = self.writer.add_stream("", data);
+        let resources = self.resources(&used, page.resources.as_deref());
+        let resources = self.writer.add(bytes_of(&resources));
+        let attr = page.attr.as_deref().unwrap_or_default();
+        let mut dictionary =
+            format!("<<\n/Type /Page\n/Contents {contents} 0 R\n/Resources {resources} 0 R\n");
+        if !has_key(attr, "/MediaBox") {
+            let _ = writeln!(
+                dictionary,
+                "/MediaBox [0 0 {} {}]",
+                number(bp(page.width), 4),
+                number(bp(page.height), 4)
+            );
+        }
+        if !attr.is_empty() {
+            dictionary.push_str(&text(attr));
+            dictionary.push('\n');
+        }
+        let _ = writeln!(dictionary, "/Parent {tree} 0 R");
+        if !page.annotations.is_empty() {
+            let mut list = Vec::new();
+            for annotation in &page.annotations {
+                let Some(spec) = self.document.state.specs.get(annotation.spec) else {
+                    continue;
+                };
+                let body = match spec {
+                    Spec::Annotation { data, .. } => text(data),
+                    Spec::Link { attr, action, .. } => {
+                        let attr = attr.as_deref().map(text).unwrap_or_default();
+                        match &**action {
+                            Action::User(data) => format!("{attr}\n{}", text(data)),
+                            other => format!(
+                                "/Subtype /Link\n{attr}\n/A {}",
+                                self.action(other, page_objects, dests)
+                            ),
+                        }
+                    }
+                    _ => continue,
+                };
+                let rect = Self::rectangle(annotation.rect, page.height);
+                self.writer.set(
+                    annotation.object as usize,
+                    bytes_of(&format!("<<\n/Type /Annot\n{body}\n/Rect [{rect}]\n>>")),
+                );
+                list.push(format!("{} 0 R", annotation.object));
+            }
+            let _ = writeln!(dictionary, "/Annots [{}]", list.join(" "));
+        }
+        dictionary.push_str(">>");
+        self.writer.set(object, bytes_of(&dictionary));
+    }
+
+    fn rectangle(rect: PageRect, height: i32) -> String {
+        [
+            rect.left,
+            height - rect.bottom,
+            rect.right,
+            height - rect.top,
+        ]
+        .map(|value| number(bp(value), 3))
+        .join(" ")
+    }
+
+    fn action(
+        &mut self,
+        action: &Action,
+        page_objects: &[usize],
+        dests: &BTreeMap<DestId, usize>,
+    ) -> String {
+        let window = |new_window: &Option<bool>| match new_window {
+            Some(new) => format!(" /NewWindow {new}"),
+            None => String::new(),
+        };
+        match action {
+            Action::User(data) => text(data),
+            Action::Goto {
+                file: Some(file),
+                target,
+                new_window,
+            } => {
+                let dest = match target {
+                    Target::Dest(DestId::Name(name)) => string(name),
+                    Target::Dest(DestId::Number(id)) => format!("({id})"),
+                    Target::Page(page, view) => format!("[{} {}]", page - 1, text(view)),
+                };
+                format!(
+                    "<< /S /GoToR /F {} /D {dest}{} >>",
+                    string(file),
+                    window(new_window)
+                )
+            }
+            Action::Goto {
+                file: None, target, ..
+            } => {
+                let dest = match target {
+                    Target::Dest(id) => {
+                        if !dests.contains_key(id) {
+                            self.warnings.push(match id {
+                                DestId::Name(name) => format!(
+                                    "name{{{}}} has been referenced but does not exist",
+                                    text(name)
+                                ),
+                                DestId::Number(id) => {
+                                    format!("num{id} has been referenced but does not exist")
+                                }
+                            });
+                        }
+                        match (id, dests.get(id)) {
+                            (DestId::Name(name), Some(_)) => string(name),
+                            (DestId::Number(_), Some(object)) => format!("{object} 0 R"),
+                            (_, None) => match page_objects.first() {
+                                Some(page) => format!("[{page} 0 R /Fit]"),
+                                None => "null".into(),
+                            },
+                        }
+                    }
+                    Target::Page(page, view) => match page_objects.get((*page - 1) as usize) {
+                        Some(object) => format!("[{object} 0 R {}]", text(view)),
+                        None => "null".into(),
+                    },
+                };
+                format!("<< /S /GoTo /D {dest} >>")
+            }
+            Action::Thread { file, id } => {
+                let thread = match id {
+                    DestId::Name(name) => string(name),
+                    DestId::Number(id) => id.to_string(),
+                };
+                match file {
+                    Some(file) => format!("<< /S /Thread /F {} /D {thread} >>", string(file)),
+                    None => format!("<< /S /Thread /D {thread} >>"),
+                }
+            }
+        }
+    }
+
+    /// Writes all destinations; the first one with a name wins.
+    fn write_dests(
+        &mut self,
+        pages: &[Arc<Page>],
+        page_objects: &[usize],
+    ) -> BTreeMap<DestId, usize> {
+        let mut dests = BTreeMap::new();
+        for (page, &object) in pages.iter().zip(page_objects) {
+            for dest in &page.dests {
+                if dests.contains_key(&dest.id) {
+                    continue;
+                }
+                let left = number(bp(dest.rect.left), 3);
+                let top = number(bp(page.height - dest.rect.top), 3);
+                let view = match dest.kind {
+                    DestKind::Xyz { zoom } => {
+                        let zoom =
+                            zoom.map_or("null".into(), |zoom| number(f64::from(zoom) / 1000.0, 3));
+                        format!("/XYZ {left} {top} {zoom}")
+                    }
+                    DestKind::Fit => "/Fit".into(),
+                    DestKind::FitB => "/FitB".into(),
+                    DestKind::FitH => format!("/FitH {top}"),
+                    DestKind::FitBh => format!("/FitBH {top}"),
+                    DestKind::FitV => format!("/FitV {left}"),
+                    DestKind::FitBv => format!("/FitBV {left}"),
+                    DestKind::FitR => {
+                        format!("/FitR {}", Self::rectangle(dest.rect, page.height))
+                    }
+                };
+                let array = format!("[{object} 0 R {view}]");
+                let number = self.writer.add(match &dest.id {
+                    DestId::Name(_) => format!("<< /D {array} >>"),
+                    DestId::Number(_) => array,
+                });
+                dests.insert(dest.id.clone(), number);
+            }
+        }
+        dests
+    }
+
+    fn write_object(&mut self, number: i32) {
+        let target = number as usize;
+        if self.writer.is_set(target) || !self.form_done.insert(number) {
+            return;
+        }
+        let state = self.document.state;
+        match state.object(number) {
+            Some(Object::Raw(raw)) => match &raw.stream {
+                Some(attr) => {
+                    self.writer
+                        .set_stream(target, attr.to_vec(), raw.data.to_vec());
+                }
+                None => self.writer.set(target, raw.data.to_vec()),
+            },
+            Some(Object::Image(image)) => {
+                let attr = image.attr.as_deref().map(text).unwrap_or_default();
+                let done = image.info.embed(
+                    &mut self.writer,
+                    target,
+                    &attr,
+                    image.color_space,
+                    &mut self.copies,
+                );
+                if let Err(error) = done {
+                    self.warnings.push(format!("{}: {error}", image.info.path));
+                    self.writer.set_stream(
+                        target,
+                        "/Type /XObject /Subtype /Form /BBox [0 0 1 1]",
+                        Vec::new(),
+                    );
+                }
+            }
+            Some(Object::Form(form)) => {
+                let Some(contents) = form.contents.clone() else {
+                    return;
+                };
+                let mut used = Used::default();
+                let data = self.content(&contents, &mut used);
+                let resources = self.resources(&used, form.resources.as_deref());
+                let dictionary = format!(
+                    "/Type /XObject\n/Subtype /Form\n{}\n/BBox [0 0 {} {}]\n/FormType 1\n\
+                     /Matrix [1 0 0 1 0 0]\n/Resources {resources}",
+                    form.attr.as_deref().map(text).unwrap_or_default(),
+                    number_4(form.width),
+                    number_4(form.height + form.depth),
+                );
+                self.writer.set_stream(target, bytes_of(&dictionary), data);
+                self.queue.extend(contents.objects.iter().copied());
+            }
+            _ => {}
+        }
+    }
+
+    fn write_fonts(&mut self) {
+        // Fonts that share a file also share the subset.
+        let mut glyphs: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for font in &self.uses {
+            let file = font.program.entry.font_file.clone().unwrap_or_default();
+            let names = glyphs.entry(file).or_default();
+            names.extend(
+                font.codes
+                    .iter()
+                    .filter_map(|&code| font.program.encoding[usize::from(code)].clone()),
+            );
+        }
+        let mut descriptors: HashMap<String, (usize, String)> = HashMap::new();
+        for index in 0..self.uses.len() {
+            let object = self.font_dictionary(index);
+            let font = &self.uses[index];
+            let program = font.program.clone();
+            let file = program.entry.font_file.clone().unwrap_or_default();
+            let (descriptor, base_font) = match descriptors.get(&file) {
+                Some(done) => done.clone(),
+                None => {
+                    let done = self.write_descriptor(&program, &glyphs[&file]);
+                    descriptors.insert(file, done.clone());
+                    done
+                }
+            };
+            let font = &self.uses[index];
+            let first = font.codes.first().copied().unwrap_or(0);
+            let last = font.codes.last().copied().unwrap_or(0);
+            let widths: Vec<String> = (first..=last)
+                .map(|code| number(font.widths[usize::from(code)], 2))
+                .collect();
+            let subtype = if program.type1.is_some() {
+                "Type1"
+            } else {
+                "TrueType"
+            };
+            let mut dictionary = format!(
+                "<<\n/Type /Font\n/Subtype /{subtype}\n/BaseFont /{base_font}\n\
+                 /FontDescriptor {descriptor} 0 R\n/FirstChar {first}\n/LastChar {last}\n"
+            );
+            let _ = writeln!(dictionary, "/Widths [{}]", widths.join(" "));
+            if program.entry.encoding_file.is_some() {
+                let mut differences = String::new();
+                let mut previous = None;
+                for &code in &font.codes {
+                    if previous.is_none_or(|previous: u8| previous.checked_add(1) != Some(code)) {
+                        let _ = write!(differences, " {code}");
+                    }
+                    let name = program.encoding[usize::from(code)]
+                        .as_deref()
+                        .unwrap_or(".notdef");
+                    let _ = write!(differences, "/{name}");
+                    previous = Some(code);
+                }
+                let _ = writeln!(
+                    dictionary,
+                    "/Encoding << /Type /Encoding /Differences [{differences} ] >>"
+                );
+            }
+            let state = self.document.state;
+            let attrs: Vec<String> = font
+                .engine
+                .iter()
+                .filter_map(|engine| state.font_attrs.get(engine))
+                .map(|attr| text(attr))
+                .collect();
+            if let Some(attr) = attrs.first() {
+                dictionary.push_str(attr);
+                dictionary.push('\n');
+            }
+            if self.document.params.to_unicode
+                && !attrs.iter().any(|attr| attr.contains("/ToUnicode"))
+            {
+                let cmap = to_unicode_cmap(font, &state.glyph_to_unicode);
+                let cmap = self.writer.add_stream("", cmap.into_bytes());
+                let _ = writeln!(dictionary, "/ToUnicode {cmap} 0 R");
+            }
+            dictionary.push_str(">>");
+            let dictionary = bytes_of(&dictionary);
+            for engine in self.uses[index].engine.clone() {
+                if let Some(&other) = state.font_objects.get(&engine) {
+                    self.writer.set(other as usize, dictionary.clone());
+                }
+            }
+            self.writer.set(object, dictionary);
+        }
+        for &object in self.document.state.font_objects.values() {
+            if !self.writer.is_set(object as usize) {
+                self.writer.set(object as usize, "null");
+            }
+        }
+    }
+
+    /// Writes the font file and its descriptor; returns the name to use.
+    fn write_descriptor(
+        &mut self,
+        program: &FontProgram,
+        glyphs: &BTreeSet<String>,
+    ) -> (usize, String) {
+        let fallback = program
+            .entry
+            .ps_name
+            .clone()
+            .unwrap_or_else(|| "Unknown".into());
+        let (name, key, file, metrics) = match (&program.type1, &program.other) {
+            (Some(font), _) => {
+                let (tag, used);
+                if program.entry.full {
+                    tag = String::new();
+                    used = font.glyph_names().map(str::to_owned).collect();
+                } else {
+                    tag = subset_tag(&font.font_name, glyphs);
+                    used = glyphs.clone();
+                }
+                let subset = font.subset(&tag, &used);
+                let file = self.writer.add_stream(
+                    format!(
+                        "/Length1 {}\n/Length2 {}\n/Length3 {}",
+                        subset.length1, subset.length2, subset.length3
+                    ),
+                    subset.data,
+                );
+                let name = if tag.is_empty() {
+                    font.font_name.clone()
+                } else {
+                    format!("{tag}+{}", font.font_name)
+                };
+                let height = |glyph: &str| {
+                    font.outline(glyph).map(|outline| {
+                        outline
+                            .ops
+                            .iter()
+                            .filter_map(|op| match op {
+                                super::type1::PathOp::Move(_, y)
+                                | super::type1::PathOp::Line(_, y) => Some(*y),
+                                super::type1::PathOp::Curve(p) => Some(p[5]),
+                                super::type1::PathOp::Close => None,
+                            })
+                            .fold(0.0, f64::max)
+                    })
+                };
+                let metrics = format!(
+                    "/FontBBox [{}]\n/ItalicAngle {}\n/Ascent {ascent}\n/Descent {}\n\
+                     /CapHeight {}\n/StemV {}",
+                    font.font_bbox.map(|value| number(value, 0)).join(" "),
+                    number(font.italic_angle, 2),
+                    number(font.font_bbox[1], 0),
+                    number(height("H").unwrap_or(font.font_bbox[3]), 0),
+                    number(font.stem_v().unwrap_or(80.0), 0),
+                    ascent = number(height("h").unwrap_or(font.font_bbox[3]), 0),
+                );
+                (name, "FontFile", file, metrics)
+            }
+            (None, Some(data)) => {
+                let file = self
+                    .writer
+                    .add_stream(format!("/Length1 {}", data.len()), data.to_vec());
+                let metrics = "/FontBBox [0 -250 1000 1000]\n/ItalicAngle 0\n/Ascent 1000\n\
+                               /Descent -250\n/CapHeight 700\n/StemV 80"
+                    .to_owned();
+                (fallback, "FontFile2", file, metrics)
+            }
+            (None, None) => (fallback, "FontFile", 0, String::new()),
+        };
+        let mut dictionary =
+            format!("<<\n/Type /FontDescriptor\n/FontName /{name}\n/Flags 4\n{metrics}\n");
+        if file != 0 {
+            let _ = writeln!(dictionary, "/{key} {file} 0 R");
+        }
+        dictionary.push_str(">>");
+        (self.writer.add(bytes_of(&dictionary)), name)
+    }
+
+    fn write_outlines(
+        &mut self,
+        page_objects: &[usize],
+        dests: &BTreeMap<DestId, usize>,
+    ) -> Option<usize> {
+        let state = self.document.state;
+        let entries: Vec<_> = state
+            .outlines
+            .iter()
+            .filter_map(|&number| match state.object(number) {
+                Some(Object::Outline(outline)) => Some((number as usize, outline.clone())),
+                _ => None,
+            })
+            .collect();
+        if entries.is_empty() {
+            return None;
+        }
+        let root = self.writer.reserve();
+        // Children of each entry; the last item stands for the root.
+        let mut children: Vec<Vec<usize>> = vec![Vec::new(); entries.len() + 1];
+        let mut parents = vec![entries.len(); entries.len()];
+        let mut open: Vec<(usize, i32)> = Vec::new();
+        for (index, (_, outline)) in entries.iter().enumerate() {
+            while open.last().is_some_and(|&(_, left)| left == 0) {
+                open.pop();
+            }
+            if let Some((parent, left)) = open.last_mut() {
+                *left -= 1;
+                parents[index] = *parent;
+            }
+            children[parents[index]].push(index);
+            if outline.count != 0 {
+                open.push((index, outline.count.saturating_abs()));
+            }
+        }
+        // Visible descendants, from the leaves upwards.
+        let mut visible = vec![0; entries.len() + 1];
+        for index in (0..entries.len()).rev() {
+            let below = if entries[index].1.count > 0 {
+                visible[index]
+            } else {
+                0
+            };
+            visible[parents[index]] += 1 + below;
+        }
+        for (index, (object, outline)) in entries.iter().enumerate() {
+            let siblings = &children[parents[index]];
+            let place = siblings
+                .iter()
+                .position(|&other| other == index)
+                .unwrap_or(0);
+            let parent = entries.get(parents[index]).map_or(root, |entry| entry.0);
+            let action = self.action(&outline.action, page_objects, dests);
+            let mut body = format!(
+                "<<\n/Title {}\n/A {action}\n/Parent {parent} 0 R\n",
+                string(&outline.title)
+            );
+            if place > 0 {
+                let _ = writeln!(body, "/Prev {} 0 R", entries[siblings[place - 1]].0);
+            }
+            if let Some(&next) = siblings.get(place + 1) {
+                let _ = writeln!(body, "/Next {} 0 R", entries[next].0);
+            }
+            if let (Some(&first), Some(&last)) = (children[index].first(), children[index].last()) {
+                let sign = if outline.count < 0 { "-" } else { "" };
+                let _ = writeln!(
+                    body,
+                    "/First {} 0 R\n/Last {} 0 R\n/Count {sign}{}",
+                    entries[first].0, entries[last].0, visible[index]
+                );
+            }
+            if let Some(attr) = &outline.attr {
+                body.push_str(&text(attr));
+                body.push('\n');
+            }
+            body.push_str(">>");
+            self.writer.set(*object, bytes_of(&body));
+        }
+        let top = &children[entries.len()];
+        let (first, last) = (entries[*top.first()?].0, entries[*top.last()?].0);
+        self.writer.set(
+            root,
+            format!(
+                "<<\n/Type /Outlines\n/First {first} 0 R\n/Last {last} 0 R\n/Count {}\n>>",
+                visible[entries.len()]
+            ),
+        );
+        Some(root)
+    }
+
+    fn write_names(&mut self, dests: &BTreeMap<DestId, usize>) -> Option<usize> {
+        let names: Vec<(&[u8], usize)> = dests
+            .iter()
+            .filter_map(|(id, &object)| match id {
+                DestId::Name(name) => Some((&**name, object)),
+                DestId::Number(_) => None,
+            })
+            .collect();
+        let extra = &self.document.state.names;
+        if names.is_empty() && extra.is_empty() {
+            return None;
+        }
+        let mut dictionary = String::from("<<\n");
+        if !names.is_empty() {
+            let mut kids = Vec::new();
+            for chunk in names.chunks(64) {
+                let entries: Vec<String> = chunk
+                    .iter()
+                    .map(|(name, object)| format!("{} {object} 0 R", string(name)))
+                    .collect();
+                let leaf = self.writer.add(bytes_of(&format!(
+                    "<<\n/Limits [{} {}]\n/Names [{}]\n>>",
+                    string(chunk[0].0),
+                    string(chunk[chunk.len() - 1].0),
+                    entries.join(" ")
+                )));
+                kids.push(format!("{leaf} 0 R"));
+            }
+            let root = self.writer.add(format!("<< /Kids [{}] >>", kids.join(" ")));
+            let _ = writeln!(dictionary, "/Dests {root} 0 R");
+        }
+        dictionary.push_str(&text(extra));
+        dictionary.push_str("\n>>");
+        Some(self.writer.add(bytes_of(&dictionary)))
+    }
+
+    /// Writes catalog and information dictionary; returns the trailer entries.
+    fn write_catalog(
+        &mut self,
+        tree: usize,
+        page_objects: &[usize],
+        dests: &BTreeMap<DestId, usize>,
+    ) -> String {
+        let state = self.document.state;
+        let mut catalog = format!("<<\n/Type /Catalog\n/Pages {tree} 0 R\n");
+        if let Some(outlines) = self.write_outlines(page_objects, dests) {
+            let _ = writeln!(catalog, "/Outlines {outlines} 0 R");
+        }
+        if let Some(names) = self.write_names(dests) {
+            let _ = writeln!(catalog, "/Names {names} 0 R");
+        }
+        if let Some(action) = &state.open_action {
+            let action = self.action(action, page_objects, dests);
+            let _ = writeln!(catalog, "/OpenAction {action}");
+        }
+        catalog.push_str(&text(&state.catalog));
+        catalog.push_str("\n>>");
+        let catalog = self.writer.add(bytes_of(&catalog));
+        let mut trailer = format!("/Root {catalog} 0 R");
+        if !self.document.params.omit_info {
+            let mut info = format!("<<\n{}\n", text(&state.info));
+            if !has_key(&state.info, "/Producer") {
+                info.push_str("/Producer (latexd)\n");
+            }
+            if !has_key(&state.info, "/Creator") {
+                info.push_str("/Creator (TeX)\n");
+            }
+            if let Some(date) = &self.document.params.creation_date {
+                for key in ["/CreationDate", "/ModDate"] {
+                    if !has_key(&state.info, key) {
+                        let _ = writeln!(info, "{key} ({date})");
+                    }
+                }
+            }
+            info.push_str(">>");
+            let info = self.writer.add(bytes_of(&info));
+            let _ = write!(trailer, "\n/Info {info} 0 R");
+        }
+        let id = match &state.trailer_id {
+            Some(id) => md5(id),
+            None => md5(format!("{:?}{}", state.info, page_objects.len()).as_bytes()),
+        };
+        let id = hex(&id);
+        let _ = write!(trailer, "\n/ID [<{id}> <{id}>]\n{}", text(&state.trailer));
+        trailer
+    }
+}
+
+fn number_4(value: i32) -> String {
+    number(bp(value), 4)
+}
+
+/// Unicode text for a glyph name: a listed name, `uniXXXX` or `uXXXX`, with
+/// suffixes such as `.sc` removed and parts joined by `_`.
+pub fn glyph_unicode(name: &str, listed: &BTreeMap<String, String>) -> Option<String> {
+    let decode = |hex: &str| -> Option<String> {
+        let units: Option<Vec<u16>> = (0..hex.len() / 4)
+            .map(|at| u16::from_str_radix(hex.get(4 * at..4 * at + 4)?, 16).ok())
+            .collect();
+        String::from_utf16(&units?)
+            .ok()
+            .filter(|text| !text.is_empty())
+    };
+    if let Some(value) = listed.get(name) {
+        let joined: String = value.split_whitespace().collect();
+        return decode(&joined);
+    }
+    let base = name.split_once('.').map_or(name, |(base, _)| base);
+    if base.is_empty() {
+        return None;
+    }
+    let mut out = String::new();
+    for part in base.split('_') {
+        if let Some(value) = listed.get(part) {
+            let joined: String = value.split_whitespace().collect();
+            out.push_str(&decode(&joined)?);
+        } else if let Some(hex) = part.strip_prefix("uni").filter(|hex| hex.len() >= 4) {
+            out.push_str(&decode(hex)?);
+        } else if let Some(hex) = part
+            .strip_prefix('u')
+            .filter(|hex| (4..=6).contains(&hex.len()))
+        {
+            out.push(char::from_u32(u32::from_str_radix(hex, 16).ok()?)?);
+        } else if part.len() == 1 && part.chars().all(|ch| ch.is_ascii_alphabetic()) {
+            out.push_str(part);
+        } else {
+            return None;
+        }
+    }
+    Some(out)
+}
+
+fn to_unicode_cmap(font: &FontUse, listed: &BTreeMap<String, String>) -> String {
+    let name = &font.name;
+    let mut entries = Vec::new();
+    for &code in &font.codes {
+        let glyph = font.program.encoding[usize::from(code)].as_deref();
+        if let Some(text) = glyph.and_then(|glyph| glyph_unicode(glyph, listed)) {
+            let hex: String = text
+                .encode_utf16()
+                .map(|unit| format!("{unit:04X}"))
+                .collect();
+            entries.push(format!("<{code:02X}> <{hex}>"));
+        }
+    }
+    let mut out = format!(
+        "%!PS-Adobe-3.0 Resource-CMap\n/CIDInit /ProcSet findresource begin\n12 dict begin\n\
+         begincmap\n/CIDSystemInfo\n<< /Registry (TeX)\n/Ordering ({name})\n/Supplement 0\n\
+         >> def\n/CMapName /TeX-{name}-0 def\n/CMapType 2 def\n1 begincodespacerange\n\
+         <00> <FF>\nendcodespacerange\n"
+    );
+    for chunk in entries.chunks(100) {
+        let _ = writeln!(
+            out,
+            "{} beginbfchar\n{}\nendbfchar",
+            chunk.len(),
+            chunk.join("\n")
+        );
+    }
+    out.push_str("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n%%EOF\n");
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::host::{FileKind, HostFile};
+    use crate::pdf::page::{PlacedAnnotation, PlacedDest};
+
+    struct Files;
+
+    impl Host for Files {
+        fn read(&mut self, name: &str, _kind: FileKind) -> Option<HostFile> {
+            let data: &[u8] = match name {
+                "cmr10.tfm" => include_bytes!("../../../tex-fonts/assets/classic/tfm/cmr10.tfm"),
+                "cmr10.pfb" => include_bytes!("../../../tex-fonts/assets/classic/type1/cmr10.pfb"),
+                _ => return None,
+            };
+            Some(HostFile {
+                path: name.into(),
+                data: data.into(),
+            })
+        }
+    }
+
+    #[test]
+    fn text_links_and_literals_reach_the_file() {
+        let mut state = PdfState::default();
+        let mut page = Page {
+            width: 200 << 16,
+            height: 100 << 16,
+            ..Page::default()
+        };
+        for (code, h) in [(b'A', 10 << 16), (b'V', 17 << 16)] {
+            page.push_char(1, code, h, 50 << 16, 0);
+        }
+        page.ops.push(PageOp::Literal {
+            mode: LiteralMode::SetOrigin,
+            h: 72 * 65536,
+            v: 100 << 16,
+            data: Arc::from(*b"q 1 0 0 rg 0 0 5 5 re f Q"),
+        });
+        page.push_char(1, b'B', 80 << 16, 50 << 16, 0);
+        page.ops.push(PageOp::Rule {
+            h: 0,
+            v: 65536,
+            width: 65536,
+            height: 65536,
+            origin: 0,
+        });
+        let name = DestId::Name(Arc::from(*b"here"));
+        let link = state.new_object(Object::Reserved);
+        let spec = state.specs.push(Spec::Link {
+            object: link,
+            attr: None,
+            action: Arc::new(Action::Goto {
+                file: None,
+                target: Target::Dest(name.clone()),
+                new_window: None,
+            }),
+        });
+        page.annotations.push(PlacedAnnotation {
+            object: link,
+            rect: PageRect {
+                left: 0,
+                top: 0,
+                right: 65536,
+                bottom: 65536,
+            },
+            spec,
+        });
+        page.dests.push(PlacedDest {
+            id: name,
+            kind: DestKind::Xyz { zoom: None },
+            rect: PageRect::default(),
+        });
+        state.pages.push(Arc::new(page));
+        let raw = state.new_object(Object::Raw(Arc::new(crate::pdfstate::RawObject {
+            stream: None,
+            data: Arc::from(*b"[ 1 2 ]"),
+        })));
+        state.refer(raw);
+
+        let fonts = [
+            EngineFont::default(),
+            EngineFont {
+                tfm: "cmr10".into(),
+                size: 10 << 16,
+                expand: 0,
+            },
+        ];
+        let document = Document {
+            state: &state,
+            fonts: &fonts,
+            params: OutputParams {
+                compress_level: 9,
+                object_streams: true,
+                version: (1, 5),
+                decimal_digits: 3,
+                to_unicode: false,
+                pages_attr: Vec::new(),
+                omit_info: false,
+                creation_date: None,
+            },
+        };
+        let mut host = Files;
+        let output = write_pdf(
+            &document,
+            FontMap::new(b"cmr10 CMR10 <cmr10.pfb"),
+            Some(&mut host),
+        );
+        assert_eq!(output.warnings, Vec::<String>::new());
+        let file = lopdf::Document::load_mem(&output.data).unwrap();
+        let pages = file.get_pages();
+        let content = String::from_utf8(file.get_page_content(pages[&1])).unwrap();
+        let lines: Vec<&str> = content.lines().collect();
+        assert_eq!(
+            lines[..5],
+            [
+                "BT",
+                "/F1 9.9626 Tf",
+                "9.963 49.813 Td",
+                "[(A)50(V)]TJ",
+                "ET"
+            ]
+        );
+        assert_eq!(lines[5], "1 0 0 1 71.731 0 cm");
+        assert!(content.contains("7.97 49.813 Td"), "{content}");
+        assert_eq!(
+            file.get_object((raw as u32, 0))
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        let link = file
+            .get_object((link as u32, 0))
+            .unwrap()
+            .as_dict()
+            .unwrap();
+        assert_eq!(link.get(b"Subtype").unwrap().as_name().unwrap(), b"Link");
+        assert!(file.extract_text(&[1]).unwrap().contains("AV"));
+    }
+
+    #[test]
+    fn glyph_names_give_unicode_text() {
+        let listed = BTreeMap::from([
+            ("f_i".to_owned(), "0066 0069".to_owned()),
+            ("alpha".to_owned(), "03B1".to_owned()),
+        ]);
+        let text = |name| glyph_unicode(name, &listed);
+        assert_eq!(text("f_i").as_deref(), Some("fi"));
+        assert_eq!(text("alpha.alt").as_deref(), Some("α"));
+        assert_eq!(text("uni00410042").as_deref(), Some("AB"));
+        assert_eq!(text("u1D400").as_deref(), Some("𝐀"));
+        assert_eq!(text("nonsense"), None);
+    }
+}
