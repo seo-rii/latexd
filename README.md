@@ -56,6 +56,8 @@ tracked in [`docs/math-rendering-plan.md`](./docs/math-rendering-plan.md).
 - [`crates/tex-vm`](./crates/tex-vm): macro expansion and execution core.
 - [`crates/tex-bootstrap`](./crates/tex-bootstrap): mini LaTeX bootstrap layer.
 - [`crates/tex-aux`](./crates/tex-aux): semantic aux and bibliography scanning.
+- [`crates/tex-bibtex`](./crates/tex-bibtex): bibliographies from `.aux`, `.bst` and
+  `.bib` files, without the program BibTeX.
 - [`crates/tex-render-model`](./crates/tex-render-model): shared events,
   Document IR, provenance, and PageDisplayList data types.
 - [`crates/tex-fonts`](./crates/tex-fonts): TeX font resolution and TFM/Type1

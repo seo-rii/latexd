@@ -134,7 +134,7 @@ EXECUTE {texts}
 INTEGERS { code }
 
 FUNCTION {codes}
-{ #0 'code :=
+{ cite$ "six" = { #0 } { #129 } if$ 'code :=
   { code #129 < }
     { code int.to.chr$ 'label :=
       label "x" * width$ int.to.str$ " " * label empty$ int.to.str$ * show

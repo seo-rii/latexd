@@ -608,6 +608,25 @@ attaching the result to the latexd CI run. It is deliberately disabled for
 pull requests: untrusted code must not receive remote-only paper artifacts.
 Weekly full-corpus and manual runs execute from `latexd-tests` itself.
 
+## Bibliographies
+
+`cargo test -p tex-bibtex` compares the crate with results of BibTeX that are recorded
+in `crates/tex-bibtex/tests/cases`, so it needs no TeX installation. With BibTeX and TeX
+Live, the script `scripts/compare_tex_bibtex.py` runs both programs:
+
+```bash
+cases=crates/tex-bibtex/tests/cases
+python3 scripts/compare_tex_bibtex.py --record "$cases"/{broken,functions,labels,mistakes,texts}.aux
+python3 scripts/compare_tex_bibtex.py --styles
+python3 scripts/compare_tex_bibtex.py --corpus SOURCES AUXFILES
+python3 scripts/compare_tex_bibtex.py --fuzz 500
+```
+
+Known differences: the banner, sizes and statistics; a style that does not end stops with
+an error; a function whose definition has a syntax error does nothing, where BibTeX runs
+another function in its place; and a style can keep fields of more than 200000 bytes in
+a global string, which is cut here.
+
 ## 테스트 전략
 
 ### 테스트 레이어

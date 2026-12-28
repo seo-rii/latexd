@@ -89,46 +89,4 @@ Warning--"}x" isn't a brace-balanced string for entry six
 while executing--line 147 of file texts.bst
 128 isn't valid ASCII for entry six
 while executing---line 147 of file texts.bst
-Warning--"{x" isn't a brace-balanced string for entry two
-while executing--line 147 of file texts.bst
-Warning--"}x" isn't a brace-balanced string for entry two
-while executing--line 147 of file texts.bst
-128 isn't valid ASCII for entry two
-while executing---line 147 of file texts.bst
-Warning--"{x" isn't a brace-balanced string for entry one
-while executing--line 147 of file texts.bst
-Warning--"}x" isn't a brace-balanced string for entry one
-while executing--line 147 of file texts.bst
-128 isn't valid ASCII for entry one
-while executing---line 147 of file texts.bst
-Warning--"{x" isn't a brace-balanced string for entry three
-while executing--line 147 of file texts.bst
-Warning--"}x" isn't a brace-balanced string for entry three
-while executing--line 147 of file texts.bst
-128 isn't valid ASCII for entry three
-while executing---line 147 of file texts.bst
-Warning--"{x" isn't a brace-balanced string for entry four
-while executing--line 147 of file texts.bst
-Warning--"}x" isn't a brace-balanced string for entry four
-while executing--line 147 of file texts.bst
-128 isn't valid ASCII for entry four
-while executing---line 147 of file texts.bst
-Warning--"{x" isn't a brace-balanced string for entry five
-while executing--line 147 of file texts.bst
-Warning--"}x" isn't a brace-balanced string for entry five
-while executing--line 147 of file texts.bst
-128 isn't valid ASCII for entry five
-while executing---line 147 of file texts.bst
-Warning--"{x" isn't a brace-balanced string for entry seven
-while executing--line 147 of file texts.bst
-Warning--"}x" isn't a brace-balanced string for entry seven
-while executing--line 147 of file texts.bst
-128 isn't valid ASCII for entry seven
-while executing---line 147 of file texts.bst
-Warning--"{x" isn't a brace-balanced string for entry eight
-while executing--line 147 of file texts.bst
-Warning--"}x" isn't a brace-balanced string for entry eight
-while executing--line 147 of file texts.bst
-128 isn't valid ASCII for entry eight
-while executing---line 147 of file texts.bst
-(There were 13 error messages)
+(There were 6 error messages)
