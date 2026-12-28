@@ -86,12 +86,15 @@ impl Engine {
     /// The contents of a file of this job. For a file that is still open, these
     /// are the bytes written so far.
     pub(crate) fn own_file(&self, name: &str) -> Option<Arc<[u8]>> {
+        let name = name.strip_prefix("./").unwrap_or(name);
+        let same = |other: &str| other.strip_prefix("./").unwrap_or(other) == name;
         self.write_file
             .iter()
             .flatten()
-            .find(|file| file.name == name)
+            .find(|file| same(&file.name))
             .map(|file| Arc::from(file.data.as_slice()))
             .or_else(|| self.outputs.get(name).cloned())
+            .or_else(|| self.outputs.get(&format!("./{name}")).cloned())
     }
 
     // 31
@@ -204,6 +207,10 @@ impl Engine {
     // 71
     pub fn term_input(&mut self) -> R {
         if !self.input_ln_from_terminal() {
+            if self.config.extended {
+                // TeX Live does not show the current line in this message.
+                self.cur_input.limit = 0;
+            }
             return self.fatal_error("End of file on the terminal!");
         }
         self.term_offset = 0;
@@ -253,10 +260,17 @@ impl Engine {
             return false;
         }
         self.append_char(c);
-        if c == i32::from(b'>') || c == i32::from(b':') {
+        // TeX Live: directories end with a slash, and the last period counts.
+        let extended = self.config.extended;
+        let ends_area = if extended {
+            c == i32::from(b'/')
+        } else {
+            c == i32::from(b'>') || c == i32::from(b':')
+        };
+        if ends_area {
             self.area_delimiter = self.cur_length();
             self.ext_delimiter = 0;
-        } else if c == i32::from(b'.') && self.ext_delimiter == 0 {
+        } else if c == i32::from(b'.') && (extended || self.ext_delimiter == 0) {
             self.ext_delimiter = self.cur_length();
         }
         true
@@ -289,9 +303,17 @@ impl Engine {
 
     // 518
     pub fn print_file_name(&mut self, n: i32, a: i32, e: i32) {
+        let has_space = |s: i32| self.str_bytes(s).contains(&b' ');
+        let quoted = self.config.extended && [a, n, e].into_iter().any(has_space);
+        if quoted {
+            self.print_char(i32::from(b'"'));
+        }
         self.slow_print(a);
         self.slow_print(n);
         self.slow_print(e);
+        if quoted {
+            self.print_char(i32::from(b'"'));
+        }
     }
 
     // 519
@@ -359,9 +381,13 @@ impl Engine {
 
     // 526
     pub fn scan_file_name(&mut self) -> R {
+        let command = self.cur_cs;
         self.name_in_progress = true;
         self.begin_name();
         self.next_non_blank()?;
+        if self.cur_cmd == LEFT_BRACE && self.config.extended {
+            return self.scan_braced_file_name(command);
+        }
         loop {
             if self.cur_cmd > OTHER_CHAR || self.cur_chr > 255 {
                 self.back_input()?;
@@ -380,6 +406,20 @@ impl Engine {
             }
             self.get_x_token()?;
         }
+        self.end_name();
+        self.name_in_progress = false;
+        Ok(())
+    }
+
+    /// A file name in braces: spaces belong to it, and quotes do not count.
+    fn scan_braced_file_name(&mut self, command: i32) -> R {
+        self.back_input()?;
+        let name = self.scan_text_operand(command)?;
+        self.quoted_filename = true;
+        for &byte in name.iter().filter(|&&byte| byte != b'"') {
+            self.more_name(i32::from(byte));
+        }
+        self.quoted_filename = false;
         self.end_name();
         self.name_in_progress = false;
         Ok(())
@@ -410,6 +450,9 @@ impl Engine {
         self.print_s("'.");
         if e == ".tex" {
             self.show_context();
+        }
+        if self.config.extended {
+            self.print_nl("(Press Enter to retry, or Control-D to exit)");
         }
         self.print_nl("Please type another ");
         self.print_s(s);
@@ -508,7 +551,7 @@ impl Engine {
                 break file;
             }
             self.end_file_reading();
-            if self.cur_ext == EMPTY_STRING {
+            if self.cur_ext == EMPTY_STRING && !self.config.extended {
                 self.cur_ext = self.new_string(".tex");
             }
             has_extension = self.ask_for_file_name("input file name", ".tex")?;
@@ -522,7 +565,7 @@ impl Engine {
         self.input_file[index as usize] = Some(file);
         self.cur_input.name = self.make_name_string();
         if self.job_name == 0 {
-            self.set_job_name(|engine| engine.cur_name);
+            self.set_job_name(Self::name_for_job);
             self.open_log_file()?;
         }
         if self.term_offset + self.str_length(self.cur_input.name) > self.config.max_print_line - 2
@@ -552,6 +595,18 @@ impl Engine {
         self.first = self.cur_input.limit + 1;
         self.cur_input.loc = self.cur_input.start;
         Ok(())
+    }
+
+    /// 537: the job gets the name of its first file. TeX Live drops the directory and
+    /// the extension of the file that was found.
+    fn name_for_job(&mut self) -> i32 {
+        if !self.config.extended {
+            return self.cur_name;
+        }
+        let path = self.name_of_file.clone();
+        let file = path.rsplit('/').next().unwrap_or(&path);
+        let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+        self.new_string(if stem.is_empty() { file } else { stem })
     }
 
     /// 537: tries the names that `cur_area`, `cur_name` and `cur_ext` can stand

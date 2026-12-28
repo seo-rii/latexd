@@ -1,0 +1,23 @@
+% \write18 and names that start with "|", with the shell escape switched off.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7
+\def\w#1{\immediate\write-1{[#1]}}
+\showboxbreadth=100 \showboxdepth=100 \tracingcommands=2
+\number\pdfshellescape
+\immediate\write18{echo #}\immediate\write18{\jobname\relax a  }
+\w{between}\immediate\write18{}
+\setbox1\hbox{\write18{a \count1 \number\count1}\write17{x}\write19{y}\write16{z}\write-5{z}}
+\showbox1
+\count1=5 \shipout\copy1
+\w{\write18{x}}
+\newlinechar=`! \immediate\write18{a!b}\shipout\hbox{\write18{x!y}\write18{z}}
+\immediate\write18{0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789}
+\newlinechar=-1 \immediate\write18{^^01a^^7f}
+\edef\a{\write18{x}}\show\a
+\setbox1\hbox{\openout18=q \openout3 |ls \closeout18 \closeout3}\showbox1
+\openin3=|"ls" \w{\ifeof3 closed\else open\fi}
+\openin3="|ls" \w{\ifeof3 closed\else open\fi}
+\immediate\write18{a}} \w{|\number\count1}
+\setbox1\hbox{\leaders\hbox{\write18{x}}\hskip10pt}\shipout\box1
+\batchmode\immediate\write18{batch}\shipout\hbox{\write18{batch}}
+\input|"ls" 
+\end

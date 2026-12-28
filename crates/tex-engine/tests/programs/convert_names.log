@@ -1,0 +1,78 @@
+(./convert_names.tex
+> \box1=
+\hbox(4.30554+0.0)x14.1667
+.\openout3="no file"
+.\openout3="ab cd"
+.\openout3="\relax a"
+.\openout3=
+.\openout3=x
+.\openout3=y
+.\tenrm .
+.\openout3=z
+.\openout3=a##b
+.\openout3=x.y.z/a
+.\openout3=x.y/a.b.c
+.\openout3=a.b.c
+.\openout3="ab cd.e"
+.\openout3="a b"
+.\openout3=cd
+.\openout3=a
+.\tenrm .
+.\tenrm x
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\openout3="a b/c"
+.\openout3="a/b c "
+.\openout3=a:b>c.d
+.\openout3="a b.x"
+! OK.
+l.10 \showbox1
+\openout3 = `"convert bc.tex"'.
+(./convert bc.tex
+[convert_names]
+) (./convert bc.tex
+[convert_names]
+) (./convert bc.tex
+[convert_names]
+) (./convert bc.tex
+[convert_names]
+)
+(./convert bc.tex)
+Runaway definition?
+->\immediate \write -1{[convert_names]}
+! File ended while scanning definition of \a.
+<inserted text>
+                }
+l.13 \edef\a{\input{convert bc}
+                               }\show\a
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+! Too many }'s.
+l.13 \edef\a{\input{convert bc}}
+                                \show\a
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+> \a=macro:
+->\immediate \write -1{[convert_names]} .
+l.13 \edef\a{\input{convert bc}}\show\a
+[open]
+\openout4 = `convert.d'.
+[0
+\openout5 = `convert.x.y'.
+b
+]
+\openout5 = `./convert.z'.
+[00]
+[cmr10]
+[cmr10 at 5.0pt]
+\openout4 = `convert.e'.
+! I can't find file `"no {such} file"'.
+l.20 \input{no {such} file}
+(Press Enter to retry, or Control-D to exit)
+Please type another input file name
+! Emergency stop.
+l.20 \input{no {such} file}
+*** (job aborted, file error in nonstop mode)
+Output written on convert_names.dvi (1 page, 128 bytes).
+MD5 of the DVI file: 24ea7cefda818db15de66e4ee81038f4

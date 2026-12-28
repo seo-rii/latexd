@@ -212,7 +212,7 @@ impl Engine {
             long_help_seen: false,
             format_ident: 0,
             write_file: vec![None; 16],
-            write_open: vec![false; 18],
+            write_open: vec![false; 19],
             write_loc: 0,
             outputs: Default::default(),
             reads: Vec::new(),

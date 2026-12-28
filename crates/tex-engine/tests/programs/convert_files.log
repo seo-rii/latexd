@@ -1,0 +1,127 @@
+(./convert_files.tex
+\openout3 = `convert-a.tex'.
+\openout3 = `convert-b.sty'.
+[size 15, sum 2296691801F1A98408E167DA4A277F1A, dump 6669727374206C696E]
+[size 15, sum 2296691801F1A98408E167DA4A277F1A, dump 6669727374206C696E]
+[size 15, sum 2296691801F1A98408E167DA4A277F1A, dump 6669727374206C696E]
+[size 15, sum 2296691801F1A98408E167DA4A277F1A, dump 6669727374206C696E]
+[size 15, sum 2296691801F1A98408E167DA4A277F1A, dump 6669727374206C696E]
+[size , sum , dump ]
+[size , sum , dump ]
+[size , sum , dump ]
+[size 0, sum D41D8CD98F00B204E9800998ECF8427E, dump ]
+[size , sum , dump ]
+[size , sum , dump ]
+[size , sum , dump ]
+[size 15, sum 2296691801F1A98408E167DA4A277F1A, dump 6669727374206C696E]
+[size , sum , dump ]
+[||]
+[1]
+\openout3 = `convert-a.tex'.
+[size 7, sum 59D0D19FC45CA69230D858F60A5557F8, dump 7365636F6E640A]
+[D41D8CD98F00B204E9800998ECF8427E|900150983CD24FB0D6963F7D28E17F72|8C7DD922AD47
+494FC02C388E12C00EAC||71B0963B0AA72F189E7A52AF16D4E0C1]
+[6E7A4FC92EB1C3F6E652425BCC8D44B5]
+[8AF270B2847610E742B0791B53648C09]
+[C5E256437E758092DBFE06283E489019]
+[7F7BFD348709DEEAACE19E3F535F8C54]
+[: ]
+[length 0: ]
+[length 1: 73]
+[length 6 : 7365636F6E64]
+[length 7 : 7365636F6E640A]
+[length 100 : 7365636F6E640A]
+[offset 2 length 2 : 636F]
+[offset 5 length 100 : 640A]
+[offset 7 length 1 : ]
+[offset 100 length 1 : ]
+[offset 2147483647 length 2147483647 : ]
+[offset 1 : ]
+[OFFSET 1 LENGTH 2 : 6563]
+! Bad file offset (-1).
+<write> [\the \toks 0: \pdffiledump offset -1
+                                              length 2 {convert-a}]
+...
+l.23 \d{offset -1 length 2 }
+                            \d{length -1 }\d{offset -5 length -6 }
+A file offset must be between 0 and 2^{31}-1,
+I changed this one to zero.
+[offset -1 length 2 : 7365]
+! Bad dump length (-1).
+<write> [\the \toks 0: \pdffiledump length -1
+                                              {convert-a}]
+...
+l.23 \d{offset -1 length 2 }\d{length -1 }
+                                          \d{offset -5 length -6 }
+A dump length must be between 0 and 2^{31}-1,
+I changed this one to zero.
+[length -1 : ]
+! Bad file offset (-5).
+<write> [\the \toks 0: \pdffiledump offset -5
+                                              length -6 {convert-a}]
+...
+l.23 ... 2 }\d{length -1 }\d{offset -5 length -6 }
+A file offset must be between 0 and 2^{31}-1,
+I changed this one to zero.
+! Bad dump length (-6).
+<write> ...ks 0: \pdffiledump offset -5 length -6
+                                                  {convert-a}]
+...
+l.23 ... 2 }\d{length -1 }\d{offset -5 length -6 }
+A dump length must be between 0 and 2^{31}-1,
+I changed this one to zero.
+[offset -5 length -6 : ]
+! Missing { inserted.
+<to be read again>
+                   o
+l.24 \setbox0\hbox{\pdffiledump length 2 o
+                                          ffset 2{convert-a}}}
+A left brace was mandatory here, so I've put one in.
+You might want to delete and/or insert some corrections
+so that I will find a matching right brace soon.
+(If you're confused by all this, try typing `I}' now.)
+> \a=macro:
+->second .
+l.26 \openin4=convert-a \read4 to\a \show\a
+                                            \w{\pdffilesize{convert-a}}\clos...
+[7]
+> \a=macro:
+->7.
+l.27 \edef\a{\pdffilesize{convert-a}}\show\a
+[seven]
+> \pdffilesize=\pdffilesize.
+l.30 \show\pdffilesize
+                       \show\pdffilemoddate \show\pdffiledump \show\pdfmdfiv...
+> \pdffilemoddate=\pdffilemoddate.
+l.30 \show\pdffilesize \show\pdffilemoddate
+                                            \show\pdffiledump \show\pdfmdfiv...
+> \pdffiledump=\pdffiledump.
+l.30 ...ize \show\pdffilemoddate \show\pdffiledump
+                                                   \show\pdfmdfivesum
+> \pdfmdfivesum=\pdfmdfivesum.
+l.30 ...ddate \show\pdffiledump \show\pdfmdfivesum
+! Missing { inserted.
+<to be read again>
+                   =
+l.31 \setbox0\hbox{\pdffilesize=
+                                3}}
+A left brace was mandatory here, so I've put one in.
+You might want to delete and/or insert some corrections
+so that I will find a matching right brace soon.
+(If you're confused by all this, try typing `I}' now.)
+)
+Runaway text?
+convert \end
+! File ended while scanning text of ???.
+<inserted text>
+                }
+<*> convert_files.tex
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+! Emergency stop.
+<*> convert_files.tex
+*** (job aborted, no legal \end found)
+No pages of output.
+MD5 of the DVI file: none

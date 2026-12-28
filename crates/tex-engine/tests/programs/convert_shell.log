@@ -1,0 +1,154 @@
+(./convert_shell.tex
+{vertical mode: \number}
+{the character 0}
+{horizontal mode: the character 0}
+{\immediate}
+runsystem(echo ##)...disabled.
+{\immediate}
+{no mode: \jobname}
+runsystem(convert_shell\relax a )...disabled.
+{horizontal mode: blank space  }
+{\immediate}
+[between]
+{\immediate}
+runsystem()...disabled.
+{blank space  }
+{\setbox}
+{restricted horizontal mode: \write}
+{\write}
+{\write}
+{\write}
+{\write}
+{end-group character }}
+{horizontal mode: blank space  }
+{\showbox}
+> \box1=
+\hbox(0.0+0.0)x0.0
+.\write-{a \count 1 \number \count 1}
+.\write*{x}
+.\write*{y}
+.\write*{z}
+.\write-{z}
+! OK.
+l.9 \showbox1
+{\count}
+{\shipout}
+[0.5
+{no mode: \number}
+runsystem(a \count 1 5)...disabled.
+x
+y
+z
+z
+]
+{horizontal mode: \immediate}
+[\write 18{x}]
+{blank space  }
+{\newlinechar}
+{\immediate}
+runsystem(a
+b)...disabled.
+{\shipout}
+{restricted horizontal mode: \write}
+{\write}
+{end-group character }}
+ [0.5
+runsystem(x
+y)...disabled.
+runsystem(z)...disabled.
+]
+{horizontal mode: blank space  }
+{\immediate}
+runsystem(012345678901234567890123456789012345678901234567890123456789012345678
+9012345678901234567890123456789)...disabled.
+{blank space  }
+{\newlinechar}
+{\immediate}
+! Text line contains an invalid character.
+l.14 \newlinechar=-1 \immediate\write18{^^01a^^7f
+                                                 }
+A funny symbol that I can't read has just been input.
+Continue, and I'll forget that it ever happened.
+runsystem(^^Aa)...disabled.
+{blank space  }
+{\edef}
+{\show}
+> \a=macro:
+->\write 18{x}.
+l.15 \edef\a{\write18{x}}\show\a
+{\setbox}
+{restricted horizontal mode: \openout}
+! Bad number (18).
+<to be read again>
+                   =
+l.16 \setbox1\hbox{\openout18=
+                              q \openout3 |ls \closeout18 \closeout3}\showbox1
+Since I expected to read a number between 0 and 15,
+I changed this one to zero.
+{\openout}
+{\closeout}
+{\closeout}
+{end-group character }}
+{horizontal mode: \showbox}
+> \box1=
+\hbox(0.0+0.0)x0.0
+.\openout0=q
+.\openout3=|ls
+.\closeout-
+.\closeout3
+! OK.
+l.16 ...nout3 |ls \closeout18 \closeout3}\showbox1
+{\openin}
+{\immediate}
+{no mode: \ifeof}
+{true}
+{\else}
+[closed]
+{horizontal mode: blank space  }
+{\openin}
+{\immediate}
+{no mode: \ifeof}
+{true}
+{\else}
+[closed]
+{horizontal mode: blank space  }
+{\immediate}
+runsystem(a)...disabled.
+{end-group character }}
+! Too many }'s.
+l.19 \immediate\write18{a}}
+                            \w{|\number\count1}
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+{blank space  }
+{\immediate}
+{no mode: \number}
+[|5]
+{horizontal mode: blank space  }
+{\setbox}
+{restricted horizontal mode: \leaders}
+{\write}
+{end-group character }}
+{end-group character }}
+{horizontal mode: \shipout}
+[0.5]
+{\batchmode}
+{\immediate}
+runsystem(batch)...disabled.
+{\shipout}
+{restricted horizontal mode: \write}
+{end-group character }}
+[0.5
+runsystem(batch)...disabled.
+]
+{horizontal mode: blank space  }
+{\input}
+! I can't find file `|ls'.
+l.22 \input|"ls"
+(Press Enter to retry, or Control-D to exit)
+Please type another input file name
+! Emergency stop.
+l.22 \input|"ls"
+*** (job aborted, file error in nonstop mode)
+Output written on convert_shell.dvi (4 pages, 268 bytes).
+MD5 of the DVI file: ae09f8f5ade14e0d6a920a1fd93a2016

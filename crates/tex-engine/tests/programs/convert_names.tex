@@ -1,0 +1,21 @@
+% File names in braces and quotes, and the remarks about opened files.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7
+\def\w#1{\immediate\write-1{[#1]}}
+\font\tenrm=cmr10 \tenrm \showboxbreadth=100 \showboxdepth=100
+\let\bgroup={ \def\x{{z}}
+\setbox1\hbox{\openout3={"no file"}\openout3={a"b c"d}\openout3={\relax a}\openout3={}%
+\openout3=\bgroup x}\openout3 {y}.\openout3\x\openout3={a#b}\openout3={x.y.z/a}%
+\openout3={x.y/a.b.c}\openout3 a.b.c \openout3=a"b c"d.e \openout3 "a b"\openout3=c"d"%
+\openout3 {a}.x \openout3={a b/c}\openout3 a"/b c \openout3=a:b>c.d \openout3="a b".x }
+\showbox1
+\immediate\openout3={convert b"c"}\immediate\write3{\w{\jobname}}\immediate\closeout3
+\input {convert bc}\input"convert bc" \input convert" "bc.tex \input{./convert bc.tex}
+\edef\a{\input{convert bc}}\show\a
+\openin3={convert bc}\w{\ifeof3 closed\else open\fi}\closein3
+{\tracingonline=1 \immediate\openout4 convert.d }
+\shipout\hbox{\openout5=convert.x.y \write5{a}\write-1{b}\closeout5}
+\immediate\openout5=./convert.z \immediate\closeout5 \w{\pdffilesize{convert.z}\pdffilesize{./convert.z}}
+\font\x={cmr10} \w{\fontname\x}\font\x="cmr10" at 5pt\w{\fontname\x}
+\batchmode\immediate\openout4 convert.e \nonstopmode
+\input{no {such} file}
+\end

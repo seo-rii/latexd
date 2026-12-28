@@ -1,0 +1,33 @@
+% Commands of pdfTeX that look into files.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7
+\def\w#1{\immediate\write-1{[#1]}}
+\def\f#1{\w{size \pdffilesize{#1}, sum \pdfmdfivesum file{#1}, dump \pdffiledump length 9{#1}}}
+\newlinechar=`@
+\immediate\openout3=convert-a \immediate\write3{first line@\number\pdftexversion}\immediate\closeout3
+\immediate\openout3=convert-b.sty \immediate\closeout3
+\f{convert-a}\f{convert-a.tex}\f{"convert-a.tex"}\f{convert"-"a}\f{./convert-a}
+\f{convert-a.tex }\f{ convert-a}\f{convert-b}\f{convert-b.sty}\f{convert-b.sty.tex}
+\f{no such file}\f{nosuchfile}\f{convert-\iftrue a\fi}\f{\relax}
+\w{\pdffilemoddate{nosuchfile}|\pdffilesize{nosuchfile}|\pdffiledump offset 1 length 3{nosuchfile}}
+\w{\pdfstrcmp{\pdffilemoddate{convert-a}}{}}
+\immediate\openout3=convert-a \immediate\write3{second}\immediate\closeout3 \f{convert-a}
+\w{\pdfmdfivesum{}|\pdfmdfivesum{abc}|\pdfmdfivesum{file}|\pdfmdfivesum FILE{abc}|\pdfmdfivesum{\relax a#}}
+\w{\pdfmdfivesum{0123456789012345678901234567890123456789012345678901234}}
+\w{\pdfmdfivesum{01234567890123456789012345678901234567890123456789012345}}
+\w{\pdfmdfivesum{012345678901234567890123456789012345678901234567890123456789012}}
+\w{\pdfmdfivesum{0123456789012345678901234567890123456789012345678901234567890123}}
+\def\d#1{\toks0={#1}\w{\the\toks0: \pdffiledump#1{convert-a}}}
+\d{}\d{length 0}\d{length 1}\d{length 6 }\d{length 7 }\d{length 100 }
+\d{offset 2 length 2 }\d{offset 5 length 100 }\d{offset 7 length 1 }\d{offset 100 length 1 }
+\d{offset 2147483647 length 2147483647 }\d{offset 1 }\d{OFFSET 1 LENGTH 2 }
+\d{offset -1 length 2 }\d{length -1 }\d{offset -5 length -6 }
+\setbox0\hbox{\pdffiledump length 2 offset 2{convert-a}}}
+\immediate\openin4=convert-a \closein4
+\openin4=convert-a \read4 to\a \show\a \w{\pdffilesize{convert-a}}\closein4
+\edef\a{\pdffilesize{convert-a}}\show\a
+\ifnum\pdffilesize{convert-a}=7 \w{seven}\fi
+\ifx\relax\pdffilesize{nosuchfile}\relax\fi
+\show\pdffilesize \show\pdffilemoddate \show\pdffiledump \show\pdfmdfivesum
+\setbox0\hbox{\pdffilesize=3}}
+\pdfmdfivesum file{convert
+\end

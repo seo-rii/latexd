@@ -9,6 +9,9 @@ use crate::host::OutFile;
 use crate::state::*;
 use crate::strings::EMPTY_STRING;
 
+/// The stream of `\write18`, which stands for the shell of the system.
+const SHELL_STREAM: i32 = 18;
+
 impl Engine {
     /// 1355
     pub fn print_write_whatsit(&mut self, s: &str, p: i32) {
@@ -85,6 +88,10 @@ impl Engine {
         self.expand_write_tokens(self.write_tokens(p))?;
         let old_setting = self.selector;
         let j = self.write_stream(p);
+        if j == SHELL_STREAM {
+            self.refuse_shell_command();
+            return Ok(());
+        }
         if self.write_open[j as usize] {
             self.selector = j;
         } else {
@@ -98,6 +105,49 @@ impl Engine {
         self.flush_list(self.def_ref);
         self.selector = old_setting;
         Ok(())
+    }
+
+    /// `\write18` tells the transcript what it would have done.
+    fn refuse_shell_command(&mut self) {
+        let old_setting = self.begin_transcript_note();
+        self.print_nl("runsystem(");
+        self.token_show(self.def_ref);
+        self.print_s(")...disabled.");
+        self.end_transcript_note(old_setting);
+        self.flush_list(self.def_ref);
+    }
+
+    /// The remark of TeX Live about the file that `\openout` opened.
+    fn show_open_name(&mut self, stream: i32) {
+        if !self.config.extended || !self.log_opened {
+            return;
+        }
+        let old_setting = self.begin_transcript_note();
+        self.print_nl("\\openout");
+        self.print_int(stream);
+        self.print_s(" = `");
+        self.print_file_name(self.cur_name, self.cur_area, self.cur_ext);
+        self.print_s("'.");
+        self.end_transcript_note(old_setting);
+    }
+
+    /// Selects the transcript, and with `\tracingonline` the terminal too.
+    fn begin_transcript_note(&mut self) -> i32 {
+        let old_setting = self.selector;
+        self.selector = if !self.log_opened {
+            TERM_ONLY
+        } else if self.tracing_online() <= 0 {
+            LOG_ONLY
+        } else {
+            TERM_AND_LOG
+        };
+        old_setting
+    }
+
+    fn end_transcript_note(&mut self, old_setting: i32) {
+        self.print_nl("");
+        self.print_ln();
+        self.selector = old_setting;
     }
 
     /// 1373
@@ -129,7 +179,9 @@ impl Engine {
             self.pack_file_name(self.cur_name, self.cur_area, self.cur_ext);
             if self.cur_ext == EMPTY_STRING {
                 self.name_of_file.push_str(".tex");
+                self.cur_ext = self.new_string(".tex");
             }
+            self.show_open_name(j);
             self.outputs.remove(&self.name_of_file);
             self.write_file[j as usize] = Some(OutFile {
                 name: self.name_of_file.clone(),
@@ -170,7 +222,7 @@ impl Engine {
             self.scan_int()?;
             if self.cur_val < 0 {
                 self.cur_val = 17;
-            } else if self.cur_val > 15 {
+            } else if self.cur_val > 15 && !(self.config.extended && self.cur_val == SHELL_STREAM) {
                 self.cur_val = 16;
             }
         }
