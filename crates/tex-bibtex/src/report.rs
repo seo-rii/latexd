@@ -66,12 +66,14 @@ impl Report {
     }
 
     pub fn print(&mut self, text: &[u8]) {
-        self.log.extend_from_slice(text);
+        if self.check_size().is_ok() {
+            self.log.extend_from_slice(text);
+        }
     }
 
     pub fn line(&mut self, text: &[u8]) {
         self.print(text);
-        self.log.push(b'\n');
+        self.print(b"\n");
     }
 
     /// The messages must not grow without end.
@@ -83,6 +85,9 @@ impl Report {
     }
 
     fn note(&mut self, severity: Severity, text: &[u8], place: Place<'_>) {
+        if self.check_size().is_err() {
+            return;
+        }
         let (file, line) = match place {
             Place::None => (None, None),
             Place::Line {
@@ -170,7 +175,8 @@ impl Report {
             true => b' ',
             false => byte,
         });
-        self.log.extend(shown);
+        let shown: Vec<u8> = shown.collect();
+        self.print(&shown);
     }
 
     pub fn finish(mut self, result: Result<(), Stop>) -> (Vec<u8>, Vec<Message>, Option<Severity>) {
@@ -180,6 +186,7 @@ impl Report {
                 Stop::Memory(limit) => format!("The strings need more than {limit} bytes"),
                 Stop::Output(limit) => format!("The output is longer than {limit} bytes"),
             };
+            self.limit = usize::MAX;
             self.note(Severity::Fatal, text.as_bytes(), Place::None);
             self.line(text.as_bytes());
         }

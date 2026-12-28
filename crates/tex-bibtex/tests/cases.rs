@@ -70,3 +70,17 @@ fn broken_citations_and_databases() {
 fn mistakes_in_a_style() {
     check("mistakes");
 }
+
+#[test]
+fn a_parent_needs_two_children_to_be_listed() {
+    let load = |name: &str| std::fs::read(folder().join(name)).ok();
+    let options = Options {
+        min_crossrefs: 3,
+        ..Options::default()
+    };
+    let output = run("labels", &options, &mut |name, _| load(name).map(Arc::from));
+    let text = lossy(&output.bbl);
+    // Without the parent, its fields stay but the reference to it is gone.
+    assert!(!text.contains("{proc}"));
+    assert!(text.contains("\\newblock In Example Conference, pages~1--10.\n"));
+}

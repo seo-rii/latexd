@@ -12,6 +12,11 @@ const LIMITS: Limits = Limits {
 
 fn run_style(code: &str) -> Output {
     let style = format!("ENTRY {{title}} {{}} {{}}\nSTRINGS {{s}}\n{code}\n");
+    let database = "@book{a, title = {A}}\n@book{b, title = {B}}";
+    run_files(&style, database)
+}
+
+fn run_files(style: &str, database: &str) -> Output {
     let options = Options {
         limits: LIMITS,
         ..Options::default()
@@ -19,15 +24,18 @@ fn run_style(code: &str) -> Output {
     run("job", &options, &mut |_, kind| {
         let text = match kind {
             FileKind::Aux => "\\citation{*}\n\\bibstyle{s}\n\\bibdata{d}\n",
-            FileKind::Bst => &style,
-            FileKind::Bib => "@book{a, title = {A}}\n@book{b, title = {B}}",
+            FileKind::Bst => style,
+            FileKind::Bib => database,
         };
         Some(Arc::from(text.as_bytes()))
     })
 }
 
 fn assert_stopped(code: &str, message: &str) {
-    let output = run_style(code);
+    assert_fatal(&run_style(code), code, message);
+}
+
+fn assert_fatal(output: &Output, code: &str, message: &str) {
     let last = output.messages.last().expect("there should be a message");
     assert_eq!(last.severity, Severity::Fatal, "{code}");
     assert!(last.text.contains(message), "{code}: {}", last.text);
@@ -146,4 +154,50 @@ fn long_formats_and_names() {
          READ\nEXECUTE {{x}}"
     ));
     assert_eq!(output.status(), 3);
+}
+
+#[test]
+fn deep_nesting() {
+    let (open, close) = ("{".repeat(200_000), "}".repeat(200_000));
+    run_style(&format!(
+        "FUNCTION {{x}} {open} #1 {close} READ EXECUTE {{x}}"
+    ));
+    run_style(&format!("FUNCTION {{x}} {open}"));
+    run_style(&format!(
+        "FUNCTION {{x}} {{ \"{open}a{close}\" duplicate$ #1 \"{{ff}}{open}{close}\" format.name$ write$\n\
+         duplicate$ purify$ write$ \"t\" change.case$ #1 text.prefix$ write$ }} READ EXECUTE {{x}}"
+    ));
+}
+
+#[test]
+fn strings_that_contain_strings() {
+    let style = "ENTRY {title} {} {}\nFUNCTION {book} {}\nREAD\n";
+    let mut database = "@string{s0 = {ten bytes.}}\n".to_owned();
+    for index in 1..40 {
+        let last = index - 1;
+        database += &format!("@string{{s{index} = s{last} # s{last}}}\n");
+    }
+    let output = run_files(style, &database);
+    assert_fatal(&output, "doubled strings", "need more than 1000000 bytes");
+
+    // Every value is short enough, but there are many of them.
+    let long = format!("@string{{long = {{{}}}}}\n", "x".repeat(200_000));
+    let fields = "title = long,".repeat(1000);
+    let output = run_files(style, &format!("{long}@book{{a, {fields}}}"));
+    assert_fatal(
+        &output,
+        "repeated fields",
+        "did not end after 1000000 steps",
+    );
+}
+
+#[test]
+fn many_fields_and_entries() {
+    let fields: String = (0..2000).map(|index| format!("f{index} ")).collect();
+    let style = format!("ENTRY {{{fields}}} {{}} {{}}\nFUNCTION {{book}} {{}}\nREAD\n");
+    let database: String = (0..2000)
+        .map(|index| format!("@book{{k{index},}}\n"))
+        .collect();
+    let output = run_files(&style, &database);
+    assert_fatal(&output, "large tables", "need more than 1000000 bytes");
 }

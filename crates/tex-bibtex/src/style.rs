@@ -300,7 +300,8 @@ impl<'a> Runner<'a> {
             collector: &mut collector,
             heap,
             report: self.report,
-            memory: self.options.limits.memory,
+            limits: self.options.limits,
+            steps: &mut self.machine.steps,
         };
         for (index, file) in self.citations.databases.iter().enumerate() {
             let text = format!("Database file #{}: ", index + 1);
@@ -308,6 +309,10 @@ impl<'a> Runner<'a> {
             reader.read(&mut Source::new(file.name.clone(), file.data.clone()))?;
         }
         let variables = (self.program.entry_integers, self.program.entry_strings);
+        let limit = self.options.limits.memory;
+        if collector.size(variables.0 + variables.1) > limit {
+            return Err(Wrong::Stop(Stop::Memory(limit)));
+        }
         let entries = collector.finish(self.options.min_crossrefs, variables, heap, self.report);
         self.machine.set_entries(entries);
         Ok(())

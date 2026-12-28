@@ -3,11 +3,11 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use crate::chars;
 use crate::entries::{Collector, Found};
 use crate::heap::{Heap, Text};
 use crate::report::{Report, Stop};
 use crate::source::Source;
+use crate::{Limits, chars};
 
 /// What the style has to say about names in a database.
 pub trait Names {
@@ -24,14 +24,18 @@ pub struct Reader<'a> {
     pub collector: &'a mut Collector,
     pub heap: &'a Heap,
     pub report: &'a mut Report,
-    pub memory: usize,
+    pub limits: Limits,
+    pub steps: &'a mut u64,
 }
 
-/// An error in the current entry or command.
-struct Wrong(Vec<u8>);
+enum Wrong {
+    /// An error in the current entry or command.
+    Text(Vec<u8>),
+    Stop(Stop),
+}
 
 fn wrong<T>(text: impl AsRef<[u8]>) -> Result<T, Wrong> {
-    Err(Wrong(text.as_ref().to_vec()))
+    Err(Wrong::Text(text.as_ref().to_vec()))
 }
 
 /// How to treat names of strings that are not defined.
@@ -63,17 +67,36 @@ impl Reader<'_> {
 
     fn item(&mut self, source: &mut Source) -> Result<(), Stop> {
         let mut rest = "entry";
-        if let Err(Wrong(text)) = self.item_or_error(source, &mut rest) {
-            self.report.error(&text, source.place());
-            self.report.context(source);
-            let text = format!("I'm skipping whatever remains of this {rest}");
-            self.report.line(text.as_bytes());
+        match self.item_or_error(source, &mut rest) {
+            Ok(()) => {}
+            Err(Wrong::Stop(stop)) => return Err(stop),
+            Err(Wrong::Text(text)) => {
+                self.report.error(&text, source.place());
+                self.report.context(source);
+                let text = format!("I'm skipping whatever remains of this {rest}");
+                self.report.line(text.as_bytes());
+            }
         }
         self.report.check_size()?;
-        if self.heap.live() + self.preamble.len() > self.memory {
-            return Err(Stop::Memory(self.memory));
+        self.check_memory(self.collector.size(0))
+    }
+
+    fn check_memory(&self, more: usize) -> Result<(), Stop> {
+        let size = self.heap.live() + self.preamble.len();
+        match size.saturating_add(more) > self.limits.memory {
+            true => Err(Stop::Memory(self.limits.memory)),
+            false => Ok(()),
         }
-        Ok(())
+    }
+
+    /// Strings can contain strings, so a short file can have very long values.
+    fn append(&mut self, value: &mut Value, text: &Text) -> Result<(), Wrong> {
+        value.append(text);
+        *self.steps += text.len() as u64 / 16;
+        if *self.steps > self.limits.steps {
+            return Err(Wrong::Stop(Stop::Steps(self.limits.steps)));
+        }
+        self.check_memory(value.0.len()).map_err(Wrong::Stop)
     }
 
     /// Sets `rest` to what the reader is in.
@@ -213,12 +236,9 @@ impl Reader<'_> {
             return Ok(());
         }
         let name = source.lower(name);
-        let problem = match (usage, self.strings.get(&name)) {
+        let problem = match (usage, self.strings.get(&name).cloned()) {
             (Use::Define(own), _) if own == name => "used in its own definition",
-            (_, Some(text)) => {
-                value.append(text);
-                return Ok(());
-            }
+            (_, Some(text)) => return self.append(value, &text),
             (_, None) => "undefined",
         };
         let text = [

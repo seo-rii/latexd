@@ -24,6 +24,7 @@ struct Slot {
     origin: Origin,
     found: bool,
     kind: Option<usize>,
+    /// Empty if the entry has not been found.
     fields: Vec<Option<Text>>,
     /// Number of entries that name this one in their `crossref` field.
     children: usize,
@@ -93,10 +94,16 @@ impl Collector {
             origin,
             found: false,
             kind: None,
-            fields: vec![None; self.fields],
+            fields: Vec::new(),
             children: 0,
         });
         index
+    }
+
+    /// Bytes that all entries need if a style has `more` variables for each entry.
+    pub fn size(&self, more: usize) -> usize {
+        let one = (self.fields + more) * size_of::<Option<Text>>();
+        self.slots.len().saturating_mul(one)
     }
 
     /// Called for each entry of a database.
@@ -124,6 +131,7 @@ impl Collector {
         if slot.origin == Origin::Parent {
             slot.key = heap.text(key);
         }
+        slot.fields.resize(self.fields, None);
         Found::New(index)
     }
 
@@ -136,7 +144,11 @@ impl Collector {
     }
 
     pub fn has_field(&self, index: usize, field: usize) -> bool {
-        self.slots[index].fields[field].is_some()
+        self.field(index, field).is_some()
+    }
+
+    fn field(&self, index: usize, field: usize) -> Option<&Text> {
+        self.slots[index].fields.get(field)?.as_ref()
     }
 
     pub fn set_field(&mut self, index: usize, field: usize, value: Text) {
@@ -155,7 +167,7 @@ impl Collector {
     }
 
     fn parent(&self, index: usize) -> Option<usize> {
-        let name = self.slots[index].fields[CROSSREF].as_ref()?;
+        let name = self.field(index, CROSSREF)?;
         let name = name.to_ascii_lowercase();
         self.by_key.get(&name).copied().or_else(|| {
             // If the parent is not in the databases but has been cited after
@@ -183,8 +195,8 @@ impl Collector {
                 continue;
             };
             for field in CROSSREF + 1..self.fields {
-                if self.slots[index].fields[field].is_none() {
-                    self.slots[index].fields[field] = self.slots[parent].fields[field].clone();
+                if !self.has_field(index, field) {
+                    self.slots[index].fields[field] = self.field(parent, field).cloned();
                 }
             }
         }
@@ -197,7 +209,7 @@ impl Collector {
 
     fn check_references(&mut self, min_crossrefs: usize, report: &mut Report) {
         for index in 0..self.slots.len() {
-            let Some(name) = self.slots[index].fields[CROSSREF].clone() else {
+            let Some(name) = self.field(index, CROSSREF).cloned() else {
                 continue;
             };
             let parent = self.parent(index);
@@ -217,7 +229,7 @@ impl Collector {
                     report.error(&text, Place::None);
                 }
                 Some(parent) => {
-                    if self.slots[parent].fields[CROSSREF].is_some() {
+                    if self.has_field(parent, CROSSREF) {
                         let start = "you've nested cross references--entry \"";
                         let text = refers(start, "\", which also refers to something");
                         report.warning(&text, Place::None);
