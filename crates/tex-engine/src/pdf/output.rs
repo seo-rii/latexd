@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 
 use super::fontmap::FontMap;
-use super::fonts::{Drawn, FontProgram, FontSet, Glyph};
+use super::fonts::{BitmapFont, Drawn, FontProgram, FontSet, Glyph};
 use super::page::{DestId, DestKind, LiteralMode, Page, PageOp, PageRect, PlacedDest};
 use super::type1::subset_tag;
 use super::writer::{PdfWriter, number};
@@ -34,6 +34,8 @@ pub struct OutputParams {
     pub object_streams: bool,
     pub version: (u8, u8),
     pub decimal_digits: usize,
+    /// Pixels per inch in bitmap fonts.
+    pub bitmap_resolution: i32,
     pub to_unicode: bool,
     pub pages_attr: Vec<u8>,
     pub omit_info: bool,
@@ -105,10 +107,12 @@ pub fn write_pdf<'a>(
     let params = &document.params;
     let mut writer = PdfWriter::new(params.compress_level, params.object_streams, params.version);
     writer.reserve_through(document.state.objects.len());
+    let mut set = FontSet::new(host, map);
+    set.bitmap_resolution = params.bitmap_resolution;
     let output = Output {
         document,
         writer,
-        set: FontSet::new(host, map),
+        set,
         uses: Vec::new(),
         use_index: HashMap::new(),
         form_done: BTreeSet::new(),
@@ -131,6 +135,7 @@ pub fn write_single_pages<'a>(
 ) -> Vec<Vec<u8>> {
     let elsewhere = destination_views(document.state);
     let mut set = FontSet::new(host, map);
+    set.bitmap_resolution = document.params.bitmap_resolution;
     let mut files = Vec::new();
     for &index in indices {
         let params = &document.params;
@@ -556,7 +561,12 @@ impl<'a> Output<'a> {
     fn font_use(&mut self, real: usize, engine: i32) -> Option<usize> {
         let font = &self.set.fonts[real];
         let program = font.program.clone()?;
-        let index = match self.use_index.get(&font.tfm) {
+        // Each size of a bitmap font is a font of its own.
+        let name = match &program.bitmap {
+            Some(bitmap) => bitmap.name.clone(),
+            None => font.tfm.clone(),
+        };
+        let index = match self.use_index.get(&name) {
             Some(&index) => index,
             None => {
                 let extend = program.entry.extend;
@@ -570,13 +580,13 @@ impl<'a> Output<'a> {
                     })
                     .collect();
                 self.uses.push(FontUse {
-                    name: font.tfm.clone(),
+                    name: name.clone(),
                     program,
                     codes: BTreeSet::new(),
                     widths,
                     engine: BTreeSet::new(),
                 });
-                self.use_index.insert(font.tfm.clone(), self.uses.len() - 1);
+                self.use_index.insert(name, self.uses.len() - 1);
                 self.uses.len() - 1
             }
         };
@@ -988,6 +998,11 @@ impl<'a> Output<'a> {
             let object = self.font_dictionary(index);
             let font = &self.uses[index];
             let program = font.program.clone();
+            if let Some(bitmap) = &program.bitmap {
+                let dictionary = bytes_of(&self.bitmap_font(index, bitmap));
+                self.set_font_object(index, object, dictionary);
+                continue;
+            }
             let file = program.entry.font_file.clone().unwrap_or_default();
             let (descriptor, base_font) = match descriptors.get(&file) {
                 Some(done) => done.clone(),
@@ -1032,12 +1047,7 @@ impl<'a> Output<'a> {
                 );
             }
             let state = self.document.state;
-            let attrs: Vec<String> = font
-                .engine
-                .iter()
-                .filter_map(|engine| state.font_attrs.get(engine))
-                .map(|attr| text(attr))
-                .collect();
+            let attrs = self.font_attrs(index);
             if let Some(attr) = attrs.first() {
                 dictionary.push_str(attr);
                 dictionary.push('\n');
@@ -1050,19 +1060,97 @@ impl<'a> Output<'a> {
                 let _ = writeln!(dictionary, "/ToUnicode {cmap} 0 R");
             }
             dictionary.push_str(">>");
-            let dictionary = bytes_of(&dictionary);
-            for engine in self.uses[index].engine.clone() {
-                if let Some(&other) = state.font_objects.get(&engine) {
-                    self.writer.set(other as usize, dictionary.clone());
-                }
-            }
-            self.writer.set(object, dictionary);
+            self.set_font_object(index, object, bytes_of(&dictionary));
         }
         for &object in self.document.state.font_objects.values() {
             if !self.writer.is_set(object as usize) {
                 self.writer.set(object as usize, "null");
             }
         }
+    }
+
+    /// The texts of `\pdffontattr` for the fonts with this name.
+    fn font_attrs(&self, index: usize) -> Vec<String> {
+        let attrs = &self.document.state.font_attrs;
+        let engine = self.uses[index].engine.iter();
+        engine
+            .filter_map(|font| attrs.get(font))
+            .map(|attr| text(attr))
+            .collect()
+    }
+
+    /// Sets the font dictionary, also at the numbers that `\pdffontobjnum` gave.
+    fn set_font_object(&mut self, index: usize, object: usize, dictionary: Vec<u8>) {
+        for engine in &self.uses[index].engine {
+            if let Some(&other) = self.document.state.font_objects.get(engine) {
+                self.writer.set(other as usize, dictionary.clone());
+            }
+        }
+        self.writer.set(object, dictionary);
+    }
+
+    /// The dictionary of a Type 3 font. Each character is an image that takes the
+    /// current color.
+    fn bitmap_font(&mut self, index: usize, bitmap: &BitmapFont) -> String {
+        let font = &self.uses[index];
+        let codes: Vec<u8> = font.codes.iter().copied().collect();
+        let widths = font.widths.clone();
+        let (mut procedures, mut differences) = (String::new(), String::new());
+        let mut area = [0.0_f64; 4];
+        for &code in &codes {
+            let width = number(widths[usize::from(code)], 2);
+            let mut contents = Vec::new();
+            match bitmap.chars.get(&code).filter(|char| char.width > 0) {
+                Some(char) => {
+                    let size = |pixels: i32| f64::from(pixels) * bitmap.pixel;
+                    let (left, top) = (size(-char.left), size(char.top));
+                    let (across, up) = (size(char.width as i32), size(char.height as i32));
+                    let corners = [left, top - up, left + across, top];
+                    area = [
+                        area[0].min(corners[0]),
+                        area[1].min(corners[1]),
+                        area[2].max(corners[2]),
+                        area[3].max(corners[3]),
+                    ];
+                    let corners = corners.map(|value| number(value, 3));
+                    let start = format!(
+                        "{width} 0 {} d1\n{} 0 0 {} {} {} cm\nBI /W {} /H {} /IM true /D [1 0] ID ",
+                        corners.join(" "),
+                        number(across, 3),
+                        number(up, 3),
+                        corners[0],
+                        corners[1],
+                        char.width,
+                        char.height,
+                    );
+                    contents.extend_from_slice(start.as_bytes());
+                    contents.extend_from_slice(&char.rows);
+                    contents.extend_from_slice(b"\nEI");
+                }
+                None => contents.extend_from_slice(format!("{width} 0 0 0 0 0 d1").as_bytes()),
+            }
+            let procedure = self.writer.add_stream("", contents);
+            let _ = write!(procedures, " /a{code} {procedure} 0 R");
+            let _ = write!(differences, " {code}/a{code}");
+        }
+        let (first, last) = (codes[0], codes[codes.len() - 1]);
+        let widths: Vec<String> = (first..=last)
+            .map(|code| match codes.binary_search(&code) {
+                Ok(_) => number(widths[usize::from(code)], 2),
+                Err(_) => "0".to_owned(),
+            })
+            .collect();
+        let attr = self.font_attrs(index).into_iter().next();
+        format!(
+            "<<\n/Type /Font\n/Subtype /Type3\n/FontMatrix [0.001 0 0 0.001 0 0]\n\
+             /FontBBox [{}]\n/Resources << /ProcSet [ /PDF /ImageB ] >>\n\
+             /FirstChar {first}\n/LastChar {last}\n/Widths [{}]\n\
+             /Encoding << /Type /Encoding /Differences [{differences} ] >>\n\
+             /CharProcs <<{procedures} >>\n{}>>",
+            area.map(|value| number(value, 0)).join(" "),
+            widths.join(" "),
+            attr.map_or(String::new(), |attr| attr + "\n"),
+        )
     }
 
     /// Writes the font file and its descriptor; returns the name to use.
@@ -1489,6 +1577,7 @@ mod tests {
                 object_streams: true,
                 version: (1, 5),
                 decimal_digits: 3,
+                bitmap_resolution: 600,
                 to_unicode: false,
                 pages_attr: Vec::new(),
                 omit_info: false,
@@ -1560,6 +1649,7 @@ mod tests {
                 object_streams: false,
                 version: (1, 5),
                 decimal_digits: 3,
+                bitmap_resolution: 600,
                 to_unicode: false,
                 pages_attr: Vec::new(),
                 omit_info: false,
@@ -1574,6 +1664,77 @@ mod tests {
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ")
+    }
+
+    #[test]
+    fn a_font_without_outlines_is_drawn_with_bitmaps() {
+        struct Printer(Files);
+        impl Host for Printer {
+            fn read(&mut self, name: &str, kind: FileKind) -> Option<HostFile> {
+                if name != "cmr10.300pk" {
+                    return self.0.read(name, kind);
+                }
+                assert_eq!(kind, FileKind::Bitmap);
+                // "A" has two rows of three pixels, one pixel right of its origin.
+                let mut data = vec![247, 89, 0];
+                data.extend([0; 16]);
+                data.extend([
+                    14 << 4,
+                    9,
+                    b'A',
+                    0,
+                    0,
+                    0,
+                    5,
+                    3,
+                    2,
+                    0xFF,
+                    1,
+                    0b1010_1000,
+                    245,
+                ]);
+                Some(HostFile {
+                    path: name.into(),
+                    data: data.into(),
+                })
+            }
+        }
+        let mut state = PdfState::default();
+        let mut page = Page::default();
+        page.push_char(1, b'A', 0, 0, 0);
+        page.push_char(1, b'B', 65536 * 5, 0, 0);
+        state.pages.push(Arc::new(page));
+        let half = EngineFont {
+            tfm: "cmr10".into(),
+            size: 5 << 16,
+            expand: 0,
+            shift: 0,
+        };
+        let document = Document {
+            state: &state,
+            fonts: &[EngineFont::default(), half],
+            params: OutputParams {
+                compress_level: 0,
+                object_streams: false,
+                version: (1, 5),
+                decimal_digits: 3,
+                bitmap_resolution: 600,
+                to_unicode: false,
+                pages_attr: Vec::new(),
+                omit_info: false,
+                creation_date: None,
+            },
+        };
+        let output = write_pdf(&document, FontMap::new(b""), Some(&mut Printer(Files)));
+        assert_eq!(output.warnings, [""; 0]);
+        let file = text(&output.data);
+        // A pixel is 72.27/600pt wide, which is 24.09 thousandths of 5pt.
+        let glyph = "750 0 24.09 0 96.36 48.18 d1\n72.27 0 0 48.18 24.09 0 cm\n\
+                     BI /W 3 /H 2 /IM true /D [1 0] ID \u{a0}\u{40}\nEI";
+        assert!(file.contains(glyph), "{file}");
+        assert!(file.contains("/Widths [750 708.34]"), "{file}");
+        assert!(file.contains("/Differences [ 65/a65 66/a66 ]"), "{file}");
+        assert!(file.contains("708.34 0 0 0 0 0 d1"), "{file}");
     }
 
     #[test]
@@ -1674,6 +1835,7 @@ mod tests {
                 object_streams: false,
                 version: (1, 5),
                 decimal_digits: 3,
+                bitmap_resolution: 600,
                 to_unicode: false,
                 pages_attr: Vec::new(),
                 omit_info: false,

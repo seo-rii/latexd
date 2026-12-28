@@ -14,6 +14,9 @@ pub enum FileKind {
     Encoding,
     Type1,
     TrueType,
+    /// `NAME.RESOLUTIONpk`: a font for a printer with `\pdfpkresolution`. The host may
+    /// make it.
+    Bitmap,
     Image,
 }
 

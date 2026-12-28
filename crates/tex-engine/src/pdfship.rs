@@ -808,6 +808,10 @@ impl Engine {
                 byte(self.int_par(PDF_MINOR_VERSION_CODE), 4),
             ),
             decimal_digits: self.int_par(PDF_DECIMAL_DIGITS_CODE).clamp(0, 4) as usize,
+            bitmap_resolution: match self.pdf_pk_resolution() {
+                0 => 600,
+                resolution => resolution.clamp(72, 8000),
+            },
             to_unicode: self.int_par(PDF_GEN_TOUNICODE_CODE) > 0,
             pages_attr: pages_attr.map(|bytes| bytes.to_vec()).unwrap_or_default(),
             omit_info: self.int_par(PDF_OMIT_INFO_DICT_CODE) > 0,

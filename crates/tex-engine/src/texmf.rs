@@ -28,9 +28,13 @@ fn subtrees(kind: FileKind) -> &'static [&'static str] {
         FileKind::Encoding => &["fonts/enc/"],
         FileKind::Type1 => &["fonts/type1/"],
         FileKind::TrueType => &["fonts/truetype/", "fonts/opentype/"],
+        FileKind::Bitmap => &["fonts/pk/ljfour/", "fonts/pk/"],
         FileKind::Image => &["tex/latex/", "tex/generic/", "tex/"],
     }
 }
+
+/// Ends a walk through links that lead to one of their own parents.
+const MAX_TREE_DEPTH: usize = 12;
 
 /// The index of one or more trees.
 #[derive(Debug, Default)]
@@ -45,14 +49,40 @@ impl Texmf {
     pub fn open(roots: impl IntoIterator<Item = PathBuf>) -> Self {
         let mut texmf = Self::default();
         for root in roots {
-            let Ok(index) = std::fs::read(root.join("ls-R")) else {
-                continue;
-            };
+            let index = std::fs::read(root.join("ls-R")).ok();
             let number = texmf.roots.len() as u32;
+            match index {
+                Some(index) => texmf.add_index(number, &String::from_utf8_lossy(&index)),
+                None if root.is_dir() => texmf.add_directory(number, &root),
+                None => continue,
+            }
             texmf.roots.push(root);
-            texmf.add_index(number, &String::from_utf8_lossy(&index));
         }
         texmf
+    }
+
+    /// Indexes a tree without `ls-R`. The trees of a user usually have none.
+    fn add_directory(&mut self, number: u32, root: &Path) {
+        let mut waiting = vec![(root.to_owned(), String::new(), 0)];
+        while let Some((path, name, depth)) = waiting.pop() {
+            let Ok(entries) = std::fs::read_dir(&path) else {
+                continue;
+            };
+            let mut entries: Vec<_> = entries.flatten().map(|entry| entry.path()).collect();
+            entries.sort();
+            let dir = self.dirs.len() as u32;
+            self.dirs.push((number, name.clone().into_boxed_str()));
+            for entry in entries {
+                let Some(base) = entry.file_name().and_then(|base| base.to_str()) else {
+                    continue;
+                };
+                if !entry.is_dir() {
+                    self.files.entry(base.into()).or_default().push(dir);
+                } else if depth < MAX_TREE_DEPTH && !base.starts_with('.') {
+                    waiting.push((entry.clone(), format!("{name}{base}/"), depth + 1));
+                }
+            }
+        }
     }
 
     fn add_index(&mut self, root: u32, index: &str) {
@@ -82,16 +112,18 @@ impl Texmf {
         if let Some(list) = std::env::var_os("TEXMFROOTS") {
             return Self::open(std::env::split_paths(&list));
         }
-        let mut roots: Vec<PathBuf> = [
-            "/usr/local/share/texmf",
-            "/etc/texmf",
-            "/var/lib/texmf",
-            "/usr/share/texmf",
-            "/usr/share/texlive/texmf-dist",
-            "/usr/share/texmf-dist",
-        ]
-        .map(PathBuf::from)
-        .to_vec();
+        let mut roots = home_trees();
+        roots.extend(
+            [
+                "/usr/local/share/texmf",
+                "/etc/texmf",
+                "/var/lib/texmf",
+                "/usr/share/texmf",
+                "/usr/share/texlive/texmf-dist",
+                "/usr/share/texmf-dist",
+            ]
+            .map(PathBuf::from),
+        );
         if let Ok(years) = std::fs::read_dir("/usr/local/texlive") {
             let mut years: Vec<_> = years.flatten().map(|year| year.path()).collect();
             years.sort();
@@ -141,6 +173,32 @@ impl Texmf {
     }
 }
 
+/// The trees in the home directory: that for files of the user, and those of the
+/// newest TeX Live, which hold bitmap fonts and font maps made for this user.
+fn home_trees() -> Vec<PathBuf> {
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+        return Vec::new();
+    };
+    let mut trees = Vec::new();
+    let mut years: Vec<PathBuf> = std::fs::read_dir(&home)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with(".texlive"))
+        })
+        .collect();
+    years.sort();
+    if let Some(year) = years.pop() {
+        trees.extend([year.join("texmf-config"), year.join("texmf-var")]);
+    }
+    trees.extend([home.join("texmf"), home.join("Library/texmf")]);
+    trees
+}
+
 /// The project directory of a host. A clone can change it between two runs.
 #[derive(Debug, Clone, Default)]
 pub struct ProjectRoot(Arc<Mutex<PathBuf>>);
@@ -174,6 +232,8 @@ pub struct NativeHost {
     cache: HashMap<PathBuf, Cached>,
     /// Contents that replace files on disk, such as unsaved editor buffers.
     overlay: HashMap<String, Arc<[u8]>>,
+    /// Bitmap fonts that `mktexpk` was asked for.
+    made: HashMap<String, Option<PathBuf>>,
 }
 
 impl NativeHost {
@@ -187,12 +247,24 @@ impl NativeHost {
             texmf,
             cache: HashMap::new(),
             overlay: HashMap::new(),
+            made: HashMap::new(),
         }
     }
 
     pub fn with_overlay(mut self, overlay: HashMap<String, Arc<[u8]>>) -> Self {
         self.overlay = overlay;
         self
+    }
+
+    /// Makes a bitmap font with the program that pdfTeX uses. A resolution of its own
+    /// for each size stands in the name; the printer has 600 pixels per inch.
+    fn make_bitmap(&mut self, name: &str) -> Option<PathBuf> {
+        if let Some(path) = self.made.get(name) {
+            return path.clone();
+        }
+        let path = run_mktexpk(name).filter(|path| path.is_file());
+        self.made.insert(name.to_owned(), path.clone());
+        path
     }
 
     /// Names in the overlay have no `./` prefix.
@@ -232,6 +304,31 @@ impl NativeHost {
     }
 }
 
+fn run_mktexpk(name: &str) -> Option<PathBuf> {
+    const PRINTER: u32 = 600;
+    let (font, resolution) = name.strip_suffix("pk")?.rsplit_once('.')?;
+    let resolution: u32 = resolution.parse().ok()?;
+    let plain = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'+');
+    if font.starts_with('-') || !font.bytes().all(plain) {
+        return None;
+    }
+    let output = std::process::Command::new("mktexpk")
+        .args(["--mfmode", "/", "--bdpi", &PRINTER.to_string(), "--mag"])
+        .arg(format!(
+            "{}+{}/{PRINTER}",
+            resolution / PRINTER,
+            resolution % PRINTER
+        ))
+        .args(["--dpi", &resolution.to_string(), font])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    let path = String::from_utf8(output.stdout).ok()?;
+    let path = path.lines().last()?.trim();
+    (!path.is_empty()).then(|| PathBuf::from(path))
+}
+
 /// Projects from systems that ignore the case of file names often have `ACL.sty`
 /// in the source and `acl.sty` on disk. TeX Live accepts this as well, but only
 /// for files outside of its trees.
@@ -269,7 +366,11 @@ impl Host for NativeHost {
                 data: Arc::from([]),
             });
         }
-        let path = self.locate(name, kind)?;
+        let mut path = self.locate(name, kind);
+        if path.is_none() && kind == FileKind::Bitmap {
+            path = self.make_bitmap(name);
+        }
+        let path = path?;
         if let Ok(inside) = path.strip_prefix(self.root.get()) {
             return Some(HostFile {
                 path: Self::normalized(&inside.to_string_lossy()).into(),

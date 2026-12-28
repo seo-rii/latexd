@@ -1,8 +1,9 @@
 //! From TeX fonts to font programs, through virtual fonts and the font map.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
+use super::bitmap::{self, Bitmap};
 use super::fontmap::{FontMap, FontMapEntry};
 use super::type1::{Type1Font, parse_encoding_file};
 use super::vf::{VfOp, VirtualFont};
@@ -11,6 +12,8 @@ use crate::host::{FileKind, Host};
 /// Character widths of a TFM file, in 2^-20 of the font size.
 #[derive(Debug, Clone, Default)]
 pub struct TfmWidths {
+    /// In scaled points.
+    pub design_size: i32,
     pub widths: Vec<i32>,
 }
 
@@ -23,6 +26,7 @@ impl TfmWidths {
         };
         let (header, first, last) = (half(1)?, half(2)?, half(3)?);
         let info = 24 + 4 * header;
+        let design_size = i32::from_be_bytes(data.get(28..32)?.try_into().ok()?) >> 4;
         let count = (last + 1).checked_sub(first)?;
         let table = info + 4 * count;
         let mut widths = vec![0; 256];
@@ -31,13 +35,26 @@ impl TfmWidths {
             let at = table + 4 * width;
             widths[first + index] = i32::from_be_bytes(data.get(at..at + 4)?.try_into().ok()?);
         }
-        Some(Self { widths })
+        Some(Self {
+            design_size,
+            widths,
+        })
     }
 }
 
 /// The product of a size and a fraction with 20 bits after the point.
 fn scale(size: i32, fraction: i32) -> i32 {
     ((i64::from(size) * i64::from(fraction)) >> 20) as i32
+}
+
+/// The characters of a font without outlines, for one size.
+#[derive(Debug, Clone)]
+pub struct BitmapFont {
+    /// Like `cmr10.600pk`.
+    pub name: String,
+    /// Side of a pixel in thousandths of the font size.
+    pub pixel: f64,
+    pub chars: BTreeMap<u8, Bitmap>,
 }
 
 /// A font program with its encoding.
@@ -47,6 +64,7 @@ pub struct FontProgram {
     pub type1: Option<Arc<Type1Font>>,
     /// Whole contents of a font that is not Type 1.
     pub other: Option<Arc<[u8]>>,
+    pub bitmap: Option<BitmapFont>,
     /// Glyph names by character code.
     pub encoding: Arc<Vec<Option<String>>>,
 }
@@ -105,6 +123,8 @@ pub struct FontSet<'a> {
     programs: HashMap<String, Option<Arc<FontProgram>>>,
     type1: HashMap<String, Option<Arc<Type1Font>>>,
     encodings: HashMap<String, Option<Arc<Vec<Option<String>>>>>,
+    /// Pixels per inch in bitmap fonts.
+    pub bitmap_resolution: i32,
     /// TFM names without a font program.
     pub missing: BTreeSet<String>,
 }
@@ -119,6 +139,7 @@ impl<'a> FontSet<'a> {
             programs: HashMap::new(),
             type1: HashMap::new(),
             encodings: HashMap::new(),
+            bitmap_resolution: 600,
             missing: BTreeSet::new(),
         }
     }
@@ -137,6 +158,7 @@ impl<'a> FontSet<'a> {
             .read(&format!("{tfm}.tfm"), FileKind::Tfm)
             .and_then(|data| TfmWidths::parse(&data))
             .unwrap_or_else(|| TfmWidths {
+                design_size: 0,
                 widths: vec![0; 256],
             });
         let number = self.fonts.len();
@@ -174,7 +196,7 @@ impl<'a> FontSet<'a> {
                 Resolved::Virtual(Arc::new(font), locals)
             }
             None => {
-                self.fonts[number].program = self.program(&tfm);
+                self.fonts[number].program = self.program(number);
                 Resolved::Real
             }
         };
@@ -182,17 +204,51 @@ impl<'a> FontSet<'a> {
         resolved
     }
 
-    /// The font program for a TFM name, by way of the font map.
-    pub fn program(&mut self, tfm: &str) -> Option<Arc<FontProgram>> {
-        if let Some(program) = self.programs.get(tfm) {
+    /// The font program of a font: that of the font map, or else a bitmap font.
+    fn program(&mut self, number: usize) -> Option<Arc<FontProgram>> {
+        let font = &self.fonts[number];
+        let (tfm, size, design_size) = (font.tfm.clone(), font.size, font.widths.design_size);
+        let mut key = tfm.clone();
+        let outlines = self.map.lookup(&tfm).is_some();
+        if !outlines && design_size > 0 {
+            let resolution =
+                f64::from(self.bitmap_resolution) * f64::from(size) / f64::from(design_size);
+            key = format!("{tfm}.{}pk", resolution.round());
+        }
+        if let Some(program) = self.programs.get(&key) {
             return program.clone();
         }
-        let program = self.find_program(tfm).map(Arc::new);
+        let program = if outlines {
+            self.find_program(&tfm)
+        } else {
+            self.bitmap_font(&key, size)
+        };
+        let program = program.map(Arc::new);
         if program.is_none() {
-            self.missing.insert(tfm.to_owned());
+            self.missing.insert(tfm);
         }
-        self.programs.insert(tfm.to_owned(), program.clone());
+        self.programs.insert(key, program.clone());
         program
+    }
+
+    fn bitmap_font(&mut self, name: &str, size: i32) -> Option<FontProgram> {
+        let chars = bitmap::parse(&self.read(name, FileKind::Bitmap)?)?;
+        let points = f64::from(size) / 65536.0;
+        let bitmap = BitmapFont {
+            name: name.to_owned(),
+            pixel: 72.27 / f64::from(self.bitmap_resolution) / points * 1000.0,
+            chars,
+        };
+        Some(FontProgram {
+            entry: FontMapEntry {
+                extend: 1.0,
+                ..FontMapEntry::default()
+            },
+            type1: None,
+            other: None,
+            bitmap: Some(bitmap),
+            encoding: Arc::new(vec![None; 256]),
+        })
     }
 
     fn find_program(&mut self, tfm: &str) -> Option<FontProgram> {
@@ -210,6 +266,7 @@ impl<'a> FontSet<'a> {
                 entry,
                 type1: Some(type1),
                 other: None,
+                bitmap: None,
                 encoding,
             });
         }
@@ -219,6 +276,7 @@ impl<'a> FontSet<'a> {
             entry,
             type1: None,
             other: Some(data),
+            bitmap: None,
             encoding,
         })
     }

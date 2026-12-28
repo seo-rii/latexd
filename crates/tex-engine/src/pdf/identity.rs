@@ -358,6 +358,7 @@ mod tests {
                 object_streams: false,
                 version: (1, 5),
                 decimal_digits: 3,
+                bitmap_resolution: 600,
                 to_unicode: false,
                 pages_attr: Vec::new(),
                 omit_info: false,
