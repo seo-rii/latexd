@@ -110,7 +110,9 @@ inline SVG pages in Chromium. It checks math superscript placement, table
 rules, overlapping SVG colors, link annotations and four page boxes. Inspect
 `preview.pdf`, `page-*-svg.png`, `page-*-pdf.png` and `ink-coverage.json` in
 the Playwright output or the CI artifact `wasi-preview-pdf` to investigate a
-failure. The comparison uses a white background and a two-pixel tolerance.
+failure. The comparison uses a white background and a two-pixel tolerance. A
+second test applies it to PNG and SVG images with `angle`, `trim` and
+`viewport`.
 
 ## Edit-to-visible measurements
 

@@ -12,6 +12,7 @@
     prepareBrowserPage
   } from "./display-list-renderer";
   import { browserSourceKey } from "./display-list-source";
+  import { imagePlacement, imageRotation } from "./image-placement";
 
   let {
     page,
@@ -51,6 +52,10 @@
     return `display-list-${page.page_id}-clip-${index}`;
   }
 
+  function imageClipId(index: number) {
+    return `display-list-${page.page_id}-image-clip-${index}`;
+  }
+
   function fontFamily(family: BrowserFontFamily) {
     if (typeof family === "object") {
       return family.named;
@@ -67,18 +72,6 @@
       default:
         return '"Libertinus Serif", "Iowan Old Style", "Palatino Linotype", serif';
     }
-  }
-
-  function imageTransform(
-    rect: { x: number; y: number; width: number; height: number },
-    rotation?: { angle_degrees: number }
-  ) {
-    if (!rotation || rotation.angle_degrees === 0) {
-      return undefined;
-    }
-    const centerX = rect.x + rect.width / 2;
-    const centerY = rect.y + rect.height / 2;
-    return `rotate(${rotation.angle_degrees} ${centerX} ${centerY})`;
   }
 
   // A fragment in a nested SVG does not reliably scroll its containing
@@ -222,7 +215,7 @@
         />
       {:else if op.kind === "image"}
         {@const assetUrl = assetUrls[op.asset_ref]}
-        {@const transform = imageTransform(op.rect, op.rotation)}
+        {@const placement = imagePlacement(op)}
         {@const sourceKey = browserSourceKey(op.source)}
         <a
           href={sourceKey ? `#source-${encodeURIComponent(sourceKey)}` : undefined}
@@ -231,46 +224,45 @@
           onpointerleave={() => onSourceHover?.(null)}
           onclick={(event) => selectSource(event, op.source, sourceKey)}
         >
-          {#if assetUrl}
-            <image
-              href={assetUrl}
-              x={op.rect.x}
-              y={op.rect.y}
-              width={op.rect.width}
-              height={op.rect.height}
-              preserveAspectRatio="none"
-              transform={transform}
-              clip-path={clipPath}
-              data-source-key={sourceKey}
-              class:display-list-source-linked={sourceKey !== null}
-              class:display-list-source-active={sourceKey === activeSourceKey}
-            />
-          {:else}
-            <g
-              class="display-list-image-fallback"
-              class:display-list-source-linked={sourceKey !== null}
-              class:display-list-source-active={sourceKey === activeSourceKey}
-              clip-path={clipPath}
-              transform={transform}
-              data-source-key={sourceKey}
-            >
-              <rect
-                x={op.rect.x}
-                y={op.rect.y}
-                width={op.rect.width}
-                height={op.rect.height}
-                fill="#f5f0e7"
-                stroke="#9b6f3f"
-                stroke-dasharray="4 3"
-              />
-              <text
-                x={op.rect.x + 6}
-                y={op.rect.y + 16}
-                font-size="9"
-                fill="#704928"
-              >{op.diagnostic ?? `[image: ${op.asset_ref}]`}</text>
-            </g>
-          {/if}
+          <!-- The page clip stays upright. A crop turns with its image. -->
+          <g
+            clip-path={clipPath}
+            data-source-key={sourceKey}
+            class:display-list-source-linked={sourceKey !== null}
+            class:display-list-source-active={sourceKey === activeSourceKey}
+          >
+            {#if assetUrl}
+              {#if placement.clip}
+                <clipPath id={imageClipId(index)}>
+                  <rect x={op.rect.x} y={op.rect.y} width={op.rect.width} height={op.rect.height} />
+                </clipPath>
+              {/if}
+              <g
+                transform={imageRotation(op)}
+                clip-path={placement.clip ? `url(#${imageClipId(index)})` : undefined}
+              >
+                <image href={assetUrl} {...placement.rect} preserveAspectRatio="none" />
+              </g>
+            {:else}
+              <g class="display-list-image-fallback" transform={imageRotation(op)}>
+                <rect
+                  x={op.rect.x}
+                  y={op.rect.y}
+                  width={op.rect.width}
+                  height={op.rect.height}
+                  fill="#f5f0e7"
+                  stroke="#9b6f3f"
+                  stroke-dasharray="4 3"
+                />
+                <text
+                  x={op.rect.x + 6}
+                  y={op.rect.y + 16}
+                  font-size="9"
+                  fill="#704928"
+                >{op.diagnostic ?? `[image: ${op.asset_ref}]`}</text>
+              </g>
+            {/if}
+          </g>
         </a>
       {:else if op.kind === "link_annotation"}
         {@const linkHref = browserLinkHref(op.target)}

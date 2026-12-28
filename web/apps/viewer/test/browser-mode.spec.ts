@@ -590,7 +590,8 @@ Beta & 345 \\
   await expect(preview).toHaveAttribute("data-build-revision", "3", { timeout: 15_000 });
   const pages = preview.locator(".display-list-page");
   await expect(pages).toHaveCount(4);
-  const metrics = await comparePreviewPdf(page);
+  const { metrics, links } = await comparePreviewPdf(page);
+  expect(links).toMatch(/^\s*4\s+Annotation\s+https:\/\/example\.com\/reference\s*$/m);
   for (const [index, score] of metrics.entries()) {
     const detail = `Page ${index + 1}: ${JSON.stringify(score)}`;
     const minInk = [50, 400, 2000, 100][index];
@@ -614,6 +615,56 @@ Beta & 345 \\
   await expect(pages.nth(1).locator("svg > rect").first()).toBeAttached();
   await expect(pages.nth(2).locator("image")).toHaveCount(1);
   await expect(pages.nth(3).locator('a[href="https://example.com/reference"]')).toHaveCount(1);
+});
+
+test("browser SVG and downloaded PDF agree on rotated and cropped images", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1920, height: 1440 });
+  await page.goto("./", { waitUntil: "domcontentloaded" });
+  const preview = page.locator('[aria-label="WebAssembly document preview"]');
+  await expect(preview).toHaveAttribute("data-build-revision", "1", { timeout: 15_000 });
+  // The mark is different under every rotation, reflection and crop used here.
+  const marks = [[0, 0, 120, 8], [0, 0, 16, 80], [40, 24, 32, 20], [96, 56, 16, 16]];
+  const png = await page.evaluate((marks) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 120;
+    canvas.height = 80;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, 120, 80);
+    ctx.fillStyle = "black";
+    for (const [x, y, width, height] of marks) ctx.fillRect(x, y, width, height);
+    return canvas.toDataURL("image/png").split(",")[1];
+  }, marks);
+  const dir = testInfo.outputPath("marks");
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(dir, "mark.png"), Buffer.from(png, "base64"));
+  await writeFile(path.join(dir, "mark.svg"),
+    '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80" viewBox="0 0 120 80">' +
+    marks.map(([x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`).join("") +
+    "</svg>");
+  const images = [
+    "[width=120pt,angle=90,origin=c]{mark.png}",
+    "[width=120pt,angle=-30]{mark.svg}",
+    "[width=160pt,trim=0 24 40 0,clip]{mark.png}",
+    "[width=160pt,viewport=8 40 80 80,clip]{mark.svg}",
+    "[width=120pt,viewport=30 20 120 80]{mark.png}",
+    "[width=160pt,trim=0 24 40 0,clip,angle=90,origin=c]{mark.svg}"
+  ];
+  await writeFile(path.join(dir, "main.tex"), String.raw`\documentclass{article}
+\usepackage{graphicx}
+\begin{document}
+` + images.map((image) => String.raw`\includegraphics` + image).join("\n\\newpage\n") + String.raw`
+\end{document}`);
+  await page.locator('input[type="file"][webkitdirectory]').setInputFiles(dir);
+  await expect(preview).toHaveAttribute("data-build-revision", "2", { timeout: 15_000 });
+  await expect(preview.locator(".display-list-page image")).toHaveCount(images.length);
+  const { metrics } = await comparePreviewPdf(page);
+  expect(metrics).toHaveLength(images.length);
+  for (const [index, score] of metrics.entries()) {
+    const detail = `${images[index]}: ${JSON.stringify(score)}`;
+    expect.soft(Math.min(score.svgInk, score.pdfInk), detail).toBeGreaterThan(1000);
+    expect.soft(Math.min(score.svgCoverage, score.pdfCoverage), detail).toBeGreaterThan(0.95);
+  }
 });
 
 test("a busy compiler worker leaves controls responsive and is terminated on a new edit", async ({ page }) => {

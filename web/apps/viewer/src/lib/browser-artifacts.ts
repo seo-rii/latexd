@@ -46,6 +46,13 @@ export type BrowserFontRequest = {
   role: "body" | "heading" | "math" | "mono";
 };
 
+// Points in the natural size of the image, from its lower left corner.
+export type BrowserImageCrop = {
+  trim?: { left_pt: number; bottom_pt: number; right_pt: number; top_pt: number };
+  viewport?: { llx_pt: number; lly_pt: number; urx_pt: number; ury_pt: number };
+  clip: boolean;
+};
+
 export type BrowserDrawOp =
   | { kind: "save" }
   | { kind: "restore" }
@@ -86,7 +93,7 @@ export type BrowserDrawOp =
       asset_hash?: string;
       natural_width_pt?: number;
       natural_height_pt?: number;
-      crop?: unknown;
+      crop?: BrowserImageCrop;
       scale?: { x: number; y: number };
       rotation?: {
         angle_degrees: number;
@@ -107,6 +114,8 @@ export type BrowserDrawOp =
       point: BrowserPoint;
       source: BrowserSourceProvenance;
     };
+
+export type BrowserImageOp = Extract<BrowserDrawOp, { kind: "image" }>;
 
 export type BrowserPageDisplayList = {
   page_id: string;

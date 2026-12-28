@@ -18,8 +18,6 @@ export async function comparePreviewPdf(page: Page) {
   expect(Number(info.match(/^Pages:\s+(\d+)/m)?.[1])).toBe(count);
   const sizes = [...info.matchAll(/^Page\s+\d+ size:\s+([\d.]+) x ([\d.]+) pts/gm)];
   expect(sizes).toHaveLength(count);
-  expect(execFileSync("pdfinfo", ["-url", pdf], { encoding: "utf8" }))
-    .toMatch(/^\s*4\s+Annotation\s+https:\/\/example\.com\/reference\s*$/m);
   await page.addStyleTag({ content: `
     .browser-preview__meta, .display-list-page__number,
     .display-list-page__diagnostics { visibility: hidden }
@@ -100,5 +98,5 @@ export async function comparePreviewPdf(page: Page) {
     metrics.push(scores);
   }
   await writeFile(output("ink-coverage.json"), JSON.stringify(metrics, null, 2));
-  return metrics;
+  return { metrics, links: execFileSync("pdfinfo", ["-url", pdf], { encoding: "utf8" }) };
 }
