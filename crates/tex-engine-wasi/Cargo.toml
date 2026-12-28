@@ -13,6 +13,3 @@ flate2.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tex-engine = { path = "../tex-engine" }
-
-[dev-dependencies]
-tempfile.workspace = true

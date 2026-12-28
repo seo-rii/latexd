@@ -338,9 +338,9 @@ mod tests {
         }
 
         fn pause(&mut self) -> bool {
-            let one_less = |left: usize| left.checked_sub(1);
-            let order = Ordering::Relaxed;
-            self.pauses.fetch_update(order, order, one_less).is_ok()
+            let left = self.pauses.load(Ordering::Relaxed);
+            self.pauses.store(left.saturating_sub(1), Ordering::Relaxed);
+            left > 0
         }
     }
 
