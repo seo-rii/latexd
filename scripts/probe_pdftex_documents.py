@@ -157,6 +157,24 @@ def pdf_stamp(pdf: Path) -> tuple | None:
     return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
 
 
+def format_digest(fmt: Path) -> str | None:
+    try:
+        if fmt.is_file() and not fmt.is_symlink():
+            data = fmt.read_bytes()
+            return digest(data) if data else None
+    except OSError:
+        return None
+    return None
+
+
+def recorded_formats(lines: set[str], directory: Path, action: str) -> set[Path]:
+    # pdfTeX may spell the same path as paper.fmt, ./paper.fmt or an
+    # absolute name. A system format with the same basename is distinct.
+    prefix = action + ' '
+    return {directory / line[len(prefix):] for line in lines
+            if line.startswith(prefix) and line.endswith('.fmt')}
+
+
 class Documents(Probe):
     def __init__(self, root: Path):
         super().__init__(root, 180)
@@ -170,13 +188,17 @@ class Documents(Probe):
         # ship stale .fls files referring to unrelated build hosts.
         pass
 
-    def native(self, directory: Path, entry: str, lane: str) -> dict | None:
+    def native(self, directory: Path, entry: str, lane: str, *,
+               expected_format_sha256: str | None = None) -> dict | None:
+        def reject(reason: str) -> None:
+            self.errors.append({'lane': lane, 'error': reason})
+
         job = Path(entry).stem
         recorder = directory / f'{job}.fls'
         fmt = directory / f'{job}.fmt'
         pdf = directory / f'{job}.pdf'
-        if lane != 'restore' and fmt.exists():
-            raise ValueError(f'unexpected source format {fmt}')
+        if lane != 'restore' and (fmt.exists() or fmt.is_symlink()):
+            return reject(f'unexpected source format {fmt.name}')
         before = inventory(directory)
         command = [self.pdftex, '-no-shell-escape', '-no-mktex=pk', '-no-mktex=tfm',
                    '-interaction=nonstopmode', '-halt-on-error', '-recorder', f'-jobname={job}']
@@ -186,6 +208,9 @@ class Documents(Probe):
             command.append(f'-fmt=./{job}.fmt')
         passes = 1 if lane == 'dump' else 3
         for number in range(passes):
+            if lane == 'restore' and (not expected_format_sha256
+                                      or format_digest(fmt) != expected_format_sha256):
+                return reject(f'missing or changed {fmt.name} before pass {number + 1}')
             recorder.unlink(missing_ok=True)
             final_pdf = lane != 'dump' and number == passes - 1
             if final_pdf:
@@ -194,6 +219,14 @@ class Documents(Probe):
             lines = set()
             if recorder.is_file():
                 lines = set(recorder.read_text(errors='replace').splitlines())
+                formats = recorded_formats(lines, directory, 'INPUT')
+                if lane == 'restore':
+                    if formats != {fmt}:
+                        return reject(f'expected only {fmt.name} as format input on pass {number + 1}')
+                    if format_digest(fmt) != expected_format_sha256:
+                        return reject(f'missing or changed {fmt.name} after pass {number + 1}')
+                elif any(path.is_relative_to(directory) for path in formats):
+                    return reject(f'unexpected project format input on pass {number + 1}')
                 for line in lines:
                     if not line.startswith('INPUT '):
                         continue
@@ -206,15 +239,20 @@ class Documents(Probe):
             if run['exit_status']:
                 return None
             if not recorder.is_file():
-                raise ValueError('missing TeX recorder')
+                return reject(f'missing TeX recorder on pass {number + 1}')
+            outputs = recorded_formats(lines, directory, 'OUTPUT')
+            if lane == 'dump':
+                if outputs != {fmt}:
+                    return reject(f'expected only {fmt.name} as format output')
+            elif outputs or (lane == 'clean' and fmt.exists()):
+                return reject(f'unexpected format output on pass {number + 1}')
             if final_pdf:
                 # A successful pass may ship no pages. Preserve prior PDFs as
                 # possible inputs but never observe one as this pass's output.
                 recorded = any(directory / line[7:] == pdf for line in lines if line.startswith('OUTPUT '))
                 current = pdf_stamp(pdf)
                 if not recorded or current is None or current == previous:
-                    self.errors.append({'lane': lane, 'error': f'no fresh recorded output for {pdf.name}'})
-                    return None
+                    return reject(f'no fresh recorded output for {pdf.name}')
         # Ignore the main PDF, recorder, format and diagnostic logs. Preserve
         # changed, added and removed files, including nonstandard write targets.
         after = inventory(directory)
@@ -226,9 +264,13 @@ class Documents(Probe):
                    if name not in ignored
                    and before.get(name) != after.get(name)}
         if lane == 'dump':
-            size = fmt.stat().st_size if fmt.is_file() else 0
-            return {'effects': effects, 'format_bytes': size} if size else None
+            # inventory excludes symlinks and non-regular files.
+            if fmt.name not in after or not (size := fmt.stat().st_size):
+                return reject(f'missing or empty recorded format {fmt.name}')
+            return {'effects': effects, 'format_bytes': size, 'format_sha256': after[fmt.name]}
         observation = self.observe(pdf, lane)
+        if observation and lane == 'restore':
+            observation = dict(observation, format_sha256=expected_format_sha256)
         return dict(observation, effects=effects) if observation else None
 
     def observe(self, pdf: Path, lane: str) -> dict | None:
@@ -297,8 +339,15 @@ class Documents(Probe):
             return dict(result, status='dump_failed')
         restored = shutil.copytree(project, self.output / 'restore')
         (restored / entry).write_bytes(parts[1])
-        shutil.copyfile((dump / entry).with_suffix('.fmt'), (restored / entry).with_suffix('.fmt'))
-        result['restore'] = self.native(restored, entry, 'restore')
+        fmt_name = Path(entry).stem + '.fmt'
+        try:
+            with (dump / fmt_name).open('rb') as source, (restored / fmt_name).open('xb') as target:
+                shutil.copyfileobj(source, target)
+        except OSError as error:
+            self.errors.append({'lane': 'restore', 'error': f'cannot copy {fmt_name}: {error}'})
+            return dict(result, restore=None, status='restore_failed')
+        result['restore'] = self.native(restored, entry, 'restore',
+                                        expected_format_sha256=result['dump']['format_sha256'])
         if not result['restore']:
             return dict(result, status='restore_failed')
         match = compare(result['clean'], result['restore'])

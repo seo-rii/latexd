@@ -154,6 +154,22 @@ the format into another pristine project for three body passes. This split is
 specific to reviewed sources. Production code cannot infer a safe TeX semantic
 boundary with this regular expression.
 
+The dump recorder must name the job's new, nonempty local `.fmt` as its
+only format output. The probe records its SHA-256 digest, copies the file
+without replacing project inputs and checks that digest before and after
+each of the three restore passes. Each pass must record that local format
+as its only format input and must not write a format. Both observations
+include `format_sha256` on success. A failed check excludes that pair from
+the comparison. These checks identify the file used for restoration.
+The output comparison below separately tests the restored state.
+
+An isolated pdfTeX 1.40.28 check used a minimal INITEX base format and a
+one-page rule fixture. The recorder reported `OUTPUT trial.fmt` for the
+34,798-byte dump and `INPUT ./trial.fmt` on all three restore passes.
+The clean and restored PDFs matched in bytes, page pixels and file effects.
+This exercises recorder and copy handling. The fixture contains no glyphs
+or LaTeX packages and adds no paper to the historical comparison.
+
 A match requires equal page counts, exact `pdftotext -layout` results, every
 page's 72 DPI raster and final file changes outside diagnostic logs, recorder,
 format and primary PDF. A file effect from the dump also disqualifies reuse.

@@ -58,6 +58,8 @@ class DocumentProbeTests(unittest.TestCase):
                     documents = probe.Documents(root)
                     pdf = root / 'paper.pdf'
                     pdf.write_bytes(b'shipped PDF')
+                    if lane == 'restore':
+                        (root / 'paper.fmt').write_bytes(b'format')
 
                     def simulate(command, work, label):
                         output = 'OUTPUT ./paper.pdf\n'
@@ -69,12 +71,15 @@ class DocumentProbeTests(unittest.TestCase):
                                 output = 'OUTPUT ./other.pdf\n'
                         else:
                             pdf.write_bytes(b'previous pass')
+                        if lane == 'restore':
+                            output += 'INPUT ./paper.fmt\n'
                         (work / 'paper.fls').write_text(output)
                         return {'exit_status': 0}
 
                     with (patch.object(documents, 'run', side_effect=simulate),
                           patch.object(documents, 'observe', return_value={'pages': 1}) as observe):
-                        result = documents.native(root, 'paper.tex', lane)
+                        result = documents.native(root, 'paper.tex', lane,
+                                                  expected_format_sha256=probe.digest(b'format'))
                     if outcome == 'fresh':
                         observe.assert_called_once_with(pdf, lane)
                         self.assertEqual(result['effects'], {})
@@ -83,6 +88,83 @@ class DocumentProbeTests(unittest.TestCase):
                         observe.assert_not_called()
                         self.assertEqual(documents.errors[0]['lane'], lane)
                         self.assertIn('paper.pdf', documents.errors[0]['error'])
+
+    def test_format_observation_requires_a_fresh_dump_and_the_same_input_on_every_pass(self):
+        for fault, expected in [('none', 'match'), ('no_output', 'dump_failed'),
+                                ('empty', 'dump_failed'), ('wrong_output', 'dump_failed'),
+                                ('no_input', 'restore_failed'), ('wrong_input', 'restore_failed'),
+                                ('extra_input', 'restore_failed'), ('rewritten', 'restore_failed'),
+                                ('mutated', 'restore_failed'), ('deleted', 'restore_failed')]:
+            with (self.subTest(fault=fault), tempfile.TemporaryDirectory() as tmp,
+                  patch.object(probe.shutil, 'which', return_value='pdflatex')):
+                root = Path(tmp)
+                project = root / 'source'
+                project.mkdir()
+                (project / 'paper.tex').write_bytes(b'\\documentclass{article}\n\\begin{document}A')
+                documents = probe.Documents(root)
+                passes = []
+
+                def simulate(command, work, label):
+                    fmt = work / 'paper.fmt'
+                    if work.name == 'dump':
+                        fmt.write_bytes(b'' if fault == 'empty' else b'format')
+                        lines = {'no_output': '', 'wrong_output': 'OUTPUT other.fmt\n'}.get(
+                            fault, 'OUTPUT ./paper.fmt\n')
+                    else:
+                        (work / 'paper.pdf').write_bytes(b'pdf' + label.encode() * int(label[-1]))
+                        lines = 'OUTPUT ./paper.pdf\n'
+                        if work.name == 'restore':
+                            passes.append(label)
+                            self.assertIn('-fmt=./paper.fmt', command)
+                            name = ('paper.fmt', './paper.fmt', str(fmt))[int(label[-1])]
+                            if label == 'tex-1':
+                                if fault == 'wrong_input':
+                                    name = str(root / 'system' / 'paper.fmt')
+                                if fault == 'extra_input':
+                                    lines += 'INPUT other.fmt\n'
+                                if fault == 'rewritten':
+                                    lines += 'OUTPUT paper.fmt\n'
+                                if fault == 'deleted':
+                                    fmt.unlink()
+                            if label == 'tex-2' and fault == 'mutated':
+                                fmt.write_bytes(b'change')
+                            if label != 'tex-1' or fault != 'no_input':
+                                lines += f'INPUT {name}\n'
+                    (work / 'paper.fls').write_text(lines)
+                    return {'exit_status': 0}
+
+                observed = dict(pages=1, text='text', rasters=['a'])
+                with (patch.object(documents, 'run', side_effect=simulate),
+                      patch.object(documents, 'observe', return_value=observed)):
+                    case = documents.measure(project, 'paper.tex', root / 'reference.pdf', None)
+                self.assertEqual(case['status'], expected)
+                self.assertTrue(all(case['clean_vs_reference'].values()))
+                if expected == 'match':
+                    self.assertEqual(passes, ['tex-0', 'tex-1', 'tex-2'])
+                    for lane in ('dump', 'restore'):
+                        self.assertEqual(case[lane]['format_sha256'], probe.digest(b'format'))
+                    self.assertEqual(documents.errors, [])
+                else:
+                    lane = expected.split('_')[0]
+                    self.assertEqual(documents.errors[0]['lane'], lane)
+                    self.assertIsNone(case[lane])
+                    self.assertNotIn('restore_vs_clean', case)
+                    self.assertEqual(len(passes), 0 if lane == 'dump' else 3 if fault == 'mutated' else 2)
+
+    def test_unexpected_or_changed_format_is_rejected_before_running_tex(self):
+        for lane, expected in [('clean', None), ('dump', None), ('restore', None),
+                               ('restore', probe.digest(b'format'))]:
+            with (self.subTest(lane=lane, expected=expected), tempfile.TemporaryDirectory() as tmp,
+                  patch.object(probe.shutil, 'which', return_value='pdflatex')):
+                root = Path(tmp)
+                documents = probe.Documents(root)
+                (root / 'paper.fmt').write_bytes(b'change')
+                with patch.object(documents, 'run') as run:
+                    self.assertIsNone(documents.native(root, 'paper.tex', lane,
+                                                       expected_format_sha256=expected))
+                run.assert_not_called()
+                self.assertEqual(documents.errors[0]['lane'], lane)
+                self.assertIn('paper.fmt', documents.errors[0]['error'])
 
     def test_repeated_system_input_drift_aborts_pass_and_case_aggregation(self):
         with (tempfile.TemporaryDirectory() as tmp,
@@ -182,7 +264,8 @@ class DocumentProbeTests(unittest.TestCase):
                         for suffix in ('aux', 'toc'):
                             (work / f'paper.{suffix}').write_text(work.name)
                         (work / 'paper.slnc').write_text('unchanged')
-                    (work / 'paper.fls').write_text(f'OUTPUT {output}\n')
+                    inputs = 'INPUT paper.fmt\n' if work.name == 'restore' else ''
+                    (work / 'paper.fls').write_text(f'{inputs}OUTPUT {output}\n')
                 elif label == 'info':
                     (work / 'info.log').write_text('Pages: 1\n')
                 elif label == 'text':
@@ -286,13 +369,17 @@ class DocumentProbeTests(unittest.TestCase):
                 with patch.object(probe.shutil, 'which', return_value='pdflatex'):
                     documents = probe.Documents(root)
 
-                def simulate(directory, entry, lane):
+                def simulate(directory, entry, lane, *, expected_format_sha256=None):
+                    value = outputs.pop(0)
                     if lane == 'dump':
                         (directory / 'paper.fmt').write_bytes(b'format')
+                        if value is not None:
+                            value = dict(value, format_sha256=probe.digest(b'format'))
                     if lane == 'restore':
+                        self.assertEqual(expected_format_sha256, probe.digest(b'format'))
                         self.assertEqual((directory / 'paper.fmt').read_bytes(), b'format')
                         self.assertTrue((directory / entry).read_bytes().startswith(b'\\begin'))
-                    return outputs.pop(0)
+                    return value
 
                 with patch.object(documents, 'native', side_effect=simulate):
                     case = documents.measure(project, 'paper.tex', None, None)
