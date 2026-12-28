@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use crate::constants::*;
 use crate::state::*;
+use crate::texxet::formula_boundary;
 
 /// Largest index of the packed pattern table, and the largest number of nodes of
 /// the linked trie.
@@ -120,6 +121,7 @@ impl Engine {
                     LIGATURE_NODE => first = self.lig_ptr(s),
                     KERN_NODE if self.subtype(s) == NORMAL => {}
                     WHATSIT_NODE => self.adv_past(s), // 1363
+                    MATH_NODE if formula_boundary(self.subtype(s)).is_none() => {}
                     _ => return Ok(()),
                 }
             }
@@ -210,6 +212,7 @@ impl Engine {
                     }
                     WHATSIT_NODE | GLUE_NODE | PENALTY_NODE | INS_NODE | ADJUST_NODE
                     | MARK_NODE => break,
+                    MATH_NODE if formula_boundary(self.subtype(s)).is_none() => break,
                     _ => return Ok(()),
                 }
             }

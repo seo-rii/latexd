@@ -36,6 +36,8 @@ impl Engine {
         self.cur_list.prev_graf = 0;
         self.cur_list.mode_line = self.line;
         self.cur_list.delim_ptr = NULL;
+        self.cur_list.open_segments = NULL;
+        self.cur_list.display_frame = NULL;
         Ok(())
     }
 

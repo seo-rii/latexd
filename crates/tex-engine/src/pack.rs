@@ -2,6 +2,7 @@
 
 use crate::constants::*;
 use crate::state::*;
+use crate::texxet::Segments;
 
 /// Sums of stretch or shrink, indexed by the order of infinity (section 646).
 type GlueTotals = [Scaled; 4];
@@ -67,6 +68,7 @@ impl Engine {
         let mut x: Scaled = 0;
         let mut total_stretch: GlueTotals = [0; 4];
         let mut total_shrink: GlueTotals = [0; 4];
+        let mut segments = self.directions_enabled().then(Segments::default);
         while p != NULL {
             // 651
             let word = self.mem.get(p);
@@ -122,7 +124,13 @@ impl Engine {
                         d = d.max(self.depth(leader));
                     }
                 }
-                KERN_NODE | MATH_NODE => x = x.wrapping_add(self.width(p)),
+                KERN_NODE => x = x.wrapping_add(self.width(p)),
+                MATH_NODE => {
+                    x = x.wrapping_add(self.width(p));
+                    if let Some(segments) = &mut segments {
+                        self.check_segment(p, segments);
+                    }
+                }
                 LIGATURE_NODE => {
                     // 652: the character word of the node counts like a character.
                     self.add_char(self.mem.get(self.lig_char(p)), &mut h, &mut d, &mut x);
@@ -155,6 +163,11 @@ impl Engine {
         let x = width.wrapping_sub(x);
         if self.set_glue(r, x) && self.report_hbox(r, q, x) {
             // 663
+            self.finish_hbox_report(r);
+        }
+        if let Some(segments) = segments
+            && self.finish_segments(r, segments)
+        {
             self.finish_hbox_report(r);
         }
         Ok(r)

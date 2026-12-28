@@ -323,9 +323,8 @@ impl Engine {
     /// `cur_box`.
     fn take_last_box(&mut self) -> R {
         self.cur_box = NULL;
-        let ListState {
-            mode, head, tail, ..
-        } = self.cur_list;
+        let ListState { mode, head, .. } = self.cur_list;
+        let tail = self.last_item();
         if mode.abs() == MMODE {
             self.you_cant();
             self.help(&["Sorry; this \\lastbox will be void."]);
@@ -339,21 +338,18 @@ impl Engine {
             self.error()?;
         } else if !self.is_char_node(tail)
             && matches!(self.type_(tail), HLIST_NODE | VLIST_NODE)
-            && let Some(p) = self.node_before_tail()
+            && self.detach_last_item(tail)
         {
             // 1081
             self.cur_box = tail;
             self.set_shift_amount(tail, 0);
-            self.cur_list.tail = p;
-            self.set_link(p, NULL);
         }
         Ok(())
     }
 
     /// 1081, 1105: the node in front of `tail`. `None` if the last node is part of
     /// a discretionary.
-    fn node_before_tail(&self) -> Option<Ptr> {
-        let tail = self.cur_list.tail;
+    pub(crate) fn node_before(&self, tail: Ptr) -> Option<Ptr> {
         let mut q = self.cur_list.head;
         loop {
             let mut p = q;
@@ -530,7 +526,9 @@ impl Engine {
     pub fn end_graf(&mut self) -> R {
         if self.cur_list.mode == HMODE {
             if self.cur_list.head == self.cur_list.tail {
-                self.pop_nest(); // null paragraphs are ignored
+                // Null paragraphs are ignored.
+                self.forget_segments();
+                self.pop_nest();
             } else {
                 self.line_break(false)?;
             }
@@ -634,9 +632,8 @@ impl Engine {
 
     // 1105
     pub fn delete_last(&mut self) -> R {
-        let ListState {
-            mode, head, tail, ..
-        } = self.cur_list;
+        let ListState { mode, head, .. } = self.cur_list;
+        let tail = self.last_item();
         if mode == VMODE && tail == head {
             // 1106
             if self.cur_chr != GLUE_NODE || self.last_glue != MAX_HALFWORD {
@@ -654,11 +651,9 @@ impl Engine {
             }
         } else if !self.is_char_node(tail)
             && self.type_(tail) == self.cur_chr
-            && let Some(p) = self.node_before_tail()
+            && self.detach_last_item(tail)
         {
-            self.set_link(p, NULL);
             self.flush_node_list(tail);
-            self.cur_list.tail = p;
         }
         Ok(())
     }
@@ -1049,10 +1044,10 @@ mod tests {
 
         for (replaced, before) in [(0, Some(kern)), (1, Some(kern)), (2, None)] {
             e.set_replace_count(disc, replaced);
-            assert_eq!(e.node_before_tail(), before, "{replaced} nodes replaced");
+            assert_eq!(e.node_before(e.cur_list.tail), before, "{replaced} nodes replaced");
         }
         e.cur_list.tail = disc;
-        assert_eq!(e.node_before_tail(), Some(head));
+        assert_eq!(e.node_before(e.cur_list.tail), Some(head));
     }
 
     // 1091

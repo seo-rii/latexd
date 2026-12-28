@@ -23,12 +23,20 @@ impl Engine {
         if self.cur_cmd == MATH_SHIFT && self.cur_list.mode > 0 {
             // 1145
             let w;
+            let mut direction = 0;
             if self.cur_list.head == self.cur_list.tail {
+                let segments = self.cur_list.open_segments;
                 self.pop_nest();
+                self.cur_list.open_segments = segments;
+                direction = self.direction_before_display();
                 w = -MAX_DIMEN;
             } else {
                 self.line_break(true)?;
-                w = self.natural_width_of_last_line();
+                if self.config.extended {
+                    self.keep_line_frame();
+                    direction = self.direction_before_display();
+                }
+                w = self.natural_width_of_last_line(direction);
             }
             let (l, s) = self.display_line_dimensions();
             self.push_math(MATH_SHIFT_GROUP)?;
@@ -37,6 +45,9 @@ impl Engine {
             self.eq_word_define(DIMEN_BASE + PRE_DISPLAY_SIZE_CODE, w)?;
             self.eq_word_define(DIMEN_BASE + DISPLAY_WIDTH_CODE, l)?;
             self.eq_word_define(DIMEN_BASE + DISPLAY_INDENT_CODE, s)?;
+            if self.config.extended {
+                self.eq_word_define(INT_BASE + PRE_DISPLAY_DIRECTION_CODE, direction)?;
+            }
             if self.every_display() != NULL {
                 self.begin_token_list(self.every_display(), EVERY_DISPLAY_TEXT)?;
             }
@@ -70,12 +81,25 @@ impl Engine {
     // 1146
     /// The new `pre_display_size`: how far the characters of `just_box` extend to
     /// the right, plus two ems. `MAX_DIMEN` when stretched glue comes before them.
-    fn natural_width_of_last_line(&self) -> Scaled {
+    /// In right-to-left text (a negative `direction`) the characters are seen from
+    /// the right edge of the line, whose position is subtracted. If TeX--XeT has
+    /// been switched off, the place of such text is not known.
+    fn natural_width_of_last_line(&self, direction: i32) -> Scaled {
         let just_box = self.just_box;
-        let mut v = self.shift_amount(just_box) + 2 * self.quad(self.cur_font());
+        if self.config.extended
+            && !self.directions_enabled()
+            && (direction < 0 || self.has_directions(just_box))
+        {
+            return MAX_DIMEN;
+        }
+        let mut v = 2 * self.quad(self.cur_font());
+        if direction < 0 {
+            v -= self.shift_amount(just_box) + self.width(just_box);
+        } else {
+            v += self.shift_amount(just_box);
+        }
         let mut w = -MAX_DIMEN;
-        let mut p = self.list_ptr(just_box);
-        while p != NULL {
+        for p in self.visible_order(self.list_ptr(just_box), direction < 0) {
             // 1147
             let mut found = true;
             let d;
@@ -122,7 +146,6 @@ impl Engine {
                 w = MAX_DIMEN;
                 break;
             }
-            p = self.link(p);
         }
         w
     }
@@ -698,7 +721,14 @@ impl Engine {
         let penalty = self.new_penalty(self.pre_display_penalty());
         self.tail_append(penalty);
         let (g1, mut g2);
-        if d + s <= self.pre_display_size() || l {
+        // In right-to-left text everything is seen from the right.
+        let direction = if self.config.extended {
+            self.pre_display_direction()
+        } else {
+            0
+        };
+        let edge = if direction < 0 { -(s + z) } else { s };
+        if d + edge <= self.pre_display_size() || l {
             g1 = ABOVE_DISPLAY_SKIP_CODE;
             g2 = BELOW_DISPLAY_SKIP_CODE;
         } else {
@@ -706,8 +736,7 @@ impl Engine {
             g2 = BELOW_DISPLAY_SHORT_SKIP_CODE;
         }
         if l && e == 0 {
-            self.set_shift_amount(a, s);
-            self.append_to_vlist(a);
+            self.append_display_line(a, 0, direction)?;
             let penalty = self.new_penalty(INF_PENALTY);
             self.tail_append(penalty);
         } else {
@@ -717,25 +746,27 @@ impl Engine {
         // 1204
         if e != 0 {
             let r = self.new_kern(z - w - e - d);
-            if l {
+            if l != (direction < 0) {
                 self.set_link(a, r);
                 self.set_link(r, b);
                 b = a;
-                d = 0;
             } else {
                 self.set_link(b, r);
                 self.set_link(r, a);
             }
-            b = self.hpack_natural(b)?;
+            if l {
+                d = 0;
+            }
+            if direction == 0 {
+                b = self.hpack_natural(b)?;
+            }
         }
-        self.set_shift_amount(b, s + d);
-        self.append_to_vlist(b);
+        self.append_display_line(b, d, direction)?;
         // 1205
         if a != NULL && e == 0 && !l {
             let penalty = self.new_penalty(INF_PENALTY);
             self.tail_append(penalty);
-            self.set_shift_amount(a, s + z - self.width(a));
-            self.append_to_vlist(a);
+            self.append_display_line(a, z - self.width(a), direction)?;
             g2 = 0;
         }
         if t != ADJUST_HEAD {
@@ -751,6 +782,34 @@ impl Engine {
         self.resume_after_display()
     }
 
+    /// Appends a line of a display: the list `b`, which starts at distance `d` from
+    /// the side where text with the given direction starts.
+    fn append_display_line(&mut self, b: Ptr, d: Scaled, direction: i32) -> R {
+        if direction == 0 {
+            self.set_shift_amount(b, self.display_indent() + d);
+            self.append_to_vlist(b);
+            return Ok(());
+        }
+        let d = if direction < 0 {
+            self.display_width() - self.list_width(b) - d
+        } else {
+            d
+        };
+        let line = self.frame_display(b, d)?;
+        self.append_to_vlist(line);
+        Ok(())
+    }
+
+    /// Width of a list that consists of boxes and kerns.
+    pub(crate) fn list_width(&self, mut p: Ptr) -> Scaled {
+        let mut width: Scaled = 0;
+        while p != NULL {
+            width = width.wrapping_add(self.width(p));
+            p = self.link(p);
+        }
+        width
+    }
+
     // 1200
     pub fn resume_after_display(&mut self) -> R {
         if self.cur_group != MATH_SHIFT_GROUP {
@@ -758,7 +817,10 @@ impl Engine {
         }
         self.unsave()?;
         self.cur_list.prev_graf += 3;
+        self.drop_line_frame();
+        let segments = std::mem::replace(&mut self.cur_list.open_segments, NULL);
         self.push_nest()?;
+        self.cur_list.open_segments = segments;
         self.cur_list.mode = HMODE;
         self.cur_list.space_factor = 1000;
         // `set_cur_lang` (934)

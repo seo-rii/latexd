@@ -296,7 +296,7 @@ impl Engine {
             0
         };
         self.cur_val_level = self.cur_chr;
-        let (mode, tail) = (self.cur_list.mode, self.cur_list.tail);
+        let (mode, tail) = (self.cur_list.mode, self.last_item());
         if !self.is_char_node(tail) && mode != 0 {
             match self.cur_chr {
                 INT_VAL => {

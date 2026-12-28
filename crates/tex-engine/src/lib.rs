@@ -70,6 +70,7 @@ mod scan;
 pub mod session;
 pub mod ship;
 pub mod sourcemap;
+pub mod texxet;
 mod strings;
 mod toklist;
 mod tokshow;

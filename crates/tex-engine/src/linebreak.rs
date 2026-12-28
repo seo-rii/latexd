@@ -8,6 +8,7 @@
 use crate::constants::*;
 use crate::etexnodes::LastLineFit;
 use crate::state::*;
+use crate::texxet::formula_boundary;
 
 /// Natural width (1), stretch per order of infinity (2 to 5) and shrink (6) of
 /// some material (823). Index 0 is unused.
@@ -559,10 +560,15 @@ impl Engine {
     /// 815
     pub fn line_break(&mut self, before_display: bool) -> R {
         self.pack_begin_line = self.cur_list.mode_line;
+        let segments = self.cur_list.open_segments;
         self.start_line_breaking()?;
+        self.cur_list.open_segments = segments;
         self.find_breakpoints()?;
         // 876
         self.post_line_break(before_display)?;
+        if !before_display {
+            self.forget_segments();
+        }
         self.free_break_nodes();
         self.pack_begin_line = 0;
         Ok(())
@@ -840,7 +846,9 @@ impl Engine {
                     continue;
                 }
                 MATH_NODE => {
-                    auto_breaking = self.subtype(cur_p) == AFTER;
+                    if let Some(starts) = formula_boundary(self.subtype(cur_p)) {
+                        auto_breaking = !starts;
+                    }
                     self.kern_break(auto_breaking)?;
                 }
                 PENALTY_NODE => self.try_break(self.penalty(cur_p), UNHYPHENATED)?,
@@ -964,6 +972,9 @@ impl Engine {
                     {
                         break;
                     }
+                    if self.type_(q) == MATH_NODE && self.directions_enabled() {
+                        self.follow_segment(q)?;
+                    }
                     r = q;
                 }
                 if r != TEMP_HEAD {
@@ -989,6 +1000,13 @@ impl Engine {
         let mut disc_break = false;
         let mut post_disc_break = false;
         let mut needs_right_skip = true;
+        let mut before_glue = NULL;
+        let directions = self.directions_enabled();
+        if directions {
+            let start = self.link(TEMP_HEAD);
+            self.reopen_segments();
+            before_glue = self.follow_line(start, q)?;
+        }
         if q == NULL {
             q = TEMP_HEAD;
             while self.link(q) != NULL {
@@ -1049,6 +1067,11 @@ impl Engine {
                 MATH_NODE | KERN_NODE => self.set_width(q, 0),
                 _ => {}
             }
+        }
+        if directions && needs_right_skip {
+            q = self.close_segments(q);
+        } else if directions {
+            self.close_segments(before_glue);
         }
         if needs_right_skip {
             // 886

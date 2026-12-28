@@ -177,6 +177,12 @@ pub struct ListState {
     /// The `\left` or `\middle` noad after which the current segment of a
     /// `\left`...`\right` group starts.
     pub delim_ptr: Ptr,
+    /// Kinds of the text segments that are open in the current paragraph, as far as
+    /// it has been broken into lines (`texxet.rs`). While a display interrupts the
+    /// paragraph, the enclosing vertical list keeps them.
+    pub open_segments: Ptr,
+    /// In a vertical list: size and glue of the line before the current display.
+    pub display_frame: Ptr,
 }
 
 /// `in_state_record` (section 300).

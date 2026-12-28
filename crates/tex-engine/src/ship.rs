@@ -5,6 +5,7 @@ use crate::constants::*;
 use crate::pdfext::is_pdf_node;
 use crate::pdfship::OuterBox;
 use crate::state::*;
+use crate::texxet::{LeaderRow, PLACED_LEADERS, RIGHT_VBOX};
 
 /// Bound for glue values before rounding (section 625).
 const BILLION: f64 = 1_000_000_000.0;
@@ -18,6 +19,8 @@ pub struct ShipState {
     pub max_h: Scaled,
     pub max_push: i32,
     pub last_bop: i32,
+    /// Places of the leaders in right-to-left text on the current page.
+    pub leader_rows: Vec<LeaderRow>,
     pub dead_cycles: i32,
     pub doing_leaders: bool,
     /// The complete DVI file so far; `dvi_offset + dvi_ptr` is its length.
@@ -335,7 +338,7 @@ impl Engine {
     // 625, 634: updates the glue seen so far (`cur_glue`) and its rounded product
     // with the glue ratio (`cur_g`) for the glue specification `g`.
     #[inline]
-    fn advance_glue(&self, this_box: Ptr, g: Ptr, cur_glue: &mut f64, cur_g: &mut Scaled) {
+    pub(crate) fn advance_glue(&self, this_box: Ptr, g: Ptr, cur_glue: &mut f64, cur_g: &mut Scaled) {
         let g_order = self.glue_order(this_box);
         match self.glue_sign(this_box) {
             NORMAL => return,
@@ -533,11 +536,20 @@ impl Engine {
         if leader_wd <= 0 || rule_wd <= 0 {
             return Ok(false);
         }
+        let end = self.ship.cur_h.wrapping_add(rule_wd);
         rule_wd = rule_wd.wrapping_add(10);
-        let edge = self.ship.cur_h.wrapping_add(rule_wd);
+        let mut edge = end.wrapping_add(10);
         let mut lx = 0;
         // 627
-        if self.subtype(p) == A_LEADERS {
+        if self.subtype(p) == PLACED_LEADERS {
+            let index = self.stretch(self.glue_ptr(p));
+            let row = self.ship.leader_rows[index as usize];
+            lx = row.spacing;
+            self.move_h(row.before);
+            let step = leader_wd.wrapping_add(lx);
+            edge = step.wrapping_mul(row.copies).wrapping_sub(lx);
+            edge = edge.wrapping_add(self.ship.cur_h);
+        } else if self.subtype(p) == A_LEADERS {
             let save_h = self.ship.cur_h;
             let copies = save_h.wrapping_sub(left_edge) / leader_wd;
             self.ship.cur_h = left_edge.wrapping_add(leader_wd.wrapping_mul(copies));
@@ -567,7 +579,7 @@ impl Engine {
             self.ship.cur_v = base_line;
             self.ship.cur_h = save_h.saturating_add(leader_wd).saturating_add(lx);
         }
-        self.ship.cur_h = edge.wrapping_sub(10);
+        self.ship.cur_h = end;
         Ok(true)
     }
 
@@ -615,15 +627,26 @@ impl Engine {
                     self.vlist_rule(p, this_box, rule_ht);
                 }
                 // 1366
-                WHATSIT_NODE if is_pdf_node(self.subtype(p)) => {
-                    if self.is_sized_whatsit(p) {
+                WHATSIT_NODE => {
+                    let from_right = self.subtype(this_box) == RIGHT_VBOX;
+                    if is_pdf_node(self.subtype(p)) && self.is_sized_whatsit(p) {
                         self.move_v(self.height(p).wrapping_add(self.depth(p)));
+                        if from_right {
+                            self.move_h(self.width(this_box).wrapping_sub(self.width(p)));
+                        }
                         self.place_object(p, self.ship.cur_v);
                     } else {
-                        self.pdf_node_out(p, outer)?;
+                        if from_right {
+                            self.move_h(self.width(this_box));
+                        }
+                        if is_pdf_node(self.subtype(p)) {
+                            self.pdf_node_out(p, outer)?;
+                        } else {
+                            self.out_what(p)?;
+                        }
                     }
+                    self.ship.cur_h = left_edge;
                 }
-                WHATSIT_NODE => self.out_what(p)?,
                 GLUE_NODE => {
                     // 634
                     let g = self.glue_ptr(p);
@@ -652,10 +675,15 @@ impl Engine {
         }
         self.move_v(rule_ht);
         if rule_ht > 0 && rule_wd > 0 {
+            let left_edge = self.ship.cur_h;
+            if self.subtype(this_box) == RIGHT_VBOX {
+                self.move_h(self.width(this_box).wrapping_sub(rule_wd));
+            }
             if self.pdf.shipping {
                 let (h, v) = (self.ship.cur_h, self.ship.cur_v);
                 let origin = self.origin(rule);
                 self.place_rule(h, v, rule_wd, rule_ht, origin);
+                self.ship.cur_h = left_edge;
                 return;
             }
             self.synch_h();
@@ -663,6 +691,7 @@ impl Engine {
             self.dvi_out(PUT_RULE);
             self.dvi_four(rule_ht);
             self.dvi_four(rule_wd);
+            self.ship.cur_h = left_edge;
         }
     }
 
@@ -708,7 +737,12 @@ impl Engine {
         while i64::from(self.ship.cur_v) + i64::from(leader_ht) <= i64::from(edge) {
             // 637
             self.ship.cur_h = left_edge.wrapping_add(self.shift_amount(leader_box));
+            let box_edge = self.ship.cur_h;
+            if self.subtype(this_box) == RIGHT_VBOX {
+                self.move_h(self.width(leader_box));
+            }
             self.synch_h();
+            self.ship.cur_h = box_edge;
             let save_h = self.ship.dvi_h;
             self.move_v(self.height(leader_box));
             self.synch_v();
@@ -758,7 +792,9 @@ impl Engine {
             self.show_box(p);
             self.end_diagnostic(true);
         }
+        let problems = self.turn_page(p);
         self.ship_box(p)?;
+        self.report_page_segments(&problems);
         if self.tracing_output() <= 0 {
             self.print_char(i32::from(b']'));
         }

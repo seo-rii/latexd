@@ -621,6 +621,7 @@ impl Engine {
             (_, NO_ALIGN) => self.no_align_error()?,
             (_, OMIT) => self.omit_error()?,
             // 1130
+            (HMODE, VALIGN) if self.cur_chr > 0 => self.append_direction()?,
             (VMODE, HALIGN) | (HMODE, VALIGN) => self.init_align()?,
             (MMODE, HALIGN) => {
                 if self.privileged()? {

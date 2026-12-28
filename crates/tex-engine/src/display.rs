@@ -8,6 +8,7 @@ use crate::constants::*;
 use crate::pdfext::{PDF_NODE_SIZE, is_pdf_node};
 use crate::extcodes::*;
 use crate::state::*;
+use crate::texxet::{BEGIN_M_CODE, END_M_CODE, formula_boundary};
 
 /// Largest depth that `show_box` displays. The book limits it by the free space
 /// in the string pool; here it keeps the recursion of `show_node_list` small.
@@ -46,7 +47,10 @@ impl Engine {
                             self.print_s(" ");
                         }
                     }
-                    MATH_NODE => self.print_s("$"),
+                    MATH_NODE => {
+                        let formula = formula_boundary(self.subtype(p)).is_some();
+                        self.print_s(if formula { "$" } else { "[]" });
+                    }
                     LIGATURE_NODE => self.short_display(self.lig_ptr(p)),
                     DISC_NODE => {
                         self.short_display(self.pre_break(p));
@@ -286,12 +290,16 @@ impl Engine {
             }
             MATH_NODE => {
                 // 192
-                self.print_esc("math");
-                if self.subtype(p) == BEFORE {
-                    self.print_s("on");
-                } else {
-                    self.print_s("off");
-                }
+                self.print_esc(match self.subtype(p) {
+                    BEFORE => "mathon",
+                    BEGIN_M_CODE => "beginM",
+                    END_M_CODE => "endM",
+                    BEGIN_L_CODE => "beginL",
+                    END_L_CODE => "endL",
+                    BEGIN_R_CODE => "beginR",
+                    END_R_CODE => "endR",
+                    _ => "mathoff",
+                });
                 if self.width(p) != 0 {
                     self.print_s(", surrounded ");
                     self.print_scaled(self.width(p));
