@@ -1,0 +1,219 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+    inputs:
+      mutations:
+        description: Edits in each mutation run (32 to 100000)
+        required: false
+        default: 2000
+        type: number
+      seed:
+        description: Seed of an earlier run, decimal or 0x hexadecimal
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # One job asks arXiv for the six papers. The tests read its cache entry.
+  cc0-corpus:
+    name: CC0 corpus
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Restore or save the corpus
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: cc0-corpus
+          key: cc0-corpus-${{ hashFiles('fixtures/arxiv-oracle/cc0-smoke.json', 'scripts/fetch_arxiv_cc0_corpus.py') }}
+
+      - name: Fetch papers that are not cached
+        run: python3 scripts/fetch_arxiv_cc0_corpus.py --output cc0-corpus
+
+  ignored-test:
+    name: ${{ matrix.name }}
+    needs: cc0-corpus
+    # A failed download stops only the two jobs that read the corpus.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.minutes }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: arxiv-smoke
+            name: Bundled arXiv smoke corpus
+            test: arxiv_smoke_fixture_corpus_builds_with_expected_output
+            target: --test arxiv_smoke
+            minutes: 120
+          - id: mutations
+            name: Random edits against clean builds
+            test: mutation_differential_tests::mutation_differential_thousand_edits_match_independent_clean
+            minutes: 180
+          - id: live-mutations
+            name: Random live preview edits against clean builds
+            test: mutation_differential_tests::mutation_differential_live_thousand_edits_match_eager_clean
+            minutes: 180
+          - id: live-policy
+            name: Live preview policy
+            test: compiler::live_preview_policy_tests::live_preview_policy_release_measurement
+            minutes: 60
+          - id: cc0-live-policy
+            name: Live preview policy on two CC0 papers
+            test: compiler::live_preview_policy_tests::live_preview_policy_cc0_release_measurement
+            minutes: 60
+            corpus: true
+          - id: cc0-oracle
+            name: CC0 papers against their arXiv PDFs
+            test: arxiv_cc0_local_corpus_compares_internal_pdf_text_to_official_pdf
+            target: --test arxiv_oracle
+            minutes: 60
+            corpus: true
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.94.0
+
+      - name: Restore Rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: nightly-release
+
+      - name: Install the fonts of the push job and the PDF tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y texlive-fonts-recommended texlive-latex-base ghostscript poppler-utils
+
+      - name: Restore the CC0 corpus
+        if: matrix.corpus
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: cc0-corpus
+          key: cc0-corpus-${{ hashFiles('fixtures/arxiv-oracle/cc0-smoke.json', 'scripts/fetch_arxiv_cc0_corpus.py') }}
+          fail-on-cache-miss: true
+
+      # Every test reads only its own variables. Cargo runs a test in the
+      # directory of its package, so the paths are absolute. A mutation run
+      # takes its seed from the run id and prints it before the first edit.
+      - name: Run the test
+        env:
+          LATEXD_MUTATIONS: ${{ inputs.mutations || 2000 }}
+          LATEXD_MUTATION_SEED: ${{ inputs.seed || github.run_id }}
+          LATEXD_MUTATION_OUTPUT: ${{ github.workspace }}/nightly/mutations
+          LATEXD_LIVE_MUTATIONS: ${{ inputs.mutations || 2000 }}
+          LATEXD_LIVE_MUTATION_SEED: ${{ inputs.seed || github.run_id }}
+          LATEXD_LIVE_MUTATION_OUTPUT: ${{ github.workspace }}/nightly/live-mutations
+          LATEXD_LIVE_POLICY_REPORT: ${{ github.workspace }}/nightly/live-policy.json
+          LATEXD_LIVE_CC0_CORPUS: ${{ github.workspace }}/cc0-corpus
+          LATEXD_LIVE_CC0_EVIDENCE: ${{ github.workspace }}/nightly/cc0-live-policy
+          LATEXD_ARXIV_ORACLE_CORPUS: ${{ github.workspace }}/cc0-corpus
+          LATEXD_ARXIV_ORACLE_REPORT_DIR: ${{ github.workspace }}/nightly/cc0-oracle
+        run: >-
+          python3 scripts/run_ignored_test.py ${{ matrix.test }} ${{ matrix.target }}
+          --release
+          --report nightly/result-${{ matrix.id }}.json
+
+      # The oracle test is not strict here: it reports findings and passes. It
+      # also passes when it skips a paper, so the paper count is checked. The
+      # samples of words from the papers stay on the runner.
+      - name: List the CC0 findings
+        if: matrix.id == 'cc0-oracle'
+        run: |
+          jq 'del(.. | objects | .[keys[] | select(endswith("_sample"))])' \
+            nightly/cc0-oracle/cc0-smoke-report.json > nightly/cc0-oracle.json
+          jq -r '
+            "| Paper | Pages | arXiv pages | Findings |",
+            "| --- | ---: | ---: | --- |",
+            (.cases[] | "| \(.arxiv_id) | \(.internal_page_count) | \(.oracle_page_count) | \(.metric_findings | join(", ")) |")
+          ' nightly/cc0-oracle.json >> "$GITHUB_STEP_SUMMARY"
+          test "$(jq '.cases | length' nightly/cc0-oracle.json)" = \
+            "$(jq '.cases | length' fixtures/arxiv-oracle/cc0-smoke.json)"
+
+      # Only reports leave the runner, no paper source, PDF or picture.
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nightly-${{ matrix.id }}
+          path: |
+            nightly/*.json
+            nightly/mutations/*/*.json
+            nightly/live-mutations/*/*.json
+            nightly/cc0-live-policy/report.json
+          if-no-files-found: error
+          retention-days: 30
+
+  edit-sweep:
+    name: Preview edit sweep
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.94.0
+
+      - name: Restore Rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: nightly-release
+
+      - name: Build the daemon
+        run: cargo build --locked --release -p latexd --bin latexd
+
+      - name: Restore the report of the previous run
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: edit-sweep.json
+          key: edit-sweep-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: edit-sweep-
+
+      - name: Sweep the fixed edit list
+        run: |
+          if [ -f edit-sweep.json ]; then mv edit-sweep.json previous-edit-sweep.json; fi
+          python3 scripts/sweep_preview_edits.py \
+            --output edit-sweep.json \
+            --previous previous-edit-sweep.json \
+            --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the report for the next run
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: edit-sweep.json
+          key: edit-sweep-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Upload the report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nightly-edit-sweep
+          path: edit-sweep.json
+          if-no-files-found: error
+          retention-days: 30

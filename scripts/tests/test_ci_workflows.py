@@ -1,0 +1,69 @@
+import re
+import unittest
+from pathlib import Path
+
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+WORKFLOWS = REPOSITORY_ROOT / ".github" / "workflows"
+IGNORED_TEST = re.compile(r"#\[ignore\b[^\]]*\]\s*(?:#\[[^\]]*\]\s*)*(?:async\s+)?fn\s+(\w+)")
+
+
+def rust_sources() -> dict[Path, str]:
+    return {
+        path.relative_to(REPOSITORY_ROOT): path.read_text(encoding="utf-8")
+        for path in sorted((REPOSITORY_ROOT / "crates").rglob("*.rs"))
+    }
+
+
+class CiWorkflowTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.push = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+        self.nightly = (WORKFLOWS / "nightly.yml").read_text(encoding="utf-8")
+
+    def test_push_job_runs_every_script_test_module(self) -> None:
+        modules = {path.stem for path in Path(__file__).parent.glob("test_*.py")}
+
+        self.assertEqual(set(re.findall(r"scripts\.tests\.(\w+)", self.push)), modules)
+
+    def test_every_ignored_rust_test_has_a_job(self) -> None:
+        jobs = {name: None for name in re.findall(r"run_ignored_test\.py\s+(\w[\w:]+)", self.push)}
+        jobs.update(re.findall(
+            r"^ +test: (\S+)\n(?: +target: --test (\S+)\n)?", self.nightly, re.MULTILINE))
+        selected = {name.rsplit("::", 1)[-1]: (name, jobs[name] or None) for name in jobs}
+
+        ignored = [(path, name) for path, text in rust_sources().items()
+                   for name in IGNORED_TEST.findall(text)]
+        self.assertGreaterEqual(len(ignored), 7)
+        self.assertEqual(set(selected), {name for _, name in ignored})
+        for path, name in ignored:
+            with self.subTest(test=name):
+                full_name, target = selected[name]
+                if path.parent == Path("crates/latexd/tests"):
+                    self.assertEqual((full_name, target), (name, path.stem))
+                else:
+                    self.assertEqual(path.parent, Path("crates/latexd/src"))
+                    self.assertIsNone(target)
+                    self.assertIn(path.stem, full_name.split("::"))
+
+    def test_every_nightly_variable_is_read_by_a_rust_test(self) -> None:
+        sources = "".join(rust_sources().values())
+        variables = set(re.findall(r"^ +(LATEXD_\w+):", self.nightly, re.MULTILINE))
+
+        self.assertIn("LATEXD_MUTATIONS", variables)
+        self.assertEqual([name for name in sorted(variables) if f'"{name}"' not in sources], [])
+
+    def test_nightly_is_scheduled_read_only_pinned_and_bounded(self) -> None:
+        self.assertRegex(self.nightly, r"(?m)^  schedule:\n    - cron: ")
+        self.assertRegex(self.nightly, r"(?m)^  workflow_dispatch:")
+        self.assertRegex(self.nightly, r"(?m)^permissions:\n  contents: read\n\n")
+        self.assertEqual(self.nightly.count("permissions:"), 1)
+        actions = re.findall(r"uses: (\S+)", self.nightly)
+        self.assertTrue(actions)
+        for action in actions:
+            self.assertRegex(action, r"^[\w./-]+@[0-9a-f]{40}$")
+        jobs = self.nightly.split("\njobs:\n", 1)[1]
+        self.assertEqual(jobs.count("\n    runs-on: "), jobs.count("\n    timeout-minutes: "))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -24,6 +24,7 @@ jobs:
         run: >-
           python3 -m unittest
           scripts.tests.test_checkpoint_reuse_boundary
+          scripts.tests.test_ci_workflows
           scripts.tests.test_check_hangindent_oracle
           scripts.tests.test_check_layout_integer_parameters_oracle
           scripts.tests.test_check_mathcode_delcode_oracle
