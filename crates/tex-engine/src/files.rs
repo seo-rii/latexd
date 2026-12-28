@@ -263,11 +263,9 @@ impl Engine {
 
     // 516
     /// With the extensions, a name can be quoted with `"` to protect spaces; the
-    /// quotes do not belong to the name. Directories end with `/` then, and the
-    /// extension begins at the last period.
+    /// quotes do not belong to the name.
     pub fn more_name(&mut self, c: i32) -> bool {
-        let extended = self.config.extended;
-        if extended && c == i32::from(b'"') {
+        if c == i32::from(b'"') && self.config.extended {
             self.quoted_filename = !self.quoted_filename;
             return true;
         }
@@ -275,6 +273,8 @@ impl Engine {
             return false;
         }
         self.append_char(c);
+        // TeX Live: directories end with a slash, and the last period counts.
+        let extended = self.config.extended;
         let ends_area = if extended {
             c == i32::from(b'/')
         } else {
@@ -748,6 +748,32 @@ mod tests {
         assert_eq!(engine.last, engine.first);
         assert_eq!(engine.max_buf_stack, 14);
         assert_eq!(engine.reads.len(), 1);
+    }
+
+    /// Knows any name and gives every file the same text.
+    struct Text(&'static str);
+
+    impl Host for Text {
+        fn read(&mut self, name: &str, _kind: FileKind) -> Option<HostFile> {
+            Some(HostFile {
+                path: name.into(),
+                data: self.0.as_bytes().into(),
+            })
+        }
+    }
+
+    #[test]
+    fn a_job_name_with_spaces_is_one_file_name() {
+        let config = Config {
+            job_name: Some("my job".into()),
+            ..Config::default()
+        };
+        let text = r"\catcode`{=1 \catcode`}=2 \message{<\jobname>}\openin3=\jobname.x \end";
+        let mut engine = Engine::initex(config, Some(Box::new(Text(text))));
+        engine.run("a");
+        let log = String::from_utf8_lossy(&engine.log_file).into_owned();
+        assert!(log.contains("<\"my job\">"), "{log}");
+        assert_eq!(engine.name_of_file, "my job.x.tex");
     }
 
     #[test]

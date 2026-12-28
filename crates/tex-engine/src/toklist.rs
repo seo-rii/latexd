@@ -5,6 +5,7 @@ use crate::constants::*;
 use crate::extcodes::*;
 use crate::files::LineSource;
 use crate::state::*;
+use crate::strings::EMPTY_STRING;
 
 const SPACE: i32 = b' ' as i32;
 
@@ -136,7 +137,8 @@ impl Engine {
                     self.print_s("pt");
                 }
             }
-            _ => self.print(self.job_name),
+            // A name with spaces stays one name in `\input\jobname`.
+            _ => self.print_file_name(self.job_name, EMPTY_STRING, EMPTY_STRING),
         }
         self.selector = old_setting;
         let tail = self.str_toks(b);
