@@ -127,6 +127,28 @@ fn accents_in_formulas_stay_in_their_source() {
 }
 
 #[test]
+fn formulas_without_a_readable_form_do_not_turn_into_accents() {
+    // Many documents redefine `\v` and `\d` for use in formulas.
+    let preamble = r"\renewcommand{\v}[1]{\mathbf{#1}}\renewcommand{\d}{\partial}";
+    for formula in [r"$\v{x}$", r"\(\v{x}\)", r"$\d x$"] {
+        for (open, close, shown) in [
+            (r"\section{", "}", "#At x é#"),
+            (r"\begin{figure}\caption{", r"}\end{figure}", "(At x é)"),
+            (r"\begin{unknown}", r"\end{unknown}", "|At x é|"),
+        ] {
+            let outcome = capture(&format!(
+                r"{preamble}\begin{{document}}{open}At {formula} \'e{close}\end{{document}}"
+            ));
+            assert_eq!(
+                runs(&outcome.render_events),
+                shown,
+                "{open}{formula}{close}"
+            );
+        }
+    }
+}
+
+#[test]
 fn redefined_accent_names_are_not_accents() {
     for definition in [r"\def\d{D}", r"\renewcommand{\d}{D}", r"\let\d\D"] {
         let outcome = capture(&format!(

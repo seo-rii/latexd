@@ -32338,7 +32338,7 @@ fn normalize_composed_latex_text(source: &str) -> String {
         append_normalized_text(&mut text, &source[chunk_start..]);
         text
     } else {
-        normalize_latex_text(source)
+        strip_latex_commands(source)
     }
 }
 
