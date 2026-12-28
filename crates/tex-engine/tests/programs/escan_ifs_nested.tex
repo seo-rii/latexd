@@ -1,0 +1,79 @@
+\catcode`\%=14 % tests inside of tests, \ifincsname, \ifpdfprimitive, \showifs
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\&=4 \catcode`\^=7
+\catcode`\~=13 \newlinechar=10
+\hsize=300pt \parindent=0pt \maxdepth=2pt \tracingonline=1
+\def\msg{\immediate\write16}
+\font\tenrm=cmr10 \font\tenmi=cmmi10 \font\tensy=cmsy10 \font\tenex=cmex10
+\textfont0=\tenrm \textfont1=\tenmi \textfont2=\tensy \textfont3=\tenex
+\delcode`(="028300 \delcode`)="029301 \scriptfont3=\tenex \scriptscriptfont3=\tenex
+\def\L{\message{\the\lastnodetype}}
+\scriptfont0=\tenrm \scriptfont1=\tenmi \scriptfont2=\tensy
+\scriptscriptfont0=\tenrm \scriptscriptfont1=\tenmi \scriptscriptfont2=\tensy
+\tenrm
+\def\S{\message{\number\currentiflevel/\number\currentiftype/\number\currentifbranch;}}
+\ifnum\currentifbranch=0 \S\else\S\fi
+\ifnum\currentiftype=3 \S\else\S\fi
+\ifnum\currentiflevel=1 \S\else\S\fi
+\unless\ifnum\currentiftype=-3 \S\else\S\fi
+\ifcase\currentifbranch \S\else\S\fi
+\ifincsname\S\else\S\fi \csname\ifincsname\else in\fi relax\endcsname
+\message{\ifcsname\ifincsname abc\else undefined\fi\endcsname\ifincsname y\else n\fi\fi}
+\message{\csname \ifcsname\endcsname y\else\ifincsname w\else n\fi \fi\endcsname}
+\message{\unless\ifnum1=2 yes\else no\fi}
+\message{\unless\ifcsname undefd\endcsname yes\else no\fi, \ifcsname undefd\endcsname yes\else no\fi,\ifcsname tenrm\endcsname yes\else no\fi,\ifcsname\endcsname yes\else no\fi,\ifcsname a\endcsname yes\else no\fi}
+\expandafter\def\csname\endcsname{}
+\message{\ifcsname\endcsname yes\else no\fi}
+\show\undefd
+\ifcsname a b c d
+\par
+\endcsname yes\else no\fi
+\catcode`~=13 \def~{tilde}
+\ifcsname ~\endcsname yes\else no\fi
+\ifcsname ab\noexpand~\endcsname yes\else no\fi
+\ifcsname {$^&_ a#$\endcsname yes\else no\fi
+\ifdefined\undefined\message{defd}\else\message{undefd}\fi
+\ifdefined\relax\message{defd}\else\message{undefd}\fi
+\ifdefined a\message{defd}\else\message{undefd}\fi
+\ifdefined ~\message{defd}\else\message{undefd}\fi
+\outer\def\outr{}
+\ifdefined\outr\message{defd}\else\message{undefd}\fi
+\ifdefined\noexpand\undefined\message{defd}\else\message{undefd}\fi
+\iffontchar\tenrm 65 \message{y}\else\message{n}\fi
+\iffontchar\tenrm 200 \message{y}\else\message{n}\fi
+\iffontchar\nullfont 65 \message{y}\else\message{n}\fi
+\iffontchar\tenrm 300 \message{y}\else\message{n}\fi
+\iffontchar 3 \message{y}\else\message{n}\fi
+\ifpdfprimitive\relax\message{y}\else\message{n}\fi
+\ifpdfprimitive\S\message{y}\else\message{n}\fi
+\ifpdfprimitive\undefined\message{y}\else\message{n}\fi
+\def\hbox{}
+\ifpdfprimitive\hbox\message{y}\else\message{n}\fi
+\let\hboxx\vbox
+\ifpdfprimitive\hboxx\message{y}\else\message{n}\fi
+\let\vtop\vbox
+\ifpdfprimitive\vtop\message{y}\else\message{n}\fi
+\ifpdfprimitive a\message{y}\else\message{n}\fi
+\ifpdfprimitive\ \message{y}\else\message{n}\fi
+\ifpdfprimitive\-\message{y}\else\message{n}\fi
+\ifpdfprimitive~\message{y}\else\message{n}\fi
+\def\par{} \ifpdfprimitive\par\message{y}\else\message{n}\fi
+\ifpdfprimitive\outr\message{y}\else\message{n}\fi
+\ifpdfprimitive\nullfont\message{y}\else\message{n}\fi
+\ifpdfprimitive\tenrm\message{y}\else\message{n}\fi
+\ifpdfabsnum-3=3 \message{y}\else\message{n}\fi
+\ifpdfabsdim-3pt=3pt \message{y}\else\message{n}\fi
+\ifpdfabsdim-3pt<-2pt \message{y}\else\message{n}\fi
+\show\ifdefined \show\ifcsname \show\iffontchar \show\ifincsname \show\ifpdfprimitive \show\unless
+\show\ifpdfabsnum
+\ifnum1!2 \message{y}\else\message{n}\fi
+\unless\ifnum1!2 \message{y}\else\message{n}\fi
+\ifx\ifhmode\ifhmode\message{y}\else\message{n}\fi
+\tracingcommands=3
+\ifcase1 a\or b\or c\else d\fi
+\unless\ifpdfabsnum-3=3 \message{y}\else\message{n}\fi
+\expandafter\unless\ifvmode\else\fi
+\tracingcommands=0
+\iftrue\unless\ifodd1 {\begingroup
+\ifcase1 
+\else\unless\ifdim1pt=2pt
+\end

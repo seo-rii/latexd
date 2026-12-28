@@ -1,0 +1,224 @@
+(./escan_lastnodetype.tex -1 -1 0 12 11 13 1 2 3 4 5 6 0 7 7 8 9 10 10 -1 15
+15 15 15 15 15 11 11 15 12 15 15 15 -1 1 11 1 [0] 1 11 [0] 13 12 5 -1 11
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+[]\tenrm abc
+\hbox(6.94444+0.0)x300.0 []
+1 lnt 1,0.0pt [0] [0] [0
+lnt -1,0.0pt
+] 2
+! You can't use `\lastnodetype' in vertical mode.
+l.30 \lastnodetype
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+> 2.
+l.31 \count1=\eTeXversion \showthe\count1
+> \a=macro:
+->.6.
+l.32 \edef\a{\eTeXrevision}\show\a
+> \eTeXrevision=\eTeXrevision.
+l.33 \show\eTeXrevision
+                        \show\lastnodetype \show\gluestretch \show\parshaped...
+> \lastnodetype=\lastnodetype.
+l.33 \show\eTeXrevision \show\lastnodetype
+                                           \show\gluestretch \show\parshaped...
+> \gluestretch=\gluestretch.
+l.33 ...ision \show\lastnodetype \show\gluestretch
+                                                   \show\parshapedimen \show...
+> \parshapedimen=\parshapedimen.
+l.33 ...type \show\gluestretch \show\parshapedimen
+                                                   \show\interlinepenalties
+> \interlinepenalties=\interlinepenalties.
+l.33 ...how\parshapedimen \show\interlinepenalties
+! You can't use `\eTeXversion' in vertical mode.
+l.34 \eTeXversion
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+! You can't use `\numexpr' in vertical mode.
+l.35 \numexpr
+              3
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+! You can't use `the character .' after \the.
+<inserted text> .
+                 6
+l.36 \the\eTeXrevision
+I'm forgetting what you said and using zero instead.
+> \box3=
+\hbox(6.44444+0.0)x7.7778 []
+! OK.
+l.37 \setbox3\hbox{\eTeXrevision} \showbox3
+> 14.
+l.38 ...unt1 by \numexpr 3*4\relax \showthe\count1
+> 26.
+l.39 ...e\count1\numexpr 3*4\relax \showthe\count1
+> 52.
+l.40 \multiply\count1\numexpr 1+1 \showthe\count1
+> 6.33333pt.
+l.41 ...imen1 \dimexpr 1pt/3\relax \showthe\dimen1
+> 12.0pt.
+l.42 \dimen1=2\dimexpr 3pt*2\relax \showthe\dimen1
+> 0.00023pt.
+l.43 ...1=2.5\numexpr 3*2\relax pt \showthe\dimen1
+> 6.0pt.
+l.44 \dimen1=\numexpr 3*2\relax pt \showthe\dimen1
+> 3.0pt plus 1.0fil.
+l.45 ...pt plus 1fil\relax plus 3pt \showthe\skip1
+> -3.0pt plus -1.0fil.
+l.46 ...ueexpr 3pt plus 1fil\relax  \showthe\skip1
+> 3.0pt plus 3.0pt.
+l.47 ...\dimexpr 3pt\relax plus 3pt \showthe\skip1
+> 6.0pt plus 6.0fil.
+l.48 ...plus \numexpr 3*2\relax fil \showthe\skip1
+> 3.0pt plus 6.0fil minus 6.0pt.
+l.49 ... minus \dimexpr 3pt*2\relax \showthe\skip1
+> 3.0mu plus 1.0fil.
+l.50 ...uexpr 3mu plus 1fil\relax \showthe\muskip1
+! Incompatible glue units.
+<recently read> \relax
+l.51 \muskip1=\glueexpr 3pt plus 1fil\relax
+                                            \showthe\muskip1
+I'm going to assume that 1mu=1pt when they're mixed.
+> 3.0mu plus 1.0fil.
+l.51 ...eexpr 3pt plus 1fil\relax \showthe\muskip1
+> 3.0mu plus 15.0mu.
+l.52 ...\relax mu plus 5 \muskip1 \showthe\muskip1
+! Incompatible glue units.
+<recently read> \relax
+l.53 \skip1=\muexpr 3mu plus 1fil\relax
+                                        \showthe\skip1
+I'm going to assume that 1mu=1pt when they're mixed.
+> 3.0pt plus 1.0fil.
+l.53 ...\muexpr 3mu plus 1fil\relax \showthe\skip1
+! Illegal unit of measure (pt inserted).
+<to be read again>
+                   \showthe
+l.54 \skip1=\numexpr 3 \showthe
+                               \skip1
+Dimensions can be in units of em, ex, in, pt, pc,
+cm, mm, dd, cc, nd, nc, bp, or sp; but yours is a new one!
+I'll assume that you meant to say pt, for printer's points.
+To recover gracefully from this error, it's best to
+delete the erroneous units; e.g., type `2' to delete
+two letters. (See Chapter 27 of The TeXbook.)
+> 3.0pt.
+l.54 \skip1=\numexpr 3 \showthe\skip1
+eq le even case2 xxx 65536
+! You can't use `the character -' after \the.
+l.61 \message{\number-\numexpr 3\relax,\the-
+                                            \numexpr 3\relax}
+I'm forgetting what you said and using zero instead.
+-3,0\numexpr 3\relax  -14 3407872 121 1 -2 1 74.76999pt
+! Illegal unit of measure (pt inserted).
+<to be read again>
+                   *
+l.69 \message{\the\dimexpr 2 *
+                               1pt\relax}
+Dimensions can be in units of em, ex, in, pt, pc,
+cm, mm, dd, cc, nd, nc, bp, or sp; but yours is a new one!
+I'll assume that you meant to say pt, for printer's points.
+To recover gracefully from this error, it's best to
+delete the erroneous units; e.g., type `2' to delete
+two letters. (See Chapter 27 of The TeXbook.)
+2.0ptpt\relax
+! Arithmetic overflow.
+l.70 \message{\the\numexpr 5/(3-3)\relax
+                                        }
+I can't evaluate this expression,
+since the result is out of range.
+0
+! Missing ) inserted for expression.
+<to be read again>
+                   }
+l.71 \message{\the\numexpr 5*(3}
+I was expecting to see `+', `-', `*', `/', or `)'. Didn't.
+15 2.0pt plus 4.0ptplus 1pt 2.0pt plus 4.0pt 0.0pt plus 2.0fil minus -1.0filll
+1.0pt plus 3.0pt 1.0pt plus 1.0fill 1.0pt plus 1.0pt 1.0pt 4.5mu plus 19.5mu
+! Incompatible glue units.
+<recently read> \relax
+l.80 \message{\the\glueexpr\muexpr 1mu\relax
+                                            \relax}
+I'm going to assume that 1mu=1pt when they're mixed.
+1.0pt
+! Incompatible glue units.
+<recently read> \relax
+l.81 \message{\the\muexpr\glueexpr 1pt\relax
+                                            \relax}
+I'm going to assume that 1mu=1pt when they're mixed.
+1.0mu 0
+! Arithmetic overflow.
+<recently read> \relax
+l.83 \message{\the\numexpr 32768*65536\relax
+                                            }
+I can't evaluate this expression,
+since the result is out of range.
+0
+! Arithmetic overflow.
+<recently read> \relax
+l.84 \message{\the\numexpr -32768*65536\relax
+                                             }
+I can't evaluate this expression,
+since the result is out of range.
+0
+! Arithmetic overflow.
+<recently read> \relax
+l.85 ...sage{\the\numexpr -32768*65535-65535\relax
+                                                  }
+I can't evaluate this expression,
+since the result is out of range.
+0
+! Arithmetic overflow.
+<recently read> \relax
+l.86 ...xpr 2147483647+2147483647-2147483647\relax
+                                                  }
+I can't evaluate this expression,
+since the result is out of range.
+0
+! Arithmetic overflow.
+<recently read> \relax
+l.87 ...pr -2147483647*2147483646/2147483645\relax
+                                                  }
+I can't evaluate this expression,
+since the result is out of range.
+0 -11,-11,-11,-11 16383.99998pt 16383.99998pt
+! Arithmetic overflow.
+<recently read> \relax
+l.91 \message{\the\dimexpr 16383.99999pt+1sp\relax
+                                                  }
+I can't evaluate this expression,
+since the result is out of range.
+0.0pt -16383.99998pt
+! Arithmetic overflow.
+<recently read> \relax
+l.93 ...e{\the\dimexpr 0pt-16383.99999pt-1sp\relax
+                                                  }
+I can't evaluate this expression,
+since the result is out of range.
+0.0pt 0.99998pt,1.0pt,-0.33333pt
+! Arithmetic overflow.
+<recently read> \relax
+l.95 ...age{\the\glueexpr 0pt plus 16383pt*2\relax
+                                                  }
+I can't evaluate this expression,
+since the result is out of range.
+0.0pt
+! Arithmetic overflow.
+<recently read> \relax
+l.96 ...ge{\the\glueexpr 0pt plus 16383fil*2\relax
+                                                  }
+I can't evaluate this expression,
+since the result is out of range.
+0.0pt 0.5pt plus 8191.5fil
+> 2.
+l.98 ...tokens\expandafter{\the\numexpr 1+1\relax}
+Underfull \hbox (badness 228) in paragraph at lines 35--99
+[]\tenrm 3 06 pt plus 3pt
+\hbox(6.94444+1.94444)x300.0, glue set 1.31743 []
+[0.52] [0.52] )
+Output written on escan_lastnodetype.dvi (7 pages, 496 bytes).
+MD5 of the DVI file: 6774db182adc2267e038d319bc6da05f

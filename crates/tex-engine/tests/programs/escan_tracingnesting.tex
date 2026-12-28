@@ -1,0 +1,60 @@
+\catcode`\%=14 % groups and conditionals that end in another file
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\&=4 \catcode`\^=7
+\catcode`\~=13 \newlinechar=10
+\hsize=300pt \parindent=0pt \maxdepth=2pt \tracingonline=1
+\def\msg{\immediate\write16}
+\font\tenrm=cmr10 \font\tenmi=cmmi10 \font\tensy=cmsy10 \font\tenex=cmex10
+\textfont0=\tenrm \textfont1=\tenmi \textfont2=\tensy \textfont3=\tenex
+\delcode`(="028300 \delcode`)="029301 \scriptfont3=\tenex \scriptscriptfont3=\tenex
+\def\L{\message{\the\lastnodetype}}
+\scriptfont0=\tenrm \scriptfont1=\tenmi \scriptfont2=\tensy
+\scriptscriptfont0=\tenrm \scriptscriptfont1=\tenmi \scriptscriptfont2=\tensy
+\tenrm
+\catcode`\^=7
+\let\bgroup={ \let\egroup=}
+\newlinechar=`|
+\def\f#1#2{\immediate\openout3=#1.tex \immediate\write3{#2}\immediate\closeout3 }
+\f{fa}{\noexpand\iftrue\noexpand\begingroup}
+\f{fb}{\noexpand\fi\noexpand\endgroup}
+\f{fc}{\bgroup\bgroup|\noexpand\else\noexpand\fi}
+\f{fd}{\noexpand\endgroup|\noexpand\fi|\noexpand\iftrue\noexpand\begingroup}
+\f{fe}{\noexpand\iffalse}
+\f{ff}{\noexpand\else|\noexpand\begingroup|\noexpand\setbox1\noexpand\hbox\noexpand\bgroup}
+\immediate\write16{}
+\input fa
+\input fb
+\tracingnesting=1
+\input fa
+\input fb
+\iftrue\input fc
+\egroup\egroup
+\begingroup\iftrue
+\input fd
+\fi\endgroup
+\input fe
+\input ff
+\egroup\endgroup\fi
+\iftrue\begingroup\iffalse\begingroup\else\bgroup
+\input fb
+\input ff
+\egroup\endgroup
+\tracingnesting=2
+\iftrue
+\iftrue\begingroup
+\begingroup\input fd
+\endgroup\endgroup\fi\fi
+\input fa
+\input fb
+\errorcontextlines=100
+\def\a{\input fa
+x}
+\a
+\input fb
+\errorcontextlines=-1
+\input fa
+\input fb
+\tracingonline=1
+\tracingnesting=1
+\begingroup\begingroup\iftrue\iftrue\begingroup
+\message{\the\currentgrouplevel}
+\end

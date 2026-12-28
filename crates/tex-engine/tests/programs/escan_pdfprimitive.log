@@ -1,0 +1,163 @@
+(./escan_pdfprimitive.tex [yes] [B]
+> \a=macro:
+->.
+l.9 \edef\a{\csname x\t\endcsname}\show\a
+! Missing \endcsname inserted.
+<to be read again>
+                   \relax
+l.10 \message{[\ifcsname relax\relax
+                                    \endcsname yes\else no\fi]}
+The control sequence marked <to be read again> should
+not appear between \csname and \endcsname.
+[\relax \endcsname yes]
+! Missing \endcsname inserted.
+<to be read again>
+                   \relax
+l.11 \message{[\ifcsname nope\relax
+                                   \endcsname yes\else no\fi]}
+The control sequence marked <to be read again> should
+not appear between \csname and \endcsname.
+[no]
+> \a=macro:
+->\pdfprimitive redefined.
+l.15 \edef\a{\pdfprimitive\hbox}\show\a
+> \a=macro:
+->0.
+l.16 \edef\a{\pdfprimitive\the\count1 }\show\a
+> \a=macro:
+->x.
+l.17 \edef\a{\pdfprimitive\foo x}\show\a
+> \a=macro:
+->.
+l.18 \edef\a{\pdfprimitive x}\show\a
+> \pdfprimitive=\pdfprimitive.
+l.19 \show\pdfprimitive
+{vertical mode: \tracingonline}
+{\setbox}
+{\pdfprimitive}
+! A <box> was supposed to be here.
+<to be read again>
+                   \pdfprimitive
+...
+l.21 \setbox1\pdfprimitive\hbox
+                               {}
+I was expecting to see \hbox or \vbox or \copy or \box or
+something like that. So you might find something missing in
+your output. But keep trying; you can fix this later.
+{\pdfprimitive}
+{\hbox}
+{restricted horizontal mode: end-group character }}
+{vertical mode: blank space  }
+{\pdfprimitive}
+{\pdfprimitive}
+{\relax}
+{\pdfprimitive}
+{\pdfprimitive}
+{blank space  }
+{\pdfprimitive}
+{\pdfprimitive}
+{\count}
+{\message}
+{\pdfprimitive}
+5
+{blank space  }
+{\expandafter}
+{\pdfprimitive}
+{\show}
+> \pdfprimitive=\pdfprimitive.
+<to be read again> \pdfprimitive
+                                 \hbox
+l.27 \expandafter\show\pdfprimitive\hbox
+{the letter r}
+{horizontal mode: the letter r}
+{the letter e}
+{the letter d}
+{the letter e}
+{the letter f}
+{the letter i}
+{the letter n}
+{the letter e}
+{the letter d}
+{\let}
+{the letter r}
+{the letter e}
+{the letter d}
+{the letter e}
+{the letter f}
+{the letter i}
+{the letter n}
+{the letter e}
+{the letter d}
+{\show}
+> \q=\pdfprimitive.
+l.28 \let\q=\pdfprimitive\hbox \show\q
+{\def}
+{blank space  }
+{\message}
+{\pdfprimitive}
+{\number}
+255
+{blank space  }
+{\message}
+{\pdfprimitive}
+{\iftrue}
+{true}
+{\else}
+a
+{blank space  }
+{\def}
+{blank space  }
+{\iftrue}
+{true}
+{\else}
+{\fi}
+! Extra \fi.
+l.33 \iftrue\else \pdfprimitive\iffalse \fi \fi
+I'm ignoring this; it doesn't match any \if.
+{\pdfprimitive}
+{\iffalse}
+{false}
+{the letter y}
+{\fi}
+{\show}
+> \par=\par.
+l.35 \show\par
+{\def}
+{blank space  }
+{\ifnum}
+{\pdfprimitive}
+{true}
+{\pdfprimitive}
+{\relax}
+{\fi}
+{\noexpand}
+{\relax}
+{the letter r}
+{the letter e}
+{the letter d}
+{the letter e}
+{the letter f}
+{the letter i}
+{the letter n}
+{the letter e}
+{the letter d}
+{begin-group character {}
+{end-group character }}
+{blank space  }
+{\message}
+{\noexpand}
+\pdfprimitive redefined
+{blank space  }
+{\catcode}
+{\pdfprimitive}
+{blank space  }
+{\pdfprimitive}
+{\pdfprimitive}
+{\par}
+{vertical mode: \pdfprimitive}
+{\end}
+[0.5]
+{\end}
+ )
+Output written on escan_pdfprimitive.dvi (1 page, 128 bytes).
+MD5 of the DVI file: e79a0586fc899d4c0cc6752365c5e10f

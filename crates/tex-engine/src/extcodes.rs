@@ -12,6 +12,8 @@ use crate::constants::*;
 // glue conversions with an operand.
 pub const LAST_NODE_TYPE_CODE: i32 = 10;
 pub const ETEX_VERSION_CODE: i32 = 11;
+/// The value of `\eTeXversion`.
+pub const ETEX_VERSION: i32 = 2;
 pub const CURRENT_GROUP_LEVEL_CODE: i32 = 12;
 pub const CURRENT_GROUP_TYPE_CODE: i32 = 13;
 pub const CURRENT_IF_LEVEL_CODE: i32 = 14;
@@ -49,6 +51,8 @@ pub const EXPR_CODE: i32 = 60;
 
 // --- convert: expandable commands that give characters ---------------------
 pub const ETEX_REVISION_CODE: i32 = 10;
+/// The characters of `\eTeXrevision`.
+pub const ETEX_REVISION: &str = ".6";
 pub const PDFTEX_REVISION_CODE: i32 = 11;
 pub const PDFTEX_BANNER_CODE: i32 = 12;
 pub const PDF_FONT_NAME_CODE: i32 = 13;
@@ -77,6 +81,9 @@ pub const PDF_INSERT_HT_CODE: i32 = 35;
 pub const PDF_XIMAGE_BBOX_CODE: i32 = 36;
 pub const EXPANDED_CODE: i32 = 37;
 
+/// Initial value of `\pdfpxdimen`: one big point.
+pub const ONE_BP: i32 = 65782;
+
 // --- if_test -----------------------------------------------------------------
 /// Added to the code of a test that `\unless` reverses.
 pub const UNLESS_CODE: i32 = 32;
@@ -100,6 +107,11 @@ pub const SHOW_IFS_CODE: i32 = 6;
 pub const SCAN_TOKENS_CODE: i32 = 2;
 /// Added to the codes of `mark` and `top_bot_mark` for `\marks`, `\topmarks`, ...
 pub const MARKS_CODE: i32 = 5;
+/// Name of the input level that reads the text of `\scantokens`. Smaller names
+/// belong to the terminal and to `\read`, larger ones are strings.
+pub const SCANNED_TEXT_NAME: i32 = 18;
+/// Type of the token list `\everyeof`.
+pub const EVERY_EOF_TEXT: i32 = WRITE_TEXT + 1;
 /// `prefix`
 pub const PROTECTED_CODE: i32 = 8;
 /// `left_right`: `\middle` is a right noad with this subtype.
@@ -117,6 +129,11 @@ pub const COPY_FONT_CODE: i32 = 2;
 /// `no_expand`: `\pdfprimitive`; `expand_after`: `\unless`
 pub const PDF_PRIMITIVE_CODE: i32 = 1;
 pub const UNLESS_PREFIX_CODE: i32 = 1;
+/// `ignore_spaces`: `\pdfprimitive` left this mark in front of a primitive.
+pub const PRIMITIVE_MARK_CODE: i32 = 1;
+/// `read_to_cs`: `\readline`, `\partokenname`
+pub const READ_LINE_CODE: i32 = 1;
+pub const PAR_TOKEN_NAME_CODE: i32 = 2;
 /// `valign`: the text direction commands of `\TeXXeT`
 pub const BEGIN_L_CODE: i32 = 6;
 pub const END_L_CODE: i32 = 7;
@@ -265,7 +282,7 @@ pub static EXT_PRIMITIVES: &[Primitive] = &[
     ("detokenize", THE, DETOKENIZE_CODE),
     ("interactionmode", SET_PAGE_INT, INTERACTION_MODE_CODE),
     ("middle", LEFT_RIGHT, MIDDLE_NOAD),
-    ("readline", READ_TO_CS, 1),
+    ("readline", READ_TO_CS, READ_LINE_CODE),
     ("scantokens", INPUT, SCAN_TOKENS_CODE),
     ("unless", EXPAND_AFTER, UNLESS_PREFIX_CODE),
     ("ifdefined", IF_TEST, IF_DEF_CODE),
@@ -456,6 +473,7 @@ pub static EXT_PRIMITIVES: &[Primitive] = &[
         INT_BASE + PDF_PTEX_USE_UNDERSCORE_CODE,
     ),
     ("synctex", ASSIGN_INT, INT_BASE + SYNCTEX_CODE),
+    ("partokenname", READ_TO_CS, PAR_TOKEN_NAME_CODE),
     ("showstream", ASSIGN_INT, INT_BASE + SHOW_STREAM_CODE),
     (
         "tracingstacklevels",

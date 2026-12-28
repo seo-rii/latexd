@@ -1,0 +1,400 @@
+(./escan_pdfprimitive_more.tex
+{vertical mode: \count}
+{\pdfprimitive}
+{\relax}
+{\message}
+[5]
+{blank space  }
+{\count}
+{\pdfprimitive}
+! Missing number, treated as zero.
+<to be read again>
+                   \relax
+l.7 \count2=\pdfprimitive\relax
+                                6
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+{\relax}
+{the character 6}
+{horizontal mode: the character 6}
+{blank space  }
+{\advance}
+{\pdfprimitive}
+! You can't use `\pdfprimitive' after \advance.
+<to be read again> \pdfprimitive
+                                 \count
+l.8 \advance\pdfprimitive\count
+                               1 by 1
+I'm forgetting what you said and not changing anything.
+{\count}
+! Missing number, treated as zero.
+<to be read again>
+                   b
+l.8 \advance\pdfprimitive\count1 b
+                                  y 1
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+{the letter b}
+{the letter y}
+{blank space  }
+{the character 1}
+{blank space  }
+{\global}
+{\pdfprimitive}
+! You can't use a prefix with `\pdfprimitive'.
+<to be read again>
+                   \pdfprimitive
+...
+l.9 \global\pdfprimitive\count
+                              1=4
+I'll pretend you didn't say \long or \outer or \global or \protected.
+{\pdfprimitive}
+{\count}
+{\hskip}
+{\pdfprimitive}
+{the character =}
+{the character 2}
+{\pdfprimitive}
+{\pdfprimitive}
+{\dimen}
+! Missing number, treated as zero.
+<to be read again>
+                   \setbox
+l.12 \setbox
+            2\copy\pdfprimitive\count1
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+! Illegal unit of measure (pt inserted).
+<to be read again>
+                   \setbox
+l.12 \setbox
+            2\copy\pdfprimitive\count1
+Dimensions can be in units of em, ex, in, pt, pc,
+cm, mm, dd, cc, nd, nc, bp, or sp; but yours is a new one!
+I'll assume that you meant to say pt, for printer's points.
+To recover gracefully from this error, it's best to
+delete the erroneous units; e.g., type `2' to delete
+two letters. (See Chapter 27 of The TeXbook.)
+{\setbox}
+{\pdfprimitive}
+{\def}
+{blank space  }
+{\unless}
+! You can't use `\unless' before `\pdfprimitive'.
+<to be read again>
+                   \pdfprimitive
+l.14 \unless\pdfprimitive
+                         \iftrue a\else b\fi
+Continue, and I'll forget that it ever happened.
+{\pdfprimitive}
+{\iftrue}
+{true}
+{the letter a}
+{\else}
+{\immediate}
+{\pdfprimitive}
+{\pdfprimitive}
+{\message}
+x
+{blank space  }
+{\let}
+{\def}
+{blank space  }
+{\pdfprimitive}
+{\pdfprimitive}
+{\unhbox}
+{\pdfprimitive}
+{\pdfprimitive}
+{\begingroup}
+{\message}
+14
+{\pdfprimitive}
+{\pdfprimitive}
+{\endgroup}
+{\let}
+{blank space  }
+{\let}
+{blank space  }
+{\pdfprimitive}
+{\pdfprimitive}
+{\setbox}
+{\pdfprimitive}
+! A <box> was supposed to be here.
+<to be read again>
+                   \pdfprimitive
+...
+l.22 \setbox3=\pdfprimitive\relax
+                                 \hbox{}
+I was expecting to see \hbox or \vbox or \copy or \box or
+something like that. So you might find something missing in
+your output. But keep trying; you can fix this later.
+{\pdfprimitive}
+{\relax}
+{\hbox}
+{restricted horizontal mode: end-group character }}
+{horizontal mode: blank space  }
+{\setbox}
+{\pdfprimitive}
+! Missing { inserted.
+<to be read again>
+                   \pdfprimitive
+...
+l.23 \setbox3=\hbox\pdfprimitive\relax
+                                      {}
+A left brace was mandatory here, so I've put one in.
+You might want to delete and/or insert some corrections
+so that I will find a matching right brace soon.
+(If you're confused by all this, try typing `I}' now.)
+{restricted horizontal mode: \pdfprimitive}
+{\relax}
+{begin-group character {}
+{end-group character }}
+{blank space  }
+{\the}
+{\pdfprimitive}
+! You can't use `\relax' after \the.
+<recently read> \pdfprimitive \relax
+l.24 \the\pdfprimitive\relax
+I'm forgetting what you said and using zero instead.
+{the character 0}
+{\the}
+{\pdfprimitive}
+{the character 4}
+{\ifnum}
+{\pdfprimitive}
+{\pdfprimitive}
+{true}
+{the letter y}
+{\fi}
+{\leaders}
+{\pdfprimitive}
+! A <box> was supposed to be here.
+<to be read again>
+                   \pdfprimitive
+...
+l.27 \leaders\pdfprimitive\hrule
+                                \pdfprimitive\hfil
+I was expecting to see \hbox or \vbox or \copy or \box or
+something like that. So you might find something missing in
+your output. But keep trying; you can fix this later.
+{\pdfprimitive}
+{\hrule}
+! You can't use `\hrule' here except with leaders.
+<recently read> \pdfprimitive \hrule
+l.27 \leaders\pdfprimitive\hrule
+                                \pdfprimitive\hfil
+To put a horizontal rule in an hbox or an alignment,
+you should use \leaders or \hrulefill (see The TeXbook).
+{\pdfprimitive}
+{\pdfprimitive}
+{\hfil}
+{\let}
+{\edef}
+{\pdfprimitive}
+{\noexpand}
+{\show}
+> \a=macro:
+->\foo .
+l.29 \edef\a{\pdfprimitive\noexpand\foo}\show\a
+{\ifcat}
+{\pdfprimitive}
+{true}
+{\relax}
+{the letter y}
+{\else}
+{\ifx}
+{false}
+{the letter n}
+{\fi}
+{\outer}
+{blank space  }
+{\edef}
+{\pdfprimitive}
+{blank space  }
+{\show}
+> \a=macro:
+->.
+l.34 \show\a
+{\pdfprimitive}
+{\pdfprimitive}
+{\pdfprimitive}
+{\relax}
+{\pdfprimitive}
+{\expandafter}
+{\expandafter}
+{\message}
+{blank space  }
+{\pdfprimitive}
+{\pdfprimitive}
+{select font nullfont}
+{\pdfprimitive}
+{\pdfprimitive}
+{\accent}
+{\pdfprimitive}
+{\pdfprimitive}
+{\char}
+{\hskip}
+{\pdfprimitive}
+{\pdfprimitive}
+{\relax}
+{the letter p}
+{the letter l}
+{the letter u}
+{the letter s}
+{blank space  }
+{the character 1}
+{the letter p}
+{the letter t}
+{blank space  }
+{\pdfprimitive}
+{\ifnum}
+{true}
+{\fi}
+{\immediate}
+{no mode: \pdfprimitive}
+\pdfprimitive \relax
+{restricted horizontal mode: blank space  }
+{\mark}
+{\pdfprimitive}
+{blank space  }
+{\detokenize}
+{\pdfprimitive}
+! Missing { inserted.
+<to be read again>
+                   \pdfprimitive
+...
+l.44 \detokenize\pdfprimitive\relax
+                                   {abc}
+A left brace was mandatory here, so I've put one in.
+You might want to delete and/or insert some corrections
+so that I will find a matching right brace soon.
+(If you're confused by all this, try typing `I}' now.)
+)
+Runaway text?
+\pdfprimitive \relax {abc} \edef \a {\pdfprimitive \relax }\message {\ETC.
+! File ended while scanning text of \detokenize.
+<inserted text>
+                }
+<*> escan_pdfprimitive_more.tex
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+{the character \}
+{the character p}
+{the character d}
+{the character f}
+{the character p}
+{the character r}
+{the character i}
+{the character m}
+{the character i}
+{the character t}
+{the character i}
+{the character v}
+{the character e}
+{blank space  }
+{the character \}
+{the character r}
+{the character e}
+{the character l}
+{the character a}
+{the character x}
+{blank space  }
+{the character {}
+{the character a}
+{the character b}
+{the character c}
+{the character }}
+{blank space  }
+{the character \}
+{the character e}
+{the character d}
+{the character e}
+{the character f}
+{blank space  }
+{the character \}
+{the character a}
+{blank space  }
+{the character {}
+{the character \}
+{the character p}
+{the character d}
+{the character f}
+{the character p}
+{the character r}
+{the character i}
+{the character m}
+{the character i}
+{the character t}
+{the character i}
+{the character v}
+{the character e}
+{blank space  }
+{the character \}
+{the character r}
+{the character e}
+{the character l}
+{the character a}
+{the character x}
+{blank space  }
+{the character }}
+{the character \}
+{the character m}
+{the character e}
+{the character s}
+{the character s}
+{the character a}
+{the character g}
+{the character e}
+{blank space  }
+{the character {}
+{the character \}
+{the character m}
+{the character e}
+{the character a}
+{the character n}
+{the character i}
+{the character n}
+{the character g}
+{blank space  }
+{the character \}
+{the character a}
+{blank space  }
+{the character }}
+{blank space  }
+{the character \}
+{the character a}
+{blank space  }
+{the character \}
+{the character p}
+{the character d}
+{the character f}
+{the character p}
+{the character r}
+{the character i}
+{the character m}
+{the character i}
+{the character t}
+{the character i}
+{the character v}
+{the character e}
+{blank space  }
+{the character \}
+{the character p}
+{the character a}
+{the character r}
+{blank space  }
+{the character \}
+{the character e}
+{the character n}
+{the character d}
+{blank space  }
+! Emergency stop.
+<*> escan_pdfprimitive_more.tex
+*** (job aborted, no legal \end found)
+No pages of output.
+MD5 of the DVI file: none

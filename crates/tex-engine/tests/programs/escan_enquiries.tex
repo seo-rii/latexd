@@ -1,0 +1,70 @@
+\catcode`\%=14 % components of glue, characters of fonts, \parshape, arrays of penalties
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\&=4 \catcode`\^=7
+\catcode`\~=13 \newlinechar=10
+\hsize=300pt \parindent=0pt \maxdepth=2pt \tracingonline=1
+\def\msg{\immediate\write16}
+\font\tenrm=cmr10 \font\tenmi=cmmi10 \font\tensy=cmsy10 \font\tenex=cmex10
+\textfont0=\tenrm \textfont1=\tenmi \textfont2=\tensy \textfont3=\tenex
+\scriptfont0=\tenrm \scriptfont1=\tenmi \scriptfont2=\tensy
+\scriptscriptfont0=\tenrm \scriptscriptfont1=\tenmi \scriptscriptfont2=\tensy
+\tenrm
+\msg{version \the\eTeXversion\eTeXrevision, \number\eTeXversion}
+\msg{\the\gluestretch\glueexpr 1pt plus 2fil minus 3pt\relax,
+ \the\glueshrink\glueexpr 1pt plus 2fil minus 3pt\relax,
+ \the\gluestretchorder\glueexpr 1pt plus 2fil minus 3pt\relax,
+ \the\glueshrinkorder\glueexpr 1pt plus 2fill minus 3filll\relax}
+\skip3=4pt plus 5fill minus 6filll
+\msg{\the\gluestretch\skip3,\the\glueshrink\skip3,\number\gluestretchorder\skip3,\number\glueshrinkorder\skip3.}
+\msg{\the\gluestretch 3pt plus 4pt,}
+\msg{\the\gluestretch\count3,}
+\msg{\the\gluestretch\muskip3,}
+\muskip3=4mu plus 5fill minus 6mu
+\msg{\the\mutoglue\muskip3, \the\gluetomu\skip3, \the\mutoglue\muexpr\muskip3*2/3\relax}
+\msg{\the\mutoglue\skip3,}
+\msg{\the\gluetomu\muskip3,}
+\skip4=\mutoglue\muskip3 \muskip4=\gluetomu\skip3
+\showthe\skip4 \showthe\muskip4
+\dimen4=\mutoglue\muskip3 \showthe\dimen4
+\count4=\mutoglue\muskip3 \showthe\count4
+\msg{\the\fontcharwd\tenrm`A,\the\fontcharht\tenrm`g,\the\fontchardp\tenrm`g,\the\fontcharic\tenrm`f,}
+\msg{\the\fontcharwd\font 200,\the\fontcharht\nullfont`A,\the\fontcharic\tenrm 300,}
+\msg{\the\fontcharwd 3,}
+\parshape 3 1pt 100pt 2pt 200pt 3pt 300pt
+\msg{\the\parshape:\the\parshapelength0,\the\parshapelength1,\the\parshapelength2,\the\parshapelength3,\the\parshapelength4,\the\parshapelength-1.}
+\msg{\the\parshape:\the\parshapeindent0,\the\parshapeindent1,\the\parshapeindent2,\the\parshapeindent3,\the\parshapeindent4,\the\parshapeindent-1.}
+\msg{\the\parshape:\the\parshapedimen-1,\the\parshapedimen0,\the\parshapedimen1,\the\parshapedimen2,\the\parshapedimen3,\the\parshapedimen4,\the\parshapedimen5,\the\parshapedimen6,\the\parshapedimen7,\the\parshapedimen99.}
+\parshape 0
+\msg{\the\parshape:\the\parshapelength1,\the\parshapeindent2,\the\parshapedimen3.}
+\parshape -5
+\msg{\the\parshape:\the\parshapelength1,\the\parshapeindent2,\the\parshapedimen3.}
+\interlinepenalties 3 10 20 30
+\msg{\the\interlinepenalties 0,\the\interlinepenalties1,\the\interlinepenalties2,\the\interlinepenalties3,\the\interlinepenalties4,\the\interlinepenalties-1.}
+\msg{\the\clubpenalties 0,\the\clubpenalties1,\the\clubpenalties-1.}
+\clubpenalties 2 -10 20
+\global\widowpenalties = 1 77
+{\displaywidowpenalties 4 1 2 3 4 \widowpenalties 2 3 4 \tracingrestores=1 }
+\msg{\the\clubpenalties 0,\the\clubpenalties1,\the\clubpenalties2,\the\clubpenalties5;\the\widowpenalties0,\the\widowpenalties1,\the\widowpenalties6;\the\displaywidowpenalties0}
+\clubpenalties 0
+\widowpenalties -3
+\msg{\the\clubpenalties 0,\the\clubpenalties1.\the\widowpenalties 0,\the\widowpenalties 1.}
+\count5=\interlinepenalties 2
+\count6=\parshape
+\showthe\count5
+\msg{\the\lastnodetype}
+\setbox1\hbox{\msg{\the\lastnodetype}a\msg{\the\lastnodetype}\kern1pt\msg{\the\lastnodetype}\hskip1pt\msg{\the\lastnodetype}%
+\penalty3\msg{\the\lastnodetype}\hbox{}\msg{\the\lastnodetype}\vbox{}\msg{\the\lastnodetype}\vrule\msg{\the\lastnodetype}%
+\insert3{\hbox{}}\msg{ins \the\lastnodetype}\mark{a}\msg{mark \the\lastnodetype}\vadjust{\hbox{}}\msg{adj \the\lastnodetype}%
+f\relax f\msg{\the\lastnodetype}ffi\msg{\the\lastnodetype}fi\relax\msg{lig \the\lastnodetype}\-\msg{\the\lastnodetype}\write3{}\msg{\the\lastnodetype}$a$\msg{\the\lastnodetype}%
+\unskip\setbox2\lastbox\msg{\the\lastnodetype}}
+\setbox1\hbox{$\msg{\the\lastnodetype}a\msg{\the\lastnodetype}^b\over c\msg{\the\lastnodetype}\left(x\right)\msg{\the\lastnodetype}%
+\textstyle\msg{\the\lastnodetype}\mathchoice{}{}{}{}\msg{\the\lastnodetype}\nonscript\msg{\the\lastnodetype}\mskip3mu\msg{\the\lastnodetype}\sqrt3$}
+\vbox{\msg{V\the\lastnodetype}\hbox{}\msg{\the\lastnodetype}\vskip3pt\msg{\the\lastnodetype}\noalign{}}
+\hbox{}\msg{\the\lastnodetype}\vskip3pt\msg{\the\lastnodetype}\penalty5\msg{\the\lastnodetype}\kern 4pt\msg{\the\lastnodetype}\mark{a}\msg{\the\lastnodetype}
+\write-1{lnt \the\lastnodetype,\the\lastskip}
+\noindent\msg{\the\lastnodetype}\par
+\msg{\the\lastnodetype}
+abc\par
+\msg{\the\lastnodetype}
+\write-1{lnt \the\lastnodetype,\the\lastskip}
+\shipout\hbox{\write16{lnt \the\lastnodetype,\the\lastskip}}
+\end

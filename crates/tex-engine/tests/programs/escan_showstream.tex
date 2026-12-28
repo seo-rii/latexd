@@ -1,0 +1,36 @@
+\catcode`\%=14 % \showstream
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\%=14 \endlinechar=13 \showboxbreadth=100 \showboxdepth=100
+\tracingonline=1
+\immediate\openout4=zz4
+\immediate\openout3=zz3
+\showstream=4
+\message{abc}
+\show\relax
+\showthe\count1
+\setbox1\hbox{a}
+\showbox1
+\showtokens{ab}
+\showlists
+\showthe\foo
+\showbox a
+\showthe\relax
+\setbox2\hbox{\vrule width 1pt \vrule depth 3pt}
+\showbox2
+\errorstopmode\immediate\write16{}
+\showstream=3
+\show\relax
+\showthe\count1
+\showbox2
+\showifs
+\immediate\closeout3
+\showstream=4
+\show\relax
+\showthe\count1
+\showbox2
+\tracingonline=0
+\showthe\count1
+\showbox2
+\showifs
+\immediate\write4{xx}
+\immediate\write4{xx}
+\end

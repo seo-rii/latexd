@@ -1,0 +1,52 @@
+\catcode`\%=14 % \numexpr, \dimexpr, \glueexpr and \muexpr
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7
+\def\t{\immediate\write-1}
+\t{\the\numexpr 3-3*13/5\relax}
+\t{\the\numexpr 7/2\relax,\the\numexpr -7/2\relax,\the\numexpr 5/-2\relax,\the\numexpr 0/5\relax}
+\t{\the\numexpr 2147483647*2147483647/2147483647\relax}
+\t{\the\numexpr 2147483647+1\relax}
+\t{\the\numexpr 1/0\relax}
+\t{\the\numexpr 5*0/0\relax}
+\t{\the\numexpr 2147483647*2\relax}
+\t{\the\numexpr (1+2)*(3+(4-5))\relax X}
+\t{\the\numexpr (1+2*3 \relax X}
+\t{\the\numexpr )\relax X}
+\t{\the\numexpr 1+\relax X}
+\t{\the\numexpr -2147483647-1\relax X}
+\t{\the\dimexpr 1pt*3/7\relax}
+\t{\the\dimexpr 16383pt+1pt\relax}
+\t{\the\dimexpr 16383pt*2\relax}
+\t{\the\dimexpr 16383pt/0\relax}
+\t{\the\dimexpr 1.5pt/2*3+(2pt-1sp)\relax}
+\t{\the\glueexpr 1pt plus 2fil minus 3fill*3/2\relax}
+\t{\the\glueexpr 1pt plus 2fil+1pt plus 1fill-1pt plus 1fill\relax}
+\t{\the\glueexpr (1pt plus 2fil+1pt plus 1fill)-1pt plus 1fill\relax}
+\t{\the\muexpr 1mu plus 2fil minus 3fill*3/2\relax}
+\t{\the\muexpr 1pt\relax}
+\t{\the\dimexpr 1mu\relax}
+\t{\the\glueexpr 1mu\relax}
+\t{\the\glueexpr 16383pt plus 16383fil*2\relax}
+\t{\the\glueexpr 1pt plus 1fil/0\relax}
+\t{\number\dimexpr 1pt\relax,\number\glueexpr 1pt\relax}
+\t{\the\dimexpr\glueexpr 1pt plus 1fil\relax\relax}
+\t{\the\dimexpr 3\relax}
+\t{\the\numexpr 1 + 2 * 3 a}
+\t{\the\numexpr 1 + 2 * 3 \par}
+\count1=\numexpr 1 +2\relax\advance\count1 by \numexpr\count1*2\relax\t{\the\count1}
+\dimen1=2\dimexpr 1pt+1pt\relax \t{\the\dimen1}
+\dimen1=-\dimexpr 1pt+1pt\relax \t{\the\dimen1}
+\skip1=-\glueexpr 1pt plus 1fil+1pt\relax \t{\the\skip1}
+\ifnum\numexpr1+1=2 \t{yes}\else\t{no}\fi
+\ifdim\dimexpr (2pt-5pt)*\numexpr 3-3*13/5\relax + 34pt/2<33pt \t{yes}\else\t{no}\fi
+\t{\the\numexpr 1*2*3/4/5*6\relax}
+\t{\the\numexpr 10/4*3\relax}
+\t{\the\numexpr 10*(4)/3\relax}
+\t{\the\numexpr 1073741823*2+1\relax,\the\numexpr -1073741823*2-2\relax}
+\t{\the\numexpr -2147483647*-1\relax}
+\t{\the\numexpr -(1+2)\relax X}
+\t{\the\numexpr --(1+2)\relax X}
+\t{\the\numexpr+(1)\relax X}
+\numexpr 1\relax
+\number\numexpr\numexpr1+1\relax*3
+\show\numexpr \showthe\numexpr 1+1\relax
+\end

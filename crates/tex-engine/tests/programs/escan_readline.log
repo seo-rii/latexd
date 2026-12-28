@@ -1,0 +1,37 @@
+(./escan_readline.tex
+\openout3 = `ge.tex'.
+> \a=macro:
+->a#b\c {$&_\message x.
+l.18 ...inechar=-1 \global\readline3 to \a \show\a
+                                                  ^^M
+> \b=macro:
+->.
+l.19 \readline3 to \b \show\b
+                             }\show\b
+> \b=undefined.
+l.19 \readline3 to \b \show\b}\show\b
+! You can't use `\long' or `\outer' or `\protected' with `\readline'.
+l.20 \long\global\readline
+                          3 to \a \show\a
+I'll pretend you didn't say \long or \outer or \protected here.
+> \a=macro:
+->d}^^M.
+l.20 \long\global\readline3 to \a \show\a
+! You can't use `\long' or `\outer' or `\protected' with `\readline'.
+l.21 \protected\readline
+                        3 to \a \show\a
+I'll pretend you didn't say \long or \outer or \protected here.
+> \a=macro:
+->^^M.
+l.21 \protected\readline3 to \a \show\a
+! You can't use `\long' or `\outer' or `\protected' with `\readline'.
+l.22 \outer\readline
+                    3 to \a \show\a
+I'll pretend you didn't say \long or \outer or \protected here.
+! Emergency stop.
+<read 3>
+l.22 \outer\readline3 to \a
+                            \show\a
+*** (cannot \read from terminal in nonstop modes)
+No pages of output.
+MD5 of the DVI file: none

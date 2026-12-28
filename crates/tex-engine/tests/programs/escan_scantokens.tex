@@ -1,0 +1,49 @@
+\catcode`\%=14 % \scantokens with \everyeof
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\&=4 \catcode`\^=7
+\catcode`\~=13 \newlinechar=10
+\hsize=300pt \parindent=0pt \maxdepth=2pt \tracingonline=1
+\def\msg{\immediate\write16}
+\font\tenrm=cmr10 \font\tenmi=cmmi10 \font\tensy=cmsy10 \font\tenex=cmex10
+\textfont0=\tenrm \textfont1=\tenmi \textfont2=\tensy \textfont3=\tenex
+\delcode`(="028300 \delcode`)="029301 \scriptfont3=\tenex \scriptscriptfont3=\tenex
+\def\L{\message{\the\lastnodetype}}
+\scriptfont0=\tenrm \scriptfont1=\tenmi \scriptfont2=\tensy
+\scriptscriptfont0=\tenrm \scriptscriptfont1=\tenmi \scriptscriptfont2=\tensy
+\tenrm
+\catcode`\^=7 \endlinechar=13 \catcode13=5 \catcode32=10 \catcode`\%=14
+\tracingnesting=1
+\def\f#1#2{\immediate\openout3=#1.tex \immediate\write3{#2}\immediate\closeout3 }
+\f{ga}{line one^^J line two^^J \noexpand\message{[\noexpand\the\noexpand\inputlineno]}}
+\immediate\write16{}
+\scantokens{abc}
+\everyeof{\noexpand}
+\message{\scantokens{abc}}
+\edef\a{\scantokens{abc\string%}}\show\a
+\edef\a{\scantokens{a b  c^^Jd}}\show\a
+\everyeof{\noexpand EOF}
+\edef\a{\scantokens{a b  c^^Jd}}\show\a
+{\endlinechar=-1 \xdef\a{\scantokens{a b  c^^Jd}}}\show\a
+\everyeof{\relax EOF\message{eof}}
+\input ga
+\message{\the\inputlineno}
+\tracingscantokens=1 \tracingmacros=2
+\scantokens{abc\message{[\the\inputlineno]^^J}\message{[\the\inputlineno]}\undefined}
+\input ga
+\tracingmacros=0
+\everyeof{}
+\input ga
+\errorcontextlines=100
+\scantokens{\undefined ^^J\undefined
+ a b}
+\def\b{\scantokens{\undefined\relax}xx}
+\b
+\scantokens{}
+\scantokens{ }
+\scantokens\expandafter{\number3 4}
+\scantokens\relax{x}
+\scantokens{\endinput\message{A}^^J\message{B}}
+\scantokens{a{b}}
+\scantokens{\begingroup}
+\endgroup
+\show\scantokens
+\end

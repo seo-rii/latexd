@@ -1,0 +1,121 @@
+(./escan_protected.tex
+{vertical mode: \tracingonline}
+{\edef}
+{\pdfprimitive}
+{the letter e}
+{horizontal mode: the letter e}
+{the letter d}
+{the letter e}
+{the letter f}
+{the letter i}
+{the letter n}
+{the letter e}
+{the letter d}
+{the letter x}
+{\edef}
+{\pdfprimitive}
+{the letter e}
+{the letter d}
+{the letter e}
+{the letter f}
+{the letter i}
+{the letter n}
+{the letter e}
+{the letter d}
+{\relax}
+{\pdfprimitive}
+{the letter e}
+{the letter d}
+{the letter e}
+{the letter f}
+{the letter i}
+{the letter n}
+{the letter e}
+{the letter d}
+! Undefined control sequence.
+l.5 ...f\a{\pdfprimitive\hbox}\a\relax\a\undefined
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+{\tracingcommands}
+> \p=\protected macro:
+->P.
+l.10 \show\p
+             \show\po
+> \po=\protected\long\outer macro:
+->P.
+l.10 \show\p \show\po
+\protected macro:->P, \p, \p , \p ##, \p ##a \b {c} , \p \protected \def ##
+> \a=macro:
+#1->\p \protected \def \t ####\p ##1####0.
+l.12 ...##\p}\detokenize{#1##}\the\count1 }\show\a
+> \q=\protected macro:
+->P.
+l.14 \show\q
+same different same
+> \a=macro:
+->\p \t \p \t \p \protected \def .
+l.19 ...dcsname\noexpand\t\expandafter\p\t}\show\a
+\xP
+### horizontal mode entered at line 4 (language0:hyphenmin1,1)
+\hbox(0.0+0.0)x0.0
+\glue 0.0
+\glue 0.0
+\glue 0.0
+\glue 0.0
+\glue 0.0
+\glue 0.0
+\glue 0.0
+\mark{\p \protected \def ##}
+spacefactor 1000
+### vertical mode entered at line 0
+prevdepth ignored
+! OK.
+l.22 \mark{\p\t#}\showlists
+\p ->P
+\q ->P
+\t ->\protected \def
+\everyeof->E\p
+\p ->P
+> \p ##\t .
+l.27 \showtokens{\p#\t}
+\t ->\protected \def
+> \protected \def ##.
+l.28 \showtokens\expandafter{\t#}
+! Missing { inserted.
+<to be read again>
+                   x
+l.29 \showtokens x
+                  {a}
+A left brace was mandatory here, so I've put one in.
+You might want to delete and/or insert some corrections
+so that I will find a matching right brace soon.
+(If you're confused by all this, try typing `I}' now.)
+\everyeof->E\p
+)
+Runaway text?
+x{a} \unexpanded x{a} \detokenize \relax {a} \show \unexpanded \show \ETC.
+! File ended while scanning text of \showtokens.
+<inserted text>
+                }
+<*> escan_protected.tex
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+> x{a} \unexpanded x{a} \detokenize \relax {a} \show \unexpanded \show \detoken
+ize \show \showtokens \show \scantokens \show \expanded \show \protected \showt
+he \unexpanded {ab##\p } \showthe \detokenize {ab##\p } \the \unexpanded {ab} \
+protected \count 1=4 \protected \relax \protected \edef \b {\p }\show \b \escap
+echar =-1 \message {\detokenize {\p \#\1}}\escapechar =`|\message {\detokenize
+{\p \#\1}} \escapechar =92 \catcode `\!=13 \protected \def !{X}\edef \a {!}\sho
+w \a \show ! \message {!} \end E\p .
+<inserted text> }
+<*> escan_protected.tex
+! Emergency stop.
+<*> escan_protected.tex
+*** (job aborted, no legal \end found)
+No pages of output.
+MD5 of the DVI file: none

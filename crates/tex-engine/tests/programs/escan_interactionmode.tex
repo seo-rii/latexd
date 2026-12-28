@@ -1,0 +1,80 @@
+\catcode`\%=14 % the units nd, nc and px; \interactionmode; operands of \the
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\&=4 \catcode`\^=7
+\catcode`\~=13 \newlinechar=10
+\hsize=300pt \parindent=0pt \maxdepth=2pt \tracingonline=1
+\def\msg{\immediate\write16}
+\font\tenrm=cmr10 \font\tenmi=cmmi10 \font\tensy=cmsy10 \font\tenex=cmex10
+\textfont0=\tenrm \textfont1=\tenmi \textfont2=\tensy \textfont3=\tenex
+\delcode`(="028300 \delcode`)="029301 \scriptfont3=\tenex \scriptscriptfont3=\tenex
+\def\L{\message{\the\lastnodetype}}
+\scriptfont0=\tenrm \scriptfont1=\tenmi \scriptfont2=\tensy
+\scriptscriptfont0=\tenrm \scriptscriptfont1=\tenmi \scriptscriptfont2=\tensy
+\tenrm
+\message{\the\dimexpr 1nd\relax,\the\dimexpr 1nc\relax,\the\dimexpr 1px\relax,\the\dimexpr 100nd\relax,\the\dimexpr 100nc\relax,\the\dimexpr 1000 nd\relax,\the\dimexpr 1000 nc\relax,\the\dimexpr 1000 dd\relax}
+\pdfpxdimen=2pt \message{\the\dimexpr 1.5px\relax,\the\dimexpr 1.5truepx\relax}
+\mag=2000 \message{\the\dimexpr 1.5truepx\relax,\the\dimexpr 1.5truend\relax,\the\dimexpr 1.5true nc\relax}\mag=1000
+\dimen1=1fil \dimen1=1.5p x\relax
+\showthe\interactionmode
+\show\interactionmode
+\interactionmode=7
+\interactionmode=-1
+\message{\the\interactionmode}
+\interactionmode=2
+\message{\the\interactionmode}
+\interactionmode 1
+\message{\the\interactionmode}
+\scrollmode
+\message{\the\interactionmode}
+\interactionmode=0
+\interactionmode=1
+{\global\interactionmode=1 \global\deadcycles=0 }
+\long\interactionmode=1
+\message{\the\numexpr 1\noexpand\foo X}
+\let\foo=\relax
+\message{\the\numexpr 1\foo X}
+\message{\the\numexpr 1\csname xyzzy\endcsname X}
+\message{\the\numexpr 1\iftrue\relax\fi X}
+\message{\the\numexpr 1\iftrue \else\fi X}
+\message{\the\numexpr 1 +2\iftrue \else\fi X}
+\parshape 3 1pt 100pt 2pt 200pt 3pt 300pt
+\message{\the\parshapedimen 8,\the\parshapedimen 98,\the\parshapedimen 6}
+\tracingrestores=1
+{\interlinepenalties 3 1 2 3 \parshape 1 1pt 2pt \clubpenalties 1 \count255  \displaywidowpenalties=-3 \widowpenalties=5 1 2 3 4 5 \widowpenalties= 2 3 4 }
+\interlinepenalties 1 5
+{\tracingassigns=1 \interlinepenalties 3 1 2 3 \parshape 1 1pt 2pt \clubpenalties 1 \count255  \displaywidowpenalties=-3 \widowpenalties=5 1 2 3 4 5 \widowpenalties= 2 3 4 
+\global\interlinepenalties 0 \global\widowpenalties 1 2 }
+\message{\the\interlinepenalties a}
+\clubpenalties 2 a b
+\clubpenalties a
+\dimen1=\interlinepenalties1 pt
+\dimen1=\interlinepenalties1sp \showthe\dimen1
+\dimen1=\parshapeindent 1 \showthe\dimen1
+\skip1=\parshapeindent 1 plus 3fil \showthe\skip1
+\count1=\parshapeindent 1 \showthe\count1
+\count1=\fontcharwd\tenrm `a \showthe\count1
+\dimen1=.5\fontcharwd\tenrm`a \showthe\dimen1
+\muskip3=3mu plus 4fil
+\count1=\muexpr\muskip3 \showthe\count1
+\dimen1=\muexpr\muskip3 \showthe\dimen1
+\dimen1=-\muexpr-\muskip3 \showthe\dimen1
+\dimen1=3\muexpr\muskip3 \showthe\dimen1
+\muskip3=3\muexpr\muskip3 \showthe\muskip3
+\muskip3=3\glueexpr\skip3 \showthe\muskip3
+\muskip3=-\muexpr 3mu plus 3mu minus -5fil \showthe\muskip3
+\muskip3=-\mutoglue 3mu plus 3mu minus -5fil \showthe\muskip3
+\skip3=-\mutoglue 3mu plus 3mu minus -5fil \showthe\skip3
+\count3=-\mutoglue 3mu plus 3mu minus -5fil \showthe\count3
+\skip3=-\gluetomu 3pt plus 3pt minus -5fil \showthe\skip3
+\skip1=2\gluestretch 1pt plus 2fil \showthe\skip1
+\dimen1=\count255\gluestretch 1pt plus 2fil \showthe\dimen1
+\toks0={abc}
+\count1=\the\toks0
+\numexpr\count1=\toks0
+\message{\the\numexpr\toks0\relax}
+\message{\the\dimexpr\toks0\relax}
+\message{\the\glueexpr\tenrm\relax}
+\message{\the\muexpr\tenrm\relax}
+\message{\the\numexpr1+\tenrm\relax}
+\message{\the\gluestretchorder\toks0,}
+\message{\the\parshapelength\toks0,}
+\end

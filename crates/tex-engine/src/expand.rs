@@ -2,6 +2,7 @@
 //! book).
 
 use crate::constants::*;
+use crate::extcodes::*;
 use crate::state::*;
 
 /// Limit of the parameter stack, as in common TeX installations; see
@@ -20,6 +21,13 @@ enum Arguments {
     Complete { r: Ptr, n: usize },
     /// The call was given up after an error message.
     Aborted,
+}
+
+/// The characters of a control sequence name behind `buffer[first]`.
+pub(crate) struct ScannedName {
+    pub length: i32,
+    /// Origin of its first character, 0 for an empty name.
+    origin: u32,
 }
 
 /// Origins of the source tokens that match the beginning of a delimiter. The
@@ -116,6 +124,7 @@ impl Engine {
                 }
                 Ok(())
             }
+            EXPAND_AFTER if self.cur_chr == UNLESS_PREFIX_CODE => self.expand_unless(),
             EXPAND_AFTER => {
                 // 368
                 self.get_token()?;
@@ -130,6 +139,7 @@ impl Engine {
                 self.cur_org = t_org;
                 self.back_input()
             }
+            NO_EXPAND if self.cur_chr == PDF_PRIMITIVE_CODE => self.expand_primitive(),
             NO_EXPAND => {
                 // 369
                 let save_scanner_status = self.scanner_status;
@@ -155,7 +165,9 @@ impl Engine {
             FI_OR_ELSE => self.skip_to_fi(),
             INPUT => {
                 // 378
-                if self.cur_chr > 0 {
+                if self.cur_chr == SCAN_TOKENS_CODE {
+                    self.scan_tokens_as_file()
+                } else if self.cur_chr > 0 {
                     self.force_eof = true;
                     Ok(())
                 } else if self.name_in_progress {
@@ -181,6 +193,9 @@ impl Engine {
 
     /// 510
     fn skip_to_fi(&mut self) -> R {
+        if self.tracing_ifs() > 0 && self.tracing_commands() <= 1 {
+            self.show_cur_cmd_chr();
+        }
         if self.cur_chr > self.if_limit {
             if self.if_limit == IF_CODE {
                 return self.insert_relax();
@@ -193,28 +208,76 @@ impl Engine {
         while self.cur_chr != FI_CODE {
             self.pass_text()?;
         }
-        // 496
-        let p = self.cond_ptr;
-        self.if_line = self.mem_sc(p + 1);
-        self.cur_if = self.subtype(p);
-        self.if_limit = self.type_(p);
-        self.cond_ptr = self.link(p);
-        self.free_node(p, IF_NODE_SIZE);
+        self.pop_condition();
         Ok(())
     }
 
-    /// 372
-    fn manufacture_control_sequence(&mut self) -> R {
-        let mut name_org = 0;
+    /// `\unless`: reverses the test that follows.
+    fn expand_unless(&mut self) -> R {
+        self.get_token()?;
+        if self.cur_cmd == IF_TEST && self.cur_chr != IF_CASE_CODE && self.cur_chr < UNLESS_CODE {
+            self.cur_chr += UNLESS_CODE;
+            if self.tracing_commands() > 1 {
+                self.show_cur_cmd_chr();
+            }
+            return self.conditional();
+        }
+        self.print_err("You can't use `");
+        self.print_esc("unless");
+        self.print_s("' before `");
+        self.print_cmd_chr(self.cur_cmd, self.cur_chr);
+        self.print_char(i32::from(b'\''));
+        self.help(&["Continue, and I'll forget that it ever happened."]);
+        self.back_error()
+    }
+
+    /// `\pdfprimitive`: expands the primitive that has the name of the next token.
+    /// A primitive that cannot be expanded is put back behind a mark, which
+    /// `main_control` and the scanning of numbers understand. Anything else
+    /// disappears.
+    fn expand_primitive(&mut self) -> R {
+        let save_scanner_status = self.scanner_status;
+        self.scanner_status = NORMAL;
+        self.get_token()?;
+        self.scanner_status = save_scanner_status;
+        let Some((cmd, chr)) = self.primitive_meaning(self.cur_cs) else {
+            return Ok(());
+        };
+        if cmd > MAX_COMMAND {
+            (self.cur_cmd, self.cur_chr) = (cmd, chr);
+            return self.expand();
+        }
+        self.back_input()?;
+        self.cur_tok = CS_TOKEN_FLAG + FROZEN_PRIMITIVE;
+        self.prepend_token();
+        Ok(())
+    }
+
+    /// Reads the token behind the mark that `\pdfprimitive` left, and gives it the
+    /// meaning of the primitive. False if there is no such primitive.
+    pub(crate) fn get_marked_primitive(&mut self) -> R<bool> {
+        self.get_token()?;
+        let meaning = self.primitive_meaning(self.cur_cs);
+        if let Some((cmd, chr)) = meaning {
+            (self.cur_cmd, self.cur_chr) = (cmd, chr);
+        }
+        Ok(meaning.is_some())
+    }
+
+    /// 372: scans the characters up to `\endcsname` and puts them into the buffer
+    /// from `first` on.
+    pub(crate) fn scan_control_sequence_name(&mut self) -> R<ScannedName> {
+        let mut origin = 0;
         let r = self.get_avail();
         let mut p = r;
+        self.in_csname += 1;
         loop {
             self.get_x_token()?;
             if self.cur_cs != 0 {
                 break;
             }
-            if name_org == 0 {
-                name_org = self.cur_org;
+            if origin == 0 {
+                origin = self.cur_org;
             }
             p = self.store_token_after(p, self.cur_tok, self.cur_org);
         }
@@ -229,6 +292,7 @@ impl Engine {
             ]);
             self.back_error()?;
         }
+        self.in_csname -= 1;
         // 374
         let first = self.first;
         let mut j = first;
@@ -244,23 +308,36 @@ impl Engine {
             j += 1;
             p = self.link(p);
         }
-        if j > first + 1 {
-            self.no_new_control_sequence = false;
-            self.cur_cs = self.id_lookup(first, j - first);
-            self.no_new_control_sequence = true;
-        } else if j == first {
-            self.cur_cs = NULL_CS;
-        } else {
-            self.cur_cs = SINGLE_BASE + i32::from(self.buffer[first as usize]);
-        }
         self.flush_list(r);
+        Ok(ScannedName {
+            length: j - first,
+            origin,
+        })
+    }
+
+    /// 374: the control sequence whose name has `length` characters behind
+    /// `buffer[first]`.
+    pub(crate) fn find_control_sequence(&mut self, length: i32) -> Ptr {
+        match length {
+            0 => NULL_CS,
+            1 => SINGLE_BASE + i32::from(self.buffer[self.first as usize]),
+            _ => self.id_lookup(self.first, length),
+        }
+    }
+
+    /// 372
+    fn manufacture_control_sequence(&mut self) -> R {
+        let name = self.scan_control_sequence_name()?;
+        self.no_new_control_sequence = false;
+        self.cur_cs = self.find_control_sequence(name.length);
+        self.no_new_control_sequence = true;
         if self.eq_type(self.cur_cs) == UNDEFINED_CS {
             self.eq_define(self.cur_cs, RELAX, 256)?;
         }
         self.cur_tok = self.cur_cs + CS_TOKEN_FLAG;
         // The new token comes from the place where its name begins.
-        if name_org != 0 {
-            self.cur_org = name_org;
+        if name.origin != 0 {
+            self.cur_org = name.origin;
         }
         self.back_input()
     }
@@ -298,6 +375,32 @@ impl Engine {
         Ok(())
     }
 
+    /// `\protected` macros have a mark in front of their parameter text.
+    #[inline]
+    pub(crate) fn is_protected_macro(&self, cmd: i32, chr: i32) -> bool {
+        (CALL..END_TEMPLATE).contains(&cmd) && self.info(self.link(chr)) == PROTECTED_TOKEN
+    }
+
+    /// Like `get_x_token`, but `\protected` macros are not expanded. That happens
+    /// where an alignment looks for `\noalign` and `\omit`.
+    pub(crate) fn get_x_or_protected_token(&mut self) -> R {
+        loop {
+            self.get_next()?;
+            if self.cur_cmd <= MAX_COMMAND || self.is_protected_macro(self.cur_cmd, self.cur_chr) {
+                break;
+            }
+            if self.cur_cmd < END_TEMPLATE {
+                self.expand()?;
+            } else {
+                self.cur_cs = FROZEN_ENDV;
+                self.cur_cmd = ENDV;
+                break;
+            }
+        }
+        self.cur_tok = self.packed_token();
+        Ok(())
+    }
+
     /// 381
     pub fn x_token(&mut self) -> R {
         while self.cur_cmd > MAX_COMMAND {
@@ -314,14 +417,12 @@ impl Engine {
         let save_warning_index = self.warning_index;
         self.warning_index = self.cur_cs;
         let ref_count = self.cur_chr;
-        let r = self.link(ref_count);
+        let mut r = self.link(ref_count);
+        if self.info(r) == PROTECTED_TOKEN {
+            r = self.link(r);
+        }
         if self.tracing_macros() > 0 {
-            // 401
-            self.begin_diagnostic();
-            self.print_ln();
-            self.print_cs(self.warning_index);
-            self.token_show(ref_count);
-            self.end_diagnostic(false);
+            self.trace_macro_call(ref_count);
         }
         let arguments = if self.info(r) == END_MATCH_TOKEN {
             Arguments::Complete { r, n: 0 }
@@ -488,7 +589,7 @@ impl Engine {
                 }
                 self.pstack[n] = argument;
                 n += 1;
-                if self.tracing_macros() > 0 {
+                if self.tracing_macros() > 0 && !self.omits_arguments() {
                     self.begin_diagnostic();
                     self.print_nl("");
                     self.print(match_chr);

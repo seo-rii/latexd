@@ -1,0 +1,34 @@
+\catcode`\%=14 % \tracingstacklevels
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\%=14 \endlinechar=13 \showboxbreadth=100 \showboxdepth=100
+\tracingonline=1
+\tracingmacros=1 \tracingstacklevels=2
+\def\a#1{\relax}
+\def\b#1{\a{#1}}
+\b1
+\tracingstacklevels=0
+\immediate\openout3=other.tex \immediate\write3{\string\b2}\immediate\closeout3
+\tracingstacklevels=2
+\input other
+\tracingstacklevels=5
+\input other
+\tracingstacklevels=1
+\b3
+\input other
+\tracingstacklevels=9
+\tracingmacros=2
+\everyeof{\b4}
+\scantokens{\b3}
+\input other
+\setbox1\hbox{\b1{\b2\b3}}
+\def\c{\b1\b2\b3}\c
+\everypar{\b7}
+\mark{\b1}
+a\par
+\tracingmacros=0
+\input other
+\tracingcommands=1 \input other
+\tracingcommands=0
+\tracingmacros=1 \toks0{\b1}\the\toks0
+\tracingstacklevels=-1 \b2
+\tracingstacklevels=1000 \b2
+\end

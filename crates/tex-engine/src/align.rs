@@ -214,7 +214,7 @@ impl Engine {
     /// 406
     fn get_nonblank_x_token(&mut self) -> R {
         loop {
-            self.get_x_token()?;
+            self.get_x_or_protected_token()?;
             if self.cur_cmd != SPACER {
                 return Ok(());
             }

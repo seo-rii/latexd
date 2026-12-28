@@ -1,0 +1,36 @@
+\catcode`\%=14 % \tracingcommands=3, prefixes, \protected macros in alignments
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\%=14 \endlinechar=13 \showboxbreadth=100 \showboxdepth=100
+\tracingonline=1 
+\catcode`\&=4 \catcode`\$=3 \hsize100pt
+\tracingcommands=3
+\global\long\def\x{}
+\protected\global\count1=1
+\global\advance\count1 by 1
+\global\relax
+\setbox1\hbox{a}
+\unhbox1
+\leaders\hrule\hskip1pt
+\immediate\write16{x}
+\tracingcommands=4
+\global\count1=1
+\par
+\tracingcommands=1
+\protected\def\noal{\noalign{x}}
+\def\noalx{\noalign{x}}
+\protected\def\om{\omit}
+\def\omx{\omit}
+\halign{#a&#\cr\noalx\omx b&\omx c\cr
+\noal\cr
+\om x&\cr
+}
+\halign{\p\noalx\span\noalx#\cr}
+\protected\def\p{x\span}
+\halign{\span\p#\cr\cr}
+\def\end{no}
+\write3{\noal}
+\def\q{\noal}
+\ifx\noal\q\fi
+\csname\noal\endcsname
+\uppercase{\noal}
+\catcode`!=\active
+\end

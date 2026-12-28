@@ -2,6 +2,7 @@
 //! show it (parts 22 and 23 of the book).
 
 use crate::constants::*;
+use crate::extcodes::*;
 use crate::state::*;
 
 /// Depth limits. The containers grow, but a macro that calls itself without end
@@ -34,7 +35,7 @@ impl Engine {
                 self.input_stack[self.base_ptr as usize]
             };
             if self.cur_input.state != TOKEN_LIST
-                && (self.cur_input.name > 17 || self.base_ptr == 0)
+                && (self.cur_input.name > SCANNED_TEXT_NAME || self.base_ptr == 0)
             {
                 bottom_line = true;
             }
@@ -85,7 +86,13 @@ impl Engine {
                 }
             } else {
                 self.print_nl("l.");
-                self.print_int(self.line);
+                // The line of an outer file was saved when the next one was opened.
+                let line = if self.cur_input.index == self.in_open {
+                    self.line
+                } else {
+                    self.line_stack[self.cur_input.index as usize + 1]
+                };
+                self.print_int(line);
             }
             self.print_char(i32::from(b' '));
             // 318
@@ -159,6 +166,7 @@ impl Engine {
             EVERY_CR_TEXT => "<everycr> ",
             MARK_TEXT => "<mark> ",
             WRITE_TEXT => "<write> ",
+            EVERY_EOF_TEXT => "<everyeof> ",
             _ => "?",
         };
         self.print_nl(text);
@@ -296,6 +304,7 @@ impl Engine {
                     EVERY_HBOX_TEXT => EVERY_HBOX_LOC,
                     EVERY_VBOX_TEXT => EVERY_VBOX_LOC,
                     EVERY_JOB_TEXT => EVERY_JOB_LOC,
+                    EVERY_EOF_TEXT => EVERY_EOF_LOC,
                     _ => EVERY_CR_LOC,
                 };
                 self.print_cmd_chr(ASSIGN_TOKS, loc);
@@ -379,6 +388,21 @@ impl Engine {
         self.begin_simple_token_list(p, BACKED_UP)
     }
 
+    /// Puts the current token in front of the list that `back_input` made last.
+    pub(crate) fn prepend_token(&mut self) {
+        let p = self.get_avail();
+        self.set_info(p, self.cur_tok);
+        self.set_origin(p, self.cur_org);
+        self.set_link(p, self.cur_input.loc);
+        self.cur_input.loc = p;
+        self.cur_input.start = p;
+        if self.cur_tok < LEFT_BRACE_LIMIT {
+            self.align_state -= 1;
+        } else if self.cur_tok < RIGHT_BRACE_LIMIT {
+            self.align_state += 1;
+        }
+    }
+
     /// 327
     pub fn back_error(&mut self) -> R {
         self.ok_to_interrupt = false;
@@ -413,6 +437,7 @@ impl Engine {
         if self.input_file.len() <= index {
             self.input_file.resize(index + 1, None);
         }
+        self.note_level_start();
         self.line_stack[index] = self.line;
         self.line_org[index] = 0;
         self.cur_input.index = self.in_open;

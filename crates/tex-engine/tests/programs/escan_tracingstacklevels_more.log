@@ -1,0 +1,13 @@
+(./escan_tracingstacklevels_more.tex
+~.\c ->\b
+~~\b
+#1<-1
+#2<-2
+~.\d ->\c
+~..\c ->\b
+~..\b #1#2->(#1#2)
+#1<-1
+#2<-2
+ [0] )
+Output written on escan_tracingstacklevels_more.dvi (1 page, 128 bytes).
+MD5 of the DVI file: 56326a746588cc5f63d38ecb8cb55290

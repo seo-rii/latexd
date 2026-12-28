@@ -1,0 +1,140 @@
+(./escan_tracingnesting.tex
+\openout3 = `fa.tex'.
+\openout3 = `fb.tex'.
+\openout3 = `fc.tex'.
+\openout3 = `fd.tex'.
+\openout3 = `fe.tex'.
+\openout3 = `ff.tex'.
+(./fa.tex) (./fb.tex) (./fa.tex
+Warning: end of file when semi simple group (level 1) entered at line 1 is inco
+mplete
+Warning: end of file when \iftrue entered on line 1 is incomplete
+) (./fb.tex
+Warning: end of \iftrue entered on line 1 of a different file
+Warning: end of semi simple group (level 1) entered at line 1 of a different fi
+le
+) (./fc.tex
+Warning: end of \iftrue entered on line 29 of a different file
+Warning: end of file when simple group (level 2) entered at line 1 is incomplet
+e
+Warning: end of file when simple group (level 1) entered at line 1 is incomplet
+e
+) (./fd.tex
+Warning: end of semi simple group (level 1) entered at line 31 of a different f
+ile
+Warning: end of \iftrue entered on line 31 of a different file
+Warning: end of file when semi simple group (level 1) entered at line 3 is inco
+mplete
+Warning: end of file when \iftrue entered on line 3 is incomplete
+) (./fe.tex
+Warning: end of file when \iffalse entered on line 1 is incomplete
+)
+! Incomplete \iffalse; all text was ignored after line 1.
+<inserted text>
+                \fi
+l.34 \input fe
+The file ended while I was skipping conditional text.
+This kind of error happens when you say `\if...' and forget
+the matching `\fi'. I've inserted a `\fi'; this might work.
+(./ff.tex
+! Extra \else.
+l.1 \else
+I'm ignoring this; it doesn't match any \if.
+Warning: end of file when hbox group (level 2) entered at line 3 is incomplete
+Warning: end of file when semi simple group (level 1) entered at line 2 is inco
+mplete
+)
+! Extra \fi.
+l.36 \egroup\endgroup\fi
+I'm ignoring this; it doesn't match any \if.
+(./fb.tex
+Warning: end of \iffalse entered on line 37 of a different file
+! Missing } inserted.
+<inserted text>
+                }
+...
+l.1 \fi \endgroup
+I've inserted something that you may have forgotten.
+(See the <inserted text> above.)
+With luck, this will get me unwedged. But if you
+really didn't forget anything, try typing `2' now; then
+my insertion and my current dilemma will both disappear.
+Warning: end of simple group (level 2) entered at line 37 of a different file
+Warning: end of semi simple group (level 1) entered at line 37 of a different f
+ile
+) (./ff.tex)
+! Incomplete \iftrue; all text was ignored after line 1.
+<inserted text>
+                \fi
+l.39 \input ff
+The file ended while I was skipping conditional text.
+This kind of error happens when you say `\if...' and forget
+the matching `\fi'. I've inserted a `\fi'; this might work.
+! Too many }'s.
+l.40 \egroup
+            \endgroup
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+! Extra \endgroup.
+l.40 \egroup\endgroup
+Things are pretty mixed up, but I think the worst is over.
+(./fd.tex
+Warning: end of semi simple group (level 2) entered at line 44 of a different f
+ile
+l.1 \endgroup
+Warning: end of \iftrue entered on line 43 of a different file
+l.2 \fi
+Warning: end of file when semi simple group (level 2) entered at line 3 is inco
+mplete
+Warning: end of file when \iftrue entered on line 3 is incomplete
+l.4 \iftrue \begingroup
+                       ) (./fa.tex
+Warning: end of file when semi simple group (level 1) entered at line 1 is inco
+mplete
+Warning: end of file when \iftrue entered on line 1 is incomplete
+l.2 \iftrue \begingroup
+                       ) (./fb.tex
+Warning: end of \iftrue entered on line 1 of a different file
+l.1 \fi
+        \endgroup
+Warning: end of semi simple group (level 1) entered at line 1 of a different fi
+le
+l.1 \fi \endgroup
+                 ) (./fa.tex
+Warning: end of file when semi simple group (level 1) entered at line 1 is inco
+mplete
+Warning: end of file when \iftrue entered on line 1 is incomplete
+l.2 \iftrue \begingroup
+                       ) (./fb.tex
+Warning: end of \iftrue entered on line 1 of a different file
+l.1 \fi
+        \endgroup
+Warning: end of semi simple group (level 1) entered at line 1 of a different fi
+le
+l.1 \fi \endgroup
+                 ) (./fa.tex
+Warning: end of file when semi simple group (level 1) entered at line 1 is inco
+mplete
+Warning: end of file when \iftrue entered on line 1 is incomplete
+l.2 \iftrue \begingroup
+                       ) (./fb.tex
+Warning: end of \iftrue entered on line 1 of a different file
+l.1 \fi
+        \endgroup
+Warning: end of semi simple group (level 1) entered at line 1 of a different fi
+le
+l.1 \fi \endgroup
+                 ) 3
+Underfull \hbox (badness 10000) in paragraph at lines 51--60
+[]\tenrm x
+\hbox(4.30554+0.0)x300.0 []
+[0] )
+(\end occurred inside a group at level 3)
+### semi simple group (level 3) entered at line 58 (\begingroup)
+### semi simple group (level 2) entered at line 58 (\begingroup)
+### semi simple group (level 1) entered at line 58 (\begingroup)
+### bottom level
+(\end occurred when \iftrue on line 58 was incomplete)
+(\end occurred when \iftrue on line 58 was incomplete)
+Output written on escan_tracingnesting.dvi (1 page, 180 bytes).
+MD5 of the DVI file: bdd0ae68bd4586ea6d48402e6cdbf0b3

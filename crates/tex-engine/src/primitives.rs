@@ -1,9 +1,12 @@
 //! The primitives of TeX: their names and codes, and the symbolic printing of
 //! commands (sections 226, 265, 298 and all their continuations).
 
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
 use crate::constants::*;
 use crate::eqtb::{DIMEN_PAR_NAMES, GLUE_PAR_NAMES, INT_PAR_NAMES};
-use crate::extcodes::{EXT_PRIMITIVES, extended_name};
+use crate::extcodes::*;
 use crate::state::*;
 
 /// Name, command code and operand of the primitives that are not parameters.
@@ -40,7 +43,7 @@ const PRIMITIVES: [(&str, i32, i32); 222] = [
     ("noexpand", NO_EXPAND, 0),
     ("nonscript", NON_SCRIPT, 0),
     ("omit", OMIT, 0),
-    ("parshape", SET_SHAPE, 0),
+    ("parshape", SET_SHAPE, PAR_SHAPE_LOC),
     ("penalty", BREAK_PENALTY, 0),
     ("prevgraf", SET_PREV_GRAF, 0),
     ("radical", RADICAL, 0),
@@ -333,7 +336,10 @@ fn escaped_name(cmd: i32, chr_code: i32) -> Option<&'static str> {
         EXPAND_AFTER => "expandafter",
         HALIGN => "halign",
         HRULE => "hrule",
-        IGNORE_SPACES => "ignorespaces",
+        IGNORE_SPACES => match chr_code {
+            0 => "ignorespaces",
+            _ => "pdfprimitive",
+        },
         INSERT => "insert",
         ITAL_CORR => "/",
         MARK => "mark",
@@ -673,9 +679,65 @@ fn character_description(cmd: i32) -> Option<&'static str> {
     })
 }
 
+/// 226, 230, 238, 248: the parameters as primitives.
+fn parameters() -> impl Iterator<Item = Primitive> {
+    let glue = (0..).zip(GLUE_PAR_NAMES).map(|(code, name)| {
+        let command = if code < THIN_MU_SKIP_CODE {
+            ASSIGN_GLUE
+        } else {
+            ASSIGN_MU_GLUE
+        };
+        (name, command, GLUE_BASE + code)
+    });
+    let toks = TOKEN_PARAMETERS
+        .into_iter()
+        .map(|(name, loc)| (name, ASSIGN_TOKS, loc));
+    let int = (0..)
+        .zip(INT_PAR_NAMES)
+        .map(|(code, name)| (name, ASSIGN_INT, INT_BASE + code));
+    let dimen = (0..)
+        .zip(DIMEN_PAR_NAMES)
+        .map(|(code, name)| (name, ASSIGN_DIMEN, DIMEN_BASE + code));
+    glue.chain(toks).chain(int).chain(dimen)
+}
+
+/// Command code and operand of every primitive by name, for `\pdfprimitive`.
+fn meanings() -> &'static HashMap<&'static [u8], (i32, i32)> {
+    static MEANINGS: OnceLock<HashMap<&'static [u8], (i32, i32)>> = OnceLock::new();
+    MEANINGS.get_or_init(|| {
+        parameters()
+            .chain(PRIMITIVES)
+            .chain(EXT_PRIMITIVES.iter().copied())
+            .map(|(name, command, operand)| (name.as_bytes(), (command, operand)))
+            .collect()
+    })
+}
+
 impl Engine {
+    /// What the name of the control sequence `cs` means as a primitive, whatever
+    /// its current definition is.
+    pub(crate) fn primitive_meaning(&self, cs: Ptr) -> Option<(i32, i32)> {
+        if (SINGLE_BASE..NULL_CS).contains(&cs) {
+            return meanings().get(&[(cs - SINGLE_BASE) as u8][..]).copied();
+        }
+        (HASH_BASE..UNDEFINED_CONTROL_SEQUENCE)
+            .contains(&cs)
+            .then(|| meanings().get(self.str_bytes(self.cs_text(cs))).copied())
+            .flatten()
+    }
+
     /// 298
     pub fn print_cmd_chr(&mut self, cmd: i32, chr_code: i32) {
+        let mut chr_code = chr_code;
+        if cmd == IF_TEST && chr_code >= UNLESS_CODE {
+            self.print_esc("unless");
+            chr_code -= UNLESS_CODE;
+        } else if self.is_protected_macro(cmd, chr_code) {
+            self.print_esc("protected");
+            if cmd == CALL {
+                self.print_char(i32::from(b' '));
+            }
+        }
         if let Some(name) = extended_name(cmd, chr_code) {
             self.print_esc(name);
             return;
@@ -779,6 +841,9 @@ impl Engine {
             self.shown_mode = self.cur_list.mode;
         }
         self.print_cmd_chr(self.cur_cmd, self.cur_chr);
+        if self.tracing_ifs() > 0 && (self.cur_cmd == IF_TEST || self.cur_cmd == FI_OR_ELSE) {
+            self.print_condition_trace();
+        }
         self.print_char(i32::from(b'}'));
         self.end_diagnostic(false);
     }
@@ -786,26 +851,8 @@ impl Engine {
     /// 1336
     pub fn init_prim(&mut self) {
         self.no_new_control_sequence = false;
-        // 226
-        for (code, name) in (0..).zip(GLUE_PAR_NAMES) {
-            let command = if code < THIN_MU_SKIP_CODE {
-                ASSIGN_GLUE
-            } else {
-                ASSIGN_MU_GLUE
-            };
-            self.primitive(name, command, GLUE_BASE + code);
-        }
-        // 230
-        for (name, loc) in TOKEN_PARAMETERS {
-            self.primitive(name, ASSIGN_TOKS, loc);
-        }
-        // 238
-        for (code, name) in (0..).zip(INT_PAR_NAMES) {
-            self.primitive(name, ASSIGN_INT, INT_BASE + code);
-        }
-        // 248
-        for (code, name) in (0..).zip(DIMEN_PAR_NAMES) {
-            self.primitive(name, ASSIGN_DIMEN, DIMEN_BASE + code);
+        for (name, command, operand) in parameters() {
+            self.primitive(name, command, operand);
         }
         for (name, command, operand) in PRIMITIVES {
             self.primitive(name, command, operand);
@@ -836,6 +883,18 @@ impl Engine {
         if self.config.extended {
             for &(name, command, operand) in EXT_PRIMITIVES {
                 self.primitive(name, command, operand);
+                if (command, operand) == (NO_EXPAND, PDF_PRIMITIVE_CODE) {
+                    // The mark in front of a primitive that cannot be expanded.
+                    self.set_cs_text(FROZEN_PRIMITIVE, self.cs_text(self.cur_val));
+                    self.eqtb.set(
+                        FROZEN_PRIMITIVE,
+                        EqEntry {
+                            kind: IGNORE_SPACES as u16,
+                            level: LEVEL_ONE as u16,
+                            equiv: PRIMITIVE_MARK_CODE,
+                        },
+                    );
+                }
             }
         }
         // 780

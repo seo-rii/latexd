@@ -1,0 +1,176 @@
+(./escan_enquiries.tex
+version 2.6, 2
+2.0pt, 3.0pt, 1, 3
+5.0pt,6.0pt,2,3.
+4.0pt,
+! Illegal unit of measure (pt inserted).
+<to be read again>
+                   ,
+...
+l.19 \msg{\the\gluestretch\count3,}
+Dimensions can be in units of em, ex, in, pt, pc,
+cm, mm, dd, cc, nd, nc, bp, or sp; but yours is a new one!
+I'll assume that you meant to say pt, for printer's points.
+To recover gracefully from this error, it's best to
+delete the erroneous units; e.g., type `2' to delete
+two letters. (See Chapter 27 of The TeXbook.)
+0.0pt,
+! Incompatible glue units.
+<to be read again>
+                   ,
+...
+l.20 \msg{\the\gluestretch\muskip3,}
+I'm going to assume that 1mu=1pt when they're mixed.
+0.0pt,
+4.0pt plus 5.0fill minus 6.0pt, 4.0mu plus 5.0fill minus 6.0filll, 2.66667pt pl
+us 3.33333fill minus 4.0pt
+! Incompatible glue units.
+<to be read again>
+                   ,
+...
+l.23 \msg{\the\mutoglue\skip3,}
+I'm going to assume that 1mu=1pt when they're mixed.
+4.0pt plus 5.0fill minus 6.0filll,
+! Incompatible glue units.
+<to be read again>
+                   ,
+...
+l.24 \msg{\the\gluetomu\muskip3,}
+I'm going to assume that 1mu=1pt when they're mixed.
+4.0mu plus 5.0fill minus 6.0mu,
+> 4.0pt plus 5.0fill minus 6.0pt.
+l.26 \showthe\skip4
+                    \showthe\muskip4
+> 4.0mu plus 5.0fill minus 6.0filll.
+l.26 \showthe\skip4 \showthe\muskip4
+> 4.0pt.
+l.27 \dimen4=\mutoglue\muskip3 \showthe\dimen4
+> 262144.
+l.28 \count4=\mutoglue\muskip3 \showthe\count4
+7.50002pt,4.30554pt,1.94444pt,0.77779pt,
+! Bad character code (300).
+<to be read again>
+                   ,
+...
+l.30 ...rht\nullfont`A,\the\fontcharic\tenrm 300,}
+A character number must be between 0 and 255.
+I changed this one to zero.
+0.0pt,0.0pt,0.0pt,
+! Missing font identifier.
+<to be read again>
+                   3
+...
+l.31 \msg{\the\fontcharwd 3,}
+I was looking for a control sequence whose
+current meaning has been defined by \font.
+0.0pt,
+3:0.0pt,100.0pt,200.0pt,300.0pt,300.0pt,0.0pt.
+3:0.0pt,1.0pt,2.0pt,3.0pt,3.0pt,0.0pt.
+3:0.0pt,0.0pt,1.0pt,100.0pt,2.0pt,200.0pt,3.0pt,300.0pt,3.0pt,3.0pt.
+0:0.0pt,0.0pt,0.0pt.
+0:0.0pt,0.0pt,0.0pt.
+3,10,20,30,30,0.
+0,0,0.
+2,-10,20,20;1,77,77;0
+0,0.0,0.
+> 20.
+l.52 \showthe\count5
+-1
+-1
+-1
+-1
+-1
+-1
+-1
+-1
+-1
+ins -1
+mark -1
+adj -1
+-1
+-1
+lig -1
+-1
+-1
+! Math formula deleted: Insufficient extension fonts.
+l.57 ...detype}\write3{}\msg{\the\lastnodetype}$a$
+                                                  \msg{\the\lastnodetype}%
+Sorry, but I can't typeset math unless \textfont 3
+and \scriptfont 3 and \scriptscriptfont 3 have all
+the \fontdimen values needed in math extension fonts.
+-1
+-1
+-1
+-1
+-1
+! Missing delimiter (. inserted).
+<to be read again>
+                   (
+l.59 ...ype}^b\over c\msg{\the\lastnodetype}\left(
+                                                  x\right)\msg{\the\lastnode...
+I was expecting to see something like `(' or `\{' or
+`\}' here. If you typed, e.g., `{' instead of `\{', you
+should probably delete the `{' by typing `1' now, so that
+braces don't get unbalanced. Otherwise just proceed.
+Acceptable delimiters are characters whose \delcode is
+nonnegative, or you can use `\delimiter <delimiter code>'.
+! Missing delimiter (. inserted).
+<to be read again>
+                   )
+l.59 ...ver c\msg{\the\lastnodetype}\left(x\right)
+                                                  \msg{\the\lastnodetype}%
+I was expecting to see something like `(' or `\{' or
+`\}' here. If you typed, e.g., `{' instead of `\{', you
+should probably delete the `{' by typing `1' now, so that
+braces don't get unbalanced. Otherwise just proceed.
+Acceptable delimiters are characters whose \delcode is
+nonnegative, or you can use `\delimiter <delimiter code>'.
+-1
+-1
+-1
+-1
+-1
+! Undefined control sequence.
+l.60 ...type}\mskip3mu\msg{\the\lastnodetype}\sqrt
+                                                  3$}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Math formula deleted: Insufficient extension fonts.
+l.60 ...pe}\mskip3mu\msg{\the\lastnodetype}\sqrt3$
+                                                  }
+Sorry, but I can't typeset math unless \textfont 3
+and \scriptfont 3 and \scriptscriptfont 3 have all
+the \fontdimen values needed in math extension fonts.
+V-1
+-1
+-1
+! Misplaced \noalign.
+l.61 ...e}\vskip3pt\msg{\the\lastnodetype}\noalign
+                                                  {}}
+I expect to see \noalign only after the \cr of
+an alignment. Proceed, and I'll ignore this case.
+[0.0.0.0.262144.20]
+-1
+-1
+[0.0.0.0.262144.20]
+-1
+-1
+-1
+-1
+-1
+Underfull \hbox (badness 10000) in paragraph at lines 66--66
+[]\tenrm abc
+\hbox(6.94444+0.0)x300.0 []
+-1
+[0.0.0.0.262144.20
+lnt -1,0.0pt
+] [0.0.0.0.262144.20
+lnt -1,0.0pt
+] [0.0.0.0.262144.20
+lnt -1,0.0pt
+] )
+Output written on escan_enquiries.dvi (5 pages, 372 bytes).
+MD5 of the DVI file: 8449a83da50bf5d259b5a886ccb8cd6b

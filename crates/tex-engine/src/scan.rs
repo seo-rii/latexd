@@ -128,6 +128,10 @@ impl Engine {
                     self.scanned_result(FONT_ID_BASE + self.cur_val, IDENT_VAL);
                 }
             }
+            IGNORE_SPACES if m == PRIMITIVE_MARK_CODE => {
+                self.get_marked_primitive()?;
+                return self.scan_something_internal(level, negative);
+            }
             ASSIGN_INT => self.scanned_result(self.equiv(m), INT_VAL),
             ASSIGN_DIMEN => self.scanned_result(self.equiv(m), DIMEN_VAL),
             ASSIGN_GLUE => self.scanned_result(self.equiv(m), GLUE_VAL),
@@ -168,10 +172,10 @@ impl Engine {
             }
             SET_PAGE_INT => {
                 // 419
-                let value = if m == 0 {
-                    self.ship.dead_cycles
-                } else {
-                    self.insert_penalties
+                let value = match m {
+                    0 => self.ship.dead_cycles,
+                    INTERACTION_MODE_CODE => self.interaction,
+                    _ => self.insert_penalties,
                 };
                 self.scanned_result(value, INT_VAL);
             }
@@ -187,7 +191,13 @@ impl Engine {
             SET_SHAPE => {
                 // 423
                 let p = self.par_shape_ptr();
-                let value = if p == NULL { 0 } else { self.info(p) };
+                let value = if m != PAR_SHAPE_LOC {
+                    self.scan_penalty_item(m)?
+                } else if p == NULL {
+                    0
+                } else {
+                    self.info(p)
+                };
                 self.scanned_result(value, INT_VAL);
             }
             SET_BOX_DIMEN => {
@@ -227,6 +237,9 @@ impl Engine {
                     _ => self.mu_skip(n),
                 };
                 self.scanned_result(value, m);
+            }
+            LAST_ITEM if m > BADNESS_CODE => {
+                return self.scan_extended_item(m, level, negative);
             }
             LAST_ITEM => self.fetch_last_item(),
             _ => {
@@ -405,6 +418,9 @@ impl Engine {
     pub fn scan_int(&mut self) -> R {
         self.radix = 0;
         let negative = self.scan_signs()?;
+        if self.cur_cmd == IGNORE_SPACES && self.cur_chr == PRIMITIVE_MARK_CODE {
+            self.get_marked_primitive()?;
+        }
         if self.cur_tok == ALPHA_TOKEN {
             self.scan_alphabetic_constant()?;
         } else if self.cur_cmd >= MIN_INTERNAL && self.cur_cmd <= MAX_INTERNAL {
@@ -690,6 +706,9 @@ impl Engine {
                 let v = self.x_height(self.cur_font());
                 self.scan_optional_space()?;
                 Some(v)
+            } else if self.config.extended && self.scan_keyword("px")? {
+                self.scan_optional_space()?;
+                Some(self.pdf_px_dimen())
             } else {
                 None
             }
@@ -759,13 +778,21 @@ impl Engine {
             (14856, 1157)
         } else if self.scan_keyword("sp")? {
             return Ok(false);
+        } else if self.config.extended && self.scan_keyword("nd")? {
+            (685, 642)
+        } else if self.config.extended && self.scan_keyword("nc")? {
+            (1370, 107)
         } else {
             // 459
             self.print_err("Illegal unit of measure (");
             self.print_s("pt inserted)");
             self.help(&[
                 "Dimensions can be in units of em, ex, in, pt, pc,",
-                "cm, mm, dd, cc, bp, or sp; but yours is a new one!",
+                if self.config.extended {
+                    "cm, mm, dd, cc, nd, nc, bp, or sp; but yours is a new one!"
+                } else {
+                    "cm, mm, dd, cc, bp, or sp; but yours is a new one!"
+                },
                 "I'll assume that you meant to say pt, for printer's points.",
                 "To recover gracefully from this error, it's best to",
                 "delete the erroneous units; e.g., type `2' to delete",

@@ -1,0 +1,48 @@
+\catcode`\%=14 % \pdfprimitive where a number, a box or a brace is expected
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\%=14 \endlinechar=13 \showboxbreadth=100 \showboxdepth=100
+\count1=5 \dimen1=3pt \setbox1\hbox{}\tracingonline=1
+\tracingcommands=2
+\count2=\pdfprimitive\count1 \relax
+\message{[\the\count2]}
+\count2=\pdfprimitive\relax 6
+\advance\pdfprimitive\count1 by 1
+\global\pdfprimitive\count1=4
+\hskip\pdfprimitive\dimen1
+\dimen2=2\pdfprimitive\dimen1
+\setbox2\copy\pdfprimitive\count1
+\def\iftrue{no}
+\unless\pdfprimitive\iftrue a\else b\fi
+\immediate\pdfprimitive\message{x}
+\let\unhb\unhbox \def\unhbox{no}
+\pdfprimitive\unhbox1
+\pdfprimitive\begingroup \message{\the\currentgrouptype}\pdfprimitive\endgroup
+\let\bgroup={ \let\egroup=}
+\pdfprimitive\bgroup
+\pdfprimitive\egroup
+\setbox3=\pdfprimitive\relax\hbox{}
+\setbox3=\hbox\pdfprimitive\relax{}
+\the\pdfprimitive\relax
+\the\pdfprimitive\foo\count1
+\ifnum\pdfprimitive\count1=\pdfprimitive\count1 y\fi
+\leaders\pdfprimitive\hrule\pdfprimitive\hfil
+\let\noex\noexpand
+\edef\a{\pdfprimitive\noexpand\foo}\show\a
+\ifcat\pdfprimitive\relax\relax y\else n\fi
+\ifx\pdfprimitive\relax y\else n\fi
+\outer\def\outm{}
+\edef\a{\pdfprimitive\outm}
+\show\a
+\pdfprimitive\pdfprimitive\relax
+\pdfprimitive\expandafter\message\expandafter{\a}
+\pdfprimitive\nullfont
+\pdfprimitive\accent 3
+\pdfprimitive\char 65
+\hskip1pt\pdfprimitive\relax plus 1pt
+\pdfprimitive\ifnum1=1 \fi
+\immediate\write16{\pdfprimitive\relax}
+\mark{\pdfprimitive\relax}
+\detokenize\pdfprimitive\relax{abc}
+\edef\a{\pdfprimitive\relax}\message{\meaning\a}
+\a
+\pdfprimitive\par
+\end

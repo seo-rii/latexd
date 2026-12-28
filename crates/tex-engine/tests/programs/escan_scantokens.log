@@ -1,0 +1,160 @@
+(./escan_scantokens.tex
+\openout3 = `ga.tex'.
+abc )
+Runaway text?
+abc\string \edef \a {\scantokens {a b c
+d}}\show \a \everyeof {\noexpand \ETC.
+! File ended while scanning text of \scantokens.
+<inserted text>
+                }
+<*> escan_scantokens.tex
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+! Undefined control sequence.
+l.1 abc\string \edef \a
+                        {\scantokens {a b c
+...
+<*> escan_scantokens.tex
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+l.2 d}}\show \a
+                \everyeof {\noexpand EOF} \edef \a {\scantokens {a b c
+...
+<*> escan_scantokens.tex
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+l.2 d}}\show \a \everyeof {\noexpand EOF} \edef \a
+                                                   {\scantokens {a b c
+...
+<*> escan_scantokens.tex
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+l.3 d}}\show \a
+                {\endlinechar =-1 \xdef \a {\scantokens {a b c
+...
+<*> escan_scantokens.tex
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+l.3 d}}\show \a {\endlinechar =-1 \xdef \a
+                                           {\scantokens {a b c
+...
+<*> escan_scantokens.tex
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+l.4 d}}}\show \a
+                 \everyeof {\relax EOF\message {eof}} \input ga \message {\t...
+...
+<*> escan_scantokens.tex
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+(./ga.tex)
+! Undefined control sequence.
+l.1 ... }\message {[\the \inputlineno ]}\undefined
+...
+<*> escan_scantokens.tex
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+(./ga.tex) (./ga.tex)
+! Undefined control sequence.
+l.1 \undefined
+               \undefined a b
+...
+<*> escan_scantokens.tex
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+l.1 \undefined \undefined
+                          a b
+...
+<*> escan_scantokens.tex
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+l.6 \undefined a b} \def \b
+                            {\scantokens {\undefined \relax }xx} \b \scantok...
+...
+<*> escan_scantokens.tex
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+l.1 \undefined
+               \relax
+...
+<*> escan_scantokens.tex
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+l.6 ... \b {\scantokens {\undefined \relax }xx} \b
+                                                   \scantokens {} \scantoken...
+...
+<*> escan_scantokens.tex
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+Runaway definition?
+->abc\edef{a b c d }\show \everyeof {EOF} \edef {a b c d }\show {\endlinechar \
+ETC.
+! File ended while scanning definition of \a.
+<inserted text>
+                }
+...
+<*> escan_scantokens.tex
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+Warning: end of file when semi simple group (level 1) entered at line 1 is inco
+mplete
+> \scantokens=\scantokens.
+l.7 ... {\begingroup } \endgroup \show \scantokens
+                                                   \end \noexpand
+...
+<*> escan_scantokens.tex
+Underfull \hbox (badness 10000) in paragraph at lines 1--7
+[]\tenrm abc     ab
+\hbox(6.94444+0.0)x300.0, glue set 21.50012 []
+[0]
+Output written on escan_scantokens.dvi (1 page, 192 bytes).
+MD5 of the DVI file: 4324e297cbc467362f544d52e064a13e

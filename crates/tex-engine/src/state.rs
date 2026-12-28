@@ -489,6 +489,8 @@ pub struct Engine {
     pub line_org: Vec<u32>,
     pub line: i32,
     pub line_stack: Vec<i32>,
+    /// What was open when each input level started, for `\tracingnesting`.
+    pub level_start: Vec<crate::etrace::OpenedInside>,
     pub scanner_status: i32,
     pub warning_index: Ptr,
     pub def_ref: Ptr,

@@ -241,7 +241,7 @@ impl Engine {
             self.cur_input.loc = loc + 1;
             let line_org = self.line_org[self.cur_input.index as usize];
             self.cur_org = if line_org == 0 {
-                0
+                self.origin_in_scanned_text(loc)
             } else {
                 line_org + (loc - self.cur_input.start) as u32
             };
@@ -495,13 +495,24 @@ impl Engine {
         if !self.force_eof {
             if self.input_ln(LineSource::Input(self.cur_input.index)) {
                 self.firm_up_the_line()?;
+            } else if self.insert_every_eof()? {
+                return Ok(false);
             } else {
                 self.force_eof = true;
             }
         }
         if self.force_eof {
-            self.print_char(i32::from(b')'));
-            self.open_parens -= 1;
+            if self.tracing_nesting() > 0 {
+                self.report_open_nesting();
+            }
+            let file = self.input_file[self.cur_input.index as usize].as_ref();
+            let silent = file
+                .and_then(|file| file.scanned.as_ref())
+                .is_some_and(|text| !text.traced);
+            if !silent {
+                self.print_char(i32::from(b')'));
+                self.open_parens -= 1;
+            }
             self.force_eof = false;
             self.end_file_reading();
             self.check_outer_validity()?;

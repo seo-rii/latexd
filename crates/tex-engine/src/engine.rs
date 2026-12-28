@@ -101,6 +101,7 @@ impl Engine {
             line_org: vec![0],
             line: 0,
             line_stack: vec![0],
+            level_start: vec![Default::default()],
             scanner_status: 0,
             warning_index: 0,
             def_ref: 0,

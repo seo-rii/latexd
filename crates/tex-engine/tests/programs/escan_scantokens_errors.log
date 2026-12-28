@@ -1,0 +1,277 @@
+(./escan_scantokens_errors.tex
+Runaway definition?
+->a^^Jb
+! File ended while scanning definition of \a.
+<inserted text>
+                }
+l.17 \newlinechar=-1 \edef\a{\scantokens{a^^Jb}
+                                               }\show\a \newlinechar=10
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+! Too many }'s.
+l.17 \newlinechar=-1 \edef\a{\scantokens{a^^Jb}}
+                                                \show\a \newlinechar=10
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+> \a=macro:
+->a^^Jb .
+l.17 ...char=-1 \edef\a{\scantokens{a^^Jb}}\show\a
+                                                   \newlinechar=10
+! You can't use `macro parameter character #' in horizontal mode.
+l.1 \hskip 1pt@#
+                #$^_&~\
+\x #1->\scantokens {#1}
+l.20 \x{\hskip1pt@#$^_&~\ }
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+! You can't use `macro parameter character #' in horizontal mode.
+l.1 \hskip 1pt@##
+                 $^_&~\
+\x #1->\scantokens {#1}
+l.20 \x{\hskip1pt@#$^_&~\ }
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+! Misplaced alignment tab character &.
+l.1 \hskip 1pt@##$^_&
+                     ~\
+\x #1->\scantokens {#1}
+l.20 \x{\hskip1pt@#$^_&~\ }
+I can't figure out why you would want to use a tab mark
+here. If you just want an ampersand, the remedy is
+simple: Just type `I\&' now. But if some right brace
+up above has ended a previous alignment prematurely,
+you're probably due for more error messages, and you
+might try typing `S' now just to see what is salvageable.
+! Undefined control sequence.
+l.1 \hskip 1pt@##$^_&~
+                      \
+\x #1->\scantokens {#1}
+l.20 \x{\hskip1pt@#$^_&~\ }
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Undefined control sequence.
+l.1 \hskip 1pt@##$^_&~\
+\x #1->\scantokens {#1}
+l.20 \x{\hskip1pt@#$^_&~\ }
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+Warning: end of file when math shift group (level 1) entered at line 1 is incom
+plete
+Runaway definition?
+->####1##1
+! File ended while scanning definition of \a.
+<inserted text>
+                }
+l.21 \edef\a{\scantokens{##1#1}
+                               }
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+! Extra }, or forgotten $.
+l.21 \edef\a{\scantokens{##1#1}}
+I've deleted a group-closing symbol because it seems to be
+spurious, as in `$x}$'. But perhaps the } is legitimate and
+you forgot something else, as in `\hbox{$x}'. In such cases
+the way to recover is to insert both the forgotten and the
+deleted material, e.g., by typing `I$}'.
+macro:->####1##1
+Runaway text?
+! Forbidden control sequence found while scanning text of \scantokens.
+<inserted text>
+                }
+<to be read again>
+                   \oo
+l.24 \scantokens{\oo
+                    }
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+! Missing $ inserted.
+<inserted text>
+                $
+<to be read again>
+                   \par
+l.1
+<inserted text> }
+<to be read again>
+                   \oo
+l.24 \scantokens{\oo
+                    }
+I've inserted a begin-math/end-math symbol since I think
+you left one out. Proceed, with fingers crossed.
+Warning: end of math shift group (level 1) entered at line 1 of a different fil
+e
+Underfull \hbox (badness 10000) in paragraph at lines 1--1
+[] \tenrm @$[]$
+\hbox(10.30751+0.0)x300.0 []
+! Undefined control sequence.
+<recently read> \oo
+l.24 \scantokens{\oo
+                    }
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Too many }'s.
+l.24 \scantokens{\oo}
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+! Undefined control sequence.
+l.1 \oo
+l.25 \edef\a{\scantokens{\oo}
+                             }
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+Runaway definition?
+->
+! File ended while scanning definition of \a.
+<inserted text>
+                }
+l.25 \edef\a{\scantokens{\oo}
+                             }
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+! Too many }'s.
+l.25 \edef\a{\scantokens{\oo}}
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+> .
+l.26 ...\noexpand} \the\everyeof \showthe\everyeof
+Warning: end of file when \iffalse entered on line 1 is incomplete
+! Incomplete \iffalse; all text was ignored after line 1.
+<inserted text>
+                \fi
+l.28 \scantokens{\iffalse}
+The file ended while I was skipping conditional text.
+This kind of error happens when you say `\if...' and forget
+the matching `\fi'. I've inserted a `\fi'; this might work.
+! Undefined control sequence.
+l.1 \undefined
+               \relax
+\b ->\scantokens {\undefined \relax }
+l.30 \edef\a{\b
+               \unexpanded{\b}\detokenize{\b}\string\b\meaning\b} \show\a
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+Runaway definition?
+->\relax abc
+! File ended while scanning definition of \a.
+<inserted text>
+                }
+\b ->\scantokens {\undefined \relax }
+l.30 \edef\a{\b
+               \unexpanded{\b}\detokenize{\b}\string\b\meaning\b} \show\a
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+! Undefined control sequence.
+l.1 \undefined
+               \relax
+\b ->\scantokens {\undefined \relax }
+l.30 \edef\a{\b\unexpanded{\b}
+                              \detokenize{\b}\string\b\meaning\b} \show\a
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+[0]
+! Too many }'s.
+l.30 ...ded{\b}\detokenize{\b}\string\b\meaning\b}
+                                                   \show\a
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+> \a=macro:
+->\relax abc.
+l.30 ...detokenize{\b}\string\b\meaning\b} \show\a
+! A.
+l.1 \errmessage {A}
+l.31 \scantokens{\errmessage{A}}
+This error message was generated by an \errmessage
+command, so I can't give any explicit help.
+Pretend that you're Hercule Poirot: Examine all clues,
+and deduce the truth by order and method.
+! Undefined control sequence.
+<inserted text> \undefined
+l.1 \the \toks 0
+l.33 \scantokens{\the\toks0 }
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+(  (  (
+! Undefined control sequence.
+l.1 \undefined
+l.1 \scantokens {\undefined }
+l.1 \scantokens {\scantokens {\undefined }}
+l.36 ...kens{\scantokens{\scantokens{\undefined}}}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+))) (
+! Undefined control sequence.
+<everyeof> \undefined
+l.2
+l.38 \scantokens{\relax}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+) (
+! Undefined control sequence.
+<everyeof> \undefined
+l.2
+l.39 \begingroup \scantokens{\endgroup}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+) (
+! Undefined control sequence.
+<everyeof> \undefined
+l.2
+l.41 c }
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+)
+Tight \hbox (badness 3) in paragraph at lines 2--42
+[]\tenrm abc\b \bmacro:->\scantokens {\undefined \relax }  abc  abc abc abc
+\hbox(6.94444+1.94444)x300.0, glue set - 0.31505 []
+Underfull \hbox (badness 10000) in paragraph at lines 2--42
+\tenrm abc    a c
+\hbox(6.94444+0.0)x300.0, glue set 25.52794 []
+[0] [0] )
+Output written on escan_scantokens_errors.dvi (3 pages, 404 bytes).
+MD5 of the DVI file: 60878a571394abdee488219691dfb31c

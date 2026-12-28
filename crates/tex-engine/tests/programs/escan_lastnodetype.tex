@@ -1,0 +1,99 @@
+\catcode`\%=14 % \lastnodetype, \currentgrouptype, errors in expressions
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\&=4 \catcode`\^=7
+\catcode`\~=13 \newlinechar=10
+\hsize=300pt \parindent=0pt \maxdepth=2pt \tracingonline=1
+\def\msg{\immediate\write16}
+\font\tenrm=cmr10 \font\tenmi=cmmi10 \font\tensy=cmsy10 \font\tenex=cmex10
+\textfont0=\tenrm \textfont1=\tenmi \textfont2=\tensy \textfont3=\tenex
+\delcode`(="028300 \delcode`)="029301 \scriptfont3=\tenex \scriptscriptfont3=\tenex
+\def\L{\message{\the\lastnodetype}}
+\scriptfont0=\tenrm \scriptfont1=\tenmi \scriptfont2=\tensy
+\scriptscriptfont0=\tenrm \scriptscriptfont1=\tenmi \scriptscriptfont2=\tensy
+\tenrm
+\L
+\setbox1\hbox{\L a\L\kern1pt\L\hskip1pt\L\penalty3\L\hbox{}\L\vbox{}\L\vrule\L
+\insert3{\hbox{}}\L\mark{a}\L\vadjust{\hbox{}}\L
+f\relax f\L ffi\L fi\relax\L\-\L\write3{}\L$a$\L
+\setbox2\lastbox\unpenalty\unkern\unskip\L}
+\setbox1\hbox{$\L a\L^b\L\over c\L\left(x\right)\L
+\textstyle\L\mathchoice{}{}{}{}\L\nonscript\L\mskip3mu\L\hbox{a}\L\mkern4mu\L\mathord{}\L\underline{x}\L\mathaccent"7013 x\L$}
+\vbox{\L\hbox{}\L\vskip3pt\L\halign{#\cr a\cr}\L}
+\hbox{}\L\vskip3pt\L\penalty5\L\kern 4pt\L\mark{a}\L
+\noindent\L\par
+\L
+abc\par
+\L
+\message{lnt \the\lastnodetype,\the\lastskip}
+\hbox{}
+\shipout\hbox{\write16{lnt \the\lastnodetype,\the\lastskip}}
+\message{\the\numexpr\lastnodetype+1\relax}
+\lastnodetype
+\count1=\eTeXversion \showthe\count1
+\edef\a{\eTeXrevision}\show\a
+\show\eTeXrevision \show\lastnodetype \show\gluestretch \show\parshapedimen \show\interlinepenalties
+\eTeXversion
+\numexpr 3
+\the\eTeXrevision
+\setbox3\hbox{\eTeXrevision} \showbox3
+\advance\count1 by \numexpr 3*4\relax \showthe\count1
+\advance\count1\numexpr 3*4\relax \showthe\count1
+\multiply\count1\numexpr 1+1 \showthe\count1
+\dimen1=\dimexpr 3pt*2 \advance\dimen1 \dimexpr 1pt/3\relax \showthe\dimen1
+\dimen1=2\dimexpr 3pt*2\relax \showthe\dimen1
+\dimen1=2.5\numexpr 3*2\relax pt \showthe\dimen1
+\dimen1=\numexpr 3*2\relax pt \showthe\dimen1
+\skip1=\glueexpr 3pt plus 1fil\relax plus 3pt \showthe\skip1
+\skip1=-\glueexpr 3pt plus 1fil\relax  \showthe\skip1
+\skip1=\dimexpr 3pt\relax plus 3pt \showthe\skip1
+\skip1=\numexpr 3*2\relax pt plus \numexpr 3*2\relax fil \showthe\skip1
+\skip1=3pt plus \numexpr 3*2\relax fil minus \dimexpr 3pt*2\relax \showthe\skip1
+\muskip1=\muexpr 3mu plus 1fil\relax \showthe\muskip1
+\muskip1=\glueexpr 3pt plus 1fil\relax \showthe\muskip1
+\muskip1=\numexpr 3\relax mu plus 5 \muskip1 \showthe\muskip1
+\skip1=\muexpr 3mu plus 1fil\relax \showthe\skip1
+\skip1=\numexpr 3 \showthe\skip1
+\ifnum\numexpr 1+2\relax=\numexpr 3 \message{eq}\else\message{ne}\fi
+\ifdim\dimexpr 1pt*2>\dimexpr 3pt\relax \message{gt}\else\message{le}\fi
+\ifodd\numexpr 3/2\relax \message{odd}\else\message{even}\fi
+\ifcase\numexpr 3/2\relax a\or b\or \message{case2}\fi
+\message{\romannumeral\numexpr 10*3\relax}
+\message{\number\glueexpr 1pt\relax}
+\message{\number-\numexpr 3\relax,\the-\numexpr 3\relax}
+\message{\the\numexpr -\numexpr 3+4\relax*2\relax}
+\message{\the\numexpr \count1*\dimexpr 1pt\relax\relax}
+\message{\the\numexpr "10+'10+`a \relax}
+\message{\the\numexpr 1 + 2 - 3 * 4 / 5 \relax}
+\message{\the\numexpr 1 - ( 2 - ( 3 - 4 ) ) \relax}
+\message{\the\numexpr ((((1))))\relax}
+\message{\the\dimexpr 1pt * ( 2 + 3 ) / ( 1 + 1 ) + 1in\relax}
+\message{\the\dimexpr 2 * 1pt\relax}
+\message{\the\numexpr 5/(3-3)\relax}
+\message{\the\numexpr 5*(3}
+\message{\the\glueexpr (1pt plus 2pt)*2\relax plus 1pt}
+\message{\the\glueexpr 1pt plus 2pt*2\relax}
+\message{\the\glueexpr 1pt plus 1fil minus 1fil-1pt plus -1fil minus -1filll-0pt minus 0filll\relax}
+\message{\the\glueexpr 1pt plus 1fil-0pt plus 1fil+ 0pt plus 3pt\relax}
+\message{\the\glueexpr 1pt plus 1fill+0pt plus 1fil\relax}
+\message{\the\glueexpr 1pt plus 0fil+0pt plus 1pt\relax}
+\message{\the\glueexpr 1pt plus 0fil\relax}
+\message{\the\muexpr 1mu plus 3mu*3/2+\muskip1\relax}
+\message{\the\glueexpr\muexpr 1mu\relax\relax}
+\message{\the\muexpr\glueexpr 1pt\relax\relax}
+\message{\the\numexpr 32767*65536*0\relax}
+\message{\the\numexpr 32768*65536\relax}
+\message{\the\numexpr -32768*65536\relax}
+\message{\the\numexpr -32768*65535-65535\relax}
+\message{\the\numexpr 2147483647+2147483647-2147483647\relax}
+\message{\the\numexpr -2147483647*2147483646/2147483645\relax}
+\message{\the\numexpr -7*3/2\relax,\the\numexpr 7*-3/2\relax,\the\numexpr 7*3/-2\relax,\the\numexpr -7*-3/-2\relax}
+\message{\the\dimexpr 16383.99999pt\relax}
+\message{\the\dimexpr 16383.99999pt*2/2\relax}
+\message{\the\dimexpr 16383.99999pt+1sp\relax}
+\message{\the\dimexpr 0pt-16383.99999pt-0sp\relax}
+\message{\the\dimexpr 0pt-16383.99999pt-1sp\relax}
+\message{\the\dimexpr 1pt/3*3\relax,\the\dimexpr 1pt*3/3\relax,\the\dimexpr -1pt/3\relax}
+\message{\the\glueexpr 0pt plus 16383pt*2\relax}
+\message{\the\glueexpr 0pt plus 16383fil*2\relax}
+\message{\the\glueexpr 1pt plus 16383fil*2/4\relax}
+\showtokens\expandafter{\the\numexpr 1+1\relax}
+\end

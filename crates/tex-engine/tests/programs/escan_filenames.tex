@@ -1,0 +1,13 @@
+\catcode`\%=14 % names of files in braces and in quotes
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\%=14 \endlinechar=13 \showboxbreadth=100 \showboxdepth=100
+\immediate\openout3=qq \immediate\closeout3
+\tracingstacklevels-1 \tracingmacros2 \def\a#1{#1}\input qq \a1
+% names of files: quotes in the middle, commands, primitives
+\immediate\openout3=n1.x \immediate\write3{\string\message{n1.x}}\immediate\closeout3
+\immediate\openout3=n1.x.tex \immediate\write3{\string\message{n1.x.tex}}\immediate\closeout3
+\tracingstacklevels0 \tracingmacros0
+\input n1.x \input n1.x.tex \input "n1.x"
+\input{n1."x}\input{"n1".x}\input{n1\iftrue.x\fi}\input\iftrue n1.x \fi
+\protected\def\p{x}
+\input{nn.\p}
+\end

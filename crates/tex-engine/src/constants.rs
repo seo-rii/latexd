@@ -339,6 +339,8 @@ pub const LETTER_TOKEN: i32 = 0o5400;
 pub const OTHER_TOKEN: i32 = 0o6000;
 pub const MATCH_TOKEN: i32 = 0o6400;
 pub const END_MATCH_TOKEN: i32 = 0o7000;
+/// In front of the parameter text of a `\protected` macro.
+pub const PROTECTED_TOKEN: i32 = END_MATCH_TOKEN + 1;
 pub const MID_LINE: i32 = 1;
 pub const SKIP_BLANKS: i32 = 2 + MAX_CHAR_CODE;
 pub const NEW_LINE: i32 = 3 + MAX_CHAR_CODE + MAX_CHAR_CODE;

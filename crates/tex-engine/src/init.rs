@@ -205,6 +205,7 @@ impl Engine {
         }
         self.set_int_par(MAG_CODE, 1000);
         self.set_int_par(TOLERANCE_CODE, 10000);
+        self.set_int_par(SHOW_STREAM_CODE, -1); // 0 is a stream
         self.set_int_par(HANG_AFTER_CODE, 1);
         self.set_int_par(MAX_DEAD_CYCLES_CODE, 25);
         self.set_int_par(ESCAPE_CHAR_CODE, i32::from(b'\\'));
@@ -518,6 +519,9 @@ impl Engine {
             self.print_s("inside a group at level ");
             self.print_int(self.cur_level - LEVEL_ONE);
             self.print_char(i32::from(b')'));
+            if self.config.extended {
+                self.show_save_groups();
+            }
         }
         while self.cond_ptr != NULL {
             self.print_nl("(");

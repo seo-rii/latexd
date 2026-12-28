@@ -1,0 +1,20 @@
+(./escan_filenames.tex
+\openout3 = `qq.tex'.
+ (./qq.tex)
+\a #1->#1
+\openout3 = `n1.x'.
+\write->\string \message {n1.x}
+\openout3 = `n1.x.tex'.
+\write->\string \message {n1.x.tex}
+ (./n1.x.tex n1.x.tex) (./n1.x.tex n1.x.tex)
+(./n1.x.tex n1.x.tex) (./n1.x.tex n1.x.tex) (./n1.x.tex n1.x.tex) (./n1.x.tex
+n1.x.tex) (./n1.x.tex n1.x.tex)
+! I can't find file `"nn.\p "'.
+l.12 \input{nn.\p}
+(Press Enter to retry, or Control-D to exit)
+Please type another input file name
+! Emergency stop.
+l.12 \input{nn.\p}
+*** (job aborted, file error in nonstop mode)
+No pages of output.
+MD5 of the DVI file: none

@@ -1,0 +1,7 @@
+(./escan_partokenname_error.tex
+! This can't happen (prefix).
+l.4 \global\partokenname
+                        \par
+I'm broken. Please show this to someone who can fix can fix
+No pages of output.
+MD5 of the DVI file: none

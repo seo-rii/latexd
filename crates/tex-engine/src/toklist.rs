@@ -72,7 +72,7 @@ impl Engine {
 
     /// 467
     pub fn ins_the_toks(&mut self) -> R {
-        let tail = self.the_toks()?;
+        let tail = self.tokens_of_the()?;
         self.set_link(GARBAGE, tail);
         self.ins_list(self.link(TEMP_HEAD))
     }
@@ -84,6 +84,9 @@ impl Engine {
             return self.convert_pdf();
         }
         let org = self.cur_org;
+        if c == EXPANDED_CODE {
+            return self.insert_expanded_text();
+        }
         // 471
         match c {
             NUMBER_CODE | ROMAN_NUMERAL_CODE => {
@@ -100,6 +103,7 @@ impl Engine {
                 self.scan_font_ident()?;
                 self.cur_org = org;
             }
+            ETEX_REVISION_CODE => {}
             _ => {
                 if self.job_name == 0 {
                     self.open_log_file()?;
@@ -121,6 +125,7 @@ impl Engine {
                 }
             }
             MEANING_CODE => self.print_meaning(),
+            ETEX_REVISION_CODE => self.print_s(ETEX_REVISION),
             FONT_NAME_CODE => {
                 let font = self.fnt(self.cur_val);
                 let (name, size, dsize) = (font.name, font.size, font.dsize);
@@ -228,10 +233,15 @@ impl Engine {
                     if self.cur_cmd <= MAX_COMMAND {
                         break;
                     }
+                    if self.is_protected_macro(self.cur_cmd, self.cur_chr) {
+                        self.cur_cmd = RELAX;
+                        self.cur_chr = NO_EXPAND_FLAG;
+                        break;
+                    }
                     if self.cur_cmd != THE {
                         self.expand()?;
                     } else {
-                        let q = self.the_toks()?;
+                        let q = self.tokens_of_the()?;
                         let list = self.link(TEMP_HEAD);
                         if list != NULL {
                             self.set_link(p, list);
@@ -281,8 +291,8 @@ impl Engine {
         }
     }
 
-    /// 482
-    pub fn read_toks(&mut self, n: i32, r: i32) -> R {
+    /// 482. With `as_characters`, the text of the line is not split into tokens.
+    pub fn read_toks(&mut self, n: i32, r: i32, as_characters: bool) -> R {
         let mut n = n;
         self.scanner_status = DEFINING;
         self.warning_index = r;
@@ -342,6 +352,11 @@ impl Engine {
             self.cur_input.limit = self.last;
             self.enter_new_line();
             self.cur_input.state = NEW_LINE;
+            if as_characters {
+                self.store_line_characters(p);
+                self.end_file_reading();
+                break;
+            }
             loop {
                 self.get_token()?;
                 if self.cur_tok == 0 {

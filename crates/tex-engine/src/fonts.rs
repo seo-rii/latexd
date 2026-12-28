@@ -503,11 +503,17 @@ impl Engine {
         }
     }
 
+    /// Does the character `c` exist in the font?
+    #[inline]
+    pub(crate) fn font_has_char(&self, f: i32, c: i32) -> bool {
+        let font = self.fnt(f);
+        font.bc <= c && font.ec >= c && self.char_exists(self.char_info(f, c))
+    }
+
     /// 582: a character node, or `NULL` with a warning if the font does not have
     /// the character.
     pub fn new_character(&mut self, f: i32, c: i32) -> i32 {
-        let font = self.fnt(f);
-        if font.bc <= c && font.ec >= c && self.char_exists(self.char_info(f, c)) {
+        if self.font_has_char(f, c) {
             let p = self.get_avail();
             self.set_font(p, f);
             self.set_character(p, c);

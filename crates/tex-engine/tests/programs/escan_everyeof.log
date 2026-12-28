@@ -1,0 +1,54 @@
+(./escan_everyeof.tex
+\openout3 = `ga.tex'.
+\openout3 = `gb.tex'.
+\openout3 = `gc.tex'.
+\openout3 = `gd.tex'.
+\openout3 = `ge.tex'.
+(./ga.tex [3] E4) (./gb.tex A B) A B (./gd.tex
+Underfull \hbox (badness 10000) in paragraph at lines 1--1
+[]\tenrm line one line two
+\hbox(6.94444+0.0)x300.0, glue set 18.42868 []
+E2) E1 E (./gd.tex F) (./gd.tex F) (./gb.tex A B) (./gc.tex) [0]
+> \a=macro:
+->a.
+l.38 \edef\a{\scantokens{a }}\show\a
+                                    %
+> \a=macro:
+->a b.
+l.39 \edef\a{\scantokens{a b}}\show\a
+                                     %
+> \a=macro:
+->ab.
+l.40 \edef\a{\scantokens{a ^^Jb  ^^J^^J}}\show\a
+                                                %
+> \a=macro:
+->a|b||.
+l.42 \edef\a{\scantokens{a ^^Jb  ^^J^^J}}\show\a
+                                                %
+> \a=macro:
+->.
+l.43 \edef\a{\scantokens{}}\show\a
+                                  %
+> \a=macro:
+->|.
+l.44 \edef\a{\scantokens{^^J}}\show\a
+                                     %
+> \a=macro:
+->a#b\c {$&_\message x^^M.
+l.49 \readline3 to \a \show\a
+> \a=macro:
+->^^M.
+l.50 \readline3 to \a \show\a
+> \a=macro:
+->d}^^M.
+l.51 \readline3 to \a \show\a
+> \a=macro:
+->^^M.
+l.52 \readline3 to \a \show\a
+! Emergency stop.
+<read 3>
+l.54 \readline3 to \a
+                      \show\a
+*** (cannot \read from terminal in nonstop modes)
+Output written on escan_everyeof.dvi (1 page, 204 bytes).
+MD5 of the DVI file: ff741cf783385231843cd70334f88cbc

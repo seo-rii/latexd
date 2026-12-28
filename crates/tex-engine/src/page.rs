@@ -714,7 +714,9 @@ impl Engine {
             }
         }
         self.end_token_list()?; // conserve stack space in case more outputs are triggered
-        self.end_graf()?;
+        if self.end_graf_with_token(2)? {
+            return Ok(());
+        }
         self.unsave()?;
         self.output_active = false;
         self.insert_penalties = 0;

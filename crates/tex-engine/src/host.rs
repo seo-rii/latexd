@@ -61,6 +61,23 @@ pub struct InFile {
     pub org_base: u32,
     /// Index in `Engine::reads`, `None` for a file that this job wrote.
     pub record: Option<usize>,
+    /// `\everyeof` has been inserted.
+    pub eof_seen: bool,
+    /// The data is not from a file but from `\scantokens`.
+    pub scanned: Option<ScannedText>,
+}
+
+/// What a text of `\scantokens` needs besides its characters.
+#[derive(Debug, Clone)]
+pub struct ScannedText {
+    /// Origin of every character.
+    pub origins: Arc<[u32]>,
+    /// The character that ends the lines, if it is one.
+    pub newline: i32,
+    /// Where the current line begins.
+    pub line_start: usize,
+    /// The parentheses of `\tracingscantokens` were printed.
+    pub traced: bool,
 }
 
 /// A file opened by `\openout`.

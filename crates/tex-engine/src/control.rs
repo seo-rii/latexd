@@ -3,7 +3,7 @@
 //! character, ligature and kern nodes is here as well.
 
 use crate::constants::*;
-use crate::extcodes::QUIT_VMODE_CODE;
+use crate::extcodes::{PRIMITIVE_MARK_CODE, QUIT_VMODE_CODE};
 use crate::state::*;
 
 /// Where `main_control` continues after a command.
@@ -503,6 +503,11 @@ impl Engine {
         let mode = self.cur_list.mode.abs();
         match (mode, self.cur_cmd) {
             (_, RELAX) | (VMODE | MMODE, SPACER) | (MMODE, NO_BOUNDARY) => {}
+            (_, IGNORE_SPACES) if self.cur_chr == PRIMITIVE_MARK_CODE => {
+                if self.get_marked_primitive()? {
+                    return Ok(Next::Reswitch);
+                }
+            }
             (_, IGNORE_SPACES) => {
                 self.next_non_blank()?;
                 return Ok(Next::Reswitch);

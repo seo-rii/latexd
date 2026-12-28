@@ -284,6 +284,10 @@ impl Engine {
             } else {
                 self.print_int(self.info(equiv));
             }
+        } else if n < OUTPUT_ROUTINE_LOC {
+            self.print_cmd_chr(SET_SHAPE, n);
+            self.print_equals();
+            self.show_penalty_array(equiv);
         } else if n < BOX_BASE {
             if n < TOKS_BASE {
                 self.print_cmd_chr(ASSIGN_TOKS, n);
@@ -355,7 +359,7 @@ impl Engine {
             kind: LEVEL_BOUNDARY,
             level: self.cur_group,
             index: self.cur_boundary,
-            old: EqEntry::default(),
+            old: self.group_start(),
         };
         if self.cur_level == MAX_QUARTERWORD {
             return self.overflow("grouping levels", MAX_QUARTERWORD - MIN_QUARTERWORD);
@@ -364,6 +368,9 @@ impl Engine {
         self.cur_level += 1;
         self.save_ptr += 1;
         self.cur_group = c;
+        if self.tracing_groups() > 0 {
+            self.trace_group_start();
+        }
         Ok(())
     }
 
@@ -401,11 +408,20 @@ impl Engine {
         Ok(())
     }
 
-    /// 277
+    /// 277. With the extensions, a value that is there already is not saved again.
     pub fn eq_define(&mut self, p: i32, t: i32, e: i32) -> R {
-        let level = self.eq_level(p);
+        let old = self.eqtb.get(p);
+        if self.config.extended {
+            if old.equiv == e && i32::from(old.kind) == t {
+                self.trace_assignment(p, "reassigning");
+                self.eq_destroy(old);
+                return Ok(());
+            }
+            self.trace_assignment(p, "changing");
+        }
+        let level = i32::from(old.level);
         if level == self.cur_level {
-            self.eq_destroy(self.eqtb.get(p));
+            self.eq_destroy(old);
         } else if self.cur_level > LEVEL_ONE {
             self.eq_save(p, level)?;
         }
@@ -417,22 +433,32 @@ impl Engine {
                 equiv: e,
             },
         );
+        self.trace_assignment(p, "into");
         Ok(())
     }
 
     /// 278
     pub fn eq_word_define(&mut self, p: i32, w: i32) -> R {
+        if self.config.extended {
+            if self.equiv(p) == w {
+                self.trace_assignment(p, "reassigning");
+                return Ok(());
+            }
+            self.trace_assignment(p, "changing");
+        }
         let level = self.eq_level(p);
         if level != self.cur_level {
             self.eq_save(p, level)?;
             self.set_eq_level(p, self.cur_level);
         }
         self.set_equiv(p, w);
+        self.trace_assignment(p, "into");
         Ok(())
     }
 
     /// 279
     pub fn geq_define(&mut self, p: i32, t: i32, e: i32) {
+        self.trace_assignment(p, "globally changing");
         self.eq_destroy(self.eqtb.get(p));
         self.eqtb.set(
             p,
@@ -442,12 +468,15 @@ impl Engine {
                 equiv: e,
             },
         );
+        self.trace_assignment(p, "into");
     }
 
     /// 279
     pub fn geq_word_define(&mut self, p: i32, w: i32) {
+        self.trace_assignment(p, "globally changing");
         self.set_equiv(p, w);
         self.set_eq_level(p, LEVEL_ONE);
+        self.trace_assignment(p, "into");
     }
 
     /// 280. The source origin of the token travels in the unused `old` field.
@@ -485,6 +514,7 @@ impl Engine {
             return self.confusion("curlevel");
         }
         self.cur_level -= 1;
+        let mut after_group_list = false;
         // 282
         loop {
             self.save_ptr -= 1;
@@ -492,6 +522,7 @@ impl Engine {
             let p = entry.index;
             match entry.kind {
                 LEVEL_BOUNDARY => {
+                    self.note_group_end();
                     self.cur_group = entry.level;
                     self.cur_boundary = entry.index;
                     return Ok(());
@@ -501,7 +532,12 @@ impl Engine {
                     let (t, org) = (self.cur_tok, self.cur_org);
                     self.cur_tok = p;
                     self.cur_org = entry.old.equiv as u32;
-                    self.back_input()?;
+                    if after_group_list {
+                        self.prepend_token();
+                    } else {
+                        self.back_input()?;
+                        after_group_list = self.config.extended;
+                    }
                     self.cur_tok = t;
                     self.cur_org = org;
                 }

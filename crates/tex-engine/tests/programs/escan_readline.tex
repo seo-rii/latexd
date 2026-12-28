@@ -1,0 +1,40 @@
+\catcode`\%=14 % \readline
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\&=4 \catcode`\^=7
+\catcode`\~=13 \newlinechar=10
+\hsize=300pt \parindent=0pt \maxdepth=2pt \tracingonline=1
+\def\msg{\immediate\write16}
+\font\tenrm=cmr10 \font\tenmi=cmmi10 \font\tensy=cmsy10 \font\tenex=cmex10
+\textfont0=\tenrm \textfont1=\tenmi \textfont2=\tensy \textfont3=\tenex
+\delcode`(="028300 \delcode`)="029301 \scriptfont3=\tenex \scriptscriptfont3=\tenex
+\def\L{\message{\the\lastnodetype}}
+\scriptfont0=\tenrm \scriptfont1=\tenmi \scriptfont2=\tensy
+\scriptscriptfont0=\tenrm \scriptscriptfont1=\tenmi \scriptscriptfont2=\tensy
+\tenrm
+\catcode`\^=7 \endlinechar=13 \catcode13=5 \catcode32=10 \catcode`\%=14
+\tracingnesting=1
+\def\f#1#2{\immediate\openout3=#1.tex \immediate\write3{#2}\immediate\closeout3 }
+\f{ge}{a\string#b\noexpand\c\string{$&_\noexpand\message x  ^^J^^Jd\string}}
+\openin3=ge
+{\endlinechar=-1 \global\readline3 to \a \show\a
+\readline3 to \b \show\b}\show\b
+\long\global\readline3 to \a \show\a
+\protected\readline3 to \a \show\a
+\outer\readline3 to \a \show\a
+\closein3
+\openin3=ge
+\readline 3 \a \b \show\a\show\b
+\readline 3 to a
+\readline 3=
+\def\a#1{\scantokens{#1}}
+\a{\message{x}  %
+\undefined \c}
+\catcode`\^=13 \lccode`A=`^ \endlinechar=13
+\a{a^^M^^@}
+\scantokens\expandafter{\string^^M}
+\message{\detokenize{a#1##$%&^_~\par\{\} \ \a\ab\csname\endcsname}}
+\catcode`a=12 \message{\detokenize{\ab\a b}} \catcode`a=11
+\show\readline
+\escapechar=-1 \message{\detokenize{\ab\a b\\}} \escapechar=`|
+|\message{\detokenize{\ab\a b\\}}
+\escapechar=`\\
+\end

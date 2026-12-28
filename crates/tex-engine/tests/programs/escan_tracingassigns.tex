@@ -1,0 +1,42 @@
+\catcode`\%=14 % \tracingassigns for registers, macros, boxes and fonts
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\&=4 \catcode`\^=7
+\catcode`\~=13 \newlinechar=10
+\hsize=300pt \parindent=0pt \maxdepth=2pt \tracingonline=1
+\def\msg{\immediate\write16}
+\font\tenrm=cmr10 \font\tenmi=cmmi10 \font\tensy=cmsy10 \font\tenex=cmex10
+\textfont0=\tenrm \textfont1=\tenmi \textfont2=\tensy \textfont3=\tenex
+\delcode`(="028300 \delcode`)="029301 \scriptfont3=\tenex \scriptscriptfont3=\tenex
+\def\L{\message{\the\lastnodetype}}
+\scriptfont0=\tenrm \scriptfont1=\tenmi \scriptfont2=\tensy
+\scriptscriptfont0=\tenrm \scriptscriptfont1=\tenmi \scriptscriptfont2=\tensy
+\tenrm
+\message{\ifcsname\ifincsname relax\else undefd\fi\endcsname A\else B\fi}
+\tracingassigns=1
+\tracingassigns=1
+\tracingassigns=2
+\count1=5 \count1=5 \count1=6 \global\count1=6 \global\count1=7
+\dimen1=5pt \skip1=5pt plus 1fil \skip1=5pt plus 1fil \skip2=\skip1 \skip1=\skip2 \muskip1=3mu \skip3=0pt \skip3=0pt plus 0fil
+{\count1=5 \count1=7 \global\count1=7 \count1=8 }
+\toks1={abc} \toks1={abc} \toks2=\toks1 \toks2=\toks1 \toks3={} \toks1={}
+\def\a{abc} \def\a{abc} \let\b=\a \let\b\a \let\c\relax \let\c\relax \chardef\d=65 \chardef\d=65 \chardef\d=66
+\expandafter\ifx\csname newname\endcsname\relax\fi
+\catcode`!=11 \catcode`!=11 \lccode`!=1 \uccode`!=1 \sfcode`!=1000 \mathcode`!="1234 \delcode`!=77
+\setbox1\hbox{a}\setbox1\hbox{b}\setbox2\box1 \setbox1\copy2 \setbox1\copy2 \wd2=5pt \global\setbox1\box9
+\font\x=cmr10 \font\x=cmr10 \font\x=cmr7 \x \x \tenrm \textfont1=\x \textfont1=\x \scriptfont2=\x
+\read16 to \b
+\parshape 1 1pt 2pt \parshape 1 1pt 2pt \parshape 0 \parshape 0
+\interlinepenalties 2 1 2 \interlinepenalties 0
+\advance\count1 by 1 \multiply\count1 by 1 \advance\skip1 by 0pt \advance\skip1 by 1pt
+\hsize=5pt \hsize=5pt \tracingonline=1 \parindent=0pt
+\everypar{a}\everypar{}\everypar{}
+\spacefactor=1000 \prevdepth=3pt \hyphenchar\tenrm=45 \fontdimen1\tenrm=3pt \pagegoal=3pt \deadcycles=3
+\global\let\a=\undefined \let\a=\undefined
+\long\def\a#1#2{x#2#1y} \protected\def\a{z} \outer\edef\a{\count1}
+\advance\hangindent by 5pt \looseness=1 \hangafter=3
+a\par
+\halign{#\cr a\cr}
+\vsplit1to 3pt
+\setbox1\vsplit2to 3pt
+\futurelet\a\relax
+{\aftergroup\relax\count1=1\aftergroup\relax\begingroup\count1=1\endgroup\count1=2}
+\end

@@ -1,0 +1,14 @@
+\catcode`\%=14 % differences of glue with different orders of infinity
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\%=14 \endlinechar=13 \showboxbreadth=100 \showboxdepth=100
+\message{\the\glueexpr 0pt plus 1fil - 0pt plus 1fill\relax}
+\message{\the\glueexpr 0pt plus 1fil minus 1pt - 0pt plus 3pt minus 1fill\relax}
+\message{\the\glueexpr 0pt - 0pt plus 3pt minus 1fill\relax}
+\message{\the\glueexpr 1pt plus 3pt - 1pt plus 3fil minus 1fill\relax}
+\message{\the\glueexpr 1pt plus 3pt - 1pt plus 1pt minus 1pt - 2pt plus 1fil\relax}
+\message{\the\glueexpr 1pt plus 3pt - (1pt plus 1fil)\relax}
+\message{\the\glueexpr 1pt plus 3pt - (1pt plus 1fil)*2\relax}
+\message{\the\glueexpr (1pt plus 3pt) - 1pt plus 1fil+0pt\relax}
+\message{\the\glueexpr -1pt plus 3fil\relax}
+\message{\the\glueexpr 1pt+1pt - -1pt plus 3fil\relax}
+\message{\the\glueexpr - 1pt plus 3fil\relax}
+\end

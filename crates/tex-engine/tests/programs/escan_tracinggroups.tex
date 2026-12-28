@@ -1,0 +1,65 @@
+\catcode`\%=14 % \tracinggroups, \tracingrestores, \tracingifs
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\&=4 \catcode`\^=7
+\catcode`\~=13 \newlinechar=10
+\hsize=300pt \parindent=0pt \maxdepth=2pt \tracingonline=1
+\def\msg{\immediate\write16}
+\font\tenrm=cmr10 \font\tenmi=cmmi10 \font\tensy=cmsy10 \font\tenex=cmex10
+\textfont0=\tenrm \textfont1=\tenmi \textfont2=\tensy \textfont3=\tenex
+\delcode`(="028300 \delcode`)="029301 \scriptfont3=\tenex \scriptscriptfont3=\tenex
+\def\L{\message{\the\lastnodetype}}
+\scriptfont0=\tenrm \scriptfont1=\tenmi \scriptfont2=\tensy
+\scriptscriptfont0=\tenrm \scriptscriptfont1=\tenmi \scriptscriptfont2=\tensy
+\tenrm
+{\tracinggroups=1 }\tracinggroups=1 {\tracinggroups=0 } \tracingrestores=1
+{\count1=3 \global\count2=3 {\global\count2=4 \count2=5 \aftergroup\relax \let\hbox=\vbox \global\let\hbox=\vbox}}
+{\setbox1\hbox{a}}\setbox1\hbox{b}{\setbox1\hbox{a}}{\def\a{x}\tenmi\textfont1=\tenrm \gdef\b{y}\let\b\a}
+{\toks1{a}\skip1=2pt\muskip1=2mu}
+\tracingrestores=0 \tracinggroups=0
+\tracingifs=1
+\iftrue\else\fi
+\iftrue\fi
+\iffalse\else\fi
+\iffalse\ifnum\ifx\else\fi\else\fi\else\fi
+\ifcase1 a\or b\or c\else\fi
+\ifcase5 a\or b\or c\else\fi
+\ifcase0 a\or b\or c\else\fi
+\ifcase0 a\else\fi
+\unless\iffalse\iftrue
+\else\fi
+\fi
+\ifnum\ifdim1pt=2pt 3\else4\fi=4 y\else n\fi
+\unless\ifnum1=
+ 2\fi
+\iftrue\else
+\iffalse\else
+\fi \fi
+\iftrue \else\ifcase\else\fi\fi
+\tracingcommands=1
+\iftrue\else\fi
+\tracingcommands=2
+\iftrue\iffalse\else\fi\else\fi
+\ifcase1 a\or b\or c\else\fi
+\tracingcommands=3
+\iftrue\iffalse\else\fi\else\fi
+\ifcase1 a\or b\or c\else\fi
+\tracingcommands=0
+\showifs
+\unless\iffalse\ifcase0 \else\fi\ifcase0 \showifs
+\else\showifs\fi
+\else\iftrue\else\showifs\fi\fi
+\iffalse
+\else \showifs \ifnum\showifs 1=1 \showifs\fi\fi
+\ifcase3 \or\or\or\showifs\else\showifs\fi
+\ifcase3 \or\or\else\showifs\fi
+\showifs
+\else
+\fi
+\or
+\iftrue\or\else\or\fi
+\iftrue\else\else\fi
+\iffalse\or\else\or\fi
+\iffalse\else\else\fi
+\ifnum\fi1=1 \fi\fi
+\ifcase\else\fi1 \fi
+\ifcase\or 1 \fi
+\end

@@ -61,7 +61,9 @@ impl Engine {
                             return;
                         }
                     }
-                    END_MATCH => self.print_s("->"),
+                    END_MATCH if c == 0 => self.print_s("->"),
+                    // `PROTECTED_TOKEN`
+                    END_MATCH => {}
                     _ => self.print_esc("BAD."),
                 }
             }

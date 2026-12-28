@@ -1,0 +1,42 @@
+\catcode`\%=14 % errors in the text of \scantokens, its context lines
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\&=4 \catcode`\^=7
+\catcode`\~=13 \newlinechar=10
+\hsize=300pt \parindent=0pt \maxdepth=2pt \tracingonline=1
+\def\msg{\immediate\write16}
+\font\tenrm=cmr10 \font\tenmi=cmmi10 \font\tensy=cmsy10 \font\tenex=cmex10
+\textfont0=\tenrm \textfont1=\tenmi \textfont2=\tensy \textfont3=\tenex
+\delcode`(="028300 \delcode`)="029301 \scriptfont3=\tenex \scriptscriptfont3=\tenex
+\def\L{\message{\the\lastnodetype}}
+\scriptfont0=\tenrm \scriptfont1=\tenmi \scriptfont2=\tensy
+\scriptscriptfont0=\tenrm \scriptscriptfont1=\tenmi \scriptscriptfont2=\tensy
+\tenrm
+\catcode`\^=7 \endlinechar=13 \catcode13=5 \catcode32=10 \catcode`\%=14
+\tracingnesting=1
+\def\f#1#2{\immediate\openout3=#1.tex \immediate\write3{#2}\immediate\closeout3 }
+\errorcontextlines=100
+\newlinechar=-1 \edef\a{\scantokens{a^^Jb}}\show\a \newlinechar=10
+\catcode`\@=11
+\def\x#1{\scantokens{#1}}
+\x{\hskip1pt@#$^_&~\ }
+\edef\a{\scantokens{##1#1}}
+\message{\meaning\a}
+\outer\def\oo{}
+\scantokens{\oo}
+\edef\a{\scantokens{\oo}} 
+\everyeof\expandafter{\noexpand} \the\everyeof \showthe\everyeof
+\everyeof{abc}
+\scantokens{\iffalse}
+\def\b{\scantokens{\undefined\relax}}
+\edef\a{\b\unexpanded{\b}\detokenize{\b}\string\b\meaning\b} \show\a
+\scantokens{\errmessage{A}}
+\toks0={\undefined}
+\scantokens{\the\toks0 }
+\tracingscantokens=1
+\tracingnesting=0
+\scantokens{\scantokens{\scantokens{\undefined}}}
+\everyeof{\undefined}
+\scantokens{\relax}
+\begingroup \scantokens{\endgroup}
+\scantokens{a^^M b\par
+c }
+\end

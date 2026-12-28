@@ -1,0 +1,8 @@
+(./escan_showstream_default.tex -1
+\openout0 = `qq.tex'.
+> \relax=\relax.
+l.4 \immediate\openout0=qq \show\relax
+                                       \showstream0 \show\par
+ )
+No pages of output.
+MD5 of the DVI file: none

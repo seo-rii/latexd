@@ -1,0 +1,216 @@
+(./escan_expressions.tex
+-5
+4,-4,-3,0
+2147483647
+! Arithmetic overflow.
+<recently read> \relax
+...
+l.7 \t{\the\numexpr 2147483647+1\relax}
+I can't evaluate this expression,
+since the result is out of range.
+0
+! Arithmetic overflow.
+<recently read> \relax
+...
+l.8 \t{\the\numexpr 1/0\relax}
+I can't evaluate this expression,
+since the result is out of range.
+0
+! Arithmetic overflow.
+<recently read> \relax
+...
+l.9 \t{\the\numexpr 5*0/0\relax}
+I can't evaluate this expression,
+since the result is out of range.
+0
+! Arithmetic overflow.
+<recently read> \relax
+...
+l.10 \t{\the\numexpr 2147483647*2\relax}
+I can't evaluate this expression,
+since the result is out of range.
+0
+6X
+! Missing ) inserted for expression.
+<to be read again>
+                   \relax
+...
+l.12 \t{\the\numexpr (1+2*3 \relax X}
+I was expecting to see `+', `-', `*', `/', or `)'. Didn't.
+7X
+! Missing number, treated as zero.
+<to be read again>
+                   )
+...
+l.13 \t{\the\numexpr )\relax X}
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+0)\relax X
+! Missing number, treated as zero.
+<to be read again>
+                   \relax
+...
+l.14 \t{\the\numexpr 1+\relax X}
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+1X
+! Arithmetic overflow.
+<recently read> \relax
+...
+l.15 \t{\the\numexpr -2147483647-1\relax X}
+I can't evaluate this expression,
+since the result is out of range.
+0X
+0.42857pt
+! Arithmetic overflow.
+<recently read> \relax
+...
+l.17 \t{\the\dimexpr 16383pt+1pt\relax}
+I can't evaluate this expression,
+since the result is out of range.
+0.0pt
+! Arithmetic overflow.
+<recently read> \relax
+...
+l.18 \t{\the\dimexpr 16383pt*2\relax}
+I can't evaluate this expression,
+since the result is out of range.
+0.0pt
+! Arithmetic overflow.
+<recently read> \relax
+...
+l.19 \t{\the\dimexpr 16383pt/0\relax}
+I can't evaluate this expression,
+since the result is out of range.
+0.0pt
+4.24998pt
+1.5pt plus 3.0fil minus 4.5fill
+1.0pt
+1.0pt
+1.5mu plus 3.0fil minus 4.5fill
+! Illegal unit of measure (mu inserted).
+<to be read again>
+                   p
+...
+l.25 \t{\the\muexpr 1pt\relax}
+The unit of measurement in math glue must be mu.
+To recover gracefully from this error, it's best to
+delete the erroneous units; e.g., type `2' to delete
+two letters. (See Chapter 27 of The TeXbook.)
+1.0mupt\relax
+! Illegal unit of measure (pt inserted).
+<to be read again>
+                   m
+...
+l.26 \t{\the\dimexpr 1mu\relax}
+Dimensions can be in units of em, ex, in, pt, pc,
+cm, mm, dd, cc, nd, nc, bp, or sp; but yours is a new one!
+I'll assume that you meant to say pt, for printer's points.
+To recover gracefully from this error, it's best to
+delete the erroneous units; e.g., type `2' to delete
+two letters. (See Chapter 27 of The TeXbook.)
+1.0ptmu\relax
+! Illegal unit of measure (pt inserted).
+<to be read again>
+                   m
+...
+l.27 \t{\the\glueexpr 1mu\relax}
+Dimensions can be in units of em, ex, in, pt, pc,
+cm, mm, dd, cc, nd, nc, bp, or sp; but yours is a new one!
+I'll assume that you meant to say pt, for printer's points.
+To recover gracefully from this error, it's best to
+delete the erroneous units; e.g., type `2' to delete
+two letters. (See Chapter 27 of The TeXbook.)
+1.0ptmu\relax
+! Arithmetic overflow.
+<recently read> \relax
+...
+l.28 ...he\glueexpr 16383pt plus 16383fil*2\relax}
+I can't evaluate this expression,
+since the result is out of range.
+0.0pt
+! Arithmetic overflow.
+<recently read> \relax
+...
+l.29 \t{\the\glueexpr 1pt plus 1fil/0\relax}
+I can't evaluate this expression,
+since the result is out of range.
+0.0pt
+65536,65536
+1.0pt
+! Illegal unit of measure (pt inserted).
+<to be read again>
+                   \relax
+...
+l.32 \t{\the\dimexpr 3\relax}
+Dimensions can be in units of em, ex, in, pt, pc,
+cm, mm, dd, cc, nd, nc, bp, or sp; but yours is a new one!
+I'll assume that you meant to say pt, for printer's points.
+To recover gracefully from this error, it's best to
+delete the erroneous units; e.g., type `2' to delete
+two letters. (See Chapter 27 of The TeXbook.)
+3.0pt
+7a
+7\par
+9
+4.0pt
+-2.0pt
+-2.0pt plus -1.0fil
+yes
+yes
+0
+9
+13
+! Arithmetic overflow.
+<recently read> \relax
+...
+l.44 ...\relax,\the\numexpr -1073741823*2-2\relax}
+I can't evaluate this expression,
+since the result is out of range.
+2147483647,0
+2147483647
+! Missing number, treated as zero.
+<to be read again>
+                   (
+...
+l.46 \t{\the\numexpr -(1+2)\relax X}
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+0(1+2)\relax X
+! Missing number, treated as zero.
+<to be read again>
+                   (
+...
+l.47 \t{\the\numexpr --(1+2)\relax X}
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+0(1+2)\relax X
+! Missing number, treated as zero.
+<to be read again>
+                   (
+...
+l.48 \t{\the\numexpr+(1)\relax X}
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+0(1)\relax X
+! You can't use `\numexpr' in vertical mode.
+l.49 \numexpr
+              1\relax
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+> \numexpr=\numexpr.
+l.51 \show\numexpr
+                   \showthe\numexpr 1+1\relax
+> 2.
+<recently read> \relax
+l.51 \show\numexpr \showthe\numexpr 1+1\relax
+[0.9] )
+Output written on escan_expressions.dvi (1 page, 128 bytes).
+MD5 of the DVI file: 970607f6c716295e2148d28f7ad8fe75

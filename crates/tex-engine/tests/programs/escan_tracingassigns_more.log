@@ -1,0 +1,95 @@
+(./escan_tracingassigns_more.tex{into \tracingassigns=1}
+\openout3 = `zz.tex'.
+{changing \b=undefined}
+{into \b=macro:->hello }
+{changing \b=macro:->hello }
+{into \b=macro:->^^M}
+{changing \parshape=0}
+{into \parshape=1}
+{changing \parshape=1}
+{into \parshape=1}
+{changing \parshape=1}
+{into \parshape=0}
+{reassigning \parshape=0}
+{changing \interlinepenalties=0}
+{into \interlinepenalties=2 1\ETC.}
+{changing \interlinepenalties=2 1\ETC.}
+{into \interlinepenalties=0}
+{changing \count1=0}
+{into \count1=1}
+{reassigning \count1=1}
+{reassigning \skip1=0.0pt}
+{changing \skip1=0.0pt}
+{into \skip1=1.0pt}
+{changing \hsize=300.0pt}
+{into \hsize=5.0pt}
+{reassigning \hsize=5.0pt}
+{reassigning \tracingonline=1}
+{reassigning \parindent=0.0pt}
+{changing \everypar=}
+{into \everypar=a}
+{changing \everypar=a}
+{into \everypar=}
+{reassigning \everypar=}
+! You can't use `\spacefactor' in vertical mode.
+l.20 \spacefactor
+                 =1000 \prevdepth=3pt \hyphenchar\tenrm=45 \fontdimen1\tenrm...
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+! You can't use `\prevdepth' in horizontal mode.
+l.20 \spacefactor=1000 \prevdepth
+                                 =3pt \hyphenchar\tenrm=45 \fontdimen1\tenrm...
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+{globally changing \a=undefined}
+{into \a=undefined}
+{reassigning \a=undefined}
+{changing \a=undefined}
+{into \a=\long macro:#1#2->x#2#1y}
+{changing \a=\long macro:#1#2->x#2#1y}
+{into \a=\protected macro:->z}
+{changing \a=\protected macro:->z}
+{into \a=\outer macro:->\count 1}
+{changing \hangindent=0.0pt}
+{into \hangindent=5.0pt}
+{changing \looseness=0}
+{into \looseness=1}
+{changing \hangafter=1}
+{into \hangafter=3}
+Overfull \hbox (22.77786pt too wide) in paragraph at lines 20--24
+[]\tenrm =1000
+\hbox(6.44444+0.0)x5.0 []
+Overfull \hbox (17.22229pt too wide) in paragraph at lines 20--24
+\tenrm =3pt
+\hbox(6.44444+1.94444)x5.0 []
+Overfull \hbox (0.00002pt too wide) in paragraph at lines 20--24
+\tenrm a
+\hbox(4.30554+0.0)x5.0 []
+{changing \looseness=1}
+{into \looseness=0}
+{changing \hangindent=5.0pt}
+{into \hangindent=0.0pt}
+{changing \hangafter=3}
+{into \hangafter=1}
+{globally changing \outputpenalty=0}
+{into \outputpenalty=10000}
+[0.1]{globally changing \outputpenalty=10000}
+{into \outputpenalty=10000}
+[0.1]{globally changing \outputpenalty=10000}
+{into \outputpenalty=10000}
+[0.1]{reassigning \box1=void}
+{changing \a=\outer macro:->\count 1}
+{into \a=begin-group character {}
+{reassigning \count1=1}
+{reassigning \count1=1}
+{changing \count1=1}
+{into \count1=2}
+{globally changing \outputpenalty=10000}
+{into \outputpenalty=10000}
+[0.1] )
+Output written on escan_tracingassigns_more.dvi (4 pages, 348 bytes).
+MD5 of the DVI file: b4ed847b24547e80870b1edc989c550a

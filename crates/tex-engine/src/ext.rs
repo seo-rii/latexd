@@ -176,11 +176,10 @@ impl Engine {
             self.cur_name = self.open_name(p);
             self.cur_area = self.open_area(p);
             self.cur_ext = self.open_ext(p);
-            self.pack_file_name(self.cur_name, self.cur_area, self.cur_ext);
             if self.cur_ext == EMPTY_STRING {
-                self.name_of_file.push_str(".tex");
                 self.cur_ext = self.new_string(".tex");
             }
+            self.pack_cur_name();
             self.show_open_name(j);
             self.outputs.remove(&self.name_of_file);
             self.write_file[j as usize] = Some(OutFile {

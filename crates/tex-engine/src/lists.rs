@@ -111,11 +111,15 @@ impl Engine {
                 self.package(0)
             }
             VBOX_GROUP => {
-                self.end_graf()?;
+                if self.end_graf_with_token(1)? {
+                    return Ok(());
+                }
                 self.package(0)
             }
             VTOP_GROUP => {
-                self.end_graf()?;
+                if self.end_graf_with_token(1)? {
+                    return Ok(());
+                }
                 self.package(VTOP_CODE)
             }
             // 1100
@@ -135,13 +139,17 @@ impl Engine {
             }
             // 1133
             NO_ALIGN_GROUP => {
-                self.end_graf()?;
+                if self.end_graf_with_token(2)? {
+                    return Ok(());
+                }
                 self.unsave()?;
                 self.align_peek()
             }
             // 1168
             VCENTER_GROUP => {
-                self.end_graf()?;
+                if self.end_graf_with_token(1)? {
+                    return Ok(());
+                }
                 self.unsave()?;
                 self.save_ptr -= 2;
                 let p = self.vpack(self.link(self.cur_list.head), self.saved(1), self.saved(0))?;
@@ -566,7 +574,9 @@ impl Engine {
 
     /// 1100: the right brace of `\insert` or `\vadjust`.
     fn finish_insert_or_adjust(&mut self) -> R {
-        self.end_graf()?;
+        if self.end_graf_with_token(2)? {
+            return Ok(());
+        }
         let q = self.split_top_skip();
         self.add_glue_ref(q);
         let d = self.split_max_depth();
@@ -972,7 +982,9 @@ impl Engine {
             return self.fatal_error("(interwoven alignment preambles are not allowed)");
         }
         if self.cur_group == ALIGN_GROUP {
-            self.end_graf()?;
+            if self.end_graf_with_token(2)? {
+                return Ok(());
+            }
             if self.fin_col()? {
                 self.fin_row()?;
             }

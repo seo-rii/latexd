@@ -1,0 +1,21 @@
+(./escan_showstream.tex
+\openout4 = `zz4.tex'.
+\openout3 = `zz3.tex'.
+abc
+! Undefined control sequence.
+l.14 \showthe\foo
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! You can't use `\showbox' after \the.
+l.15 \showbox
+              a
+I'm forgetting what you said and using zero instead.
+! You can't use `\relax' after \the.
+l.16 \showthe\relax
+I'm forgetting what you said and using zero instead.
+[0] )
+Output written on escan_showstream.dvi (1 page, 128 bytes).
+MD5 of the DVI file: 56326a746588cc5f63d38ecb8cb55290

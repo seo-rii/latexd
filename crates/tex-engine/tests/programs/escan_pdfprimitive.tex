@@ -1,0 +1,43 @@
+\catcode`\%=14 % \pdfprimitive, \ifcsname with errors
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\%=14 \endlinechar=13 \showboxbreadth=100 \showboxdepth=100
+\catcode`\@=11
+% ifincsname within ifcsname
+\def\t{\ifincsname A\else B\fi}
+\expandafter\def\csname xA\endcsname{}
+\message{[\ifcsname x\t\endcsname yes\else no\fi]}
+\message{[\t]}
+\edef\a{\csname x\t\endcsname}\show\a
+\message{[\ifcsname relax\relax\endcsname yes\else no\fi]}
+\message{[\ifcsname nope\relax\endcsname yes\else no\fi]}
+% primitive
+\let\hboxx\hbox
+\def\hbox{redefined}
+\edef\a{\pdfprimitive\hbox}\show\a
+\edef\a{\pdfprimitive\the\count1 }\show\a
+\edef\a{\pdfprimitive\foo x}\show\a
+\edef\a{\pdfprimitive x}\show\a
+\show\pdfprimitive
+\tracingcommands=2 \tracingonline=1
+\setbox1\pdfprimitive\hbox{}
+\pdfprimitive\relax
+\pdfprimitive\foo
+\pdfprimitive x
+\pdfprimitive\count1=5
+\message{\the\pdfprimitive\count1}
+\expandafter\show\pdfprimitive\hbox
+\let\q=\pdfprimitive\hbox \show\q
+\def\number{no}
+\message{\pdfprimitive\number"FF }
+\message{\pdfprimitive\iftrue a\else b\fi}
+\def\iffalse{no}
+\iftrue\else \pdfprimitive\iffalse \fi \fi
+\pdfprimitive\iffalse x\else y\fi
+\show\par
+\def\relax{no}
+\ifnum1=1\pdfprimitive\relax\fi
+\noexpand\pdfprimitive\hbox{}
+\message{\noexpand\pdfprimitive\hbox}
+\catcode`\~=13 \pdfprimitive~
+\pdfprimitive\par
+\pdfprimitive\ 
+\end

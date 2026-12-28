@@ -64,6 +64,8 @@ impl Engine {
             pos: 0,
             org_base,
             record,
+            eof_seen: false,
+            scanned: None,
         })
     }
 
@@ -128,11 +130,16 @@ impl Engine {
             }
             return false;
         }
-        let length = rest
-            .iter()
-            .position(|&c| c == b'\n' || c == b'\r')
-            .unwrap_or(rest.len());
+        let length = match &mut file.scanned {
+            None => rest.iter().position(|&c| c == b'\n' || c == b'\r'),
+            Some(text) => {
+                text.line_start = start;
+                rest.iter().position(|&c| i32::from(c) == text.newline)
+            }
+        };
+        let length = length.unwrap_or(rest.len());
         let line_end = match rest[length..] {
+            [_, ..] if file.scanned.is_some() => 1,
             [b'\r', b'\n', ..] => 2,
             [_, ..] => 1,
             [] => 0,
@@ -250,9 +257,11 @@ impl Engine {
 
     // 516
     /// With the extensions, a name can be quoted with `"` to protect spaces; the
-    /// quotes do not belong to the name.
+    /// quotes do not belong to the name. Directories end with `/` then, and the
+    /// extension begins at the last period.
     pub fn more_name(&mut self, c: i32) -> bool {
-        if c == i32::from(b'"') && self.config.extended {
+        let extended = self.config.extended;
+        if extended && c == i32::from(b'"') {
             self.quoted_filename = !self.quoted_filename;
             return true;
         }
@@ -260,8 +269,6 @@ impl Engine {
             return false;
         }
         self.append_char(c);
-        // TeX Live: directories end with a slash, and the last period counts.
-        let extended = self.config.extended;
         let ends_area = if extended {
             c == i32::from(b'/')
         } else {
@@ -302,9 +309,10 @@ impl Engine {
     }
 
     // 518
+    /// With the extensions, a name with spaces is shown in quotes.
     pub fn print_file_name(&mut self, n: i32, a: i32, e: i32) {
-        let has_space = |s: i32| self.str_bytes(s).contains(&b' ');
-        let quoted = self.config.extended && [a, n, e].into_iter().any(has_space);
+        let quoted =
+            self.config.extended && [a, n, e].iter().any(|&s| self.str_bytes(s).contains(&b' '));
         if quoted {
             self.print_char(i32::from(b'"'));
         }
@@ -381,12 +389,19 @@ impl Engine {
 
     // 526
     pub fn scan_file_name(&mut self) -> R {
-        let command = self.cur_cs;
         self.name_in_progress = true;
         self.begin_name();
-        self.next_non_blank()?;
-        if self.cur_cmd == LEFT_BRACE && self.config.extended {
-            return self.scan_braced_file_name(command);
+        if self.config.extended {
+            self.next_non_blank_non_relax()?;
+            if self.cur_cmd == LEFT_BRACE {
+                self.back_input()?;
+                self.scan_file_name_in_braces()?;
+                self.end_name();
+                self.name_in_progress = false;
+                return Ok(());
+            }
+        } else {
+            self.next_non_blank()?;
         }
         loop {
             if self.cur_cmd > OTHER_CHAR || self.cur_chr > 255 {
@@ -411,17 +426,23 @@ impl Engine {
         Ok(())
     }
 
-    /// A file name in braces: spaces belong to it, and quotes do not count.
-    fn scan_braced_file_name(&mut self, command: i32) -> R {
-        self.back_input()?;
-        let name = self.scan_text_operand(command)?;
+    /// A name in braces may contain spaces. Quotes disappear.
+    fn scan_file_name_in_braces(&mut self) -> R {
+        self.cur_cs = self.warning_index;
+        let (head, _) = self.scan_general_text(true)?;
+        let old_setting = self.selector;
+        self.selector = NEW_STRING;
+        let start = self.pool_ptr;
+        self.token_show(head);
+        self.selector = old_setting;
+        let name = self.str_pool.as_slice()[start as usize..self.pool_ptr as usize].to_vec();
+        self.pool_ptr = start;
+        self.flush_list(head);
         self.quoted_filename = true;
-        for &byte in name.iter().filter(|&&byte| byte != b'"') {
-            self.more_name(i32::from(byte));
+        for c in name.into_iter().filter(|&c| c != b'"') {
+            self.more_name(i32::from(c));
         }
         self.quoted_filename = false;
-        self.end_name();
-        self.name_in_progress = false;
         Ok(())
     }
 
@@ -452,7 +473,15 @@ impl Engine {
             self.show_context();
         }
         if self.config.extended {
-            self.print_nl("(Press Enter to retry, or Control-D to exit)");
+            self.print_ln();
+            self.print_s("(Press Enter to retry, or Control-D to exit");
+            if s != "input file name" {
+                self.print_s("; default file extension is `");
+                self.print_s(e);
+                self.print_char(i32::from(b'\''));
+            }
+            self.print_char(i32::from(b')'));
+            self.print_ln();
         }
         self.print_nl("Please type another ");
         self.print_s(s);
@@ -564,6 +593,9 @@ impl Engine {
         let index = self.cur_input.index;
         self.input_file[index as usize] = Some(file);
         self.cur_input.name = self.make_name_string();
+        if self.config.extended {
+            self.split_found_name();
+        }
         if self.job_name == 0 {
             self.set_job_name(Self::name_for_job);
             self.open_log_file()?;
@@ -578,6 +610,7 @@ impl Engine {
         self.open_parens += 1;
         self.slow_print(self.cur_input.name);
         self.cur_input.state = NEW_LINE;
+        self.trace_input_file();
         if self.cur_input.name == self.str_ptr - 1 {
             self.flush_string();
             self.cur_input.name = self.cur_name;
@@ -607,6 +640,17 @@ impl Engine {
         let file = path.rsplit('/').next().unwrap_or(&path);
         let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
         self.new_string(if stem.is_empty() { file } else { stem })
+    }
+
+    /// Sets `cur_area`, `cur_name` and `cur_ext` to the parts of `name_of_file`.
+    fn split_found_name(&mut self) {
+        self.begin_name();
+        self.quoted_filename = true;
+        for c in self.name_of_file.clone().bytes() {
+            self.more_name(i32::from(c));
+        }
+        self.quoted_filename = false;
+        self.end_name();
     }
 
     /// 537: tries the names that `cur_area`, `cur_name` and `cur_ext` can stand

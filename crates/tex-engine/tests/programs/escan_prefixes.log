@@ -1,0 +1,163 @@
+(./escan_prefixes.tex
+{vertical mode: \global}
+{\long}
+{\def}
+{blank space  }
+{\protected}
+{\global}
+{\count}
+! You can't use `\long' or `\outer' or `\protected' with `\count'.
+l.7 \protected\global\count
+                           1=1
+I'll pretend you didn't say \long or \outer or \protected here.
+{\global}
+{\advance}
+{\global}
+{\setbox}
+{restricted horizontal mode: the letter a}
+{end-group character }}
+{vertical mode: blank space  }
+{\unhbox}
+{horizontal mode: \unhbox}
+{\leaders}
+{\immediate}
+x
+{blank space  }
+{\tracingcommands}
+{\global}
+{\count}
+{\par}
+Underfull \hbox (badness 10000) in paragraph at lines 11--16
+[]
+\hbox(0.4+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\leaders 1.0
+..\rule(0.4+0.0)x*
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{vertical mode: \tracingcommands}
+{\protected}
+{blank space  }
+{\def}
+{blank space  }
+{\protected}
+{blank space  }
+{\def}
+{blank space  }
+{\halign}
+{internal vertical mode: the letter x}
+{horizontal mode: the letter x}
+{end-group character }}
+Underfull \hbox (badness 10000) in paragraph at lines 22--22
+[]
+\hbox(0.0+0.0)x100.0
+.\hbox(0.0+0.0)x0.0
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+{restricted horizontal mode: the letter b}
+{end of alignment template}
+{the letter c}
+{end of alignment template}
+{\noalign}
+! Misplaced \noalign.
+\noal ->\noalign
+                 {x}
+l.23 \noal
+          \cr
+I expect to see \noalign only after the \cr of
+an alignment. Proceed, and I'll ignore this case.
+{begin-group character {}
+{the letter x}
+{end-group character }}
+{the letter a}
+{end of alignment template}
+{\omit}
+! Misplaced \omit.
+\om ->\omit
+l.24 \om
+         x&\cr
+I expect to see \omit only after tab marks or the \cr of
+an alignment. Proceed, and I'll ignore this case.
+{the letter x}
+{the letter a}
+{end of alignment template}
+{end of alignment template}
+[0.1]
+{vertical mode: blank space  }
+{\halign}
+{blank space  }
+{\protected}
+{blank space  }
+{\halign}
+{restricted horizontal mode: the letter x}
+{end of alignment template}
+{vertical mode: blank space  }
+{\def}
+{blank space  }
+{\write}
+{blank space  }
+{\def}
+{blank space  }
+! Missing \endcsname inserted.
+<to be read again>
+                   \noalign
+...
+l.33 \csname\noal
+                 \endcsname
+The control sequence marked <to be read again> should
+not appear between \csname and \endcsname.
+{\relax}
+{\noalign}
+! Misplaced \noalign.
+<recently read> \noalign
+...
+l.33 \csname\noal
+                 \endcsname
+I expect to see \noalign only after the \cr of
+an alignment. Proceed, and I'll ignore this case.
+{begin-group character {}
+{the letter x}
+{horizontal mode: the letter x}
+{end-group character }}
+{\endcsname}
+! Extra \endcsname.
+l.33 \csname\noal\endcsname
+I'm ignoring this, since I wasn't doing a \csname.
+{\uppercase}
+{\noalign}
+! Misplaced \noalign.
+\noal ->\noalign
+                 {x}
+l.34 \uppercase{\noal}
+I expect to see \noalign only after the \cr of
+an alignment. Proceed, and I'll ignore this case.
+{begin-group character {}
+{the letter x}
+{end-group character }}
+{blank space  }
+{\catcode}
+! Undefined control sequence.
+l.35 \catcode`!=\active
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+! Missing number, treated as zero.
+<to be read again>
+                   n
+...
+l.36 \end
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+{the letter n}
+{the letter o}
+)
+! Emergency stop.
+<*> escan_prefixes.tex
+*** (job aborted, no legal \end found)
+Output written on escan_prefixes.dvi (1 page, 144 bytes).
+MD5 of the DVI file: 3496ba9fe157829e6eb2cfee12b20d47

@@ -135,7 +135,9 @@ impl Engine {
 
     /// 62
     pub fn print_nl(&mut self, s: &str) {
-        if (self.term_offset > 0 && self.selector % 2 != 0)
+        // A smaller `selector` is a stream of `\openout` (for `\showstream`).
+        if self.selector < NO_PRINT
+            || (self.term_offset > 0 && self.selector % 2 != 0)
             || (self.file_offset > 0 && self.selector >= LOG_ONLY)
         {
             self.print_ln();

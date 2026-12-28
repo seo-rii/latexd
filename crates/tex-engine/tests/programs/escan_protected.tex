@@ -1,0 +1,43 @@
+\catcode`\%=14 % \protected, \unexpanded, \detokenize, \expanded, \showtokens
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7 \catcode`\%=14 \endlinechar=13 \showboxbreadth=100 \showboxdepth=100
+\def\hbox{redefined}\tracingcommands=1 \tracingonline=1
+\edef\a{\pdfprimitive\hbox x}\a
+\edef\a{\pdfprimitive\hbox}\a\relax\a\undefined
+\tracingcommands=0
+\def\t{\protected\def}
+\protected\def\p{P}
+\protected\long\outer\def\po{P}
+\show\p \show\po
+\message{\meaning\p, \string\p, \p, \unexpanded{\p#}, \detokenize{\p#a \b{c} }, \expanded{\p\t#}}
+\edef\a#1{\p\t\unexpanded{\t##\p}\detokenize{#1##}\the\count1 }\show\a
+\let\q=\p
+\show\q
+\ifx\q\p\message{same}\fi
+\def\pp{P}\ifx\pp\p\else\message{different}\fi
+\long\def\pp{P}\protected\def\pq{P}\ifx\pq\p\message{same}\fi
+\toks0={\p\t}
+\edef\a{\the\toks0 \csname p\endcsname\noexpand\t\expandafter\p\t}\show\a
+\expandafter\message\expandafter{\csname x\p\endcsname}
+\message{\romannumeral-`\p}
+\mark{\p\t#}\showlists
+\tracingmacros=2
+\p\relax\q
+\everyeof{E\p}
+\scantokens{\t\xx{}}
+\showtokens{\p#\t}
+\showtokens\expandafter{\t#}
+\showtokens x{a}
+\unexpanded x{a}
+\detokenize\relax{a}
+\show\unexpanded \show\detokenize \show\showtokens \show\scantokens\show\expanded\show\protected
+\showthe\unexpanded{ab#\p}
+\showthe\detokenize{ab#\p}
+\the\unexpanded{ab}
+\protected\count1=4
+\protected\relax
+\protected\edef\b{\p}\show\b
+\escapechar=-1 \message{\detokenize{\p\#\1}}\escapechar=`|\message{\detokenize{\p\#\1}}
+\escapechar=92
+\catcode`\!=13 \protected\def!{X}\edef\a{!}\show\a \show!
+\message{!}
+\end

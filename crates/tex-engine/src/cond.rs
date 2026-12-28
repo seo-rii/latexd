@@ -25,6 +25,9 @@ impl Engine {
             }
         }
         self.scanner_status = save_scanner_status;
+        if self.tracing_ifs() > 0 {
+            self.show_cur_cmd_chr();
+        }
         Ok(())
     }
 
@@ -42,7 +45,8 @@ impl Engine {
     }
 
     // 496
-    fn pop_condition(&mut self) {
+    pub(crate) fn pop_condition(&mut self) {
+        self.note_condition_end();
         let p = self.cond_ptr;
         self.if_line = self.mem_sc(p + 1);
         self.cur_if = self.subtype(p);
@@ -72,7 +76,11 @@ impl Engine {
 
     // 498
     pub fn conditional(&mut self) -> R {
-        let this_if = self.cur_chr;
+        if self.tracing_ifs() > 0 && self.tracing_commands() <= 1 {
+            self.show_cur_cmd_chr();
+        }
+        let this_if = self.cur_chr % UNLESS_CODE;
+        let reversed = self.cur_chr >= UNLESS_CODE;
         self.push_condition();
         let save_cond_ptr = self.cond_ptr;
         // 501
@@ -111,8 +119,25 @@ impl Engine {
             }
             IF_TRUE_CODE => true,
             IF_FALSE_CODE => false,
+            IF_DEF_CODE => {
+                self.get_unchecked_token()?;
+                self.cur_cmd != UNDEFINED_CS
+            }
+            IF_CS_CODE => self.test_control_sequence_name()?,
+            IF_FONT_CHAR_CODE => {
+                self.scan_font_ident()?;
+                let f = self.cur_val;
+                self.scan_char_num()?;
+                self.font_has_char(f, self.cur_val)
+            }
+            IF_IN_CSNAME_CODE => self.in_csname > 0,
+            IF_PDF_PRIMITIVE_CODE => {
+                self.get_unchecked_token()?;
+                self.primitive_meaning(self.cur_cs) == Some((self.cur_cmd, self.cur_chr))
+            }
             _ => return self.select_case(save_cond_ptr),
         };
+        let b = b != reversed;
         if self.tracing_commands() > 1 {
             // 502
             self.begin_diagnostic();
@@ -148,6 +173,22 @@ impl Engine {
         } else {
             self.if_limit = FI_CODE;
         }
+    }
+
+    /// The next token; it may be the name of an `\outer` macro.
+    fn get_unchecked_token(&mut self) -> R {
+        let save_scanner_status = self.scanner_status;
+        self.scanner_status = NORMAL;
+        self.get_next()?;
+        self.scanner_status = save_scanner_status;
+        Ok(())
+    }
+
+    /// `\ifcsname`: unlike `\csname`, it does not define an unknown name.
+    fn test_control_sequence_name(&mut self) -> R<bool> {
+        let name = self.scan_control_sequence_name()?;
+        let cs = self.find_control_sequence(name.length);
+        Ok(self.eq_type(cs) != UNDEFINED_CS)
     }
 
     // 503

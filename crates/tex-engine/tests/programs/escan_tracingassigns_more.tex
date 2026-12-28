@@ -1,0 +1,30 @@
+\catcode`\%=14 % \tracingassigns for \read, shapes, parameters, implicit assignments
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \catcode`\&=4 \catcode`\^=7
+\catcode`\~=13 \newlinechar=10
+\hsize=300pt \parindent=0pt \maxdepth=2pt \tracingonline=1
+\def\msg{\immediate\write16}
+\font\tenrm=cmr10 \font\tenmi=cmmi10 \font\tensy=cmsy10 \font\tenex=cmex10
+\textfont0=\tenrm \textfont1=\tenmi \textfont2=\tensy \textfont3=\tenex
+\delcode`(="028300 \delcode`)="029301 \scriptfont3=\tenex \scriptscriptfont3=\tenex
+\def\L{\message{\the\lastnodetype}}
+\scriptfont0=\tenrm \scriptfont1=\tenmi \scriptfont2=\tensy
+\scriptscriptfont0=\tenrm \scriptscriptfont1=\tenmi \scriptscriptfont2=\tensy
+\tenrm
+\tracingassigns=1
+\immediate\openout3=zz \immediate\write3{hello}\immediate\closeout3 \openin3=zz \read3 to \b\readline3 to \b\closein3
+\parshape 1 1pt 2pt \parshape 1 1pt 2pt \parshape 0 \parshape 0
+\interlinepenalties 2 1 2 \interlinepenalties 0
+\advance\count1 by 1 \multiply\count1 by 1 \advance\skip1 by 0pt \advance\skip1 by 1pt
+\hsize=5pt \hsize=5pt \tracingonline=1 \parindent=0pt
+\everypar{a}\everypar{}\everypar{}
+\spacefactor=1000 \prevdepth=3pt \hyphenchar\tenrm=45 \fontdimen1\tenrm=3pt \pagegoal=3pt \deadcycles=3
+\global\let\a=\undefined \let\a=\undefined
+\long\def\a#1#2{x#2#1y} \protected\def\a{z} \outer\edef\a{\count1}
+\advance\hangindent by 5pt \looseness=1 \hangafter=3
+a\par
+\halign{#\cr a\cr}
+\vsplit1to 3pt
+\setbox1\vsplit2to 3pt
+\futurelet\a\relax
+{\aftergroup\relax\count1=1\aftergroup\relax\begingroup\count1=1\endgroup\count1=2}
+\end

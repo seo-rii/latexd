@@ -1,0 +1,272 @@
+(./escan_interactionmode.tex
+1.06697pt,12.80373pt,1.00375pt,106.69781pt,1280.37383pt,1066.97818pt,12803.7383
+1pt,1070.00864pt
+! Illegal unit of measure (pt inserted).
+<to be read again>
+                   p
+...
+l.14 ...dimexpr 1.5px\relax,\the\dimexpr 1.5truepx
+                                                  \relax}
+Dimensions can be in units of em, ex, in, pt, pc,
+cm, mm, dd, cc, nd, nc, bp, or sp; but yours is a new one!
+I'll assume that you meant to say pt, for printer's points.
+To recover gracefully from this error, it's best to
+delete the erroneous units; e.g., type `2' to delete
+two letters. (See Chapter 27 of The TeXbook.)
+3.0pt,1.5ptpx\relax
+! Incompatible magnification (2000);
+ the previous value will be retained (1000).
+l.15 \mag=2000 \message{\the\dimexpr 1.5true
+                                            px\relax,\the\dimexpr 1.5truend\...
+I can handle only one magnification ratio per job. So I've
+reverted to the magnification you used earlier on this run.
+! Illegal unit of measure (pt inserted).
+<to be read again>
+                   p
+...
+l.15 \mag=2000 \message{\the\dimexpr 1.5truepx
+                                              \relax,\the\dimexpr 1.5truend\...
+Dimensions can be in units of em, ex, in, pt, pc,
+cm, mm, dd, cc, nd, nc, bp, or sp; but yours is a new one!
+I'll assume that you meant to say pt, for printer's points.
+To recover gracefully from this error, it's best to
+delete the erroneous units; e.g., type `2' to delete
+two letters. (See Chapter 27 of The TeXbook.)
+1.5ptpx\relax ,1.60046pt,19.2056pt
+! Illegal unit of measure (pt inserted).
+<to be read again>
+                   f
+l.16 \dimen1=1f
+               il \dimen1=1.5p x\relax
+Dimensions can be in units of em, ex, in, pt, pc,
+cm, mm, dd, cc, nd, nc, bp, or sp; but yours is a new one!
+I'll assume that you meant to say pt, for printer's points.
+To recover gracefully from this error, it's best to
+delete the erroneous units; e.g., type `2' to delete
+two letters. (See Chapter 27 of The TeXbook.)
+! Illegal unit of measure (pt inserted).
+<to be read again>
+                   p
+...
+l.16 \dimen1=1fil \dimen1=1.5p
+                               x\relax
+Dimensions can be in units of em, ex, in, pt, pc,
+cm, mm, dd, cc, nd, nc, bp, or sp; but yours is a new one!
+I'll assume that you meant to say pt, for printer's points.
+To recover gracefully from this error, it's best to
+delete the erroneous units; e.g., type `2' to delete
+two letters. (See Chapter 27 of The TeXbook.)
+> 1.
+l.17 \showthe\interactionmode
+> \interactionmode=\interactionmode.
+l.18 \show\interactionmode
+! Bad interaction mode (7).
+l.19 \interactionmode=7
+Modes are 0=batch, 1=nonstop, 2=scroll, and
+3=errorstop. Proceed, and I'll ignore this case.
+! Bad interaction mode (-1).
+l.20 \interactionmode=-1
+Modes are 0=batch, 1=nonstop, 2=scroll, and
+3=errorstop. Proceed, and I'll ignore this case.
+1
+2
+1
+2
+! You can't use `\long' or `\outer' or `\protected' with `\interactionmode'.
+l.31 \long\interactionmode
+                          =1
+I'll pretend you didn't say \long or \outer or \protected here.
+! Undefined control sequence.
+<recently read> \foo
+l.32 \message{\the\numexpr 1\noexpand\foo
+                                          X}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+1X 1X 1X 1X 1X 3X 300.0pt,300.0pt,300.0pt{restoring \widowpenalties=0}
+{restoring \clubpenalties=0}
+{restoring \parshape=3}
+{restoring \interlinepenalties=0}
+{into \tracingassigns=1}
+{changing \interlinepenalties=1 5}
+{into \interlinepenalties=3 1\ETC.}
+{changing \parshape=3}
+{into \parshape=1}
+{changing \clubpenalties=0}
+{into \clubpenalties=1 0}
+{reassigning \displaywidowpenalties=0}
+{changing \widowpenalties=0}
+{into \widowpenalties=5 1\ETC.}
+{changing \widowpenalties=5 1\ETC.}
+{into \widowpenalties=2 3\ETC.}
+{globally changing \interlinepenalties=3 1\ETC.}
+{into \interlinepenalties=0}
+{globally changing \widowpenalties=2 3\ETC.}
+{into \widowpenalties=1 2}
+{retaining \widowpenalties=1 2}
+{restoring \clubpenalties=0}
+{restoring \parshape=3}
+{retaining \interlinepenalties=0}
+{restoring \tracingassigns=0}
+! Missing number, treated as zero.
+<to be read again>
+                   a
+l.46 \message{\the\interlinepenalties a
+                                       }
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+0a
+! Missing number, treated as zero.
+<to be read again>
+                   a
+l.47 \clubpenalties 2 a
+                        b
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+! Missing number, treated as zero.
+<to be read again>
+                   a
+l.47 \clubpenalties 2 a
+                        b
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+! Missing number, treated as zero.
+<to be read again>
+                   a
+l.48 \clubpenalties a
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+> 0.0pt.
+l.50 ...en1=\interlinepenalties1sp \showthe\dimen1
+> 1.0pt.
+l.51 \dimen1=\parshapeindent 1 \showthe\dimen1
+> 1.0pt plus 3.0fil.
+l.52 ...\parshapeindent 1 plus 3fil \showthe\skip1
+> 65536.
+l.53 \count1=\parshapeindent 1 \showthe\count1
+> 327681.
+l.54 \count1=\fontcharwd\tenrm `a \showthe\count1
+> 2.5pt.
+l.55 \dimen1=.5\fontcharwd\tenrm`a \showthe\dimen1
+! Incompatible glue units.
+<to be read again>
+                   \showthe
+l.57 \count1=\muexpr\muskip3 \showthe
+                                     \count1
+I'm going to assume that 1mu=1pt when they're mixed.
+> 196608.
+l.57 \count1=\muexpr\muskip3 \showthe\count1
+! Incompatible glue units.
+<to be read again>
+                   \showthe
+l.58 \dimen1=\muexpr\muskip3 \showthe
+                                     \dimen1
+I'm going to assume that 1mu=1pt when they're mixed.
+> 3.0pt.
+l.58 \dimen1=\muexpr\muskip3 \showthe\dimen1
+! Incompatible glue units.
+<to be read again>
+                   \showthe
+l.59 \dimen1=-\muexpr-\muskip3 \showthe
+                                       \dimen1
+I'm going to assume that 1mu=1pt when they're mixed.
+> 3.0pt.
+l.59 \dimen1=-\muexpr-\muskip3 \showthe\dimen1
+! Incompatible glue units.
+<to be read again>
+                   \showthe
+l.60 \dimen1=3\muexpr\muskip3 \showthe
+                                      \dimen1
+I'm going to assume that 1mu=1pt when they're mixed.
+> 9.0pt.
+l.60 \dimen1=3\muexpr\muskip3 \showthe\dimen1
+> 9.0mu.
+l.61 \muskip3=3\muexpr\muskip3 \showthe\muskip3
+! Incompatible glue units.
+<to be read again>
+                   \showthe
+l.62 \muskip3=3\glueexpr\skip3 \showthe
+                                       \muskip3
+I'm going to assume that 1mu=1pt when they're mixed.
+> 0.0mu.
+l.62 \muskip3=3\glueexpr\skip3 \showthe\muskip3
+> -3.0mu plus -3.0mu minus 5.0fil.
+l.63 ... 3mu plus 3mu minus -5fil \showthe\muskip3
+! Incompatible glue units.
+<to be read again>
+                   \showthe
+l.64 ...mutoglue 3mu plus 3mu minus -5fil \showthe
+                                                  \muskip3
+I'm going to assume that 1mu=1pt when they're mixed.
+> -3.0mu plus -3.0mu minus 5.0fil.
+l.64 ... 3mu plus 3mu minus -5fil \showthe\muskip3
+> -3.0pt plus -3.0pt minus 5.0fil.
+l.65 ...ue 3mu plus 3mu minus -5fil \showthe\skip3
+> -196608.
+l.66 ...e 3mu plus 3mu minus -5fil \showthe\count3
+! Incompatible glue units.
+<to be read again>
+                   \showthe
+l.67 ...gluetomu 3pt plus 3pt minus -5fil \showthe
+                                                  \skip3
+I'm going to assume that 1mu=1pt when they're mixed.
+> -3.0pt plus -3.0pt minus 5.0fil.
+l.67 ...mu 3pt plus 3pt minus -5fil \showthe\skip3
+> 4.0pt.
+l.68 ...2\gluestretch 1pt plus 2fil \showthe\skip1
+> 0.0pt.
+l.69 ...\gluestretch 1pt plus 2fil \showthe\dimen1
+! Missing number, treated as zero.
+<to be read again>
+                   a
+...
+l.71 \count1=\the\toks0
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+! You can't use `\numexpr' in horizontal mode.
+l.72 \numexpr
+             \count1=\toks0
+Sorry, but I'm not programmed to handle this case;
+I'll just pretend that you didn't ask for it.
+If you're in the wrong mode, you might be able to
+return to the right one by typing `I}' or `I$' or `I\par'.
+! Missing number, treated as zero.
+<to be read again>
+                   \toks
+l.72 \numexpr\count1=\toks
+                          0
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+! Missing { inserted.
+<to be read again>
+                   \message
+l.73 \message
+             {\the\numexpr\toks0\relax}
+A left brace was mandatory here, so I've put one in.
+You might want to delete and/or insert some corrections
+so that I will find a matching right brace soon.
+(If you're confused by all this, try typing `I}' now.)
+)
+Runaway text?
+\message {\the \numexpr \toks 0\relax } \message {\the \dimexpr \toks \ETC.
+! File ended while scanning text of \toks.
+<inserted text>
+                }
+<*> escan_interactionmode.tex
+I suspect you have forgotten a `}', causing me
+to read past where you wanted me to stop.
+I'll try to recover; but if the error is serious,
+you'd better type `E' or `X' now and fix your file.
+! Emergency stop.
+<*> escan_interactionmode.tex
+*** (job aborted, no legal \end found)
+No pages of output.
+MD5 of the DVI file: none

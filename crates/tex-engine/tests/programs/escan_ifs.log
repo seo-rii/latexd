@@ -1,0 +1,312 @@
+(./escan_ifs.tex 0/0/0; 1/15/1; 1/16/-1;
+! Missing number, treated as zero.
+<to be read again>
+                   \message
+...
+l.17 \ifnum\S
+              1<2 \S\ifodd1\S\ifmmode\else\S\fi\fi\fi
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+! Missing = inserted for \ifnum.
+<to be read again>
+                   \message
+...
+l.17 \ifnum\S
+              1<2 \S\ifodd1\S\ifmmode\else\S\fi\fi\fi
+I was expecting to see `<', `=', or `>'. Didn't.
+! Missing number, treated as zero.
+<to be read again>
+                   \message
+...
+l.17 \ifnum\S
+              1<2 \S\ifodd1\S\ifmmode\else\S\fi\fi\fi
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+1/3/1; 1/3/1; 2/5/1; 3/8/-1;
+! Missing number, treated as zero.
+<to be read again>
+                   \message
+...
+l.18 \ifcase\S
+               1 \or\S\else\S\fi
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+1/17/1; 1/17/1; 1/17/-1; 1/-15/-1; 1/-16/1;
+! Missing number, treated as zero.
+<to be read again>
+                   \message
+...
+l.23 \unless\ifnum\S
+                     1<2 \S\else\S\fi
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+! Missing = inserted for \ifnum.
+<to be read again>
+                   \message
+...
+l.23 \unless\ifnum\S
+                     1<2 \S\else\S\fi
+I was expecting to see `<', `=', or `>'. Didn't.
+! Missing number, treated as zero.
+<to be read again>
+                   \message
+...
+l.23 \unless\ifnum\S
+                     1<2 \S\else\S\fi
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+1/-3/-1; 1/18/1;
+! Missing \endcsname inserted.
+<to be read again>
+                   \message
+...
+l.25 \ifcsname a\S
+                  \endcsname\S\else\S\fi
+The control sequence marked <to be read again> should
+not appear between \csname and \endcsname.
+1/19/-1;
+! Missing font identifier.
+<to be read again>
+                   \message
+...
+l.26 \iffontchar\S
+                  \tenrm`A \S\fi
+I was looking for a control sequence whose
+current meaning has been defined by \font.
+! Missing number, treated as zero.
+<to be read again>
+                   \message
+...
+l.26 \iffontchar\S
+                  \tenrm`A \S\fi
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+1/13/1;
+! Missing number, treated as zero.
+<to be read again>
+                   \message
+...
+l.28 \ifcat\S aa\S\fi \if\S aa\S\fi \ifdim\S
+                                            1pt=1pt\S\fi \ifvmode\S\fi \unle...
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+! Illegal unit of measure (pt inserted).
+<to be read again>
+                   \message
+...
+l.28 \ifcat\S aa\S\fi \if\S aa\S\fi \ifdim\S
+                                            1pt=1pt\S\fi \ifvmode\S\fi \unle...
+Dimensions can be in units of em, ex, in, pt, pc,
+cm, mm, dd, cc, nd, nc, bp, or sp; but yours is a new one!
+I'll assume that you meant to say pt, for printer's points.
+To recover gracefully from this error, it's best to
+delete the erroneous units; e.g., type `2' to delete
+two letters. (See Chapter 27 of The TeXbook.)
+! Missing = inserted for \ifdim.
+<to be read again>
+                   \message
+...
+l.28 \ifcat\S aa\S\fi \if\S aa\S\fi \ifdim\S
+                                            1pt=1pt\S\fi \ifvmode\S\fi \unle...
+I was expecting to see `<', `=', or `>'. Didn't.
+! Missing number, treated as zero.
+<to be read again>
+                   \message
+...
+l.28 \ifcat\S aa\S\fi \if\S aa\S\fi \ifdim\S
+                                            1pt=1pt\S\fi \ifvmode\S\fi \unle...
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+! Illegal unit of measure (pt inserted).
+<to be read again>
+                   \message
+...
+l.28 \ifcat\S aa\S\fi \if\S aa\S\fi \ifdim\S
+                                            1pt=1pt\S\fi \ifvmode\S\fi \unle...
+Dimensions can be in units of em, ex, in, pt, pc,
+cm, mm, dd, cc, nd, nc, bp, or sp; but yours is a new one!
+I'll assume that you meant to say pt, for printer's points.
+To recover gracefully from this error, it's best to
+delete the erroneous units; e.g., type `2' to delete
+two letters. (See Chapter 27 of The TeXbook.)
+1/4/1; 1/4/1; 1/-9/1;
+! Missing number, treated as zero.
+<to be read again>
+                   \message
+...
+l.28 ...fhmode\S\fi \unless\ifinner\S\fi \ifvoid\S
+                                                  1\S\fi \unless\ifhbox1\S\f...
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+1/10/1; 1/10/1; 1/-11/1;
+! Missing number, treated as zero.
+<to be read again>
+                   \message
+...
+l.28 ...S\fi \unless\ifhbox1\S\fi \unless\ifvbox\S
+                                                  1\S\fi \ifeof\S15\S\fi
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+1/-12/1; 1/-12/1;
+! Missing number, treated as zero.
+<to be read again>
+                   \message
+...
+l.28 ...hbox1\S\fi \unless\ifvbox\S1\S\fi \ifeof\S
+                                                  15\S\fi
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+1/14/1; 1/14/1; 1/21/-1;
+! Missing \endcsname inserted.
+<to be read again>
+                   \message
+...
+l.29 \ifincsname\S\else\S\fi \csname\ifincsname\S
+                                                 \else\fi relax\endcsname \i...
+The control sequence marked <to be read again> should
+not appear between \csname and \endcsname.
+1/21/1;
+! Extra \endcsname.
+l.29 ...sname\ifincsname\S\else\fi relax\endcsname
+                                                   \ifpdfprimitive\relax\S\f...
+I'm ignoring this, since I wasn't doing a \csname.
+1/22/1; 1/23/1; 1/24/1;
+{horizontal mode: \unless}
+{\unless\iftrue}
+{false}
+{the letter b}
+{\fi}
+{\unless}
+! You can't use `\unless' before `\ifcase'.
+<to be read again>
+                   \ifcase
+l.32 \unless\ifcase
+                   1 a\else b\fi
+Continue, and I'll forget that it ever happened.
+{\ifcase}
+{case 1}
+{\fi}
+{\unless}
+{\unless\ifhmode}
+{false}
+{\fi}
+{\unless}
+! You can't use `\unless' before `\relax'.
+<to be read again>
+                   \relax
+l.34 \unless\relax
+Continue, and I'll forget that it ever happened.
+{\relax}
+{\unless}
+! You can't use `\unless' before `the letter a'.
+<to be read again>
+                   a
+l.35 \unless a
+Continue, and I'll forget that it ever happened.
+{the letter a}
+{blank space  }
+{\unless}
+! You can't use `\unless' before `\def'.
+<to be read again>
+                   \def
+l.36 \unless\def
+Continue, and I'll forget that it ever happened.
+{\def}
+{blank space  }
+{\message}
+! Use of \unless doesn't match its definition.
+l.47 \message{\unless\ifcsname
+                               undefd\endcsname yes\else no\fi, \ifcsname un...
+If you say, e.g., `\def\a1{...}', then you must always
+put `1' after `\a', since control sequence names are
+made up of letters only. The macro here has not been
+followed by the required stuff, so I'm ignoring it.
+{\else}
+! Extra \else.
+l.47 ...\unless\ifcsname undefd\endcsname yes\else
+                                                   no\fi, \ifcsname undefd\e...
+I'm ignoring this; it doesn't match any \if.
+{\fi}
+! Extra \fi.
+l.47 ...s\ifcsname undefd\endcsname yes\else no\fi
+                                                  , \ifcsname undefd\endcsna...
+I'm ignoring this; it doesn't match any \if.
+{\ifcsname}
+{false}
+{\fi}
+{\ifcsname}
+{true}
+{\else}
+{\ifcsname}
+{true}
+{\else}
+{\ifcsname}
+{false}
+{\fi}
+undefd\endcsname yesno, no,yes,yes,no
+{blank space  }
+{\show}
+> \undefd=undefined.
+l.48 \show\undefd
+{\ifcsname}
+! Missing \endcsname inserted.
+<to be read again>
+                   \tenrm
+l.49 \ifcsname a\tenrm
+                      \endcsname yes\else no\fi
+The control sequence marked <to be read again> should
+not appear between \csname and \endcsname.
+{false}
+{the letter n}
+{\fi}
+{\ifcsname}
+! Missing \endcsname inserted.
+<to be read again>
+                   \par
+l.51 \par
+The control sequence marked <to be read again> should
+not appear between \csname and \endcsname.
+{false}
+{\fi}
+{\catcode}
+{\def}
+{blank space  }
+{\ifcsname}
+{false}
+{the letter n}
+{\fi}
+{\ifcsname}
+{\ifdefined}
+{false}
+! Missing \endcsname inserted.
+<to be read again>
+                   \message
+l.56 ...fined\undefined\message{defd}\else\message
+                                                  {undefd}\fi
+The control sequence marked <to be read again> should
+not appear between \csname and \endcsname.
+{false}
+)
+! Incomplete \ifcsname; all text was ignored after line 56.
+<inserted text>
+                \fi
+<*> escan_ifs.tex
+The file ended while I was skipping conditional text.
+This kind of error happens when you say `\if...' and forget
+the matching `\fi'. I've inserted a `\fi'; this might work.
+! Emergency stop.
+<*> escan_ifs.tex
+*** (job aborted, no legal \end found)
+No pages of output.
+MD5 of the DVI file: none

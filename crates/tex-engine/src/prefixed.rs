@@ -2,6 +2,7 @@
 //! loading of fonts, `\openin`, messages, case changes and `\show`.
 
 use crate::constants::*;
+use crate::extcodes::*;
 use crate::host::FileKind;
 use crate::state::*;
 use crate::strings::EMPTY_STRING;
@@ -26,7 +27,13 @@ struct RegisterLocation {
 /// 1214: `global`, for the sum `a` of the prefix codes.
 #[inline(always)]
 fn is_global(a: i32) -> bool {
-    a >= 4
+    a & 4 != 0
+}
+
+/// 1214: does the sum `a` of the prefix codes contain `\protected`?
+#[inline(always)]
+fn is_protected(a: i32) -> bool {
+    a >= PROTECTED_CODE
 }
 
 #[inline(always)]
@@ -48,20 +55,38 @@ impl Engine {
                 self.print_err("You can't use a prefix with `");
                 self.print_cmd_chr(self.cur_cmd, self.cur_chr);
                 self.print_char(i32::from(b'\''));
-                self.help(&["I'll pretend you didn't say \\long or \\outer or \\global."]);
+                self.help(&[if self.config.extended {
+                    "I'll pretend you didn't say \\long or \\outer or \\global or \\protected."
+                } else {
+                    "I'll pretend you didn't say \\long or \\outer or \\global."
+                }]);
                 return self.back_error();
             }
+            if self.tracing_commands() > 2 {
+                self.show_cur_cmd_chr();
+            }
+        }
+        if (self.cur_cmd, self.cur_chr) == (READ_TO_CS, PAR_TOKEN_NAME_CODE) && a == 0 {
+            return self.set_par_token_name();
         }
         // 1213
-        if self.cur_cmd != DEF && a % 4 != 0 {
+        if self.cur_cmd != DEF && (a % 4 != 0 || is_protected(a)) {
             self.print_err("You can't use `");
             self.print_esc("long");
             self.print_s("' or `");
             self.print_esc("outer");
+            if self.config.extended {
+                self.print_s("' or `");
+                self.print_esc("protected");
+            }
             self.print_s("' with `");
             self.print_cmd_chr(self.cur_cmd, self.cur_chr);
             self.print_char(i32::from(b'\''));
-            self.help(&["I'll pretend you didn't say \\long or \\outer here."]);
+            self.help(&[if self.config.extended {
+                "I'll pretend you didn't say \\long or \\outer or \\protected here."
+            } else {
+                "I'll pretend you didn't say \\long or \\outer here."
+            }]);
             self.error()?;
         }
         // 1214
@@ -123,6 +148,12 @@ impl Engine {
                 self.get_r_token()?;
                 let p = self.cur_cs;
                 self.scan_toks(true, e)?;
+                if is_protected(a) {
+                    let mark = self.get_avail();
+                    self.set_info(mark, PROTECTED_TOKEN);
+                    self.set_link(mark, self.link(self.def_ref));
+                    self.set_link(self.def_ref, mark);
+                }
                 self.define(a, p, CALL + a % 4, self.def_ref)?;
             }
             // 1221
@@ -130,7 +161,8 @@ impl Engine {
             // 1224
             SHORTHAND_DEF => self.shorthand_definition(a)?,
             // 1225
-            READ_TO_CS => {
+            READ_TO_CS if self.cur_chr != PAR_TOKEN_NAME_CODE => {
+                let as_characters = self.cur_chr == READ_LINE_CODE;
                 self.scan_int()?;
                 let n = self.cur_val;
                 if !self.scan_keyword("to")? {
@@ -143,7 +175,7 @@ impl Engine {
                 }
                 self.get_r_token()?;
                 let p = self.cur_cs;
-                self.read_toks(n, p)?;
+                self.read_toks(n, p, as_characters)?;
                 self.define(a, p, CALL, self.cur_val)?;
             }
             // 1226
@@ -259,7 +291,7 @@ impl Engine {
             // 1256
             DEF_FONT => self.new_font(a)?,
             // 1264
-            SET_INTERACTION => self.new_interaction(),
+            SET_INTERACTION => self.new_interaction(self.cur_chr),
             _ => return self.confusion("prefix"),
         }
         Ok(After::Done)
@@ -667,6 +699,9 @@ impl Engine {
     // 1246
     pub fn alter_integer(&mut self) -> R {
         let c = self.cur_chr;
+        if c == INTERACTION_MODE_CODE {
+            return self.set_interaction_mode();
+        }
         self.scan_optional_equals()?;
         self.scan_int()?;
         if c == 0 {
@@ -748,7 +783,11 @@ impl Engine {
             Some(f) => f,
             None => self.read_font_info(u, self.cur_name, self.cur_area, s)?,
         };
-        self.set_equiv(u, f);
+        if self.config.extended {
+            self.define(a, u, SET_FONT, f)?;
+        } else {
+            self.set_equiv(u, f);
+        }
         self.eqtb.set(FONT_ID_BASE + f, self.eqtb.get(u));
         self.set_cs_text(FONT_ID_BASE + f, t);
         Ok(())
@@ -813,9 +852,9 @@ impl Engine {
     }
 
     // 1265
-    pub fn new_interaction(&mut self) {
+    pub fn new_interaction(&mut self, mode: i32) {
         self.print_ln();
-        self.interaction = self.cur_chr;
+        self.interaction = mode;
         // 75
         self.selector = if self.interaction == BATCH_MODE {
             NO_PRINT
@@ -946,15 +985,29 @@ impl Engine {
 
     // 1293
     pub fn show_whatever(&mut self) -> R {
-        match self.cur_chr {
+        let code = self.cur_chr;
+        let old_setting = self.selector;
+        match code {
             SHOW_LISTS_CODE => {
+                self.select_show_stream();
                 self.begin_diagnostic();
                 self.show_activities();
+                self.finish_show();
+            }
+            SHOW_GROUPS_CODE | SHOW_IFS_CODE => {
+                self.select_show_stream();
+                self.begin_diagnostic();
+                if code == SHOW_GROUPS_CODE {
+                    self.show_save_groups();
+                } else {
+                    self.show_conditions();
+                }
                 self.finish_show();
             }
             SHOW_BOX_CODE => {
                 // 1296
                 self.scan_register_num()?;
+                self.select_show_stream();
                 self.begin_diagnostic();
                 self.print_nl("> \\box");
                 self.print_int(self.cur_val);
@@ -969,6 +1022,7 @@ impl Engine {
             SHOW_CODE => {
                 // 1294
                 self.get_token()?;
+                self.select_show_stream();
                 self.print_nl("> ");
                 if self.cur_cs != 0 {
                     self.sprint_cs(self.cur_cs);
@@ -978,11 +1032,23 @@ impl Engine {
             }
             _ => {
                 // 1297
-                self.the_toks()?;
+                if code == SHOW_TOKENS_CODE {
+                    self.cur_chr = UNEXPANDED_CODE;
+                    self.tokens_of_the()?;
+                } else {
+                    self.the_toks()?;
+                }
+                self.select_show_stream();
                 self.print_nl("> ");
                 self.token_show(TEMP_HEAD);
                 self.flush_list(self.link(TEMP_HEAD));
             }
+        }
+        if self.selector < NO_PRINT {
+            // The text went to a file, so there is nothing to stop for.
+            self.print_ln();
+            self.selector = old_setting;
+            return Ok(());
         }
         if self.interaction < ERROR_STOP_MODE {
             self.help(&[]);
@@ -1003,6 +1069,14 @@ impl Engine {
             ]);
         }
         self.error()
+    }
+
+    /// `\showstream`: the text of a `\show` command goes to an open file.
+    fn select_show_stream(&mut self) {
+        let stream = self.show_stream();
+        if (0..16).contains(&stream) && self.write_open[stream as usize] {
+            self.selector = stream;
+        }
     }
 
     /// 1298: completes a potentially long `\show` command.

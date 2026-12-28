@@ -1,0 +1,128 @@
+(./escan_tracingassigns.tex A{into \tracingassigns=1}
+{reassigning \tracingassigns=1}
+{changing \tracingassigns=1}
+{into \tracingassigns=2}
+{changing \count1=0}
+{into \count1=5}
+{reassigning \count1=5}
+{changing \count1=5}
+{into \count1=6}
+{globally changing \count1=6}
+{into \count1=6}
+{globally changing \count1=6}
+{into \count1=7}
+{changing \dimen1=0.0pt}
+{into \dimen1=5.0pt}
+{changing \skip1=0.0pt}
+{into \skip1=5.0pt plus 1.0fil}
+{changing \skip1=5.0pt plus 1.0fil}
+{into \skip1=5.0pt plus 1.0fil}
+{changing \skip2=0.0pt}
+{into \skip2=5.0pt plus 1.0fil}
+{reassigning \skip1=5.0pt plus 1.0fil}
+{changing \muskip1=0.0mu}
+{into \muskip1=3.0mu}
+{reassigning \skip3=0.0pt}
+{reassigning \skip3=0.0pt}
+{changing \count1=7}
+{into \count1=5}
+{changing \count1=5}
+{into \count1=7}
+{globally changing \count1=7}
+{into \count1=7}
+{changing \count1=7}
+{into \count1=8}
+{changing \toks1=}
+{into \toks1=abc}
+{changing \toks1=abc}
+{into \toks1=abc}
+{changing \toks2=}
+{into \toks2=abc}
+{reassigning \toks2=abc}
+{reassigning \toks3=}
+{changing \toks1=abc}
+{into \toks1=}
+{changing \a=undefined}
+{into \a=macro:->abc}
+{changing \a=macro:->abc}
+{into \a=macro:->abc}
+{changing \b=undefined}
+{into \b=macro:->abc}
+{reassigning \b=macro:->abc}
+{changing \c=undefined}
+{into \c=\relax}
+{reassigning \c=\relax}
+{changing \d=undefined}
+{into \d=\relax}
+{changing \d=\relax}
+{into \d=\char"41}
+{changing \d=\char"41}
+{into \d=\relax}
+{changing \d=\relax}
+{into \d=\char"41}
+{changing \d=\char"41}
+{into \d=\relax}
+{changing \d=\relax}
+{into \d=\char"42}
+{changing \newname=undefined}
+{into \newname=\relax}
+{changing \catcode33=12}
+{into \catcode33=11}
+{reassigning \catcode33=11}
+{changing \lccode33=0}
+{into \lccode33=1}
+{changing \uccode33=0}
+{into \uccode33=1}
+{reassigning \sfcode33=1000}
+{changing \mathcode33=33}
+{into \mathcode33=4660}
+{changing \delcode33=-1}
+{into \delcode33=77}
+{changing \box1=void}
+{into \box1=
+\hbox(4.30554+0.0)x5.00002 []}
+{changing \box1=
+\hbox(4.30554+0.0)x5.00002 []}
+{into \box1=
+\hbox(6.94444+0.0)x5.55557 []}
+{changing \box2=void}
+{into \box2=
+\hbox(6.94444+0.0)x5.55557 []}
+{changing \box1=void}
+{into \box1=
+\hbox(6.94444+0.0)x5.55557 []}
+{changing \box1=
+\hbox(6.94444+0.0)x5.55557 []}
+{into \box1=
+\hbox(6.94444+0.0)x5.55557 []}
+{globally changing \box1=
+\hbox(6.94444+0.0)x5.55557 []}
+{into \box1=void}
+{changing \x=undefined}
+{into \x=select font nullfont}
+{changing \x=select font nullfont}
+{into \x=select font cmr10}
+{changing \x=select font cmr10}
+{into \x=select font nullfont}
+{changing \x=select font nullfont}
+{into \x=select font cmr10}
+{changing \x=select font cmr10}
+{into \x=select font nullfont}
+{changing \x=select font nullfont}
+{into \x=select font cmr7}
+{changing current font=\x}
+{into current font=\x}
+{reassigning current font=\x}
+{changing current font=\x}
+{into current font=\x}
+{changing \textfont1=\tenmi}
+{into \textfont1=\x}
+{reassigning \textfont1=\x}
+{changing \scriptfont2=\tensy}
+{into \scriptfont2=\x}
+! Emergency stop.
+<read *>
+l.26 \read16 to \b
+*** (cannot \read from terminal in nonstop modes)
+No pages of output.
+MD5 of the DVI file: none

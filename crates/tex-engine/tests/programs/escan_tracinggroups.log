@@ -1,0 +1,326 @@
+(./escan_tracinggroups.tex{entering simple group (level 1) at line 13}
+{leaving simple group (level 1) entered at line 13}
+{entering simple group (level 1) at line 14}
+{entering simple group (level 2) at line 14}
+{retaining \hbox=\vbox}
+{restoring \count2=4}
+{leaving simple group (level 2) entered at line 14}
+{restoring \count1=0}
+{leaving simple group (level 1) entered at line 14}
+{entering simple group (level 1) at line 15}
+{entering vbox group (level 2) at line 15}
+Underfull \hbox (badness 10000) in paragraph at lines 15--15
+[]\tenrm a
+\hbox(4.30554+0.0)x300.0 []
+{leaving vbox group (level 2) entered at line 15}
+{restoring \box1=void}
+{leaving simple group (level 1) entered at line 15}
+{entering vbox group (level 1) at line 15}
+Underfull \hbox (badness 10000) in paragraph at lines 15--15
+[]\tenrm b
+\hbox(6.94444+0.0)x300.0 []
+{leaving vbox group (level 1) entered at line 15}
+{entering simple group (level 1) at line 15}
+{entering vbox group (level 2) at line 15}
+Underfull \hbox (badness 10000) in paragraph at lines 15--15
+[]\tenrm a
+\hbox(4.30554+0.0)x300.0 []
+{leaving vbox group (level 2) entered at line 15}
+{restoring \box1=
+\vbox(6.94444+0.0)x300.0 []}
+{leaving simple group (level 1) entered at line 15}
+{entering simple group (level 1) at line 15}
+{restoring \b=macro:->y}
+{restoring \textfont1=\tenmi}
+{restoring current font=\tenrm}
+{restoring \a=undefined}
+{leaving simple group (level 1) entered at line 15}
+{entering simple group (level 1) at line 16}
+{restoring \muskip1=0.0mu}
+{restoring \skip1=0.0pt}
+{restoring \toks1=}
+{leaving simple group (level 1) entered at line 16}
+{vertical mode: \iftrue: (level 1) entered on line 19}
+{\else: \iftrue (level 1) entered on line 19}
+{\fi: \iftrue (level 1) entered on line 19}
+{\iftrue: (level 1) entered on line 20}
+{\fi: \iftrue (level 1) entered on line 20}
+{\iffalse: (level 1) entered on line 21}
+{\else: \iffalse (level 1) entered on line 21}
+{\fi: \iffalse (level 1) entered on line 21}
+{\iffalse: (level 1) entered on line 22}
+{\else: \iffalse (level 1) entered on line 22}
+{\fi: \iffalse (level 1) entered on line 22}
+{\ifcase: (level 1) entered on line 23}
+{\or: \ifcase (level 1) entered on line 23}
+{horizontal mode: \or: \ifcase (level 1) entered on line 23}
+{\else: \ifcase (level 1) entered on line 23}
+{\fi: \ifcase (level 1) entered on line 23}
+{\ifcase: (level 1) entered on line 24}
+{\or: \ifcase (level 1) entered on line 24}
+{\or: \ifcase (level 1) entered on line 24}
+{\else: \ifcase (level 1) entered on line 24}
+{\fi: \ifcase (level 1) entered on line 24}
+{\ifcase: (level 1) entered on line 25}
+{\or: \ifcase (level 1) entered on line 25}
+{\or: \ifcase (level 1) entered on line 25}
+{\else: \ifcase (level 1) entered on line 25}
+{\fi: \ifcase (level 1) entered on line 25}
+{\ifcase: (level 1) entered on line 26}
+{\else: \ifcase (level 1) entered on line 26}
+{\fi: \ifcase (level 1) entered on line 26}
+{\unless\iffalse: (level 1) entered on line 27}
+{\iftrue: (level 2) entered on line 27}
+{\else: \iftrue (level 2) entered on line 27}
+{\fi: \iftrue (level 2) entered on line 27}
+{\fi: \unless\iffalse (level 1) entered on line 27}
+{\ifnum: (level 1) entered on line 30}
+{\ifdim: (level 2) entered on line 30}
+{\else: \ifdim (level 2) entered on line 30}
+{\fi: \ifdim (level 2) entered on line 30}
+{\else: \ifnum (level 1) entered on line 30}
+{\fi: \ifnum (level 1) entered on line 30}
+{\unless\ifnum: (level 1) entered on line 31}
+{\fi: \unless\ifnum (level 1) entered on line 31}
+{\fi: \unless\ifnum (level 1) entered on line 31}
+{\iftrue: (level 1) entered on line 33}
+{\else: \iftrue (level 1) entered on line 33}
+{\fi: \iftrue (level 1) entered on line 33}
+{\iftrue: (level 1) entered on line 36}
+{\else: \iftrue (level 1) entered on line 36}
+{\fi: \iftrue (level 1) entered on line 36}
+{\iftrue: (level 1) entered on line 38}
+{\else: \iftrue (level 1) entered on line 38}
+{\fi: \iftrue (level 1) entered on line 38}
+{\tracingcommands}
+{\iftrue: (level 1) entered on line 40}
+{true}
+{\iffalse: (level 2) entered on line 40}
+{false}
+{\else: \iffalse (level 2) entered on line 40}
+{\fi: \iffalse (level 2) entered on line 40}
+{\else: \iftrue (level 1) entered on line 40}
+{\fi: \iftrue (level 1) entered on line 40}
+{\ifcase: (level 1) entered on line 41}
+{case 1}
+{\or: \ifcase (level 1) entered on line 41}
+{the letter b}
+{\or: \ifcase (level 1) entered on line 41}
+{\else: \ifcase (level 1) entered on line 41}
+{\fi: \ifcase (level 1) entered on line 41}
+{\tracingcommands}
+{\iftrue: (level 1) entered on line 43}
+{true}
+{\iffalse: (level 2) entered on line 43}
+{false}
+{\else: \iffalse (level 2) entered on line 43}
+{\fi: \iffalse (level 2) entered on line 43}
+{\else: \iftrue (level 1) entered on line 43}
+{\fi: \iftrue (level 1) entered on line 43}
+{\ifcase: (level 1) entered on line 44}
+{case 1}
+{\or: \ifcase (level 1) entered on line 44}
+{the letter b}
+{\or: \ifcase (level 1) entered on line 44}
+{\else: \ifcase (level 1) entered on line 44}
+{\fi: \ifcase (level 1) entered on line 44}
+{\tracingcommands}
+### no active conditionals
+! OK.
+l.46 \showifs
+{\unless\iffalse: (level 1) entered on line 47}
+{\ifcase: (level 2) entered on line 47}
+{\else: \ifcase (level 2) entered on line 47}
+{\fi: \ifcase (level 2) entered on line 47}
+{\ifcase: (level 2) entered on line 47}
+### level 2: \ifcase entered on line 47
+### level 1: \unless\iffalse entered on line 47
+! OK.
+l.47 ...\iffalse\ifcase0 \else\fi\ifcase0 \showifs
+{\else: \ifcase (level 2) entered on line 47}
+{\fi: \ifcase (level 2) entered on line 47}
+{\else: \unless\iffalse (level 1) entered on line 47}
+{\fi: \unless\iffalse (level 1) entered on line 47}
+{\iffalse: (level 1) entered on line 50}
+{\else: \iffalse (level 1) entered on line 50}
+### level 1: \iffalse\else entered on line 50
+! OK.
+l.51 \else \showifs
+                    \ifnum\showifs 1=1 \showifs\fi\fi
+{\ifnum: (level 2) entered on line 51}
+! Missing number, treated as zero.
+<to be read again>
+                   \showifs
+l.51 \else \showifs \ifnum\showifs
+                                   1=1 \showifs\fi\fi
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+! Missing = inserted for \ifnum.
+<to be read again>
+                   \showifs
+l.51 \else \showifs \ifnum\showifs
+                                   1=1 \showifs\fi\fi
+I was expecting to see `<', `=', or `>'. Didn't.
+! Missing number, treated as zero.
+<to be read again>
+                   \showifs
+l.51 \else \showifs \ifnum\showifs
+                                   1=1 \showifs\fi\fi
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+### level 2: \ifnum entered on line 51
+### level 1: \iffalse\else entered on line 50
+! OK.
+<recently read> \showifs
+l.51 \else \showifs \ifnum\showifs
+                                   1=1 \showifs\fi\fi
+### level 2: \ifnum entered on line 51
+### level 1: \iffalse\else entered on line 50
+! OK.
+l.51 \else \showifs \ifnum\showifs 1=1 \showifs
+                                               \fi\fi
+{\fi: \ifnum (level 2) entered on line 51}
+{\fi: \iffalse (level 1) entered on line 50}
+{\ifcase: (level 1) entered on line 52}
+{\or: \ifcase (level 1) entered on line 52}
+{\or: \ifcase (level 1) entered on line 52}
+{\or: \ifcase (level 1) entered on line 52}
+### level 1: \ifcase entered on line 52
+! OK.
+l.52 \ifcase3 \or\or\or\showifs
+                               \else\showifs\fi
+{\else: \ifcase (level 1) entered on line 52}
+{\fi: \ifcase (level 1) entered on line 52}
+{\ifcase: (level 1) entered on line 53}
+{\or: \ifcase (level 1) entered on line 53}
+{\or: \ifcase (level 1) entered on line 53}
+{\else: \ifcase (level 1) entered on line 53}
+### level 1: \ifcase\else entered on line 53
+! OK.
+l.53 \ifcase3 \or\or\else\showifs
+                                 \fi
+{\fi: \ifcase (level 1) entered on line 53}
+### no active conditionals
+! OK.
+l.54 \showifs
+{\else: \if (level 0)}
+! Extra \else.
+l.55 \else
+I'm ignoring this; it doesn't match any \if.
+{\fi: \if (level 0)}
+! Extra \fi.
+l.56 \fi
+I'm ignoring this; it doesn't match any \if.
+{\or: \if (level 0)}
+! Extra \or.
+l.57 \or
+I'm ignoring this; it doesn't match any \if.
+{\iftrue: (level 1) entered on line 58}
+{\or: \iftrue (level 1) entered on line 58}
+! Extra \or.
+l.58 \iftrue\or
+               \else\or\fi
+I'm ignoring this; it doesn't match any \if.
+{\else: \iftrue (level 1) entered on line 58}
+{\or: \iftrue (level 1) entered on line 58}
+{\fi: \iftrue (level 1) entered on line 58}
+{\iftrue: (level 1) entered on line 59}
+{\else: \iftrue (level 1) entered on line 59}
+{\else: \iftrue (level 1) entered on line 59}
+{\fi: \iftrue (level 1) entered on line 59}
+{\iffalse: (level 1) entered on line 60}
+{\or: \iffalse (level 1) entered on line 60}
+! Extra \or.
+l.60 \iffalse\or
+                \else\or\fi
+I'm ignoring this; it doesn't match any \if.
+{\else: \iffalse (level 1) entered on line 60}
+{\or: \iffalse (level 1) entered on line 60}
+! Extra \or.
+l.60 \iffalse\or\else\or
+                        \fi
+I'm ignoring this; it doesn't match any \if.
+{\fi: \iffalse (level 1) entered on line 60}
+{\iffalse: (level 1) entered on line 61}
+{\else: \iffalse (level 1) entered on line 61}
+{\else: \iffalse (level 1) entered on line 61}
+! Extra \else.
+l.61 \iffalse\else\else
+                       \fi
+I'm ignoring this; it doesn't match any \if.
+{\fi: \iffalse (level 1) entered on line 61}
+{\ifnum: (level 1) entered on line 62}
+{\fi: \ifnum (level 1) entered on line 62}
+! Missing number, treated as zero.
+<to be read again>
+                   \relax
+...
+l.62 \ifnum\fi
+              1=1 \fi\fi
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+! Missing = inserted for \ifnum.
+<to be read again>
+                   \relax
+...
+l.62 \ifnum\fi
+              1=1 \fi\fi
+I was expecting to see `<', `=', or `>'. Didn't.
+! Missing number, treated as zero.
+<to be read again>
+                   \relax
+...
+l.62 \ifnum\fi
+              1=1 \fi\fi
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+{\fi: \ifnum (level 1) entered on line 62}
+{\fi: \if (level 0)}
+! Extra \fi.
+l.62 \ifnum\fi1=1 \fi
+                     \fi
+I'm ignoring this; it doesn't match any \if.
+{\fi: \if (level 0)}
+! Extra \fi.
+l.62 \ifnum\fi1=1 \fi\fi
+I'm ignoring this; it doesn't match any \if.
+{\ifcase: (level 1) entered on line 63}
+{\else: \ifcase (level 1) entered on line 63}
+! Missing number, treated as zero.
+<to be read again>
+                   \relax
+...
+l.63 \ifcase\else
+                 \fi1 \fi
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+{\else: \ifcase (level 1) entered on line 63}
+{\fi: \ifcase (level 1) entered on line 63}
+{\fi: \if (level 0)}
+! Extra \fi.
+l.63 \ifcase\else\fi1 \fi
+I'm ignoring this; it doesn't match any \if.
+{\ifcase: (level 1) entered on line 64}
+{\or: \ifcase (level 1) entered on line 64}
+! Missing number, treated as zero.
+<to be read again>
+                   \relax
+...
+l.64 \ifcase\or
+                1 \fi
+A number should have been here; I inserted `0'.
+(If you can't figure out why I needed to see a number,
+look up `weird error' in the index to The TeXbook.)
+{\or: \ifcase (level 1) entered on line 64}
+{\fi: \ifcase (level 1) entered on line 64}
+Underfull \hbox (badness 10000) in paragraph at lines 23--65
+[]\tenrm baaybb1=1 1=1 1
+\hbox(6.94444+1.94444)x300.0, glue set 66.33368 []
+[0.0.4] )
+Output written on escan_tracinggroups.dvi (1 page, 200 bytes).
+MD5 of the DVI file: 26fe11dbcfcbaa6cdcb532c2ef79ccac
