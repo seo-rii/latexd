@@ -204,3 +204,50 @@ test("only the latest 100 samples contribute to nearest-rank percentiles", async
   result.samples[0].revision = 0;
   assert.equal(latency.snapshot().samples[0].revision, 2);
 });
+
+test("slow WASI edits retain the full compile duration and still require a visible paint", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let now = 100;
+  const latency = new PreviewLatency(async () => true, () => now);
+  latency.input(file, now);
+  latency.submit("wasi", 2, file, content);
+  now += 45_000;
+  t.mock.timers.tick(45_000);
+  assert.equal(latency.snapshot().pending, true);
+  latency.wasiCommitted(2, ["first"], ["second"]);
+  now += 5;
+  await setImmediate();
+  assert.equal(latency.snapshot().samples[0].editToVisibleMs, 45_005);
+  assert.equal(latency.snapshot().excluded.timedOut, 0);
+
+  latency.input(file, now);
+  latency.submit("wasi", 3, file, content);
+  t.mock.timers.tick(120_000);
+  latency.failed("wasi", 3);
+  assert.equal(latency.snapshot().excluded.failed, 1);
+  assert.equal(latency.snapshot().samples.length, 1);
+});
+
+test("missing WASI callbacks, stalled paints and daemon builds remain bounded", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let paint: AbortSignal | undefined;
+  const latency = new PreviewLatency((_, __, signal) => {
+    paint = signal;
+    return new Promise<boolean>(() => {});
+  });
+  latency.input(file, 1);
+  latency.submit("wasi", 1, file, content);
+  t.mock.timers.tick(150_000);
+  assert.equal(latency.snapshot().excluded.timedOut, 1);
+  latency.input(file, 2);
+  latency.submit("wasi", 2, file, content);
+  latency.wasiCommitted(2, [], ["changed"]);
+  t.mock.timers.tick(30_000);
+  assert.equal(paint?.aborted, true);
+  assert.equal(latency.snapshot().excluded.timedOut, 2);
+  latency.input(file, 3);
+  latency.submit("daemon", 3, file, content);
+  t.mock.timers.tick(30_000);
+  assert.equal(latency.snapshot().excluded.timedOut, 3);
+  assert.deepEqual(latency.snapshot().samples, []);
+});

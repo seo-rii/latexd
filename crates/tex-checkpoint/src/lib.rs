@@ -21,9 +21,9 @@ use tex_vm::{
 mod segments;
 
 pub const CHECKPOINT_UNSAFE_STATE: &str = "CHECKPOINT_UNSAFE_STATE";
-// Rebuild preambles captured before the PDF output register was initialized.
-// Old snapshots can lack the binding or have evaluated a different branch.
-pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 18;
+// Preambles captured before \expandafter consumed conditional delimiters
+// can have missing definitions or definitions from an unselected branch.
+pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 19;
 
 const CHECKPOINT_DISK_SCHEMA_VERSION: u32 = 2;
 const SEGMENTED_DISK_SCHEMA_VERSION: u32 = 3;

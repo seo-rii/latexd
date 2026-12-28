@@ -1,5 +1,7 @@
 import type { BrowserBuildMetadata, BrowserPageDisplayList, BrowserPagesArtifact } from "./browser-artifacts";
 
+export const WASI_COMPILE_TIMEOUT_MS = 120_000;
+
 export type BrowserCompileResult = {
   schema_version: number;
   extracted_text: string;

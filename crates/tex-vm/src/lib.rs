@@ -19106,9 +19106,23 @@ impl<'i> Vm<'i> {
                     self.push_token_front(queue, first);
                     return;
                 };
-                let expanded = self.expand_once(second, queue);
-                for token in expanded.into_iter().rev() {
-                    self.push_token_front(queue, token);
+                // A delayed selector must read arguments after the conditional,
+                // not consume \else or \fi as its first argument. Resolve the
+                // meaning here so aliases and local redefinitions still work.
+                if !self.conditionals.is_empty()
+                    && let Some(delimiter @ (ConditionalDelimiter::Else | ConditionalDelimiter::Fi)) =
+                        self.conditional_delimiter(&second)
+                {
+                    self.finish_conditional(
+                        delimiter == ConditionalDelimiter::Else,
+                        second.span.start,
+                        queue,
+                    );
+                } else {
+                    let expanded = self.expand_once(second, queue);
+                    for token in expanded.into_iter().rev() {
+                        self.push_token_front(queue, token);
+                    }
                 }
                 self.push_token_front(queue, first);
             }
@@ -23967,17 +23981,8 @@ impl<'i> Vm<'i> {
                     detail: r"extra \or outside \ifcase".to_string(),
                 });
             }
-            Primitive::Else => {
-                if self.conditionals.pop() == Some(ConditionalState::ThenExecuted) {
-                    self.skip_to_fi(queue);
-                    self.record_suppressed_source_range(
-                        source_offset_utf8,
-                        self.last_token_end_utf8,
-                    );
-                }
-            }
-            Primitive::Fi => {
-                self.conditionals.pop();
+            Primitive::Else | Primitive::Fi => {
+                self.finish_conditional(primitive == Primitive::Else, source_offset_utf8, queue);
             }
             Primitive::Count => {
                 let Some(index) = self.read_integer(queue).map(|value| value as u32) else {
@@ -27625,6 +27630,19 @@ impl<'i> Vm<'i> {
             self.conditionals.push(ConditionalState::ElseExecuted);
         }
         self.record_suppressed_source_range(source_start_utf8, self.last_token_end_utf8);
+    }
+
+    fn finish_conditional(
+        &mut self,
+        at_else: bool,
+        source_start_utf8: u32,
+        queue: &mut VecDeque<QueueItem>,
+    ) {
+        let state = self.conditionals.pop();
+        if at_else && state == Some(ConditionalState::ThenExecuted) {
+            self.skip_to_fi(queue);
+            self.record_suppressed_source_range(source_start_utf8, self.last_token_end_utf8);
+        }
     }
 
     // TeX scans skipped text without macro expansion. A \let alias carries
@@ -35980,6 +35998,39 @@ mod tests {
         let outcome = vm.run_plain(r"\expandafter\def\csname foo\endcsname{z}\foo");
 
         assert_eq!(outcome.output, "z");
+    }
+
+    #[test]
+    fn expandafter_closes_conditionals_before_selecting_definitions() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        let outcome = vm.run_plain(concat!(
+            r"\makeatletter",
+            r"\def\guard#1{\ifx#1\undefined\expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi}",
+            r"\def\choose#1{\ifnum#1=0 \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi}",
+            r"\def\mode#1{\guard#1{\@firstoftwo}{\choose#1{\@firstoftwo}{\@secondoftwo}}}",
+            r"\mode\missing{A}{X}{\pdfoutput=0\relax\mode\pdfoutput{B}{X}}",
+            r"\mode\pdfoutput{\providecommand\chosen{X}}{\providecommand\chosen{C}}",
+            r"\providecommand\after{D}\chosen\after",
+        ));
+
+        assert_eq!(outcome.output, "ABCD");
+        assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
+    }
+
+    #[test]
+    fn expandafter_respects_delimiter_meaning_and_nested_conditionals() {
+        let mut interner = ControlSequenceInterner::new();
+        let mut vm = Vm::new(&mut interner);
+        let outcome = vm.run_plain(concat!(
+            r"\makeatletter\let\otherwise\else\let\finish\fi",
+            r"\iftrue\expandafter\@firstoftwo\otherwise\ifcase0 X\or Y\else Z\fi\finish{A}{X}",
+            r"\ifcase1 X\or\iffalse X\otherwise\expandafter\@secondoftwo\finish{X}{B}\else X\fi",
+            r"\iftrue{\def\fi{C}\expandafter\@firstoftwo\fi{X}}\else X\fi",
+        ));
+
+        assert_eq!(outcome.output, "ABC");
+        assert!(outcome.diagnostics.is_empty(), "{:?}", outcome.diagnostics);
     }
 
     #[test]

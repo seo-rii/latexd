@@ -1,4 +1,4 @@
-import { BrowserPageDecoder } from "./browser-compiler-protocol.ts";
+import { BrowserPageDecoder, WASI_COMPILE_TIMEOUT_MS } from "./browser-compiler-protocol.ts";
 import type {
   BrowserWorkerMessage,
   BrowserCompileResponse,
@@ -32,7 +32,7 @@ export class BrowserCompilerClient {
   constructor(
     private readonly createWorker: () => BrowserCompilerWorker,
     private readonly loadModule: () => Promise<WebAssembly.Module>,
-    private readonly timeoutMs = 120_000,
+    private readonly timeoutMs = WASI_COMPILE_TIMEOUT_MS,
     reuseImmutablePages = false
   ) {
     if (reuseImmutablePages) this.decoder = new BrowserPageDecoder();

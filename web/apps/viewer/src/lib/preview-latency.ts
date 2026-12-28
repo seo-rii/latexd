@@ -1,3 +1,7 @@
+import { WASI_COMPILE_TIMEOUT_MS } from "./browser-compiler-protocol.ts";
+
+const PREVIEW_TIMEOUT_MS = 30_000;
+
 type Mode = "daemon" | "wasi";
 
 type Sample = {
@@ -77,8 +81,14 @@ export class PreviewLatency {
     edit.request = {
       mode, id, source, baseRevision, submitted: this.now(), failedBuild: false
     };
+    // The worker owns the compile deadline. Discarding still-running builds
+    // at the paint deadline systematically hides the slowest successful edits.
+    this.armTimeout(mode === "wasi" ? WASI_COMPILE_TIMEOUT_MS + PREVIEW_TIMEOUT_MS : PREVIEW_TIMEOUT_MS);
+  }
+
+  private armTimeout(ms: number) {
     clearTimeout(this.timeout);
-    this.timeout = setTimeout(() => this.cancel("timedOut"), 30_000);
+    this.timeout = setTimeout(() => this.cancel("timedOut"), ms);
   }
 
   failed(mode: Mode, id: number) {
@@ -137,6 +147,7 @@ export class PreviewLatency {
       this.cancel("unchanged");
       return;
     }
+    if (mode === "wasi") this.armTimeout(PREVIEW_TIMEOUT_MS);
     edit.painting = new AbortController();
     const painted = await this.waitForPaint(mode, changed, edit.painting.signal).catch(() => false);
     if (this.edit !== edit) return;
