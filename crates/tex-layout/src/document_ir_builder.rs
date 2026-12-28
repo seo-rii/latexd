@@ -76,7 +76,12 @@ struct OpenBlock {
 }
 
 enum OpenBlockKind {
-    Abstract(OpenText),
+    Abstract {
+        text: OpenText,
+        /// The environments inside, such as `spacing`. Their text is set like
+        /// the rest of the abstract.
+        environments: Vec<String>,
+    },
     Environment {
         name: String,
         text: OpenText,
@@ -103,7 +108,9 @@ struct OpenListItem {
 impl OpenBlock {
     fn text_mut(&mut self) -> Option<&mut OpenText> {
         match &mut self.kind {
-            OpenBlockKind::Abstract(text) | OpenBlockKind::Environment { text, .. } => Some(text),
+            OpenBlockKind::Abstract { text, .. } | OpenBlockKind::Environment { text, .. } => {
+                Some(text)
+            }
             OpenBlockKind::List { item, .. } => item.as_mut().map(|item| &mut item.text),
         }
     }
@@ -134,10 +141,14 @@ impl OpenBlock {
         self.finish_item();
         let source = self.source.clone();
         let block = match &mut self.kind {
-            OpenBlockKind::Abstract(text) => IrBlock::Abstract(AbstractBlock {
-                content: Some(text.take()).filter(|content| !content.is_empty())?,
-                source,
-            }),
+            OpenBlockKind::Abstract { text, .. } => {
+                let content = text.take();
+                // The heading also comes before a block that begins the abstract.
+                if content.is_empty() && self.is_split {
+                    return None;
+                }
+                IrBlock::Abstract(AbstractBlock { content, source })
+            }
             OpenBlockKind::Environment { name, text, .. } => {
                 IrBlock::Environment(EnvironmentBlock {
                     name: name.clone(),
@@ -177,7 +188,7 @@ impl OpenBlock {
             }
             let source = self.source;
             Some(match self.kind {
-                OpenBlockKind::Abstract(_) => IrBlock::Abstract(AbstractBlock {
+                OpenBlockKind::Abstract { .. } => IrBlock::Abstract(AbstractBlock {
                     content: Vec::new(),
                     source,
                 }),
@@ -589,11 +600,22 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                     }));
                 }
                 RenderEvent::BeginBlock(event) => {
+                    if let tex_render_model::BlockKind::Environment { name } = &event.block
+                        && !matches!(name.as_str(), "algorithm" | "algorithm*")
+                        && let Some((text, environments)) = self.open_abstract()
+                    {
+                        text.paragraph_break = Some(envelope.meta.source.clone());
+                        environments.push(name.clone());
+                        continue;
+                    }
                     self.flush_open_text();
                     match &event.block {
                         tex_render_model::BlockKind::Abstract => {
                             self.open_block(
-                                OpenBlockKind::Abstract(OpenText::default()),
+                                OpenBlockKind::Abstract {
+                                    text: OpenText::default(),
+                                    environments: Vec::new(),
+                                },
                                 &envelope.meta.source,
                             );
                         }
@@ -658,7 +680,9 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                 RenderEvent::EndBlock(event) => match &event.block {
                     tex_render_model::BlockKind::Abstract => {
                         self.flush_paragraph();
-                        self.close_open_block(|kind| matches!(kind, OpenBlockKind::Abstract(_)));
+                        self.close_open_block(|kind| {
+                            matches!(kind, OpenBlockKind::Abstract { .. })
+                        });
                     }
                     tex_render_model::BlockKind::Bibliography => {
                         if let Some((items, source)) = self.bibliography_items.take() {
@@ -699,6 +723,14 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                                 self.push_block(IrBlock::LayoutContainer(container));
                             }
                         } else {
+                            if let Some((text, environments)) = self.open_abstract()
+                                && let Some(position) =
+                                    environments.iter().rposition(|open_name| open_name == name)
+                            {
+                                text.paragraph_break = Some(envelope.meta.source.clone());
+                                environments.truncate(position);
+                                continue;
+                            }
                             self.flush_paragraph();
                             let closed = self.close_open_block(|kind| {
                                 matches!(
@@ -1664,6 +1696,20 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
             .last_mut()
             .filter(|block| block.scope == scope)?
             .text_mut()
+    }
+
+    /// The text of the abstract and the environments in it, when the abstract
+    /// is the innermost open block.
+    fn open_abstract(&mut self) -> Option<(&mut OpenText, &mut Vec<String>)> {
+        let scope = self.scope();
+        match self.open_blocks.last_mut() {
+            Some(OpenBlock {
+                kind: OpenBlockKind::Abstract { text, environments },
+                scope: block_scope,
+                ..
+            }) if *block_scope == scope => Some((text, environments)),
+            _ => None,
+        }
     }
 
     fn open_block(&mut self, kind: OpenBlockKind, source: &SourceProvenance) {
@@ -3358,6 +3404,31 @@ mod tests {
         assert_eq!(
             outline("+abstract a $x b / c -abstract"),
             "abstract(a) $x abstract(b/c)"
+        );
+    }
+
+    #[test]
+    fn an_abstract_keeps_its_heading_first_and_its_environments_inside() {
+        assert_eq!(
+            outline("+abstract +spacing a / b -spacing -abstract"),
+            "abstract(a/b)"
+        );
+        assert_eq!(
+            outline("+abstract a +center b -center c -abstract"),
+            "abstract(a/b/c)"
+        );
+        assert_eq!(
+            outline("+small +abstract +small a -small b -abstract c -small"),
+            "abstract(a/b) small(c)"
+        );
+        // The heading is a part of the abstract block, even without text.
+        assert_eq!(
+            outline("+abstract +enumerate * a -enumerate b -abstract"),
+            "abstract() list([1.]a) abstract(b)"
+        );
+        assert_eq!(
+            outline("+abstract $x b -abstract"),
+            "abstract() $x abstract(b)"
         );
     }
 

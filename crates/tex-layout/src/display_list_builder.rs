@@ -1857,25 +1857,27 @@ fn layout_column_run(
                 if !is_continuation {
                     logical_items.push(abstract_heading);
                 }
-                logical_items.push(LogicalItem::Text(LogicalTextRun {
-                    segments: inline_segments(&block.content),
-                    source: block.source.clone(),
-                    font: abstract_font.clone(),
-                    size_pt: abstract_font_size_pt,
-                    line_height_pt: abstract_line_height_pt,
-                    gap_after_pt: options
-                        .abstract_gap_after_pt
-                        .unwrap_or(options.block_gap_pt),
-                    first_line_indent_pt: if is_continuation {
-                        options.abstract_indent_pt
-                    } else {
-                        options.abstract_indent_pt + options.abstract_first_line_indent_pt
-                    },
-                    continuation_indent_pt: options.abstract_indent_pt,
-                    right_indent_pt: options.abstract_indent_pt,
-                    preserve_leading_whitespace: false,
-                    full_width: false,
-                }));
+                if !block.content.is_empty() {
+                    logical_items.push(LogicalItem::Text(LogicalTextRun {
+                        segments: inline_segments(&block.content),
+                        source: block.source.clone(),
+                        font: abstract_font.clone(),
+                        size_pt: abstract_font_size_pt,
+                        line_height_pt: abstract_line_height_pt,
+                        gap_after_pt: options
+                            .abstract_gap_after_pt
+                            .unwrap_or(options.block_gap_pt),
+                        first_line_indent_pt: if is_continuation {
+                            options.abstract_indent_pt
+                        } else {
+                            options.abstract_indent_pt + options.abstract_first_line_indent_pt
+                        },
+                        continuation_indent_pt: options.abstract_indent_pt,
+                        right_indent_pt: options.abstract_indent_pt,
+                        preserve_leading_whitespace: false,
+                        full_width: false,
+                    }));
+                }
             }
             IrBlock::Heading(block) => {
                 let legacy_metrics = (
@@ -13811,6 +13813,33 @@ mod tests {
         };
 
         assert_eq!(first_item_y(""), first_item_y("-"));
+    }
+
+    #[test]
+    fn an_abstract_that_begins_with_a_block_has_no_empty_line() {
+        let source = SourceProvenance::file("main.tex", 0, 16);
+        let document = DocumentIr::new(vec![
+            IrBlock::Abstract(AbstractBlock {
+                content: Vec::new(),
+                source: source.clone(),
+            }),
+            IrBlock::Paragraph(ParagraphBlock {
+                content: vec![InlineNode::Text {
+                    text: "alpha".to_string(),
+                    source: source.clone(),
+                }],
+                source,
+            }),
+        ]);
+        let texts = build_page_display_lists(&document, PageDisplayListOptions::default())[0]
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                DrawOp::TextRun(run) => Some(run.text.clone()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(texts, ["Abstract", "alpha"]);
     }
 
     #[test]
