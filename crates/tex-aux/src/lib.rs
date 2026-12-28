@@ -1602,6 +1602,10 @@ fn materialize_project_for(
             preserve_jobname_bibliography,
             target,
         );
+        let (rewritten, file_rewrite_spans) = match target {
+            MaterializationTarget::Text => (rewritten, file_rewrite_spans),
+            MaterializationTarget::Vm => delimit_control_words(&rewritten, file_rewrite_spans),
+        };
         files.insert(path.clone(), rewritten);
         rewrite_spans.insert(path.clone(), file_rewrite_spans);
     }
@@ -2659,6 +2663,71 @@ pub fn render_concrete_semantic_aux(aux: &SemanticAux) -> Result<Vec<u8>> {
         ));
     }
     Ok(lines.join("\n").into_bytes())
+}
+
+/// Rewriting can put text right behind a control word that a backslash or a
+/// brace used to end (`\small\ref{a}` becomes `\small` and `Section 1`). The VM
+/// would read both as one undefined command, so add the space that TeX skips
+/// after a control word and map it to the original boundary.
+fn delimit_control_words(
+    rewritten: &str,
+    spans: Vec<MaterializedRewriteSpan>,
+) -> (String, Vec<MaterializedRewriteSpan>) {
+    fn push_delimiter(
+        output: &mut String,
+        following: &str,
+        source_offset_utf8: u32,
+        spans: &mut Vec<MaterializedRewriteSpan>,
+    ) {
+        if following.starts_with(|ch: char| ch.is_ascii_alphabetic())
+            && ends_in_control_word(output)
+        {
+            let output_start_utf8 = output.len() as u32;
+            output.push(' ');
+            spans.push(MaterializedRewriteSpan {
+                start_utf8: source_offset_utf8,
+                end_utf8: source_offset_utf8,
+                output_start_utf8,
+                output_end_utf8: output.len() as u32,
+                rendered: " ".into(),
+            });
+        }
+    }
+
+    let mut output = String::with_capacity(rewritten.len());
+    let mut delimited_spans = Vec::with_capacity(spans.len());
+    let mut copied = 0;
+    for mut span in spans {
+        let start = span.output_start_utf8 as usize;
+        let end = span.output_end_utf8 as usize;
+        let source_end_utf8 = span.end_utf8;
+        output.push_str(&rewritten[copied..start]);
+        push_delimiter(
+            &mut output,
+            &rewritten[start..end],
+            span.start_utf8,
+            &mut delimited_spans,
+        );
+        span.output_start_utf8 = output.len() as u32;
+        output.push_str(&rewritten[start..end]);
+        span.output_end_utf8 = output.len() as u32;
+        delimited_spans.push(span);
+        push_delimiter(
+            &mut output,
+            &rewritten[end..],
+            source_end_utf8,
+            &mut delimited_spans,
+        );
+        copied = end;
+    }
+    output.push_str(&rewritten[copied..]);
+    (output, delimited_spans)
+}
+
+fn ends_in_control_word(text: &str) -> bool {
+    let before_name = text.trim_end_matches(|ch: char| ch.is_ascii_alphabetic() || ch == '@');
+    let backslashes = before_name.len() - before_name.trim_end_matches('\\').len();
+    before_name.len() < text.len() && backslashes % 2 == 1
 }
 
 fn rewrite_source(
@@ -6283,20 +6352,6 @@ fn rewrite_source(
             // it here would let adding a label change the document's pagination.
             "newpage" | "clearpage" | "cleardoublepage" if target == MaterializationTarget::Vm => {
                 output.push_str(&source[command_start..command_end]);
-                if source[command_end..].starts_with('\\') {
-                    // A following command can become bare text (\section{Title}
-                    // becomes Title). Keep the control word delimited and map
-                    // the inserted space back to the original token boundary.
-                    let output_start_utf8 = output.len() as u32;
-                    output.push(' ');
-                    rewrite_spans.push(MaterializedRewriteSpan {
-                        start_utf8: command_end as u32,
-                        end_utf8: command_end as u32,
-                        output_start_utf8,
-                        output_end_utf8: output.len() as u32,
-                        rendered: " ".into(),
-                    });
-                }
                 index = command_end;
                 continue;
             }
@@ -9481,6 +9536,37 @@ mod tests {
         assert_eq!(spans[0].end_utf8, boundary);
         assert_eq!(spans[1].start_utf8, boundary);
         assert_eq!(spans[1].output_start_utf8, boundary + 1);
+    }
+
+    #[test]
+    fn vm_control_words_stay_delimited_before_rewritten_text() {
+        let directory = tempdir().unwrap();
+        let root = Utf8Path::from_path(directory.path()).unwrap();
+        let path = Utf8Path::new("main.tex");
+        let source = r"\section{Intro}\label{intro}{\small\autoref{intro}} and \bf\ref{intro}.";
+        fs::write(root.join(path), source).unwrap();
+        let scan = scan_project(root, path).unwrap();
+        let aux = derive_semantic_aux(&scan, &[]);
+        let vm = materialize_project_for_vm(root, path, &aux).unwrap();
+        assert!(
+            vm.files[path].ends_with(r"{\small Section 1} and \bf1."),
+            "{}",
+            vm.files[path]
+        );
+        // The inserted space maps to the boundary between the two commands.
+        let boundary = source.find(r"\autoref").unwrap() as u32;
+        let spans = &vm.rewrite_spans[path];
+        let reference = spans
+            .iter()
+            .position(|span| span.rendered == "Section 1")
+            .unwrap();
+        assert_eq!(spans[reference].start_utf8, boundary);
+        let output = &vm.files[path][spans[reference].output_start_utf8 as usize
+            ..spans[reference].output_end_utf8 as usize];
+        assert_eq!(output, "Section 1");
+        let space = &spans[reference - 1];
+        assert_eq!((space.start_utf8, space.end_utf8), (boundary, boundary));
+        assert_eq!(space.output_end_utf8, spans[reference].output_start_utf8);
     }
 
     #[test]
