@@ -143,9 +143,11 @@ function workerFixture(build: (files: Map<string, string>, host: TexEngineHost) 
   };
   const initialize = (cached = new Map<string, Uint8Array>()) =>
     worker.handle({ type: "initialize", module, index, filesUrl: "/texmf", cached });
-  const send = (id: number, files: Record<string, string>, removed: string[] = [], entry = "main.tex") =>
+  const send = (
+    id: number, files: Record<string, string>, removed: string[] = [], entry = "main.tex", fresh = false
+  ) =>
     worker.handle({
-      type: "build", id, entry, removed, epochSeconds: 0,
+      type: "build", id, entry, removed, fresh, epochSeconds: 0,
       files: Object.fromEntries(Object.entries(files).map(([name, value]) => [name, bytes(value)]))
     });
   return { worker, messages, log, last, initialize, send };
@@ -203,6 +205,19 @@ test("a crash gives a message and the next build a new instance with all files",
   const { build }: { build: EngineBuild } = await last("built", 2);
   assert.equal(build.pages[0].id, "main.tex,other.tex");
   assert.deepEqual(log.filter((entry) => !entry.startsWith("fetch")), ["start", "open main.tex", "start", "open main.tex"]);
+});
+
+test("another project starts without the files that the last one has written", async () => {
+  const { log, last, initialize, send } = workerFixture(() => report(["a"]));
+  initialize();
+  send(1, { "main.tex": "one" });
+  await last("built", 1);
+  send(2, { "main.tex": "two" });
+  await last("built", 2);
+  send(3, { "main.tex": "other" }, [], "main.tex", true);
+  const { build }: { build: EngineBuild } = await last("built", 3);
+  assert.equal(build.cold, true);
+  assert.deepEqual(log.filter((entry) => !entry.startsWith("fetch")), ["start", "open main.tex", "open main.tex"]);
 });
 
 test("a paused build goes on, or ends when it is abandoned", async () => {
@@ -294,6 +309,22 @@ test("only changed files go to the worker", async () => {
   client.dispose();
   assert.equal(worker.terminated, true);
   await assert.rejects(client.compile({}, "main.tex"), /disposed/);
+});
+
+test("only the first build of another project starts afresh", async () => {
+  const { client, workers } = clientFixture();
+  const build = async (text: string) => {
+    const result = client.compile({ "main.tex": bytes(text) }, "main.tex");
+    await turn();
+    const request = workers[0].builds().at(-1)!;
+    workers[0].send({ type: "built", id: request.id, build: built });
+    await result;
+    return request.fresh;
+  };
+  const first = await build("a");
+  client.startAfresh();
+  assert.deepEqual([first, await build("b"), await build("c")], [false, true, false]);
+  client.dispose();
 });
 
 test("newer text ends a slow build but not the worker", async () => {

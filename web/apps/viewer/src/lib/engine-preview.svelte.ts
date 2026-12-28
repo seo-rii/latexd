@@ -26,6 +26,11 @@ export class EnginePreview {
     return this.client.compile(files, entry);
   }
 
+  /** The next build is of another project. */
+  startAfresh() {
+    this.client.startAfresh();
+  }
+
   show(build: EngineBuild) {
     this.slots = reconcileBrowserPages(this.slots, build.pages.map(
       ({ id, width, height }) => ({ page_id: id, width_pt: width, height_pt: height })

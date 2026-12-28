@@ -54,6 +54,7 @@ export class TexEngineClient {
   private build: Running | null = null;
   private lastSign = 0;
   private disposed = false;
+  private fresh = false;
   // What the present worker knows of the project.
   private sent = new Map<string, Uint8Array>();
   // Compressed TeX files that any worker has loaded.
@@ -86,10 +87,12 @@ export class TexEngineClient {
     this.sent = new Map(Object.entries(files));
     // Copies: the editor keeps the originals.
     const copies = Object.fromEntries(changed.map(([name, data]) => [name, data.slice()]));
+    const { fresh } = this;
+    this.fresh = false;
     const id = ++this.serial;
     this.build = this.run(id);
     return this.request<EngineBuild>(worker, {
-      type: "build", id, entry, files: copies, removed,
+      type: "build", id, entry, files: copies, removed, fresh,
       epochSeconds: Math.floor(Date.now() / 1000)
     }, Object.values(copies).map((data) => data.buffer as ArrayBuffer));
   }
@@ -101,6 +104,11 @@ export class TexEngineClient {
       new Error(`Browser compilation timed out after ${this.times.timeoutMs} ms`)
     ), this.times.timeoutMs);
     return { id, started: performance.now(), timeout, ended, end };
+  }
+
+  /** The next build is of another project. It must not find files like `main.aux`. */
+  startAfresh() {
+    this.fresh = true;
   }
 
   /** The text has changed: the running build is of little use now. */

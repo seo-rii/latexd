@@ -151,7 +151,8 @@ export class TexEngineWorker {
 
   // --- the engine ---
 
-  private changeProject({ files, removed }: BuildRequest) {
+  private changeProject({ files, removed, fresh }: BuildRequest) {
+    if (fresh) this.entry = null;
     for (const name of removed) this.project.delete(name);
     for (const [name, data] of Object.entries(files)) this.project.set(name, data);
     const { instance } = this;

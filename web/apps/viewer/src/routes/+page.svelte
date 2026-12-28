@@ -793,6 +793,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
     activeFile = entry;
     editorText = nextTextFiles[entry];
     lastSavedContent = editorText;
+    enginePreview?.startAfresh();
     await compileBrowserSource(editorText);
     input.value = "";
   }

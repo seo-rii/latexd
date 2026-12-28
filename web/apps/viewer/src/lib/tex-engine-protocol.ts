@@ -57,6 +57,8 @@ export type EngineRequest =
       // Files that are new or different since the last request.
       files: Record<string, Uint8Array>;
       removed: string[];
+      // Another project: forget what the document has written.
+      fresh: boolean;
     }
   // Ends the running build at its next pause.
   | { type: "abandon"; id: number }
