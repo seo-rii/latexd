@@ -4,7 +4,7 @@
 The document and the edits are synthetic and built in this file, so two runs of
 the same revision do the same work. The sweep reports numbers and applies no
 time, memory or cache limit. It fails only when the daemon stops, an edit times
-out, or a build result differs from the planned one.
+out, a build result differs from the planned one, or a build has no trace.
 """
 
 from __future__ import annotations
@@ -272,7 +272,10 @@ def observe(daemon: Daemon, state: dict[str, object], known_pages: set[str]) -> 
     metadata = build_root / f"rev-{revision}" / "build-meta.json"
     trace = json.loads(metadata.read_bytes())["trace"] if metadata.is_file() else None
     raster_ms = None
-    if state["last_applied_rev"] == revision and state["page_ids"]:
+    succeeded = state["last_applied_rev"] == revision
+    if succeeded and trace is None:
+        raise SweepError(f"revision {revision} succeeded without a build trace")
+    if succeeded and state["page_ids"]:
         page = next((page for page in state["page_ids"] if page not in known_pages),
                     state["page_ids"][0])
         started = time.perf_counter()
@@ -362,9 +365,23 @@ def summarize(revisions: list[dict[str, object]]) -> dict[str, object]:
     }
 
 
-def compare(previous: dict[str, object] | None, report: dict[str, object]) -> dict[str, object]:
+def read_previous(path: Path | None) -> object:
+    """Return the earlier report, None without one, or the text of a damaged file."""
+    if path is None or not path.is_file():
+        return None
+    text = path.read_text(encoding="utf-8", errors="replace")
+    try:
+        return json.loads(text)
+    except ValueError:
+        return text
+
+
+def compare(previous: object, report: dict[str, object]) -> dict[str, object]:
+    """Compare with an earlier report. A damaged one must not cost the new report."""
     if previous is None:
         return {"status": "no_previous_report"}
+    if not isinstance(previous, dict):
+        return {"status": "unreadable_previous_report"}
     result: dict[str, object] = {"previous_revision": previous.get("latexd_revision")}
     if previous.get("schema_version") != report["schema_version"]:
         return {"status": "schema_changed", **result}
@@ -374,9 +391,10 @@ def compare(previous: dict[str, object] | None, report: dict[str, object]) -> di
     for path in COMPARED_METRICS:
         values = []
         for source in (previous, report):
-            value = source["summary"]
+            value = source.get("summary")
             for key in path:
-                value = value[key] if value is not None else None
+                # An earlier report may lack a metric that was added later.
+                value = value.get(key) if isinstance(value, dict) else None
             values.append(value)
         before, after = values
         metrics[".".join(path)] = {
@@ -508,9 +526,7 @@ def main() -> int:
     if shutil.which(str(args.binary.resolve())) is None:
         parser.error(f"daemon executable not found: {args.binary}")
 
-    previous = None
-    if args.previous is not None and args.previous.is_file():
-        previous = json.loads(args.previous.read_text(encoding="utf-8"))
+    previous = read_previous(args.previous)
     initial = Document()
     edits = plan_edits(initial)
     with tempfile.TemporaryDirectory(prefix="latexd-edit-sweep-") as workspace:

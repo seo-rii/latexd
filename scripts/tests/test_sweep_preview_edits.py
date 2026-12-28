@@ -13,7 +13,8 @@ from scripts import sweep_preview_edits as sweep
 
 
 # Serves the parts of the daemon interface that the sweep reads. A source with
-# \errmessage fails, and STOP makes the process exit during a build.
+# \errmessage fails, STOP makes the process exit during a build, and UNTRACED
+# leaves out the build trace.
 FAKE_DAEMON = '''#!{python}
 import http.server, json, os, sys, threading, time
 from pathlib import Path
@@ -65,7 +66,8 @@ while True:
                  skipped_execution_tokens=None if revision == 2 else 4, session_prefix_restores=1,
                  restored_prefix_source_bytes=7, semantic_passes=1, emitted_render_events=3,
                  output_pages=2, reused_output_pages=1)
-    (directory / "build-meta.json").write_text(json.dumps(dict(trace=trace)))
+    if "UNTRACED" not in text:
+        (directory / "build-meta.json").write_text(json.dumps(dict(trace=trace)))
     state = dict(current_rev=revision, last_applied_rev=revision, building=False,
                  last_build_succeeded=True, diagnostics=[], page_ids=["same", f"page-{{revision}}"],
                  source_snapshot=[dict(file=name, content=content) for name, content in files.items()])
@@ -174,7 +176,12 @@ class FakeDaemonTests(unittest.TestCase):
             def files(self) -> dict[str, str]:
                 return {**super().files(), "main.tex": "no error"}
 
+        class Untraced(sweep.Document):
+            def files(self) -> dict[str, str]:
+                return {**super().files(), "part.tex": "UNTRACED"}
+
         cases = (
+            (Untraced(), "revision 2 succeeded without a build trace"),
             (Stop(), "(?s)step 1 .*status 3.*fake daemon stops"),
             (Broken(), "step 1 .*revision 2 failed"),
             (Accepted(error=True), "step 1 .*revision 2 succeeded"),
@@ -199,6 +206,22 @@ class ComparisonTests(unittest.TestCase):
             sweep.compare({"schema_version": 0, "workload_sha256": "a"}, report)["status"],
             "schema_changed",
         )
+
+    def test_a_damaged_or_older_report_never_costs_the_new_one(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "previous.json"
+            for text in ("", "{broken", "[]", '"text"', "3"):
+                path.write_text(text)
+                with self.subTest(text=text):
+                    self.assertEqual(sweep.compare(sweep.read_previous(path), {}),
+                                     {"status": "unreadable_previous_report"})
+        report = {"schema_version": 1, "workload_sha256": "a", "machine": None,
+                  "summary": {"work": {"vm_executions": 4}}}
+        for summary in ({}, {"work": {}}, {"work": None}):
+            with self.subTest(summary=summary):
+                metrics = sweep.compare({**report, "summary": summary}, report)["metrics"]
+                self.assertEqual(metrics["work.vm_executions"],
+                                 {"previous": None, "current": 4, "ratio": None})
 
 
 if __name__ == "__main__":
