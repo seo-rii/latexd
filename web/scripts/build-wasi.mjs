@@ -16,7 +16,10 @@ await new Promise((resolve, reject) => {
     "latexd-wasi",
     "--target",
     "wasm32-wasip1",
-    "--release"
+    "--release",
+    // A compile spends little time here, but the code counts for the download.
+    "--config",
+    'profile.release.package.tex-aux.opt-level="z"'
   ], { stdio: "inherit" });
   child.on("error", reject);
   child.on("exit", (code) => code === 0 ? resolve() : reject(new Error(`cargo exited with ${code}`)));

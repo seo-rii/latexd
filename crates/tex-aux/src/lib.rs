@@ -12,7 +12,7 @@ use tex_render_model::{
     RenderEventEnvelope,
 };
 use tex_world::{normalize_relative_path, read_tex_source_lossy};
-use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::compose;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct SemanticAux {
@@ -1019,6 +1019,18 @@ fn normalize_bibliography_inline_markup(source: &str) -> String {
 }
 
 pub fn scan_project(root: &Utf8Path, toplevel: &Utf8Path) -> Result<ProjectScan> {
+    scan_project_with(root, toplevel, |path| {
+        read_tex_source_lossy(&root.join(path))
+    })
+}
+
+/// Scans a project whose sources `read` returns for a path relative to `root`.
+/// They must be the executed sources: aux entries are keyed by their offsets.
+pub fn scan_project_with(
+    root: &Utf8Path,
+    toplevel: &Utf8Path,
+    read: impl Fn(&Utf8Path) -> std::io::Result<String>,
+) -> Result<ProjectScan> {
     let mut files = BTreeMap::new();
     let mut sections = Vec::new();
     let mut equations = Vec::new();
@@ -1045,6 +1057,7 @@ pub fn scan_project(root: &Utf8Path, toplevel: &Utf8Path) -> Result<ProjectScan>
 
     fn walk(
         root: &Utf8Path,
+        read: &dyn Fn(&Utf8Path) -> std::io::Result<String>,
         path: &Utf8Path,
         files: &mut BTreeMap<Utf8PathBuf, String>,
         sections: &mut Vec<SectionSite>,
@@ -1073,8 +1086,8 @@ pub fn scan_project(root: &Utf8Path, toplevel: &Utf8Path) -> Result<ProjectScan>
         if !active.insert(path.to_path_buf()) {
             return Ok(());
         }
-        let source = read_tex_source_lossy(&root.join(&path))
-            .with_context(|| format!("failed to read source {}", root.join(&path)))?;
+        let source =
+            read(&path).with_context(|| format!("failed to read source {}", root.join(&path)))?;
         files
             .entry(path.to_path_buf())
             .or_insert_with(|| source.clone());
@@ -1301,9 +1314,9 @@ pub fn scan_project(root: &Utf8Path, toplevel: &Utf8Path) -> Result<ProjectScan>
                     if !root.join(&input_path).is_file() {
                         continue;
                     }
-                    files.entry(input_path.clone()).or_insert_with(|| {
-                        read_tex_source_lossy(&root.join(&input_path)).unwrap_or_default()
-                    });
+                    files
+                        .entry(input_path.clone())
+                        .or_insert_with(|| read(&input_path).unwrap_or_default());
                     if input_path.extension() == Some("bbl") {
                         if seen_bibliography_files.insert(input_path.clone()) {
                             bibliography_files.push(input_path);
@@ -1311,6 +1324,7 @@ pub fn scan_project(root: &Utf8Path, toplevel: &Utf8Path) -> Result<ProjectScan>
                     } else {
                         walk(
                             root,
+                            read,
                             &input_path,
                             files,
                             sections,
@@ -1348,6 +1362,7 @@ pub fn scan_project(root: &Utf8Path, toplevel: &Utf8Path) -> Result<ProjectScan>
 
     walk(
         root,
+        &read,
         toplevel,
         &mut files,
         &mut sections,
@@ -1380,11 +1395,10 @@ pub fn scan_project(root: &Utf8Path, toplevel: &Utf8Path) -> Result<ProjectScan>
     }
 
     for path in &bibliography_files {
-        let full_path = root.join(path);
-        if full_path.exists() {
+        if root.join(path).exists() {
             files
                 .entry(path.clone())
-                .or_insert_with(|| read_tex_source_lossy(&full_path).unwrap_or_default());
+                .or_insert_with(|| read(path).unwrap_or_default());
         }
     }
 
@@ -7111,6 +7125,20 @@ fn extract_bibliography_eprint(source: &str) -> Option<String> {
     None
 }
 
+/// Composes like NFC, but without its decomposition tables, which would add
+/// 55 KB to the compressed browser compiler.
+fn compose_accent(base: char, mark: char) -> Option<char> {
+    compose(base, mark).or_else(|| {
+        // In `\d{\^o}` the mark below the letter has to compose first.
+        let letters = ('A'..='Z').chain('a'..='z');
+        let above = ['\u{0301}', '\u{0302}', '\u{0304}', '\u{0306}', '\u{0307}'];
+        letters
+            .flat_map(|letter| above.map(|accent| (letter, accent)))
+            .find(|&(letter, accent)| compose(letter, accent) == Some(base))
+            .and_then(|(letter, accent)| compose(compose(letter, mark)?, accent))
+    })
+}
+
 fn clean_bibliography_text(source: &str) -> String {
     let source = normalize_bibliography_inline_markup(source)
         .replace("\\newblock", " ")
@@ -7175,7 +7203,10 @@ fn clean_bibliography_text(source: &str) -> String {
                     if let Some((argument_end, argument)) = argument {
                         let mut argument_chars = argument.chars();
                         if let Some(base) = argument_chars.next() {
-                            text.extend([base, combining_mark].into_iter().nfc());
+                            match compose_accent(base, combining_mark) {
+                                Some(composed) => text.push(composed),
+                                None => text.extend([base, combining_mark]),
+                            }
                             text.extend(argument_chars);
                         }
                         index = argument_end;
@@ -10189,6 +10220,22 @@ mod tests {
             entries,
             [("alpha", "Alpha entry."), ("beta", "Beta entry.")]
         );
+    }
+
+    #[test]
+    fn bibliography_cleaner_composes_accents() {
+        for (source, expected) in [
+            (r#"G{\"o}del"#, "G\u{f6}del"),
+            (r"Erd\H{o}s", "Erd\u{151}s"),
+            (r"\'{\^a}", "\u{1ea5}"),
+            (r"\d{\^o}", "\u{1ed9}"),
+            (r"\d{\u a}", "\u{1eb7}"),
+            (r"\'{\c c}", "\u{1e09}"),
+            (r"\b{\'e}", "\u{e9}\u{331}"),
+            (r"\v{b}", "b\u{30c}"),
+        ] {
+            assert_eq!(super::clean_bibliography_text(source), expected, "{source}");
+        }
     }
 
     #[test]

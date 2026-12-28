@@ -218,6 +218,28 @@ test("WASI accepts article equation numbering and still rejects unknown renewals
   await expect(pdf).toHaveAttribute("href", published!);
 });
 
+test("references, page references and citations resolve in the browser", async ({ page }) => {
+  await page.goto("./", { waitUntil: "domcontentloaded" });
+  const preview = page.locator('[aria-label="WebAssembly document preview"]');
+  await expect(preview).toHaveAttribute("data-build-revision", "1", { timeout: 15_000 });
+  await page.getByPlaceholder("Type LaTeX here…").fill(String.raw`\documentclass{article}
+\begin{document}
+See \ref{sec:end} on page \pageref{sec:end}, \cite{second} and \ref{lost}.
+\section{Start}
+\newpage
+\section{End}\label{sec:end}
+\begin{thebibliography}{9}
+\bibitem{first} First entry.
+\bibitem{second} Second entry.
+\end{thebibliography}
+\end{document}`);
+  await expect(preview).toHaveAttribute("data-build-revision", "2", { timeout: 15_000 });
+  await expect(preview).toContainText(/See\s*2\s*on\s*page\s*2,\s*\[2\]\s*and\s*\[\?\]\./);
+  await expect(preview.locator(".browser-diagnostics")).toContainText(
+    "main.tex: undefined reference `lost`"
+  );
+});
+
 test("in-place edits refresh page content while preserving DOM identity and scroll", async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
