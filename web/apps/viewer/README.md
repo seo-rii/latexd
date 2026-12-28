@@ -48,3 +48,104 @@ full set of pdfpages layout options are outside this feature.
 - A worker retains up to 16 MiB of PNGs from the last preparation, keyed by
   source contents. On failure the viewer keeps the last successful revision
   and its download link.
+
+## TeX engine in the browser (experiment)
+
+Browser-only mode can compile with [`crates/tex-engine`](../../../crates/tex-engine), the
+TeX-compatible engine, in place of the one-shot `latexd-wasi` compiler. The engine runs the
+real LaTeX kernel, classes and packages, and a later build starts from a snapshot before
+the first changed page. It is off by default: nothing of it is loaded until it is chosen.
+
+```sh
+pnpm -C web build:tex-engine   # apps/viewer/static/tex-engine
+pnpm -C web build:tex-files    # apps/viewer/static/texmf, needs TeX Live
+pnpm -C web build
+```
+
+Choose **TeX engine (experiment)** under **Compiler** in the editor, or open the viewer with
+`?compiler=engine`. The browser remembers the choice. `?compiler=wasi` goes back.
+
+### TeX files
+
+`build:tex-files` copies files of the local TeX installation. The result is git-ignored and
+must not be committed. The licenses of the copied files apply when you publish them. The
+script reads the system trees only, never the tree in a home directory, and leaves out links
+that lead out of the trees. Options:
+
+- `--add DIRECTORY` adds a directory below a tree, such as `tex/latex/acmart`.
+- `--document FILE` adds what a document of yours needs.
+- `--only-documents` takes only what documents need.
+
+Files are stored compressed under the digest of their contents. `index.json` maps kinds and
+names to digests, so a missing file costs no request. The worker loads the format and the
+files of a typical article at once, and others with synchronous requests when TeX opens
+them. The viewer keeps them for later workers. The format belongs to one version of the
+engine. After a change of the engine the viewer asks for a new `build:tex-files`.
+
+### How it works
+
+- [`crates/tex-engine-wasi`](../../../crates/tex-engine-wasi) is a WebAssembly module with
+  exported functions for one document. It lives in a worker as long as the page.
+- A build returns its pages with digests, its messages and the places of the source. The
+  worker makes a PDF file for one page when that page comes near the window, and PDFium
+  draws it at the size of the screen. Other pages keep their element and picture.
+- The text of a drawn page, as PDFium reads it, follows the picture for screen readers. A
+  click on a page selects the source of the text there.
+- New text does not end the worker, unlike with `latexd-wasi`. A new worker would have to
+  typeset the whole document, which took 1.8 to 3 s for the article below against 0.1 to
+  0.5 s for an edit. A build that newer text has overtaken is still shown if it ends within
+  a second. After that it stops at the next page, and the next build uses its snapshots.
+- A worker that does not answer for 3 s then, for example in an endless macro, is
+  replaced. A build may take 120 s in all.
+
+### Limits
+
+- There is no BibTeX or Biber. Add the `.bbl` file to the project.
+- Shell escape, PostScript, SVG and other files that pdfTeX does not read are not supported.
+- TeX needs the stack of the browser. In a worker of Chromium 159 these were the largest
+  tested depths that worked: 2000 nested boxes or `\left...\right`, 1000 superscripts or
+  `minipage`s, 800 nested `\number`s, 700 fractions, 500 `tabular`s. Plain groups have no
+  such limit. Deeper nesting ends in a message, and the next build starts a new instance.
+- The article below uses 370 MB of memory, and one with 200 pages 900 MB.
+- The viewer page still preloads the default compiler (1.6 MB).
+
+### Sizes and times
+
+| What | Bytes | Compressed |
+| --- | ---: | ---: |
+| Engine | 2,701,488 | 924,465 (gzip), 677,170 (Brotli) |
+| LaTeX format | 6,914,067 | 1,160,952 |
+| Index of the files | 309,473 | 125,592 |
+| 115 files loaded before the first build | | 1,123,931 |
+| All files of the default selection | 74 MB | 42 MB |
+| PDFium, for the first drawing | 5,298,237 | 2,485,980 |
+
+`benchmarks/tex-engine-cost-budget.json` limits the size of the engine. The default page
+grows by 2.7 kB (gzip) for the choice.
+
+Times are from Chromium 159 on a shared machine with 4 cores and a load of 12 to 14, so they
+are rough. The document is a generated article with 31 pages, 36 sections, formulas,
+references and a table of contents. An edit changes a word of a paragraph. "Shown" is the
+time from the input until the page is on the screen, as `latexdPreviewLatency()` reports it.
+Medians of 15 edits:
+
+| Build | Until pages are known | Shown | CPU time of the engine in Node.js |
+| --- | ---: | ---: | ---: |
+| Starter document, from an empty cache on the same machine | | 1.6 to 2.2 s | |
+| The whole article | 1.8 to 3.0 s | | 1.5 to 2.4 s |
+| Edit on page 2 | 474 ms | 767 ms | 125 ms |
+| Edit on page 16 | 370 ms | 613 ms | 67 ms |
+| Edit on page 30 | 56 ms | 323 ms | 11 ms |
+
+`latexd-wasi` typesets the same article as 28 pages and shows an edit after 1.2 s at any
+place. Its pages come from another layout, so this is no comparison of equal work.
+
+### Tests
+
+```sh
+pnpm -C web test:e2e:engine
+```
+
+This builds the viewer, the engine and a small set of TeX files, and runs
+`test/tex-engine.spec.ts` in Chromium. Without a TeX installation it skips the tests that need
+one. `LATEXD_CHROMIUM` names a browser to use in place of the one that Playwright installs.

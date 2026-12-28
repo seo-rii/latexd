@@ -121,6 +121,10 @@ failure. The comparison uses a white background and a two-pixel tolerance. A
 second test applies it to PNG and SVG images with `angle`, `trim` and
 `viewport`.
 
+The viewer can also compile with the TeX-compatible engine, as an
+[experiment](./apps/viewer/README.md#tex-engine-in-the-browser-experiment) that needs files of
+a TeX installation.
+
 ## Edit-to-visible measurements
 
 The Chromium smoke tests measure one edit by default. To collect a longer

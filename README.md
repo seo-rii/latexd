@@ -52,6 +52,8 @@ tracked in [`docs/math-rendering-plan.md`](./docs/math-rendering-plan.md).
 - [`crates/latexd`](./crates/latexd): daemon, compiler orchestration, tests.
 - [`crates/tex-engine`](./crates/tex-engine): TeX-compatible engine with e-TeX
   and pdfTeX behavior, independent of the crates below.
+- [`crates/tex-engine-wasi`](./crates/tex-engine-wasi): the same engine for the
+  browser viewer, as an experiment.
 - [`crates/tex-lexer`](./crates/tex-lexer): TeX tokenization.
 - [`crates/tex-vm`](./crates/tex-vm): macro expansion and execution core.
 - [`crates/tex-bootstrap`](./crates/tex-bootstrap): mini LaTeX bootstrap layer.
