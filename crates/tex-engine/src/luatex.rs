@@ -75,8 +75,27 @@ impl Engine {
             self.set_link(GARBAGE, tail);
             return self.ins_list(self.link(TEMP_HEAD));
         }
+        self.run_lua(String::from_utf8_lossy(&source).into())
+    }
+
+    fn run_lua(&mut self, text: std::sync::Arc<str>) -> R {
+        // A snapshot can replay Lua without access to the live engine, including
+        // registers local to a group now closed. Store only nonzero values.
+        let mut registers = Vec::new();
+        for i in 0..MAX_REGISTERS {
+            let count = self.count(i);
+            let dimen = self.dimen(i);
+            if count != 0 {
+                registers.push((i, count));
+            }
+            if dimen != 0 {
+                registers.push((MAX_REGISTERS + i, dimen));
+            }
+        }
         let call = Call {
-            text: String::from_utf8_lossy(&source).into(),
+            text,
+            registers: registers.into(),
+            font: self.cur_font(),
             job: self.job_name_text().into(),
         };
         let events = match self.lua.call(call) {
@@ -91,6 +110,18 @@ impl Engine {
         let mut input = String::new();
         for event in events.iter() {
             match event {
+                &Effect::Register { key, value, global } => {
+                    let address = if key < MAX_REGISTERS {
+                        COUNT_BASE + key
+                    } else {
+                        SCALED_BASE + (key - MAX_REGISTERS)
+                    };
+                    if global {
+                        self.geq_word_define(address, value);
+                    } else {
+                        self.eq_word_define(address, value)?;
+                    }
+                }
                 Effect::Text(text) => input.push_str(text),
                 Effect::Log(text, true) => self.print_nl(text),
                 Effect::Log(text, false) => self.print_s(text),

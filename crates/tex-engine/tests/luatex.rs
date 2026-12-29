@@ -102,3 +102,31 @@ fn errors_do_not_publish_text_or_partial_lua_state() {
         "{s}"
     );
 }
+
+#[test]
+fn reads_and_writes_local_global_and_high_registers() {
+    let e = run(r#"
+\count32767=3 \dimen2=1pt
+{\directlua{tex.count[32767]=tex.getcount(32767)*7
+  tex.setdimen(2,tex.dimen[2]*3)
+  tex.setcount("global",1,tex.count[32767]+2)}
+\message{[\the\count32767,\the\dimen2]}}
+\message{[\the\count32767,\the\dimen2,\the\count1]}
+\end"#);
+    let s = log(&e);
+    assert!(
+        s.contains("[21,3.0pt]") && s.contains("[3,1.0pt,23]"),
+        "{s}"
+    );
+}
+
+#[test]
+fn invalid_register_assignment_aborts_the_chunk() {
+    let e = run(r"\count1=5 \directlua{tex.count[1]=7 tex.count[32768]=0}
+\message{[\the\count1]}\end");
+    let s = String::from_utf8_lossy(&e.log_file);
+    assert!(
+        e.history > 0 && s.contains("integer out of range") && s.contains("[5]"),
+        "{s}"
+    );
+}

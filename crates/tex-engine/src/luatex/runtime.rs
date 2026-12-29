@@ -1,6 +1,6 @@
 //! One interpreter per job. Engine snapshots share an immutable transcript,
 //! never a live interpreter. A resumed snapshot replays into a private VM.
-use piccolo::{Callback, CallbackReturn, Closure, Executor, Fuel, Lua, Value};
+use piccolo::{Callback, CallbackReturn, Closure, Executor, Fuel, Lua, Table, Value};
 use std::{
     cell::RefCell,
     rc::Rc,
@@ -13,12 +13,15 @@ type Result<T> = std::result::Result<T, String>;
 pub(super) enum Effect {
     Text(String),
     Log(String, bool),
+    Register { key: i32, value: i32, global: bool },
 }
 
 #[derive(Clone)]
 pub(super) struct Call {
     pub text: Arc<str>,
     pub job: Arc<str>,
+    pub registers: Arc<[(i32, i32)]>,
+    pub font: i32,
 }
 
 fn execute(lua: &mut Lua, source: &str) -> Result<()> {
@@ -47,6 +50,7 @@ struct Buffer {
     events: Vec<Effect>,
     bytes: usize,
     exceeded: bool,
+    invalid: bool,
 }
 
 struct Vm {
@@ -59,7 +63,35 @@ impl Vm {
         let mut lua = Lua::core();
         let buffer = Rc::new(RefCell::new(Buffer::default()));
         let out = buffer.clone();
+        let changes = buffer.clone();
         lua.enter(|ctx| {
+            let put = Callback::from_fn(&ctx, move |_, _, mut stack| {
+                let mut dst = changes.borrow_mut();
+                let field = |i| match stack.get(i) {
+                    Value::Integer(v) => i32::try_from(v).ok(),
+                    _ => None,
+                };
+                if dst.events.len() >= 16384 {
+                    dst.exceeded = true;
+                } else {
+                    match (field(0), field(1), field(2)) {
+                        (Some(kind @ (1 | 2)), Some(key @ 0..=65535), Some(value))
+                            if value != i32::MIN
+                                && (key < 32768 || value.abs() <= crate::constants::MAX_DIMEN) =>
+                        {
+                            dst.events.push(Effect::Register {
+                                key,
+                                value,
+                                global: kind == 2,
+                            })
+                        }
+                        _ => dst.invalid = true,
+                    }
+                }
+                stack.clear();
+                Ok(CallbackReturn::Return)
+            });
+            ctx.set_global("_put", put).expect("static key");
             let byte = Callback::from_fn(&ctx, |ctx, _, mut stack| {
                 let value = match stack.get(0) {
                     Value::Integer(v) => u8::try_from(v).ok(),
@@ -97,11 +129,20 @@ impl Vm {
 
     fn run(&mut self, call: &Call) -> Result<Arc<[Effect]>> {
         self.lua.enter(|ctx| {
+            let registers = Table::new(&ctx);
+            for &(key, value) in call.registers.iter() {
+                registers.set(ctx, key, value).expect("numeric key");
+            }
+            ctx.set_global("_regs", registers).expect("static key");
+            ctx.set_global("_font", call.font).expect("static key");
             ctx.set_global("_jobname", ctx.intern(call.job.as_bytes()))
                 .expect("static key");
         });
         execute(&mut self.lua, &call.text)?;
         let result = std::mem::take(&mut *self.buffer.borrow_mut());
+        if result.invalid {
+            return Err("invalid TeX operation".into());
+        }
         if result.exceeded {
             return Err("Lua output limit exceeded".into());
         }
@@ -181,11 +222,13 @@ impl Job {
         let size = self.size
             + call.text.len()
             + call.job.len()
+            + std::mem::size_of_val(call.registers.as_ref())
             + std::mem::size_of_val(result.as_ref())
             + result
                 .iter()
                 .map(|e| match e {
                     Effect::Text(t) | Effect::Log(t, _) => t.len(),
+                    Effect::Register { .. } => 0,
                 })
                 .sum::<usize>();
         if size > 16 * 1024 * 1024 {

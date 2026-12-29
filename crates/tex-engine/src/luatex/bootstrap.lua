@@ -1,6 +1,6 @@
 -- Bindings installed once per job.
 local byte = _byte
-_byte = nil
+_byte = false
 function string.char(...)
     local s = ""
     for i=1,select("#",...) do
@@ -11,7 +11,7 @@ function string.char(...)
     return s
 end
 local emit = _emit
-_emit = nil
+_emit = false
 math.random, math.randomseed = nil, nil
 local function output(kind, ...)
     for i = 1,select("#",...) do
@@ -50,3 +50,36 @@ texio = {
     write_nl = function(...) log(2,...) end
 }
 status = {luatex_version=117, luatex_revision="0"}
+
+-- Each invocation sees the registers and font at its point in the input.
+local put = _put
+_put = false
+local function integer(value,lo,hi)
+    assert(type(value) == "number" and value >= lo and value <= hi and
+           value == math.floor(value), "integer out of range")
+    return math.floor(value)
+end
+
+local function registers(base,limit)
+    local function get(index)
+        local key = base + integer(index,0,32767)
+        return _regs[key] or 0
+    end
+    local function set(first,second,third)
+        local global = first == "global"
+        local index,value = first,second
+        if global then index,value = second,third end
+        local key = base + integer(index,0,32767)
+        value = integer(value,-limit,limit)
+        _regs[key] = value
+        put(global and 2 or 1,key,value)
+    end
+    local proxy = setmetatable({}, {
+        __index = function(_,key) return get(key) end,
+        __newindex = function(_,key,value) set(key,value) end
+    })
+    return proxy,get,set
+end
+tex.count,tex.getcount,tex.setcount = registers(0,2147483647)
+tex.dimen,tex.getdimen,tex.setdimen = registers(32768,1073741823)
+font = {current=function() return _font end}
