@@ -106,8 +106,8 @@ without ink within one pixel in the other is a difference.
 | 1 | 1912.01703 needs `minted` with shell escape. Both programs stop after 100 errors with the same transcript. pdfTeX then writes no PDF, the engine writes the three finished pages. |
 | 1 | hep-ph/0603175: pdfTeX ends with a fatal error about a link. The engine reports it and goes on, see below. |
 
-The runs took 2084 s with pdfTeX and 791 s with the engine, on a machine with other
-work.
+The last run with `latexd-tests` had 2881 pages from both programs and no difference. It took
+264 s with pdfTeX and 263 s with the engine, on a machine with other work.
 
 ### Edits of the same papers
 
@@ -132,7 +132,8 @@ deletes the `]` of a `pgfplots` option list, and pdfTeX does not end after it ei
 Four processes shared four cores with other work, so the times are upper limits.
 
 Later versions of the engine keep more. Two more series with other places and other edits had
-465 and 279 edits, again all equal to clean runs. In the last one, later pages came from the
+465 and 279 edits, again all equal to clean runs, and so was one edit in each paper after the
+step to 21-bit characters. In the series with 279 edits, later pages came from the
 earlier run in 80 % of the runs, and the last page was ready after 0.10 s in half of them
 (95th percentile: 2.0 s). The most common reasons for typesetting everything
 again were an auxiliary file that is read soon after the edit, and an edit that is still visible
