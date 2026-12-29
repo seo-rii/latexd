@@ -39,6 +39,7 @@ struct ExecutedTableFrame {
     current_source: Option<SourceProvenance>,
     row_source: Option<SourceProvenance>,
     row_started: bool,
+    math_event_mark: usize,
 }
 
 #[derive(Debug)]
@@ -113,6 +114,7 @@ impl Vm<'_> {
                     current_source: frame.current_source.clone(),
                     row_source: frame.row_source.clone(),
                     row_started: frame.row_started,
+                    math_event_mark: frame.math_event_mark,
                 })
                 .collect(),
             executed_tables: self
@@ -147,6 +149,7 @@ impl Vm<'_> {
                 current_source: frame.current_source.clone(),
                 row_source: frame.row_source.clone(),
                 row_started: frame.row_started,
+                math_event_mark: frame.math_event_mark,
             })
             .collect();
         self.semantic_table.executed_tables = snapshot
@@ -190,6 +193,7 @@ impl Vm<'_> {
             return;
         }
         let (source, producer) = self.executed_semantic_source(start_utf8, end_utf8);
+        let math_event_mark = self.executed_math_event_mark();
         self.semantic_table.open_tables.push(ExecutedTableFrame {
             environment: environment.to_string(),
             source,
@@ -205,6 +209,7 @@ impl Vm<'_> {
             current_source: None,
             row_source: None,
             row_started: false,
+            math_event_mark,
         });
     }
 
@@ -340,6 +345,11 @@ impl Vm<'_> {
         } else {
             None
         };
+        // The cells hold the math of the table. The table of a macro joins the
+        // document after the math, so its range cannot tell them apart.
+        if native_event.is_some() && frame.producer == EventProducer::Macro {
+            self.rollback_executed_math_events(frame.math_event_mark);
+        }
         self.semantic_table.executed_tables.push(ExecutedTable {
             environment: frame.environment,
             source: frame.source,

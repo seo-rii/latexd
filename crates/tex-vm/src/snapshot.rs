@@ -1979,6 +1979,8 @@ pub struct VmExecutedTableFrameSnapshot {
     pub current_source: Option<SourceProvenance>,
     pub row_source: Option<SourceProvenance>,
     pub row_started: bool,
+    #[serde(default)]
+    pub math_event_mark: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

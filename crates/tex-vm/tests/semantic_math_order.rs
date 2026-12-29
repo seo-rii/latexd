@@ -288,3 +288,34 @@ fn math_of_macro_arguments_keeps_the_commands_of_the_source() {
         assert!(shown.starts_with(r"First a $\alpha_1$ b"), "{shown}");
     }
 }
+
+#[test]
+fn math_of_a_macro_table_is_not_repeated_before_the_table() {
+    let mut interner = ControlSequenceInterner::new();
+    let mut vm = Vm::new(&mut interner);
+    vm.set_entry_source_path("main.tex");
+    vm.enable_render_event_capture();
+    vm.enable_structured_table_events();
+    vm.run_plain(
+        r"\newcommand{\rev}[1]{#1}\newcommand{\res}{See $a$: \begin{tabular}{l}cell $q$\end{tabular} and $b$}",
+    );
+    let outcome = vm.run_plain(
+        r"\begin{document}First \res{} then \rev{$c$, \begin{tabular}{l}$d$\end{tabular}} last\end{document}",
+    );
+    assert_eq!(outcome.diagnostics, []);
+    let shown = outcome
+        .render_events
+        .iter()
+        .filter_map(|event| match &event.event {
+            RenderEvent::InlineMath(math) => Some(format!("${}$", math.raw_source)),
+            RenderEvent::Table(table) => Some(table.rows[0].cells[0].text.clone()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    for formula in ["$a$", "$b$", "$c$", "cell q", "d"] {
+        assert!(shown.iter().any(|shown| shown == formula), "{shown:?}");
+    }
+    for repeated in ["$q$", "$d$"] {
+        assert!(!shown.iter().any(|shown| shown == repeated), "{shown:?}");
+    }
+}
