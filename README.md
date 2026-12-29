@@ -54,12 +54,16 @@ tracked in [`docs/math-rendering-plan.md`](./docs/math-rendering-plan.md).
   and pdfTeX behavior, independent of the crates below.
 - [`crates/tex-engine-wasi`](./crates/tex-engine-wasi): the same engine for the
   browser viewer, as an experiment.
+- [`crates/tex-opentype`](./crates/tex-opentype): OpenType fonts for the XeTeX
+  profile of the engine. So far it finds fonts by name; it does not shape text.
 - [`crates/tex-lexer`](./crates/tex-lexer): TeX tokenization.
 - [`crates/tex-vm`](./crates/tex-vm): macro expansion and execution core.
 - [`crates/tex-bootstrap`](./crates/tex-bootstrap): mini LaTeX bootstrap layer.
 - [`crates/tex-aux`](./crates/tex-aux): semantic aux and bibliography scanning.
 - [`crates/tex-bibtex`](./crates/tex-bibtex): bibliographies from `.aux`, `.bst` and
   `.bib` files, without the program BibTeX.
+- [`crates/tex-index`](./crates/tex-index): indexes and glossaries without the
+  program MakeIndex. The daemon does not call it yet.
 - [`crates/tex-render-model`](./crates/tex-render-model): shared events,
   Document IR, provenance, and PageDisplayList data types.
 - [`crates/tex-fonts`](./crates/tex-fonts): TeX font resolution and TFM/Type1
@@ -139,7 +143,8 @@ two minutes. A missing package, an error or an unfinished document gives a
 diagnostic and a preview of the rest.
 
 How the engine is compared with pdfTeX, the results and the known differences are
-in [the decision record](./docs/adr-execution-core.md).
+in [the decision record](./docs/adr-execution-core.md). The state of unfinished
+parts, such as the XeTeX profile, is in [the engine notes](./docs/engine-notes/README.md).
 
 Useful development commands:
 

@@ -68,8 +68,10 @@ Both can be selected explicitly; the daemon uses the new core with
 | M14.I1, I2 persistent sessions | Snapshots at page boundaries |
 | M15 document fidelity | Real classes, line and page breaking |
 
-M14.4 (OpenType math) is not covered: this core keeps the 8-bit character model
-of pdfTeX.
+M14.4 (OpenType math) is not finished. A second profile of the engine follows XeTeX.
+It reads and stores Unicode text and executes `\special`, but it cannot make the LaTeX format
+yet and has no OpenType fonts.
+[The engine notes](engine-notes/README.md) have the design and the state.
 
 ## Gates
 
@@ -87,7 +89,7 @@ of pdfTeX.
 | --- | --- | --- |
 | 1 | Holds. | `cargo test -p tex-engine --test trip` |
 | 2 | Holds for all programs in `crates/tex-engine/tests/programs`: DVI or PDF text, transcript and written files. | `scripts/compare_tex_engine.py` |
-| 3 | Holds for every paper that pdfTeX typesets on the test machine, see below. | Not in this repository: the papers are not redistributable. |
+| 3 | Holds for every paper that pdfTeX typesets on the test machine, see below, and for the 24 of 30 papers of a second set, drawn at random, that pdfTeX typesets. | `scripts/run_engine_comparison.py` in `latexd-tests`. The papers are not redistributable and not in this repository. |
 | 4 | Holds for the edits below. | `cargo run --release -p tex-engine --example editrun -- --fmt FORMAT MAIN.tex` |
 | 5 | Open. The engine is a second WASM file with its own size budget. Whether that is the agreed new budget, and whether the default changes, is a decision of the maintainers. | `node web/scripts/build-tex-engine.mjs` |
 
@@ -129,10 +131,12 @@ missing or the paper is an included PDF. One of the 465 edits has no result: it
 deletes the `]` of a `pgfplots` option list, and pdfTeX does not end after it either.
 Four processes shared four cores with other work, so the times are upper limits.
 
-Later pages came from the earlier run in 65 % of the runs. The most common reasons
-for typesetting them again were a changed number of lines (51 runs), other contents of
-an auxiliary file (25) and a second change further down in the same file (25), which
-only this test makes.
+Later versions of the engine keep more. Two more series with other places and other edits had
+465 and 279 edits, again all equal to clean runs. In the last one, later pages came from the
+earlier run in 80 % of the runs, and the last page was ready after 0.10 s in half of them
+(95th percentile: 2.0 s). The most common reasons for typesetting everything
+again were an auxiliary file that is read soon after the edit, and an edit that is still visible
+to a macro in the rest of the document.
 
 ### Browser
 
@@ -161,14 +165,19 @@ Not done:
 - Article threads are shown in box displays but not written.
 - `\pdfsnapy` does not move lines.
 - `\mag` has no effect on PDF output.
+- In the PDF files, slanted and extended fonts share one font with a text matrix,
+  and included PDF files keep their own fonts.
 - `\pdfspacefont` is stored only, and `\pdfelapsedtime` is always 0.
-- `\ignoreprimitiveerror` is missing.
 - The transcript does not name the map file and the font files that were used.
-- After an edit, the rest of the document is typeset again when the number of PDF
-  objects has changed, when the document loads another font (one that only font
-  expansion needs does not count), or when lines were added or removed and a macro
+- After an edit, the rest of the document is typeset again when PDF objects other
+  than links were added or removed, or when lines were added or removed and a macro
   in the rest does more with a line number of that file than to store or report it.
-- The daemon does not run an index program.
+  The same happens once for each new font of the document (one that only font
+  expansion needs does not count), because `\font` defines a control sequence and the
+  states differ from there on. Pages are kept only up to the place where the document
+  reads a file of its own that has changed.
+- `tex-index` replaces MakeIndex, apart from rare differences, but no caller uses it yet, so
+  indexes are missing.
 - Bibliographies for BibTeX are made by `tex-bibtex`. Those for Biber need the
   installed program in the daemon and are missing in the browser.
 - The browser has no bitmap (PK) fonts.
