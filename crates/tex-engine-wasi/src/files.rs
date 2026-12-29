@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use tex_engine::md5::{hex, md5};
 use tex_engine::{FileKind, Host, HostFile};
 
 use crate::document::Outside;
@@ -13,6 +14,17 @@ use crate::document::Outside;
 struct Content {
     files: BTreeMap<String, Arc<[u8]>>,
     changes: u64,
+    bitmap_tag: Option<String>,
+}
+
+fn bitmap_name(name: &str) -> bool {
+    let Some((_, ext)) = name.rsplit_once('.') else {
+        return false;
+    };
+    let (dpi, kind) = ext.as_bytes().split_at(ext.len().saturating_sub(2));
+    !dpi.is_empty()
+        && dpi.iter().all(u8::is_ascii_digit)
+        && (kind.eq_ignore_ascii_case(b"pk") || kind.eq_ignore_ascii_case(b"gf"))
 }
 
 /// The project directory. Clones share it.
@@ -29,10 +41,37 @@ impl Project {
         self.content().changes
     }
 
+    /// TeX's display list names a classic font by its metrics. Its picture
+    /// is first loaded later, during PDF export. Invalidate cached previews
+    /// on changes to project bitmaps even when the metrics stay identical.
+    pub(crate) fn bitmap_tag(&self) -> String {
+        let mut content = self.content();
+        let Content {
+            files, bitmap_tag, ..
+        } = &mut *content;
+        bitmap_tag
+            .get_or_insert_with(|| {
+                let mut inputs = Vec::new();
+                for (name, data) in files.iter().filter(|(name, _)| bitmap_name(name)) {
+                    inputs.extend(md5(name.as_bytes()));
+                    inputs.extend(md5(data));
+                }
+                if inputs.is_empty() {
+                    String::new()
+                } else {
+                    hex(&md5(&inputs))
+                }
+            })
+            .clone()
+    }
+
     /// Adds or replaces a file.
     pub fn set(&self, name: &str, data: Vec<u8>) -> Result<(), String> {
         let name = inner_name(name).ok_or_else(|| format!("not a project file name: {name}"))?;
         let mut content = self.content();
+        if bitmap_name(&name) {
+            content.bitmap_tag = None;
+        }
         content.files.insert(name, data.into());
         content.changes += 1;
         Ok(())
@@ -41,6 +80,9 @@ impl Project {
     pub fn remove(&self, name: &str) {
         if let Some(name) = inner_name(name) {
             let mut content = self.content();
+            if bitmap_name(&name) {
+                content.bitmap_tag = None;
+            }
             content.files.remove(&name);
             content.changes += 1;
         }
@@ -137,6 +179,27 @@ pub struct ProjectHost {
 }
 
 impl ProjectHost {
+    fn find(&mut self, name: &str, kind: FileKind) -> Option<HostFile> {
+        self.project
+            .find(name)
+            .or_else(|| self.tex_file(name, kind))
+            .or_else(|| self.project.find_in_other_case(name))
+    }
+
+    /// Use the same resolution as the engine, with no scaling or substitution.
+    /// Keep the source path for the log. Never put a generated font in
+    /// `known` since a project can replace or remove the GF between builds.
+    fn bitmap(&mut self, name: &str) -> Option<HostFile> {
+        let base = name.strip_suffix("pk")?;
+        let (_, dpi) = base.rsplit_once('.')?;
+        let dpi = dpi.parse().ok()?;
+        let source = self.find(&format!("{base}gf"), FileKind::Bitmap)?;
+        Some(HostFile {
+            path: source.path,
+            data: crate::gf::make_pk(&source.data, dpi)?.into(),
+        })
+    }
+
     fn tex_file(&mut self, name: &str, kind: FileKind) -> Option<HostFile> {
         // `..` never leads to a file of a TeX tree, not even inside of it.
         let plain = inner_name(name).filter(|_| name.split('/').all(|part| part != ".."))?;
@@ -158,10 +221,10 @@ impl Host for ProjectHost {
                 data: Arc::from([]),
             });
         }
-        self.project
-            .find(name)
-            .or_else(|| self.tex_file(name, kind))
-            .or_else(|| self.project.find_in_other_case(name))
+        match self.find(name, kind) {
+            None if kind == FileKind::Bitmap => self.bitmap(name),
+            other => other,
+        }
     }
 
     fn modified(&mut self, name: &str) -> Option<i64> {

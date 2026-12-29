@@ -10,6 +10,7 @@ pub mod document;
 #[cfg(target_family = "wasm")]
 mod exports;
 pub mod files;
+mod gf;
 pub mod packed;
 
 pub use document::{Document, Outside, Report, Settings};

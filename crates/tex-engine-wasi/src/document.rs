@@ -198,11 +198,12 @@ impl Document {
         let engine = self.session.engine_mut();
         let all: Vec<usize> = (0..engine.pdf.pages.len()).collect();
         let digests = engine.page_digests(&all);
+        let bitmaps = self.project.bitmap_tag();
         let mut seen = HashMap::<&str, usize>::new();
         let mut infos = Vec::new();
         for (page, digest) in engine.pdf.pages.iter().zip(&digests) {
             let count = seen.entry(digest).or_default();
-            let id = format!("{digest}-{count}");
+            let id = format!("{digest}{bitmaps}-{count}");
             *count += 1;
             let [width, height] = page.size_bp();
             infos.push(PageInfo {
@@ -353,6 +354,7 @@ mod tests {
                 ("format.tex", _) => FORMAT.as_bytes().to_vec(),
                 ("pdftex.map", _) => b"cmr10 CMR10 <cmr10.pfb\n".to_vec(),
                 ("cmmi10.300pk", FileKind::Bitmap) => bitmap(2),
+                ("cmmi10.600gf", FileKind::Bitmap) => crate::gf::sample(2, 0, &[0, 2]),
                 (_, FileKind::Tfm) => std::fs::read(assets.join("tfm").join(name)).ok()?,
                 (_, FileKind::Type1) => std::fs::read(assets.join("type1").join(name)).ok()?,
                 _ => return None,
@@ -419,6 +421,41 @@ mod tests {
             .map(|word| format!("\\page{{{word}}}\n"))
             .collect();
         format!("{pages}\\end\n").into_bytes()
+    }
+
+    #[test]
+    fn generated_fonts_follow_source_changes_in_preview_and_export() {
+        with_stack(|| {
+            let project = Project::default();
+            let main = br"\pdfcompresslevel=0 \pdfobjcompresslevel=0
+\font\bitmap=cmmi10 \bitmap \page{A}\end";
+            project.set("main.tex", main.to_vec()).unwrap();
+            let mut document = document(&project, &Fonts::default());
+            let mut previous = None;
+            for width in [2, 4, 6, 6, 3, 6, 2] {
+                match width {
+                    2 => project.remove("cmmi10.600gf"),
+                    3 => project.set("cmmi10.600pk", bitmap(3)).unwrap(),
+                    _ => {
+                        project.remove("cmmi10.600pk");
+                        project
+                            .set("cmmi10.600gf", crate::gf::sample(width, 0, &[0, width]))
+                            .unwrap();
+                    }
+                }
+                let report = document.build();
+                assert_eq!(report.pages.len(), 1);
+                let page = &report.pages[0];
+                assert_eq!(page.new, previous != Some(width), "bitmap width {width}");
+                previous = Some(width);
+                let preview = document.page_files(std::slice::from_ref(&page.id)).unwrap();
+                for data in [&preview[0], &document.pdf().unwrap()] {
+                    let pdf = String::from_utf8_lossy(data);
+                    assert!(pdf.contains("/Subtype /Type3"));
+                    assert!(pdf.contains(&format!("BI /W {width} /H 1 /IM true")));
+                }
+            }
+        });
     }
 
     #[test]
