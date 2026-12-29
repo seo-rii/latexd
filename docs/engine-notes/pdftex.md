@@ -1,0 +1,258 @@
+# Rare features of pdfTeX
+
+What the engine still lacks compared with pdfTeX 1.40.25, and the rules for it. The rules come
+from published manuals and black-box runs of the installed program, never from its sources.
+
+The PDF writer produces the same object structure as pdfTeX, and a tool compares PDF files object
+by object. **Threads, snapping, `\mag`, interword spaces, the clock, and the file names and
+statistics in the transcript have no code yet.** Their rules are below.
+
+## Done
+
+* Writer (`src/pdf/output.rs`): page tree and name tree with 6 entries per node; outline titles
+  and actions, `/Widths`, encodings, form resources and palettes are objects of their own;
+  `/ProcSet` lists only what is used; `/F<n>` numbers of the engine fonts; `/Widths` with one
+  decimal, and positions computed with these rounded widths; `/CharSet`, `/XHeight`, `/Ascent`,
+  `/CapHeight`, `/Descent` from the TFM file, `/StemV` from `StdVW`; `/Trapped /False` in Info;
+  one shared transparency group for all pages with transparent bitmaps; `\pdfdecimaldigits` also
+  for MediaBox and BBox.
+* Parameters: `\pdfomitcharset`, `\pdfomitprocset`, `\pdfsuppressptexinfo` (bits 2, 4, 8 for
+  included pages: `/PTEX.FileName`, `/PTEX.PageNumber`, `/PTEX.InfoDict`).
+* PNG: 16 bits are reduced to 8 (high byte) for PDF < 1.5 and kept from 1.5 on, also with
+  transparency (the mask always has 8 bits); `/Predictor 10`; `\pdfimageapplygamma`,
+  `\pdfgamma`, `\pdfimagegamma` with the `gAMA` and `sRGB` chunks.
+* Fonts, encodings and included files are shared by path in the output (before: by the address
+  of the data).
+* Tool: `cargo run -p tex-engine --example pdfdump -- WANT.pdf GOT.pdf`, code in
+  `tests/pdf_dump/mod.rs` (`describe`, `same_line`); `scripts/compare_tex_engine.py --pdf
+  --objects` uses it. Objects are numbered by walking from the trailer, contents are interpreted
+  (each glyph with font and position, rules, other operators with the matrix), tolerance 0.021.
+
+## Missing, in order of priority
+
+1. **Record PDF structure in the tests.** `tests/programs.rs` still compares transcript and DVI
+   only. Plan: record `describe` of the reference PDF next to the program (`NAME.pdf.txt`) for
+   `pdf_*` programs with `--record --pdf`, compare with `same_line`. The test host must then offer
+   `crates/tex-fonts/assets/classic/type1` and a small `pdftex.map`. New modes (threads, spaces,
+   `\mag`) should be recorded this way.
+2. **`\mag`** (smallest and most visible defect; positions are wrong today).
+3. **transcript**: map, encoding and font file names, statistics block.
+4. **threads.** Parsing, nodes and `\showbox` exist (`pdf_nodes.tex`); shipping does not.
+5. **snapping.** Same: nodes exist, shipping ignores them.
+6. **interword spaces.** Same.
+7. **clock.** `\pdfelapsedtime` is 0 (`pdfconv.rs`, `pdf_quantity`), `\pdfresettimer`
+   does nothing (`ext.rs`, `RESET_TIMER_CODE`).
+8. Record a program with all names of primitives.
+9. Not looked at yet: `\pdfcolorstack` page modes, `\pdfrefximage` and `\pdfannot` in
+   leaders, `\pdfmatch` flags, `\pdfescape*`, `\pdfgentounicode` with ligatures,
+   `\pdfomitinfodict`, `\pdfinfoomitdate`, `\pdfmajorversion`, `\pdfobjcompresslevel` 1-3,
+   `\pdfpxdimen`, `\letterspacefont`, `\pdfcopyfont`, autoexpand, `\pdfadjustinterwordglue`,
+   `\pdfprependkern`, `\knbscode` etc., `\pdfuniqueresname`, `\pdfxformname`, `\pdfximagebbox`,
+   `\pdfpagesattr`, `\pdfpkmode`. Transcript programs for some of them exist already
+   (`ls crates/tex-engine/tests/programs`); the PDF side was never compared.
+10. Small known differences, see "Open differences found on the way".
+
+## Design decisions
+
+* **Same object structure as pdfTeX instead of a loose comparison.** The statistics block prints
+  the number of objects, and only equal structure lets a program compare everything
+  automatically. Cost: a few more small objects per file.
+* **Slanted and extended fonts stay a text matrix.** pdfTeX writes a second font named
+  `...-Slant_167` with another FontMatrix. The engine draws with `Tm` and shares one subset for
+  all variants: same picture, smaller file. The object count therefore differs by the duplicates.
+* **Gamma belongs to the image, taken when it is first shipped** (`Image::gamma`), because pdfTeX
+  reads the three parameters then and not at `\pdfximage`. It is part of the page digest
+  (`pdf/identity.rs`) and of `Object` equality, so the tail comparison sees it without more code.
+* **Glyph widths rounded to 0.1 are used for positions too**, because the rounded width is what a
+  viewer adds up; otherwise long strings drift by up to 0.05/1000 em per glyph.
+* **Included PDF files keep their own fonts.** pdfTeX replaces embedded Type 1 fonts that its map
+  knows by its own font objects. Not imitated: it needs the map and the font while including and
+  changes nothing visible.
+* Planned, not written:
+  * `\mag`: field `Page.mag` (1000 for forms), set after `prepare_mag` in `ship_page`; the writer
+    emits the `cm` and scales MediaBox, `/Rect` and destinations. It must go into the digest, and
+    `latexd/src/engine_backend.rs`, `tex-engine-wasi/src/document.rs` and `source_runs` in
+    `sourcemap.rs` must use magnified page sizes.
+  * Clock: `Config` gets a deterministic clock that advances by a fixed step at each look (so that
+    loops which wait end), optionally replaced by a method of `Host`. Counters live in `PdfState`;
+    the tail comparison accepts different counters only if the tail did not read the clock.
+  * Font map: keep the map in the engine state and process items at once (warnings appear at the
+    item), not at the end; `write_pdf` returns the font files for the list at the end. `tail.rs`
+    needs a rule for encodings that were already named. Skip the end list when `defer_pdf` is on.
+
+## Facts from black-box probes
+
+Installed: pdfTeX 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian), run as
+`SOURCE_DATE_EPOCH=1000000000 FORCE_SOURCE_DATE=1 pdftex -ini -etex -translate-file=cp227.tcx
+-interaction=nonstopmode FILE`. Every probe started with `\catcode`\{=1 \catcode`\}=2
+\pdfoutput=1 \font\r=cmr10 \r \leavevmode` and similar settings.
+
+### `\mag`
+
+Probe: page with text, rule, image, link, destination, form, `\mag=2000`.
+* Contents start with `2 0 0 2 0 0 cm` (mag/1000) if mag is not 1000. All other numbers of the
+  contents are the unmagnified ones.
+* MediaBox, `/Rect` and destination coordinates are multiplied by mag: first round(sp*mag/1000),
+  then conversion to bp. This includes `\pdfpagewidth`, `\pdfpageheight` and computed page sizes.
+* Not affected: zoom of destinations, contents and `/BBox` of forms, `\the\pdfhorigin`,
+  `\the\pdfpagewidth`, `\pdflastxpos`, `\pdflastypos`, natural image sizes, PK resolution.
+
+### threads
+
+* `\pdfthread` makes one bead. Its rectangle works like that of annotations with
+  `\pdfthreadmargin`; running dimensions come from the enclosing box. Allowed in hlists and vlists.
+* `\pdfstartthread`/`\pdfendthread` only in vlists. Errors: `pdfTeX error (ext4): \pdfstartthread
+  ended up in hlist.`, `\pdfendthread ended up in hlist.`, `\pdfendthread ended up in different
+  nesting level than \pdfstartthread.`; in a form: `threads cannot be inside an XForm`.
+* `\pdfendthread` without a start says nothing; a second start replaces the first one.
+* A running thread goes on in the following vlists of the same nesting level **on the same page
+  only**; it is reset at every page. At `\pdfendthread` with running depth, bottom = cur_v + margin.
+* File: catalog `/Threads [...]` in reverse order of creation (at the first bead, or at a thread
+  action when the annotations of its page are written). Thread: `<< /F first-bead /I << /Title
+  (name) >> >>` (the number as title for `num`); with `attr`, the text stands instead of `/I`, the
+  last bead with attr wins. Bead: `<< /T thread /V previous /N next /P page /R object >>`, circular,
+  `/T` only in the first bead, `/R` a separate array object. Page: `/B [beads]`.
+* Actions: `/D n 0 R` for a number in this file, `/D (name)` for names; other file:
+  `/F (x.pdf) /D 4` or `/D (name)`.
+* Missing thread: `pdfTeX warning (thread): destination num99 has been referenced but does not
+  exist, replaced by a fixed one`; a thread with one bead on page 1 is made, `/R` = whole MediaBox.
+  The font file list is printed *before* the thread warnings.
+
+### snapping
+
+* `\pdfsnaprefpoint` stores the current position; it is kept over pages; default y = 0, the top of
+  the page.
+* `\pdfsnapy g`, w = natural width: `last = ref + w*trunc((cur_v-ref)/w)`, `next = last + w`,
+  `up = cur_v-last`, `down = next-cur_v` (up may be negative). Up is allowed if up < shrink, down if
+  down < stretch (strict; an infinite order always allows). Take up if it is allowed and (down is
+  not allowed or up < down), else down if allowed, else nothing. cur_v moves.
+* Natural width 0pt makes pdfTeX crash (SIGFPE): the engine should just not snap.
+* Negative glue: `pdfTeX error (ext1): negative snap glue.`
+* `\pdfsnapycomp r` looks ahead in the same vlist to the next `\pdfsnapy`, computes the shift that
+  it would make (distances with the glue as set; later comps are not considered) and moves cur_v by
+  r/1000 of it. Rounding is not checked yet; use `\pdfsavepos`.
+
+### spaces
+
+* `\pdfinterwordspaceon/off` switch at shipping; the state is kept over pages.
+* A character 32 is written directly after the previous glyph if the text array is still open, font
+  and baseline are the same, and `round(gap*1000/size)*size > (space - space_shrink)*1000` with the
+  current `\fontdimen` 2 and 4 (for real fonts behind virtual fonts: the values of the TFM file).
+* If the real font has an encoding file with `/space` at 32 and is not expanded, its own character
+  32 is appended: `(a )-18806(b)`. Otherwise the space font: `/F2 9.9626 Tf( )Tj/F1 ... Tf x y Td`.
+* Space font: `pdftexspace`, or the last `\pdfspacefont{name}` before the first use; loaded once at
+  its design size as an engine font, so it takes the next font number. If missing:
+  `! Font \csname\endcsname=NAME not loadable: Metric (TFM) file not found.`
+* `\pdffakespace` sets character 32 of the space font at the current place, whether on or off.
+
+### clock
+
+`\pdfelapsedtime` counts 1/65536 s since the start or `\pdfresettimer` (from the manual; no probe result recorded).
+
+### primitives
+
+* 549 names (manual, formats, strings of the installed program) give the same `\ifdefined` and
+  `\meaning` in both programs.
+* `\ignoreprimitiveerror` does not exist in pdfTeX 1.40.25: `\ifdefined` is false and the name is
+  not in the output of `strings /usr/bin/pdftex`. Do not add it.
+
+### transcript
+
+* `{.../pdftex.map}` is printed at the first need: first glyph shipped, `\pdffontname`,
+  `\pdffontobjnum`, or the first `\pdfmapfile`/`\pdfmapline` item with `+`, `=` or `-` (also
+  `\pdfmapfile{+}`), or an included PDF page with fonts (`<./p1.pdf{pdftex.map}>`). If the first
+  item has no prefix, the default map is never read. Pages with rules only name no map.
+* The map is **not** part of a format: after `\pdfmapfile{one.map}\pdfmapline{+foo ...}\dump`, a
+  run with this format reads pdftex.map at the first glyph, and `+foo` gives no warning.
+* Items are processed at once; each file prints `{path`, warnings, `}`; `.map` is added.
+  Warnings: `pdfTeX warning: pdftex (file one.map): fontmap entry for `cmr10' already exists,
+  duplicates ignored` (without `(file ...)` for `\pdfmapline`); `(file foo.map): cannot open font
+  map file`; `invalid entry for `cmss12': ExtendFont value too big: 3.5` and `SlantFont value too
+  big: 2.5`; `=`/`-` on an entry of a shipped font: `has been used, replace/delete not allowed`.
+  No prefix acts like `+`; `=` replaces silently; `-` of an unknown name is silent;
+  `\pdfsuppresswarningdupmap=1` hides duplicates. An entry is fixed when its font is first used.
+* `{.../8r.enc}` once each, at the first shipping of a font that needs it.
+* At the end, after the closing parenthesis, font files sorted by base name: `<.../cmr10.pfb>`,
+  `<<...>>` for a full font, ` <.../cmtt10.600pk>` for PK. A file used with two slants is named
+  twice.
+* `\pdfrestore` without `\pdfsave`: `pdfTeX warning: pdftex: \pdfrestore: missing \pdfsave`.
+  `\pdffontname` of a virtual font: fatal `pdfTeX error (font): command cannot be used with virtual
+  font.`; undefined font: `invalid font identifier.`
+* Order at the end (probe `miss.tex`: links to missing names x, y, z, numbers 2, 3, page 7,
+  `\pdfpageref9`): pages first, `Page 9 has been referenced but does not exist!` and then 7 (with
+  `!`), then missing destinations, **last referenced first** (num2, y, z, num3, x), then the font
+  files, then missing threads. The engine prints names before numbers in sorted order, without `!`,
+  and does not report page 7 of a `goto page` action.
+
+Statistics block, also after `No pages of output.`:
+
+```
+PDF statistics:
+ 1571 PDF objects out of 1728 (max. 8388607)
+ 1300 named destinations out of 1440 (max. 500000)
+ 1 words of extra memory for PDF output out of 10000 (max. 10000000)
+```
+
+* With object streams a second line: ` 7 compressed objects within 1 object stream`. One page with
+  a rule: 4 of 8 objects at `\pdfobjcompresslevel` 1 and 2, 5 at 3. No such line for minor version 4.
+* Tables start at 1000, 1000 and 10000 and grow by a fifth (integer): 1000, 1200, 1440, 1728, 2073,
+  2487, 2984, 3580, 4296, ..., 7423; words 10000, 12000, 14400. Exactly 1000 used still shows 1000.
+* Words: start 1; `\pdfobj` +4 (also `\immediate`; `reserveobjnum` +0); `\pdfximage` +5;
+  `\pdfxform` +6; `\pdfoutline` +8; each bead +5; `\pdfannot`, links, destinations, `\pdfinfo`,
+  `\pdfcatalog`, `\pdffontattr` +0; the first assignment to each of `\efcode`, `\lpcode`,
+  `\rpcode`, `\knbscode`, `\stbscode`, `\shbscode`, `\knbccode`, `\knaccode` of a font +256 (also
+  when the value is 0; reading costs nothing; `\tagcode` +0); `\pdffontexpand ... autoexpand` +2048
+  per font, whatever tables it has, and nothing for tables set later; `\pdfcopyfont` and
+  `\letterspacefont` +0 (they share the tables of the font).
+* Objects: page with one rule 6; with one glyph 10; second font +4; `\pdfannot` +1; one link 11 in
+  all; missing destination +1; first named destination +3 in all; one bead +4, next bead +2.
+  `\pdfdraftmode1` with one glyph: 5.
+
+What cannot be equal: object counts when a font is slanted or extended (see above) or when a PDF
+with map fonts is included; the byte count of the file (compression, subset of the fonts). Paths
+can only be compared as base names.
+
+### Images, gamma and small parameters
+
+* `\pdfomitprocset`: < 0 always writes `/ProcSet`, 0 omits it for PDF 2.0, > 0 omits it.
+* `\pdfsuppressptexinfo` bits: 1 `/PTEX.Fullbanner`, 2 `/PTEX.FileName`, 4 `/PTEX.PageNumber`, 8
+  `/PTEX.InfoDict`; -1 all.
+* Gamma (probe: 256 shades with and without `gAMA`, `sRGB`, `tRNS`, palettes, 1, 2, 16 bits; five
+  settings of the parameters). Defaults 1000, 2200, 0. Nothing happens unless
+  `\pdfimageapplygamma` is not 0 *when the image is first shipped* (an image made under 1 and
+  another made under 0 on one page shipped under 1 are both corrected). Exponent = 1/(file gamma *
+  `\pdfgamma`/1000); file gamma from `gAMA`, 1/2.2 for `sRGB`, else 1000/`\pdfimagegamma`. No
+  correction if the product is within 0.05 of 1. Palettes are corrected in the palette, the mask
+  and 1-bit images never. E.g. product 2.2: 21, 42, 126, 210, 252 become 82, 112, 185, 233, 254.
+  With any `\pdfimageapplygamma`, the ` (PNG copy)` in the transcript disappears.
+* `\pdfpkresolution=0` means 72 dpi; the engine takes 600 (not fixed).
+
+## Open differences found on the way
+
+* Type 3 fonts from PK files (probe `\pdfmapfile{none.map}` with cmtt10): right on the page, but
+  built differently. pdfTeX: `/FontMatrix [0.01204 0 0 0.01204 0 0]` (72/dpi/size), all numbers in
+  pixels, `/Widths [43.6 0 ... ]`, `/Name /F2`, widths, encoding (`/.notdef` in gaps) and
+  `/CharProcs` as objects, glyph `43.6 0 4 0 40 36 d1\nq\n35 0 0 36 4 0 cm\nBI\n/W 35\n/H 36\n/IM
+  true\n/BPC 1\n/D [1 0]\nID ...\nEI\nQ`.
+* `/F` numbers of fonts behind virtual fonts: pdfTeX numbers them when they are loaded (F9), the
+  engine after all engine fonts (F13).
+* Images of 2 or 4 bits with gamma correction are written with 8 bits per sample, 16-bit samples
+  may differ by 1.
+* Included PDF pages (`tests/programs/pdf_images.tex` with `--pdf --objects`; pictures and
+  transcript are equal, objects are not):
+  * a page and the included forms on it refer to one `/Group` object, also on the next page that
+    uses the same form; the engine writes the group once for the page and again inside each form;
+  * pdfTeX leaves out resources that are no dictionaries (`/Foo 7`, `/ProcSets [/PDF]`; it warns
+    about them as "ignored"), the engine warns too but still copies them;
+  * `/BBox` keeps the digits of the file (`100.123456`), the engine rounds to four;
+  * the stream is copied as it is, the engine compresses it. pdfdump shows `/Length 12` for these
+    forms of pdfTeX although it should hide lengths; the cause was not looked at.
+
+## Checks
+
+| Check | Result |
+| --- | --- |
+| `scripts/compare_tex_engine.py --pdf --objects` for `pdf_nodes`, `pdf_objects` | equal in every object |
+| the same for `pdf_images` | without `--objects` equal; with it 90 lines differ, see above |
+| 9 kinds of PNG files, 1 to 16 bits | every object equal |
+| Gamma: 20 PNG files with default parameters and with `\pdfgamma=2200` | samples equal except 2-bit and 16-bit images, see above |

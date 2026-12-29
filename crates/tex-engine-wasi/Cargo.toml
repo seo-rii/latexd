@@ -12,4 +12,5 @@ crate-type = ["cdylib", "rlib"]
 flate2.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tex-engine = { path = "../tex-engine" }
+# The feature `encodings` is for the XeTeX profile, which this module does not offer.
+tex-engine = { path = "../tex-engine", default-features = false }
