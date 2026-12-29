@@ -379,12 +379,15 @@ impl Engine {
 
     // 620
     #[inline(always)]
-    fn char_out(&mut self, f: i32, c: i32, p: Ptr) {
+    fn char_out(&mut self, f: i32, c: i32, p: Ptr) -> R {
         if self.pdf.shipping {
             if !self.fnt(f).used && !self.follows_dvipdfmx() {
                 self.use_pdf_font(f);
             }
             let (h, v) = (self.ship.cur_h, self.ship.cur_v);
+            if self.pdf.interword_spaces {
+                self.interword_space(f, h, v)?;
+            }
             let origin = self.origin(p);
             self.pdf.page.push_char(f, c as u8, h, v, origin);
         } else {
@@ -397,6 +400,7 @@ impl Engine {
             self.dvi_out(c);
         }
         self.move_h(self.char_width(f, self.char_info(f, c)));
+        Ok(())
     }
 
     // 621: with the two-byte form for fonts above 256.
@@ -443,7 +447,7 @@ impl Engine {
                 self.synch_v();
                 while self.is_char_node(p) {
                     let word = self.mem.get(p);
-                    self.char_out(word.b0(), word.b1(), p);
+                    self.char_out(word.b0(), word.b1(), p)?;
                     p = word.rh();
                 }
                 self.ship.dvi_h = self.ship.cur_h;
@@ -501,7 +505,7 @@ impl Engine {
                     self.synch_h();
                     self.synch_v();
                     let word = self.mem.get(self.lig_char(p));
-                    self.char_out(word.b0(), word.b1(), p);
+                    self.char_out(word.b0(), word.b1(), p)?;
                     self.ship.dvi_h = self.ship.cur_h;
                 }
                 _ => {}

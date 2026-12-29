@@ -304,14 +304,13 @@ impl Type1Font {
 
     /// `StdVW` of the private dictionary, for the font descriptor.
     pub fn stem_v(&self) -> Option<f64> {
-        numbers_after::<2>(&self.private_head, b"/StdVW")
-            .map(|v| v[0])
-            .or_else(|| {
-                let at = find(&self.private_head, b"/StdVW", 0)? + 6;
-                let mut tokens = Tokens::new(&self.private_head, at);
-                tokens.next()?;
-                tokens.next()?.parse().ok()
-            })
+        // A commented-out example of this key is common in space fonts.
+        let mut tokens = Tokens::new(&self.private_head, 0);
+        while tokens.next()? != "/StdVW" {}
+        match tokens.next()? {
+            "[" | "{" => tokens.next()?.parse().ok(),
+            _ => None,
+        }
     }
 
     fn plain_charstring(&self, data: &[u8]) -> Vec<u8> {
@@ -924,6 +923,15 @@ mod tests {
     use super::*;
 
     const CMR10: &[u8] = include_bytes!("../../../tex-fonts/assets/classic/type1/cmr10.pfb");
+
+    #[test]
+    fn a_commented_stem_width_is_not_a_font_metric() {
+        let mut font = Type1Font::parse(CMR10).unwrap();
+        font.private_head = b"% sample /StdVW[42]def\n".to_vec();
+        assert_eq!(font.stem_v(), None);
+        font.private_head.extend_from_slice(b"/StdVW [55] def");
+        assert_eq!(font.stem_v(), Some(55.0));
+    }
 
     #[test]
     fn a_subset_parses_again_and_keeps_the_outlines() {

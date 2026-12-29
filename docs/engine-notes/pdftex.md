@@ -4,11 +4,17 @@ What the engine still lacks compared with pdfTeX 1.40.25, and the rules for it. 
 from published manuals and black-box runs of the installed program, never from its sources.
 
 The PDF writer produces the same object structure as pdfTeX, and a tool compares PDF files object
-by object. **Interword spaces and the clock still need implementation.**
-Their rules are below.
+by object. The remaining differences are listed below.
 
 ## Done
 
+* Interword and fake spaces: the two switches run during shipping and persist
+  across pages. The engine checks the gap on the same baseline against the
+  current font dimensions. A non-expanded font with `/space` at 32 in its
+  encoding can supply the glyph. Otherwise the first insertion loads
+  `pdftexspace` or the chosen `\pdfspacefont` at its design size. The space
+  keeps the next glyph at the TeX position. The page digest includes these
+  glyphs and tail reuse checks the switch and font numbers.
 * Font map and file names: pdfTeX loads its default map on demand and applies
   `\pdfmapfile` and `\pdfmapline` immediately. The transcript lists maps,
   encodings and embedded font files, including full fonts and subsets. A
@@ -65,15 +71,17 @@ python3 scripts/compare_tex_engine.py --record-pdf \
     crates/tex-engine/tests/programs/pdf_threads.tex \
     crates/tex-engine/tests/programs/pdf_missing_threads.tex \
     crates/tex-engine/tests/programs/pdf_snap.tex \
-    crates/tex-engine/tests/programs/pdf/pdf_font.tex
+    crates/tex-engine/tests/programs/pdf/pdf_font.tex \
+    crates/tex-engine/tests/programs/pdf/pdf_spaces.tex
 cargo test -p tex-engine --test programs
 ```
 
 ## Missing, in order of priority
 
-1. **interword spaces.** Nodes exist, shipping ignores them.
-2. **clock.** `\pdfelapsedtime` is 0 (`pdfconv.rs`, `pdf_quantity`), `\pdfresettimer`
+1. **clock.** `\pdfelapsedtime` is 0 (`pdfconv.rs`, `pdf_quantity`), `\pdfresettimer`
    does nothing (`ext.rs`, `RESET_TIMER_CODE`).
+2. Space insertion for glyphs inside a virtual font packet needs a separate
+   check. The present implementation uses the text run before virtual font expansion.
 3. Record a program with all names of primitives.
 4. Not looked at yet: `\pdfcolorstack` page modes, `\pdfrefximage` and `\pdfannot` in
    leaders, `\pdfmatch` flags, `\pdfescape*`, `\pdfgentounicode` with ligatures,

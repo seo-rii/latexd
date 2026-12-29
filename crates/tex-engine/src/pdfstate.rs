@@ -317,6 +317,9 @@ pub struct PdfState {
     pub random: crate::random::Random,
     /// Name of the font that `\pdfspacefont` chose, empty for the usual one.
     pub space_font: Bytes,
+    /// The space font is fixed when the first space needs it.
+    pub space_font_number: Option<i32>,
+    pub interword_spaces: bool,
     pub special: SpecialState,
 }
 
@@ -382,6 +385,8 @@ impl Default for PdfState {
             match_ranges: Vec::new(),
             random: crate::random::Random::default(),
             space_font: Arc::from([]),
+            space_font_number: None,
+            interword_spaces: false,
             special: SpecialState::default(),
         }
     }

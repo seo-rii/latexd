@@ -39,7 +39,9 @@ pub(crate) struct JobMap {
     pub map: FontMap,
     pub suppress_default: bool,
     pub used: BTreeSet<String>,
-    pub encodings: BTreeSet<String>,
+    /// Whether code 32 of each encoding used so far is named `/space`.
+    pub encodings: BTreeMap<String, bool>,
+    pub space_fonts: BTreeSet<i32>,
 }
 
 impl JobMap {

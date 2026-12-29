@@ -1,0 +1,34 @@
+PDF 1.5 trailer << /Info @1 /Root @2 >>
+@1 = << /CreationDate (D:20010909014640Z) /Creator (TeX) /ModDate (D:20010909014640Z) /Trapped /False >>
+@2 = << /Pages @3 /Type /Catalog >>
+@3 = << /Count 3 /Kids [@4 @5 @6] /Type /Pages >>
+@4 = << /Contents @7 /MediaBox [0 0 200 100] /Parent @3 /Resources @8 /Type /Page >>
+@5 = << /Contents @9 /MediaBox [0 0 200 100] /Parent @3 /Resources @10 /Type /Page >>
+@6 = << /Contents @11 /MediaBox [0 0 200 100] /Parent @3 /Resources @12 /Type /Page >>
+@7 = << >>
+  CMR10 9.963 y 78.192: A@10 B@20.789 A@27.846
+  CMR7 6.974 y 78.192:  @35.318
+  CMR10 9.963 y 78.192: B@38.643 C@45.7
+  CMR7 6.974 y 78.192:  @52.895
+  CMR10 9.963 y 78.192: D@52.895
+@8 = << /Font << /F1 @13 /F2 @14 >> /ProcSet [/PDF /Text] >>
+@9 = << >>
+  CMR10 9.963 y 78.192: A@10 B@19.464
+  CMR7 6.974 y 78.192:  @26.521
+  CMR10 9.963 y 78.192: C@29.51
+  CMR7 6.974 y 78.192:  @36.705
+  CMR10 9.963 y 78.192: D@41.687
+@10 = << /Font << /F1 @13 /F2 @14 >> /ProcSet [/PDF /Text] >>
+@11 = << >>
+  CMR10 9.963 y 78.192: E@10
+  CMR7 6.974 y 78.192:  @16.781
+  CMR10 9.963 y 78.192: F@20.101 E@26.605 F@36.703
+@12 = << /Font << /F1 @13 /F2 @14 >> /ProcSet [/PDF /Text] >>
+@13 = << /BaseFont /CMR10 /FirstChar 65 /FontDescriptor @15 /LastChar 70 /Subtype /Type1 /Type /Font /Widths @16 >>
+@14 = << /BaseFont /CMR7 /FirstChar 32 /FontDescriptor @17 /LastChar 32 /Subtype /Type1 /Type /Font /Widths @18 >>
+@15 = << /Ascent 694 /CapHeight 683 /CharSet (/A/B/C/D/E/F) /Descent -194 /Flags 4 /FontBBox [-40 -250 1009 750] /FontFile @19 /FontName /CMR10 /ItalicAngle 0 /StemV 69 /Type /FontDescriptor /XHeight 431 >>
+@16 = [750 708.3 722.2 763.9 680.6 652.8]
+@17 = << /Ascent 694 /CapHeight 683 /CharSet (/suppress) /Descent -194 /Flags 4 /FontBBox [-27 -250 1122 750] /FontFile @20 /FontName /CMR7 /ItalicAngle 0 /StemV 79 /Type /FontDescriptor /XHeight 431 >>
+@18 = [323.4]
+@19 = font file
+@20 = font file

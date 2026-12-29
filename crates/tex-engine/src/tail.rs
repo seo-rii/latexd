@@ -659,6 +659,8 @@ impl<'a> Pair<'a> {
             match_ranges: _,
             random: _,
             space_font: _,
+            space_font_number: _,
+            interword_spaces: _,
             special: _,
         } = a;
         // A DVI file contains the addresses of its earlier parts.
@@ -707,6 +709,8 @@ impl<'a> Pair<'a> {
             match_ranges,
             random,
             space_font,
+            space_font_number,
+            interword_spaces,
             special,
         );
         check(same_arc(dests, &b.dests), "destinations")?;
@@ -719,7 +723,9 @@ impl<'a> Pair<'a> {
         let keys = a.font_objects.keys().chain(a.font_attrs.keys());
         let mut keys = keys
             .chain(a.included_chars.keys())
-            .chain(&a.no_unicode_fonts);
+            .chain(&a.no_unicode_fonts)
+            .chain(&a.space_font_number)
+            .chain(a.job_map.iter().flat_map(|job| &job.space_fonts));
         let same = keys.all(|&f| self.fonts.number(f) == f);
         check(same, "number of a font in the PDF file")?;
         let entries = outlines.len() == b.outlines.len() && outlines.iter().eq(b.outlines.iter());

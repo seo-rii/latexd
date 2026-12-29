@@ -22,6 +22,7 @@ use crate::pdf::page::{
 use crate::pdf::writer::ObjectCounts;
 use crate::pdfstate::*;
 use crate::state::*;
+use crate::strings::EMPTY_STRING;
 
 /// 1 inch, the origin of DVI pages.
 pub(crate) const DVI_ORIGIN: Scaled = 4_736_286;
@@ -570,6 +571,77 @@ impl Engine {
         ];
     }
 
+    /// An explicit space uses the space font, independently of the interword
+    /// switch. Loading it at first use preserves engine font numbering.
+    fn place_pdf_space(&mut self, h: Scaled, v: Scaled) -> R {
+        let font = match self.pdf.space_font_number {
+            Some(font) => font,
+            None => {
+                let name = if self.pdf.space_font.is_empty() {
+                    "pdftexspace".to_owned()
+                } else {
+                    String::from_utf8_lossy(&self.pdf.space_font).into_owned()
+                };
+                let nom = self.new_string(&name);
+                let font = self.read_font_info(NULL_CS, nom, EMPTY_STRING, -1000)?;
+                self.pdf.space_font_number = Some(font);
+                if font != NULL_FONT {
+                    if name == "pdftexspace" {
+                        self.pdf_map(false)
+                            .map
+                            .change('+', "pdftexspace PdfTeX-Space <pdftexspace.pfb");
+                    }
+                    self.use_pdf_font(font);
+                }
+                font
+            }
+        };
+        if font != NULL_FONT {
+            self.pdf.page.push_char(font, 32, h, v, 0);
+        }
+        Ok(())
+    }
+
+    /// Add a searchable space at the end of the previous glyph. Neither this
+    /// character nor a fake space changes the TeX position of the next glyph.
+    pub(crate) fn interword_space(&mut self, f: i32, h: Scaled, v: Scaled) -> R {
+        let Some(PageOp::Chars {
+            font, v: baseline, ..
+        }) = self.pdf.page.ops.last()
+        else {
+            return Ok(());
+        };
+        if *font != f || *baseline != v {
+            return Ok(());
+        }
+        let Some(last) = self.pdf.page.chars.last() else {
+            return Ok(());
+        };
+        let width = self.char_width(f, self.char_info(f, i32::from(last.code)));
+        let end = last.h.wrapping_add(width);
+        let size = i64::from(self.fnt(f).size);
+        if size <= 0 {
+            return Ok(());
+        }
+        // The gap is rounded to the integer thousandths used in a PDF text array.
+        let gap = i64::from(h.wrapping_sub(end)) * 1000;
+        let units = (gap + gap.signum() * (size / 2)) / size;
+        let minimum = i64::from(self.space(f)) - i64::from(self.space_shrink(f));
+        if units * size > minimum * 1000 {
+            if self
+                .pdf
+                .job_map
+                .as_ref()
+                .is_some_and(|job| job.space_fonts.contains(&f))
+            {
+                self.pdf.page.push_char(f, 32, end, v, 0);
+            } else {
+                self.place_pdf_space(end, v)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Shares a lookahead among successive compensations in the same vertical
     /// list. A compensation moves both the cursor and the predicted position
     /// of the next grid node. Recompute the shift there at each compensation.
@@ -709,6 +781,11 @@ impl Engine {
         }
         let (h, v) = (self.ship.cur_h, self.ship.cur_v);
         match subtype {
+            PDF_INTERWORD_SPACE_ON_NODE | PDF_INTERWORD_SPACE_OFF_NODE => {
+                self.pdf.interword_spaces = subtype == PDF_INTERWORD_SPACE_ON_NODE;
+                return Ok(());
+            }
+            PDF_FAKE_SPACE_NODE => return self.place_pdf_space(h, v),
             PDF_SNAP_REF_POINT_NODE => {
                 self.pdf.snap_ref_v = v;
                 return Ok(());
@@ -1098,12 +1175,26 @@ impl Engine {
         let name = self.output_font(font).tfm;
         self.fnt_mut(font).used = true;
         let job = self.pdf_map(false);
-        if job.used.insert(name.clone())
-            && let Some(encoding) = job.map.lookup(&name).and_then(|entry| entry.encoding_file)
-            && job.encodings.insert(encoding.clone())
-            && let Some(file) = self.host_file(&encoding, FileKind::Encoding)
-        {
-            self.print_s(&format!("{{{}}}", file.path));
+        job.used.insert(name.clone());
+        let Some(encoding) = job.map.lookup(&name).and_then(|entry| entry.encoding_file) else {
+            return;
+        };
+        let space = match job.encodings.get(&encoding) {
+            Some(&space) => space,
+            None => {
+                let space = if let Some(file) = self.host_file(&encoding, FileKind::Encoding) {
+                    self.print_s(&format!("{{{}}}", file.path));
+                    let names = self.pdf_cache.encoding(&encoding, file.data);
+                    names.get(32).and_then(Option::as_deref) == Some("space")
+                } else {
+                    false
+                };
+                self.pdf_map(false).encodings.insert(encoding, space);
+                space
+            }
+        };
+        if space && self.expand_ratio(font) == 0 {
+            self.pdf_map(false).space_fonts.insert(font);
         }
     }
 

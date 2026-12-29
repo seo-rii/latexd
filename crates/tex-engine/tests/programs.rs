@@ -110,7 +110,13 @@ fn font_files_are_reported_in_their_pdftex_order() {
                 "custom.map" => {
                     b"cmr7 CMR7 <caps.enc <<cmr7.pfb\ncmr10 CMR10 <caps.enc <cmr10.pfb\n".to_vec()
                 }
-                "caps.enc" => format!("/Caps [{}] def", "/A ".repeat(256)).into_bytes(),
+                "caps.enc" => {
+                    let mut names = vec!["/.notdef"; 256];
+                    names[32] = "/space";
+                    names[65] = "/A";
+                    names[66] = "/B";
+                    format!("/Caps [{}] def", names.join(" ")).into_bytes()
+                }
                 _ => return self.0.read(name, kind),
             };
             Some(HostFile {
@@ -126,7 +132,7 @@ fn font_files_are_reported_in_their_pdftex_order() {
     let mut engine = Engine::initex(Config::default(), Some(Box::new(host)));
     let input = concat!(
         r"\catcode123=1 \catcode125=2 \pdfoutput=1 \font\a=cmr7 \font\b=cmr10 ",
-        r"\pdfmapfile{custom}\shipout\hbox{\a A\b A}\end"
+        r"\pdfmapfile{custom}\pdfspacefont{absent}\shipout\hbox{\a A\b A\pdfinterwordspaceon\kern4pt B}\end"
     );
     let status = engine.run(input);
     let log = String::from_utf8_lossy(&engine.log_file);
@@ -136,6 +142,11 @@ fn font_files_are_reported_in_their_pdftex_order() {
     assert!(log.contains("{custom.map}"), "{log}");
     assert_eq!(log.matches("{caps.enc}").count(), 1, "{log}");
     assert!(log.contains("<./cmr10.pfb><<./cmr7.pfb>>"), "{log}");
+    // An encoding with /space at 32 can supply the space itself.
+    assert_eq!(engine.pdf.space_font_number, None);
+    let page = engine.pdf.pages.get(0).unwrap();
+    let codes: Vec<_> = page.chars.iter().map(|glyph| glyph.code).collect();
+    assert_eq!(codes, b"AA B");
 }
 
 #[test]

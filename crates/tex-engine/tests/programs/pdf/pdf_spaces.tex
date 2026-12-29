@@ -1,0 +1,14 @@
+% Real glyphs at both design sizes, checked at the exact PDF coordinates.
+\catcode123=1 \catcode125=2 \pdfoutput=1
+\pdfminorversion=5 \pdfcompresslevel=0 \pdfobjcompresslevel=0 \pdfdecimaldigits=3
+\pdfhorigin=10bp \pdfvorigin=15bp \pdfpagewidth=200bp \pdfpageheight=100bp
+\pdfthreadmargin=1bp \pdflinkmargin=0pt
+\font\f=cmr10 \f
+\pdfmapline{cmr10 CMR10 <cmr10.pfb}
+\pdfmapline{+cmr7 CMR7 <cmr7.pfb}
+\pdfspacefont{cmr7}
+\shipout\hbox{A B\pdfinterwordspaceon A B\pdfinterwordspaceoff C\pdffakespace D}
+\shipout\hbox{\pdfinterwordspaceon A\kern2pt B\kern3pt C\kern5pt D}
+\pdfspacefont{unknown}
+\shipout\hbox{E F\pdfinterwordspaceoff E F}
+\end
