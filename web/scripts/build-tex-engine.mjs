@@ -25,7 +25,9 @@ function run(command, args) {
 await run("cargo", [
   "build", "--locked", "--release",
   "--manifest-path", path.join(repoRoot, "Cargo.toml"),
-  "--package", "tex-engine-wasi", "--lib", "--target", "wasm32-wasip1"
+  "--package", "tex-engine-wasi", "--lib", "--target", "wasm32-wasip1",
+  // Bibliographies are made at most a few times in a run, but the code counts for the download.
+  "--config", 'profile.release.package.tex-bibtex.opt-level="z"'
 ]);
 await rm(outputDir, { recursive: true, force: true });
 await mkdir(outputDir, { recursive: true });
