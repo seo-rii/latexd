@@ -8396,6 +8396,10 @@ fn read_multicite_groups(
             break;
         };
         groups.push((pre_note, post_note, keys));
+        // An unclosed brace ends where it starts.
+        if !source[cursor..argument_end].ends_with('}') {
+            break;
+        }
         cursor = argument_end;
     }
     if groups.is_empty() {
@@ -8474,7 +8478,10 @@ fn skip_optional_command_star(source: &str, start: usize) -> usize {
 }
 
 fn skip_optional_bracket_arguments(source: &str, mut start: usize) -> usize {
-    while let Some((argument_end, _)) = read_bracket_argument(source, start) {
+    // An unclosed bracket (typing in progress) ends where it starts.
+    while let Some((argument_end, _)) =
+        read_bracket_argument(source, start).filter(|(end, _)| source[start..*end].ends_with(']'))
+    {
         start = argument_end;
     }
     start
@@ -10076,6 +10083,26 @@ mod tests {
         let aux = derive_semantic_aux(&scan_project(root, path).unwrap(), &[]);
         let vm = materialize_project_for_vm(root, path, &aux).unwrap();
         assert_eq!(vm.files[path], r"\par Body\par Figure 1: Cap\par Note\par ");
+    }
+
+    #[test]
+    fn unclosed_arguments_do_not_stall_the_materialization() {
+        let directory = tempdir().unwrap();
+        let root = Utf8Path::from_path(directory.path()).unwrap();
+        let path = Utf8Path::new("main.tex");
+        for source in [
+            "\\begin{figure}[ht\n\\includegraphics{a}\\end{figure} End.",
+            "\\begin{figure}\\includegraphics{a}\\\\ [2mm\\end{figure} End.",
+            "\\begin{table}\\begin{center}[\\end{center}\\end{table} End.",
+            "Text \\vspace [a \\linebreak[ End.",
+            "Text \\cites{a End.",
+        ] {
+            fs::write(root.join(path), source).unwrap();
+            for materialize in [materialize_project, materialize_project_for_vm] {
+                let project = materialize(root, path, &SemanticAux::default()).unwrap();
+                assert!(project.files[path].ends_with(" End."), "{source}");
+            }
+        }
     }
 
     #[test]
