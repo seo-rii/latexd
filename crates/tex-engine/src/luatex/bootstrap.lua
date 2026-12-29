@@ -124,6 +124,33 @@ function node.free(n)
     n.id,n.prev,n.next = nil,nil,nil
     return next
 end
+
+function node.flush_list(head)
+    while head do head=node.free(head) end
+end
+function node.copy_list(head,stop)
+    local first,last
+    while head and head~=stop do
+        local n=node.copy(head)
+        if last then last.next=n n.prev=last else first=n end
+        last=n
+        head=head.next
+    end
+    return first
+end
+function node.mlist_to_hlist(head,style,penalties)
+    assert(head and type(style)=="string" and type(penalties)=="boolean",
+           "expected math list, style and penalty flag")
+    -- Non-math spacing and penalty nodes survive conversion unchanged.
+    local n=head
+    while n do
+        assert(n.subtype==0 and (n.id==12 or n.id==13 or n.id==14),
+               "unsupported math node")
+        n=n.next
+    end
+    return head
+end
+
 local function dim(v) return integer(v,-1073741823,1073741823) end
 function node.write(head)
     local n = head

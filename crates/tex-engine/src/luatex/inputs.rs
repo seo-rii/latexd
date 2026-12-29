@@ -5,7 +5,7 @@ use super::runtime::Result;
 use crate::{Engine, FileKind, constants::*};
 use std::sync::Arc;
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Query {
     File(String),
     Token(String),

@@ -268,7 +268,7 @@ type History = Arc<Vec<(Call, Arc<[Effect]>, Reads)>>;
 fn serve(history: History, rx: mpsc::Receiver<Request>) {
     let mut vm = Vm::new().and_then(|mut vm| {
         for (call, expected, sources) in history.iter() {
-            if vm.run(call, Files::Replay(sources.clone(), 0))?.as_ref() != expected.as_ref() {
+            if vm.run(call, Files::replay(sources))?.as_ref() != expected.as_ref() {
                 return Err("Lua replay changed its output".into());
             }
         }

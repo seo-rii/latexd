@@ -403,3 +403,23 @@ fn token_queries_observe_the_current_group_without_defining_unknown_names() {
 \end"#);
     log(&e);
 }
+
+#[test]
+fn ordinary_kern_and_penalty_lists_survive_math_conversion() {
+    let e = run(r#"
+\directlua{
+    local k=node.new("kern")
+    k.kern=65536
+    local p=node.new("penalty")
+    p.penalty=123
+    k.next=p
+    local copy=node.copy_list(k)
+    local q=node.mlist_to_hlist(k,"text",false)
+    assert(q==k and q.id==13 and q.kern==65536 and q.next.penalty==123)
+    node.flush_list(q)
+    assert(copy.kern==65536 and copy.next.prev==copy and copy.next.penalty==123)
+    node.flush_list(copy)
+}
+\end"#);
+    log(&e);
+}

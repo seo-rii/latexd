@@ -4,6 +4,7 @@ use super::runtime::{Effect, Result};
 use piccolo::{Callback, CallbackReturn, Lua, Value};
 use std::{
     cell::RefCell,
+    collections::BTreeMap,
     rc::Rc,
     sync::{Arc, mpsc},
 };
@@ -16,9 +17,19 @@ pub(super) enum Response {
 }
 pub(super) enum Files {
     Live(mpsc::Sender<Response>),
-    Replay(Reads, usize),
+    Replay(BTreeMap<Query, Vec<Reply>>, bool),
 }
 impl Files {
+    // Lua tables can iterate in a different order on another worker. Replay
+    // each individual query in order and check the full set of inputs.
+    pub(super) fn replay(reads: &Reads) -> Self {
+        let mut values = BTreeMap::<Query, Vec<Reply>>::new();
+        for (query, reply) in reads.iter().rev() {
+            values.entry(query.clone()).or_default().push(reply.clone());
+        }
+        Self::Replay(values, false)
+    }
+
     fn read(&mut self, name: &str) -> Result<Option<Source>> {
         match self.query(Query::File(name.into()))? {
             Reply::File(data) => Ok(data),
@@ -33,13 +44,11 @@ impl Files {
                     .map_err(|_| "Lua file channel closed")?;
                 rx.recv().map_err(|_| "Lua file channel closed".into())
             }
-            Self::Replay(reads, i) => {
-                let next = reads.get(*i);
-                *i += 1;
-                match next {
-                    Some((saved, data)) if saved == &name => Ok(data.clone()),
-                    _ => Err("Lua replay changed its inputs".into()),
-                }
+            Self::Replay(reads, invalid) => {
+                reads.get_mut(&name).and_then(Vec::pop).ok_or_else(|| {
+                    *invalid = true;
+                    "Lua replay changed its inputs".into()
+                })
             }
         }
     }
@@ -85,8 +94,8 @@ impl Loader {
         self.0.replace(Some(files));
     }
     pub(super) fn finish(&self) -> Result<()> {
-        if let Some(Files::Replay(reads, n)) = self.0.take()
-            && n != reads.len()
+        if let Some(Files::Replay(reads, invalid)) = self.0.take()
+            && (invalid || reads.values().any(|values| !values.is_empty()))
         {
             return Err("Lua replay changed its inputs".into());
         }
@@ -158,5 +167,29 @@ mod tests {
             assert!(resolve(name, false).is_err());
         }
         assert!(resolve("foo.tex", false).is_err());
+    }
+
+    #[test]
+    fn replay_allows_reordered_queries_but_rejects_different_inputs() {
+        use super::{Files, Loader, Query, Reads, Reply};
+        let reads: Reads = vec![
+            (Query::CatCode(0, 65), Reply::Code(Some(11))),
+            (Query::CatCode(0, 64), Reply::Code(Some(12))),
+            (Query::CatCode(0, 65), Reply::Code(Some(11))),
+        ]
+        .into();
+        let loader = Loader::default();
+        for order in [
+            &[64, 65, 65][..],
+            &[65, 64],
+            &[64, 65, 65, 65],
+            &[65, 64, 66],
+        ] {
+            loader.begin(Files::replay(&reads));
+            for &ch in order {
+                let _ = loader.lookup(Query::CatCode(0, ch));
+            }
+            assert_eq!(loader.finish().is_ok(), order == [64, 65, 65]);
+        }
     }
 }
