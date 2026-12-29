@@ -515,10 +515,7 @@ impl Worker {
         let engine = self.session.engine_mut();
         let all: Vec<usize> = (0..engine.pdf.pages.len()).collect();
         let digests = engine.page_digests(&all);
-        let prefix = match engine.config.program {
-            Program::PdfTex => "engine",
-            Program::XeTex => "engine-xelatex",
-        };
+        let prefix = latex_profile(engine.config.program)?.page_prefix;
         let mut occurrences = HashMap::<&str, usize>::new();
         let ids: Vec<String> = digests
             .iter()
@@ -702,6 +699,29 @@ fn run_program(
     Ok(())
 }
 
+struct LatexProfile {
+    format: &'static str,
+    page_prefix: &'static str,
+}
+
+// Cargo may enable other engine profiles through a different workspace member.
+// A profile needs a working LaTeX format before the daemon can serve it.
+fn latex_profile(program: Program) -> Result<LatexProfile> {
+    if program == Program::PdfTex {
+        Ok(LatexProfile {
+            format: "pdflatex",
+            page_prefix: "engine",
+        })
+    } else if program == Program::XeTex {
+        Ok(LatexProfile {
+            format: "xelatex",
+            page_prefix: "engine-xelatex",
+        })
+    } else {
+        bail!("no daemon LaTeX format for {program:?}")
+    }
+}
+
 /// Load the format for this program, rebuilding it when its inputs change
 /// or the engine can no longer read the cached snapshot.
 fn latex_session(
@@ -710,10 +730,7 @@ fn latex_session(
     cache: Option<&Utf8Path>,
     open: impl Fn(&[u8]) -> Result<Session>,
 ) -> Result<Session> {
-    let profile = match program {
-        Program::PdfTex => "pdflatex",
-        Program::XeTex => "xelatex",
-    };
+    let profile = latex_profile(program)?.format;
     let ini = format!("{profile}.ini");
     let name = format!("{profile}-{}", Engine::format_key());
     if let Some(cache) = cache
@@ -805,6 +822,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn latex_formats_keep_their_page_namespaces() {
+        let pdf = latex_profile(Program::PdfTex).unwrap();
+        let xe = latex_profile(Program::XeTex).unwrap();
+        assert_eq!((pdf.format, pdf.page_prefix), ("pdflatex", "engine"));
+        assert_eq!((xe.format, xe.page_prefix), ("xelatex", "engine-xelatex"));
+    }
+
+    #[test]
     fn only_the_captured_main_header_can_select_xetex() {
         let directory = tempfile::tempdir().unwrap();
         let mut job = Job {
@@ -827,6 +852,8 @@ mod tests {
         for header in [
             "",
             "% !TEX program = pdflatex\n% !TEX program = xelatex",
+            "% !TEX program = luatex",
+            "% !TEX program = lualatex",
             "% !TEX program = xelatex --shell-escape",
             "% !TEX program = /bin/xelatex",
             "% !TEX program = xetex; echo hello",

@@ -48,6 +48,8 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("kpsewhich cmr10.tfm", steps)
         self.assertIn("kpsewhich cmr10.pfb", steps)
         self.assertIn("kpsewhich plain.tex", steps)
+        self.assertIn("cargo check --locked --workspace --all-features --all-targets", steps)
+        self.assertIn("cargo test --locked -p tex-engine --features luatex --lib luatex", steps)
         self.assertIn("cargo test --locked -p tex-engine --features luatex --test luatex", steps)
         build = "cargo build --locked -p tex-engine --features luatex --example texrun"
         check = "python3 luatex-suite/scripts/run_luatex_checks.py --texrun target/debug/examples/texrun --plain --dvi"

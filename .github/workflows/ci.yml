@@ -228,8 +228,13 @@ jobs:
       - name: Restore Rust cache
         uses: Swatinem/rust-cache@v2
 
+      - name: Check all workspace targets with the engine features combined
+        run: cargo check --locked --workspace --all-features --all-targets
+
       - name: Test the optional LuaTeX profile
-        run: cargo test --locked -p tex-engine --features luatex --test luatex
+        run: |
+          cargo test --locked -p tex-engine --features luatex --test luatex
+          cargo test --locked -p tex-engine --features luatex --lib luatex
 
       - name: Install LuaTeX, Computer Modern and Poppler
         run: |
