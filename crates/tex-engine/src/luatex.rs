@@ -11,6 +11,7 @@ mod inputs;
 mod library;
 mod methods;
 mod modules;
+mod pdfe;
 mod runtime;
 use inputs::InputToken;
 pub(crate) use runtime::Job;
