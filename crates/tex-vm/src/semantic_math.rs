@@ -723,17 +723,16 @@ impl Vm<'_> {
         if math.is_empty() {
             return;
         }
-        let containers = span_index(&self.render_events, |event| {
-            matches!(
-                event,
-                RenderEvent::RawFallback(_)
-                    | RenderEvent::Table(_)
-                    | RenderEvent::Heading(_)
-                    | RenderEvent::Caption(_)
-                    | RenderEvent::BibliographyItem(_)
-                    | RenderEvent::InlineLink(_)
-                    | RenderEvent::SetDocumentMetadata(_)
-            )
+        // An executed event drops the math of its text when it ends. Its range is
+        // the whole macro call, which can hold more math.
+        let containers = span_index(&self.render_events, |event| match &event.event {
+            RenderEvent::RawFallback(_) | RenderEvent::SetDocumentMetadata(_) => true,
+            RenderEvent::Table(_)
+            | RenderEvent::Heading(_)
+            | RenderEvent::Caption(_)
+            | RenderEvent::BibliographyItem(_)
+            | RenderEvent::InlineLink(_) => event.meta.producer != EventProducer::Macro,
+            _ => false,
         });
         math.retain(|event| {
             math_invocation_span(event).is_some_and(|span| {
@@ -790,7 +789,7 @@ impl Vm<'_> {
             .collect::<HashMap<_, _>>();
         let blocks = span_index(&self.render_events, |event| {
             !matches!(
-                event,
+                &event.event,
                 RenderEvent::Text(_)
                     | RenderEvent::Space(_)
                     | RenderEvent::LineBreak(_)
@@ -840,11 +839,11 @@ impl Vm<'_> {
                     span.end_utf8,
                     &mut contained,
                 );
+                let is_expanded = overlapping.iter().any(|index| {
+                    slots[*index].start_utf8 <= span.start_utf8
+                        && span.end_utf8 <= slots[*index].end_utf8
+                });
                 if holds_placeholder || !contained.is_empty() {
-                    let is_expanded = overlapping.iter().any(|index| {
-                        slots[*index].start_utf8 <= span.start_utf8
-                            && span.end_utf8 <= slots[*index].end_utf8
-                    });
                     if is_expanded && matches!(event.event, RenderEvent::InlineMath(_)) {
                         return false;
                     }
@@ -895,11 +894,11 @@ pub(super) fn is_math(event: &RenderEvent) -> bool {
 
 fn span_index(
     events: &[RenderEventEnvelope],
-    is_member: impl Fn(&RenderEvent) -> bool,
+    is_member: impl Fn(&RenderEventEnvelope) -> bool,
 ) -> SourceSpanIndex {
     SourceSpanIndex::new(events.iter().enumerate().filter_map(|(index, event)| {
         match &event.meta.source.primary {
-            ProvenanceSpan::File(span) if is_member(&event.event) => {
+            ProvenanceSpan::File(span) if is_member(event) => {
                 Some((span.path.as_path(), span.start_utf8, span.end_utf8, index))
             }
             _ => None,

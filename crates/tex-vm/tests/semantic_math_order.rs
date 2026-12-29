@@ -13,8 +13,8 @@ fn capture_with_files(source: &str, files: &[(&str, &str)]) -> tex_vm::VmOutcome
     vm.run_plain(source)
 }
 
-/// Text, math as `$source$` and `$$source$$`, and list and footnote marks, in
-/// document order.
+/// Text, math as `$source$` and `$$source$$`, links as `[text]`, and list and
+/// footnote marks, in document order.
 fn flow(outcome: &tex_vm::VmOutcome) -> String {
     let mut flow = String::new();
     for event in &outcome.render_events {
@@ -25,6 +25,7 @@ fn flow(outcome: &tex_vm::VmOutcome) -> String {
             RenderEvent::InlineMath(math) => flow.push_str(&format!("${}$", math.raw_source)),
             RenderEvent::DisplayMath(math) => flow.push_str(&format!("$${}$$", math.raw_source)),
             RenderEvent::InlineCitation(_) => flow.push('@'),
+            RenderEvent::InlineLink(link) => flow.push_str(&format!("[{}]", link.text)),
             RenderEvent::ListItem(_) => flow.push('*'),
             RenderEvent::BeginFootnote(_) => flow.push('<'),
             RenderEvent::EndFootnote(_) => flow.push('>'),
@@ -318,4 +319,16 @@ fn math_of_a_macro_table_is_not_repeated_before_the_table() {
     for repeated in ["$q$", "$d$"] {
         assert!(!shown.iter().any(|shown| shown == repeated), "{shown:?}");
     }
+}
+
+#[test]
+fn math_next_to_a_link_of_the_same_macro_is_kept() {
+    const MACROS: &str = r"\def\data{\href{u}{Data $a$} $v_2$}\newcommand{\rev}[1]{#1}\def\&{and}";
+    let flow = separate_body(MACROS, r"First \data{} b Last");
+    assert_eq!(flow, "First [Data $a$] $v_{2}$ b Last");
+    let flow = separate_body(MACROS, r"First \rev{\href{u}{Data} $x$ b} Last");
+    assert_eq!(flow, "First [Data]$x$ b Last");
+    // The scanner and the execution read this link differently.
+    let flow = separate_body(MACROS, r"First \rev{\href{u}{R\&D} $x$ b} Last");
+    assert_eq!(flow.matches("$x$").count(), 1, "{flow}");
 }
