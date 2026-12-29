@@ -10,7 +10,7 @@
 //! A run also ends early: when it reaches a state from which the last complete run
 //! went on in the same way, it takes over the rest. See [`crate::tail`].
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::bibliography::Bibliographies;
@@ -107,10 +107,9 @@ pub struct Session {
     first_line: String,
     options: SessionOptions,
     written: Files,
-    /// The files that the last complete run has written, and those of earlier runs that
-    /// it has not written again.
-    last_written: BTreeSet<String>,
-    leftovers: BTreeSet<String>,
+    /// Files that a run has written when there were none, and no run has written again.
+    /// True if the last complete run has left the file alone.
+    written_once: BTreeMap<String, bool>,
     bibliographies: Bibliographies,
     /// The engine before the first line of the document.
     start: Snapshot,
@@ -153,8 +152,7 @@ impl Session {
             first_line: first_line.to_owned(),
             options,
             written,
-            last_written: BTreeSet::new(),
-            leftovers: BTreeSet::new(),
+            written_once: BTreeMap::new(),
             bibliographies: Bibliographies::default(),
             start,
             snapshots: Vec::new(),
@@ -176,8 +174,7 @@ impl Session {
     /// Gives a file that is not on disk to the document, as if an earlier run had
     /// written it: the `.bbl` file of a bibliography program, for example.
     pub fn provide(&mut self, name: &str, data: Arc<[u8]>) {
-        self.last_written.remove(name);
-        self.leftovers.remove(name);
+        self.written_once.remove(name);
         let mut written = self.written.lock().unwrap_or_else(PoisonError::into_inner);
         written.insert(name.to_owned(), data);
     }
@@ -382,15 +379,15 @@ impl Session {
                 changed |= !record.is_still_valid(Some(data));
             }
         }
-        for (name, data) in &self.engine.outputs {
-            written.insert(name.clone(), data.clone());
+        for left_alone in self.written_once.values_mut() {
+            *left_alone = true;
         }
-        drop(written);
-        let names = self.engine.outputs.keys().cloned().collect();
-        let before = std::mem::replace(&mut self.last_written, names);
-        self.leftovers.extend(before);
-        self.leftovers
-            .retain(|name| !self.last_written.contains(name));
+        for (name, data) in &self.engine.outputs {
+            match written.insert(name.clone(), data.clone()) {
+                None => self.written_once.insert(name.clone(), false),
+                Some(_) => self.written_once.remove(name),
+            };
+        }
         changed
     }
 
@@ -433,20 +430,21 @@ impl Session {
 
     /// Some documents write a file only if there is none, for example with the
     /// `filecontents` environment of LaTeX. A run that comes to this place again must
-    /// not find what an older text has written there.
+    /// not find what an older text has written there. Other files are written by every
+    /// run, and stay when one does not do so because of `\nofiles` or `\includeonly`.
     fn drop_leftovers(&mut self) {
-        if self.leftovers.is_empty() {
+        if !self.written_once.values().any(|&left_alone| left_alone) {
             return;
         }
         self.last_usable_snapshot();
         let reads = self.snapshots.last().map_or(&[][..], Snapshot::reads);
-        let seen: BTreeSet<&str> = reads
+        let seen: HashSet<&str> = reads
             .iter()
             .map(|record| plain_name(&record.name))
             .collect();
         let mut written = self.written.lock().unwrap_or_else(PoisonError::into_inner);
-        self.leftovers.retain(|name| {
-            let stays = seen.contains(name.as_str());
+        self.written_once.retain(|name, left_alone| {
+            let stays = !*left_alone || seen.contains(name.as_str());
             if !stays {
                 written.remove(name);
             }
@@ -752,6 +750,28 @@ mod tests {
                 let mut clean = super::tests::session(&host);
                 clean.run(&mut |_| {});
                 assert_same(&session, &clean, &format!("{first} {bars} {last}"));
+            }
+        });
+    }
+
+    #[test]
+    fn a_run_that_only_reads_its_files_keeps_them() {
+        with_stack(|| {
+            let host = Shared::default();
+            let text = document(&[40; 30]);
+            host.set("main.tex", &text);
+            let mut session = session(&host);
+            session.run(&mut |_| {});
+            // Like `\nofiles`.
+            let text = text
+                .replace("\\immediate\\openout1=main.aux", "")
+                .replace("\\write1", "\\toks9=");
+            for bars in 1..4 {
+                host.set("main.tex", &format!("\\count2={bars}\n{text}"));
+                session.run(&mut |_| {});
+                let reads = &session.engine().reads;
+                let aux = reads.iter().find(|record| record.name == "main.aux");
+                assert!(aux.is_some_and(|record| record.data.is_some()), "{bars}");
             }
         });
     }
