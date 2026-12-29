@@ -38,6 +38,7 @@ jobs:
           scripts.tests.test_check_v3_snapshot_migration
           scripts.tests.test_compare_tex_bibtex
           scripts.tests.test_compare_tex_engine
+          scripts.tests.test_compare_tex_index
           scripts.tests.test_fetch_arxiv_cc0_corpus
           scripts.tests.test_probe_pdftex_documents
           scripts.tests.test_run_ignored_test

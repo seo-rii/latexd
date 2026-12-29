@@ -7,7 +7,8 @@
 
 Both programs run on copies of the same files. The .ind files must have the same bytes,
 the .ilg files too apart from the line with the version, and the exit status must be the
-same.
+same. A crash or timeout of either program fails the check. Incomplete reference
+runs are counted separately and never replace recorded files.
 
 The first form takes .idx files. The file CASE.opt next to one has the options, and the
 styles are found there as well. With `--record`, what MakeIndex wrote goes to CASE.ind and
@@ -25,7 +26,6 @@ import difflib
 import os
 import random
 import re
-import resource
 import subprocess
 import sys
 import tempfile
@@ -87,14 +87,17 @@ def compare(case: Case, args: argparse.Namespace) -> tuple[list[str], bool, int]
     """The differences, whether MakeIndex did not end, and the size of its index."""
     reference = run("makeindex", case)
     ours = run(str(args.binary), case)
+    if reference.status is None:
+        problems = ["MakeIndex crashed or did not end"]
+        if ours.status is None:
+            problems.append("tex-index crashed or did not end")
+        return problems, True, 0
     if args.record:
         target = args.files_by_name[case.name]
         target.with_suffix(".ind").write_bytes(reference.ind)
         target.with_suffix(".ilg").write_bytes(reference.ilg)
     if ours.status is None:
         return ["tex-index crashed or did not end"], False, 0
-    if reference.status is None:
-        return [], True, 0
     problems = []
     if reference.status != ours.status:
         problems.append(f"status {ours.status} instead of {reference.status}")
@@ -374,6 +377,14 @@ def shown(line: str) -> str:
     return re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", "?", line)[:300]
 
 
+def set_limits() -> None:
+    import resource
+
+    # The programs inherit these.
+    resource.setrlimit(resource.RLIMIT_FSIZE, (200 << 20, 200 << 20))
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("files", nargs="*", type=Path)
@@ -386,9 +397,7 @@ def main() -> int:
     parser.add_argument("--lines", type=int, default=40, help="lines to show for each case")
     parser.add_argument("--jobs", type=int, default=3)
     args = parser.parse_args()
-    # The programs inherit these.
-    resource.setrlimit(resource.RLIMIT_FSIZE, (200 << 20, 200 << 20))
-    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    set_limits()
     if args.binary is None:
         subprocess.run(
             ["cargo", "build", "-q", "--release", "-p", "tex-index", "--example", "indexrun"],
@@ -412,9 +421,10 @@ def main() -> int:
         for case, (problems, stopped, size) in zip(cases, results):
             crashed += stopped
             failed += bool(problems)
-            empty += size == 0
+            empty += not problems and size == 0
             if problems or not (args.fuzz or args.styles):
-                print(f"{'differs' if problems else 'same   '} {case.name} ({size} bytes)")
+                result = "incomplete" if stopped else "differs" if problems else "same   "
+                print(f"{result} {case.name} ({size} bytes)")
             for line in problems[: args.lines]:
                 print("   ", shown(line))
             if len(problems) > args.lines:
@@ -429,7 +439,7 @@ def main() -> int:
     if empty:
         print(f"{empty} of them have an empty .ind file")
     if crashed:
-        print(f"in {crashed} of them MakeIndex crashed or did not end")
+        print(f"MakeIndex crashed or did not end in {crashed} cases")
     return int(failed > 0)
 
 
