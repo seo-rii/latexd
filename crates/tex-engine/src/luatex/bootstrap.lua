@@ -286,12 +286,23 @@ function node.mlist_to_hlist(head,style,penalties)
 end
 
 local function dim(v) return integer(v,-1073741823,1073741823) end
+local wide_fonts={}
 function node.write(head)
     local n = head
     while n do
         assert(n.subtype==0,"unsupported node subtype")
         if n.id==29 then
-            put(29,integer(n.font,0,_fontmax),integer(n.char,0,255))
+            local id=integer(n.font,0,_fontmax)
+            local ch=integer(n.char,0,1114111)
+            if ch>255 then
+                assert(ch<55296 or ch>57343,"invalid Unicode character")
+                if not wide_fonts[id] then
+                    local f=font_info(id)
+                    assert(f and f.encodingbytes==2,"expected a native font")
+                    wide_fonts[id]=true
+                end
+            end
+            put(29,id,ch)
         elseif n.id==13 then put(13,dim(n.kern),0)
         elseif n.id==14 then put(14,integer(n.penalty,-2147483647,2147483647),0)
         elseif n.id==12 then put(12,dim(n.width),dim(n.stretch),dim(n.shrink))

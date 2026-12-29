@@ -586,6 +586,18 @@ impl Engine {
                     }
                 }
                 &Effect::Glyph(font, ch) => {
+                    #[cfg(feature = "opentype")]
+                    if self.fnt(font).native.is_some() {
+                        // The VM accepts only Unicode scalars. Preserve the
+                        // source origin and shape adjacent writes as one run.
+                        let c = char::from_u32(ch as u32).expect("checked Lua glyph");
+                        self.append_native_word(font, c.to_string(), vec![self.cur_org])?;
+                        continue;
+                    }
+                    if ch > 255 {
+                        self.print_err("Wide Lua glyph in a TFM font");
+                        return self.error();
+                    }
                     let p = self.new_character(font, ch)?;
                     if p != NULL {
                         self.tail_append(p);

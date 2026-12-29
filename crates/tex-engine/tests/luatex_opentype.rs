@@ -185,3 +185,37 @@ fn line_boxes_measure_the_glyphs_instead_of_the_font_ascent() {
         format!("{},{}", a.height, a.depth)
     );
 }
+
+#[test]
+fn written_lua_glyphs_shape_like_native_input() {
+    let e = run(r#"
+\outputmode=1
+\font\F="file:triangle.ttf" at 10pt
+\setbox0=\hbox{\F A𐀀}
+\setbox1=\hbox{\directlua{
+    local g=node.new("glyph")
+    g.font=font.id("F")
+    g.char=55296 assert(not pcall(node.write,g))
+    g.char=65536 g.font=0 assert(not pcall(node.write,g))
+    g.font=font.id("F") g.char=65 node.write(g)
+    g.char=65536 node.direct.write(g)
+    node.free(g)
+}}
+\ifdim\wd0=\wd1\else\errmessage{width mismatch}\fi
+\ifdim\ht0=\ht1\else\errmessage{height mismatch}\fi
+\shipout\box0\shipout\box1\end"#);
+    assert_eq!(e.history, 0, "{}", String::from_utf8_lossy(&e.log_file));
+    for number in [0, 1] {
+        let page = e.pdf.pages.get(number).unwrap();
+        let glyphs: Vec<_> = page
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                PageOp::Native(run) => Some(&run.word),
+                _ => None,
+            })
+            .flat_map(|word| word.glyphs.iter().map(|g| g.id))
+            .collect();
+        assert_eq!(glyphs, [2, 9]);
+    }
+}

@@ -325,8 +325,10 @@ impl Vm {
                                 dst.invalid = true;
                             }
                         }
-                        (Some(29), Some(font), Some(ch @ 0..=255))
-                            if dst.horizontal && (0..=dst.font_max).contains(&font) =>
+                        (Some(29), Some(font), Some(ch))
+                            if dst.horizontal
+                                && (0..=dst.font_max).contains(&font)
+                                && char::from_u32(ch as u32).is_some() =>
                         {
                             dst.events.push(Effect::Glyph(font, ch));
                         }
