@@ -22,7 +22,7 @@ use tex_engine_wasi::files::kind_name;
 const STACK_BYTES: usize = 256 << 20;
 /// Kinds that a document can ask for. Images are found like TeX input, and bitmap
 /// fonts are made for one user and one printer.
-const KINDS: [FileKind; 7] = [
+const KINDS: [FileKind; 9] = [
     FileKind::Tex,
     FileKind::Tfm,
     FileKind::VirtualFont,
@@ -30,6 +30,8 @@ const KINDS: [FileKind; 7] = [
     FileKind::Encoding,
     FileKind::Type1,
     FileKind::TrueType,
+    FileKind::Bst,
+    FileKind::Bib,
 ];
 
 #[derive(Serialize)]

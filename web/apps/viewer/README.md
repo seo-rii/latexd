@@ -100,7 +100,8 @@ engine. After a change of the engine the viewer asks for a new `build:tex-files`
 
 ### Limits
 
-- There is no BibTeX or Biber. Add the `.bbl` file to the project.
+- There is no Biber. Add the `.bbl` file to the project. BibTeX bibliographies are made
+  from the `.bib` files, with the styles of the most common classes.
 - Shell escape, PostScript, SVG and other files that pdfTeX does not read are not supported.
 - TeX needs the stack of the browser. In a worker of Chromium 159 these were the largest
   tested depths that worked: 2000 nested boxes or `\left...\right`, 1000 superscripts or

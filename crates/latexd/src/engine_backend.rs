@@ -22,6 +22,7 @@ use hmr_protocol::{Diagnostic, DiagnosticLevel, PageAnchors, PagePreviewArtifact
 use tex_engine::{
     Config, Engine, FileKind,
     md5::md5,
+    messages::Level,
     session::{Session, SessionOptions},
     texmf::{NativeHost, ProjectRoot, Texmf},
 };
@@ -37,9 +38,9 @@ pub(crate) const NAME: &str = "engine";
 
 const STACK_BYTES: usize = 256 << 20;
 const SP_PER_PT: f64 = 65536.0 * 72.27 / 72.0;
-const BIBLIOGRAPHY_TIMEOUT: Duration = Duration::from_secs(60);
-/// The first run and one after each program that may write a bibliography.
-const MAX_BIBLIOGRAPHY_ROUNDS: usize = 3;
+const BIBER_TIMEOUT: Duration = Duration::from_secs(60);
+/// The first run and one after each run of Biber.
+const MAX_BIBER_ROUNDS: usize = 3;
 
 pub(crate) struct Job {
     /// Directory with the captured inputs.
@@ -151,8 +152,8 @@ struct Worker {
     root: ProjectRoot,
     /// Page files of the last build, by page id.
     files: HashMap<String, Utf8PathBuf>,
-    /// What the last run of a bibliography program has read.
-    bibliography: Option<[u8; 16]>,
+    /// What the last run of Biber has read.
+    biber_input: Option<[u8; 16]>,
 }
 
 fn run_job(
@@ -183,7 +184,7 @@ fn run_job(
             session,
             root,
             files: HashMap::new(),
-            bibliography: None,
+            biber_input: None,
         });
         clock.phase("engine_start");
     }
@@ -229,7 +230,7 @@ impl Worker {
         let mut build = Build::default();
         let rev_dir = job.build_root.join(format!("rev-{}", job.rev));
         fs::create_dir_all(rev_dir.join("pages"))?;
-        for round in 0..MAX_BIBLIOGRAPHY_ROUNDS {
+        for round in 0..MAX_BIBER_ROUNDS {
             let outcome = self.session.run(&mut |_| {});
             if outcome.cancelled {
                 return Ok(None);
@@ -246,8 +247,8 @@ impl Worker {
             }
             clock.phase("engine_run");
             self.write_outputs(&rev_dir)?;
-            let ran = self.make_bibliography(job, &rev_dir, &mut build)?;
-            clock.phase("bibliography");
+            let ran = self.run_biber(job, &rev_dir, &mut build)?;
+            clock.phase("biber");
             if !ran {
                 break;
             }
@@ -280,7 +281,7 @@ impl Worker {
         Ok(Some(build))
     }
 
-    /// Writes the files of the run, for bibliography programs and for a look at them.
+    /// Writes the files of the run, for Biber and for a look at them.
     fn write_outputs(&self, rev_dir: &Utf8Path) -> Result<()> {
         let engine = self.session.engine();
         let job = engine.job_name_text();
@@ -298,62 +299,36 @@ impl Worker {
         Ok(())
     }
 
-    /// Runs BibTeX or Biber if the citations or the databases have changed. True if
-    /// the document must be typeset again.
-    fn make_bibliography(
-        &mut self,
-        job: &Job,
-        rev_dir: &Utf8Path,
-        build: &mut Build,
-    ) -> Result<bool> {
-        let engine = self.session.engine();
-        let stem = engine.job_name_text();
-        let biber = engine.outputs.get(&format!("{stem}.bcf"));
-        let (program, request) = match biber {
-            Some(data) => ("biber", data.to_vec()),
-            None => {
-                let mut request = Vec::new();
-                for (name, data) in &engine.outputs {
-                    if name.ends_with(".aux") {
-                        for line in data.split(|&byte| byte == b'\n') {
-                            let words: [&[u8]; 3] = [b"\\citation", b"\\bibdata", b"\\bibstyle"];
-                            if words.iter().any(|word| line.starts_with(word)) {
-                                request.extend_from_slice(line);
-                                request.push(b'\n');
-                            }
-                        }
-                    }
-                }
-                if !request.windows(8).any(|window| window == b"\\bibdata") {
-                    return Ok(false);
-                }
-                ("bibtex", request)
-            }
-        };
-        let mut state = request;
-        let databases = databases(&job.root)?;
-        for (name, data) in &databases {
-            state.extend_from_slice(name.as_str().as_bytes());
-            state.extend_from_slice(&md5(data));
-            if name.extension() == Some("bib") {
-                build.inputs.push(name.clone());
-            }
-        }
-        let state = md5(&state);
-        if self.bibliography == Some(state) {
+    /// Runs Biber if its request or the databases have changed. True if the document
+    /// must be typeset again. The session itself does the work of BibTeX.
+    fn run_biber(&mut self, job: &Job, rev_dir: &Utf8Path, build: &mut Build) -> Result<bool> {
+        if !self.session.needs_biber() {
             return Ok(false);
         }
-        let Ok(path) = which::which(program) else {
+        let engine = self.session.engine();
+        let stem = engine.job_name_text();
+        let request = engine.outputs.get(&format!("{stem}.bcf"));
+        let mut state = request.map_or_else(Vec::new, |data| data.to_vec());
+        for (name, data) in databases(&job.root)? {
+            state.extend_from_slice(name.as_str().as_bytes());
+            state.extend_from_slice(&md5(&data));
+            build.inputs.push(name);
+        }
+        let state = md5(&state);
+        if self.biber_input == Some(state) {
+            return Ok(false);
+        }
+        let Ok(path) = which::which("biber") else {
             // The document may bring its own `.bbl` file.
             build.diagnostics.push(Diagnostic {
                 level: DiagnosticLevel::Warning,
                 file: None,
                 line: None,
-                message: format!("{program} is not installed; the bibliography was not updated"),
+                message: "Biber is not installed; the bibliography was not updated".into(),
             });
             return Ok(false);
         };
-        self.bibliography = Some(state);
+        self.biber_input = Some(state);
         build.external_processes += 1;
         run_program(&path, &stem, &job.root, rev_dir)?;
         let output = rev_dir.join(format!("{stem}.bbl"));
@@ -365,32 +340,15 @@ impl Worker {
     }
 
     fn collect_diagnostics(&self, toplevel: &Utf8Path, build: &mut Build) {
-        let engine = self.session.engine();
-        for error in &engine.errors {
-            let message = if error.message == "Undefined control sequence" {
-                let seen = error.context.lines().next().unwrap_or_default();
-                let name = seen.rfind('\\').map_or("", |at| &seen[at..]);
-                format!("{}: {}", error.message, name.trim())
-            } else {
-                error.message.clone()
-            };
+        for message in self.session.messages(toplevel.as_str()) {
             build.diagnostics.push(Diagnostic {
-                level: DiagnosticLevel::Error,
-                file: Some(match &error.file {
-                    Some(file) => file.to_string(),
-                    None => toplevel.to_string(),
-                }),
-                line: u32::try_from(error.line).ok(),
-                message,
-            });
-        }
-        let log = String::from_utf8_lossy(&engine.log_file);
-        for (message, line) in warnings(&log) {
-            build.diagnostics.push(Diagnostic {
-                level: DiagnosticLevel::Warning,
-                file: Some(toplevel.to_string()),
-                line,
-                message,
+                level: match message.level {
+                    Level::Error => DiagnosticLevel::Error,
+                    Level::Warning => DiagnosticLevel::Warning,
+                },
+                file: message.file,
+                line: message.line,
+                message: message.text,
             });
         }
     }
@@ -398,11 +356,13 @@ impl Worker {
     fn collect_inputs(&self, toplevel: &Utf8Path, build: &mut Build) {
         let mut inputs: BTreeSet<Utf8PathBuf> = build.inputs.drain(..).collect();
         inputs.insert(toplevel.to_owned());
-        for record in &self.session.engine().reads {
+        let read = self.session.engine().reads.iter();
+        let read = read.map(|record| (&*record.name, record.kind, record.data.is_some()));
+        for (name, kind, exists) in read.chain(self.session.bibliography_sources()) {
             // A file that is missing now may appear later.
-            if !record.name.starts_with('/')
-                && let Some(path) = inner_path(&record.name)
-                && (record.data.is_some() || record.kind == FileKind::Tex)
+            if !name.starts_with('/')
+                && let Some(path) = inner_path(name)
+                && (exists || matches!(kind, FileKind::Tex | FileKind::Bib))
             {
                 inputs.insert(path);
             }
@@ -548,7 +508,7 @@ fn inner_path(name: &str) -> Option<Utf8PathBuf> {
     (!path.as_str().is_empty()).then_some(path)
 }
 
-/// The `.bib` and `.bst` files of the project.
+/// The `.bib` files of the project.
 fn databases(root: &Utf8Path) -> Result<Vec<(Utf8PathBuf, Vec<u8>)>> {
     let mut found = Vec::new();
     let mut waiting = vec![root.to_owned()];
@@ -558,7 +518,7 @@ fn databases(root: &Utf8Path) -> Result<Vec<(Utf8PathBuf, Vec<u8>)>> {
             let path = entry.path();
             if entry.file_type()?.is_dir() {
                 waiting.push(path.to_owned());
-            } else if matches!(path.extension(), Some("bib" | "bst")) {
+            } else if path.extension() == Some("bib") {
                 found.push((path.strip_prefix(root)?.to_owned(), fs::read(path)?));
             }
         }
@@ -578,7 +538,6 @@ fn run_program(
         .arg(stem)
         .current_dir(dir)
         .env("BIBINPUTS", format!(".:{root}:"))
-        .env("BSTINPUTS", format!(".:{root}:"))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -586,9 +545,9 @@ fn run_program(
         .spawn()
         .with_context(|| format!("failed to start {}", program.display()))?;
     let start = Instant::now();
-    // The exit status says little: BibTeX fails for a missing entry too.
+    // The exit status says little: a missing entry makes it fail too.
     while child.try_wait()?.is_none() {
-        if start.elapsed() > BIBLIOGRAPHY_TIMEOUT {
+        if start.elapsed() > BIBER_TIMEOUT {
             child.kill()?;
             child.wait()?;
             bail!("{} did not finish in time", program.display());
@@ -596,43 +555,6 @@ fn run_program(
         std::thread::sleep(Duration::from_millis(5));
     }
     Ok(())
-}
-
-/// Warnings of LaTeX and its packages in a transcript with unbroken lines, each
-/// with the input line that it names.
-fn warnings(log: &str) -> Vec<(String, Option<u32>)> {
-    let mut found: Vec<(String, Option<u32>)> = Vec::new();
-    let mut lines = log.lines().peekable();
-    while let Some(line) = lines.next() {
-        let Some((producer, _)) = line.split_once(" Warning: ") else {
-            continue;
-        };
-        let known = producer == "LaTeX"
-            || producer == "LaTeX Font"
-            || producer.starts_with("Package ")
-            || producer.starts_with("Class ");
-        if !known {
-            continue;
-        }
-        let mut message = line.trim_end().to_owned();
-        // `(package)     continuation`
-        while let Some(next) = lines.next_if(|next| next.starts_with('(') && next.contains(")  ")) {
-            if let Some((_, rest)) = next.split_once(')') {
-                message.push(' ');
-                message.push_str(rest.trim());
-            }
-        }
-        let number = message.split_once("on input line ").and_then(|(_, rest)| {
-            rest.split(|c: char| !c.is_ascii_digit())
-                .next()?
-                .parse()
-                .ok()
-        });
-        if !found.iter().any(|(old, _)| *old == message) {
-            found.push((message, number));
-        }
-    }
-    found
 }
 
 /// The LaTeX format, made by the engine itself. It is kept in the user's cache and
@@ -717,29 +639,6 @@ fn replace_file(path: &Utf8Path, data: &[u8]) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn warnings_are_joined_and_have_a_line() {
-        let log = "\
-LaTeX Warning: Reference `a' on page 1 undefined on input line 12.\n\
-Package hyperref Warning: Token not allowed in a PDF string:\n\
-(hyperref)                removing `math shift' on input line 7.\n\
-A Warning: in the text\n\
-LaTeX Warning: Reference `a' on page 1 undefined on input line 12.\n";
-        let expected = [
-            (
-                "LaTeX Warning: Reference `a' on page 1 undefined on input line 12.",
-                12,
-            ),
-            (
-                "Package hyperref Warning: Token not allowed in a PDF string: \
-                 removing `math shift' on input line 7.",
-                7,
-            ),
-        ]
-        .map(|(message, line)| (message.to_owned(), Some(line)));
-        assert_eq!(warnings(log), expected);
-    }
 
     /// True if the test can use the LaTeX of this machine.
     fn has_latex() -> bool {

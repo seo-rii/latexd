@@ -5,7 +5,6 @@
 //! page that the edit can change. All logic is in ordinary Rust types; `exports`
 //! only moves bytes through linear memory.
 
-pub mod bibliography;
 pub mod diagnostics;
 pub mod document;
 #[cfg(target_family = "wasm")]

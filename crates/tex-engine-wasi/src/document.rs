@@ -6,13 +6,10 @@ use serde::{Deserialize, Serialize};
 use tex_engine::session::{Session, SessionOptions};
 use tex_engine::{Config, FileKind, HostFile};
 
-use crate::bibliography;
-use crate::diagnostics::{self, Diagnostic};
+use crate::diagnostics::{Diagnostic, Level};
 use crate::files::{AfterPage, Project, ProjectHost, inner_name};
 
 const SP_PER_PT: f64 = 65536.0 * 72.27 / 72.0;
-/// The first run and one after each program that may write a bibliography.
-const MAX_BIBLIOGRAPHY_ROUNDS: usize = 3;
 /// Runs until the written files must have settled, over all parts of a build.
 const MAX_PASSES: usize = 5;
 
@@ -76,7 +73,6 @@ struct Progress {
     passes: usize,
     /// Set by the first run.
     resumed_pages: Option<usize>,
-    bibliography_rounds: usize,
 }
 
 pub struct Document {
@@ -144,48 +140,29 @@ impl Document {
                 ..Progress::default()
             };
         }
-        loop {
-            // A pause loses the count of the runs, so the last ones do not pause.
-            let may_pause = self.progress.passes < MAX_PASSES;
-            let after_page = self.after_page.clone();
-            let outcome = self.session.run(&mut |_| {
-                if may_pause {
-                    after_page.mark();
-                }
-            });
-            self.progress.passes += outcome.passes.len();
-            let reused = outcome.passes.first().map_or(0, |pass| pass.reused_pages);
-            self.progress.resumed_pages.get_or_insert(reused);
-            if outcome.cancelled {
-                self.progress.passes -= 1;
-                return Report {
-                    paused: true,
-                    pages: Vec::new(),
-                    diagnostics: Vec::new(),
-                    passes: self.progress.passes,
-                    resumed_pages: 0,
-                    settled: false,
-                };
+        // A pause loses the count of the runs, so the last ones do not pause.
+        let may_pause = self.progress.passes < MAX_PASSES;
+        let after_page = self.after_page.clone();
+        let outcome = self.session.run(&mut |_| {
+            if may_pause {
+                after_page.mark();
             }
-            if !self.make_bibliography() {
-                return self.report(outcome.settled);
-            }
+        });
+        self.progress.passes += outcome.passes.len();
+        let reused = outcome.passes.first().map_or(0, |pass| pass.reused_pages);
+        self.progress.resumed_pages.get_or_insert(reused);
+        if !outcome.cancelled {
+            return self.report(outcome.settled);
         }
-    }
-
-    /// True if there is a new bibliography, so that the document must run again.
-    fn make_bibliography(&mut self) -> bool {
-        self.progress.bibliography_rounds += 1;
-        if self.progress.bibliography_rounds >= MAX_BIBLIOGRAPHY_ROUNDS {
-            return false;
+        self.progress.passes -= 1;
+        Report {
+            paused: true,
+            pages: Vec::new(),
+            diagnostics: Vec::new(),
+            passes: self.progress.passes,
+            resumed_pages: 0,
+            settled: false,
         }
-        let engine = self.session.engine();
-        let job = engine.job_name_text();
-        let Some(data) = bibliography::make(&job, &engine.outputs, &self.project) else {
-            return false;
-        };
-        self.session.provide(&format!("{job}.bbl"), data.into());
-        true
     }
 
     fn report(&mut self, settled: bool) -> Report {
@@ -223,22 +200,17 @@ impl Document {
     }
 
     fn diagnostics(&self) -> Vec<Diagnostic> {
-        let engine = self.session.engine();
-        let mut found: Vec<Diagnostic> = engine
-            .errors
-            .iter()
-            .map(|error| diagnostics::from_error(error, &self.entry))
-            .collect();
-        let job = engine.job_name_text();
-        let missing = bibliography::missing_message(&job, &engine.outputs, &self.project);
-        found.extend(missing.map(|message| Diagnostic {
-            level: diagnostics::Level::Warning,
-            file: None,
-            line: None,
-            message,
-        }));
-        let log = String::from_utf8_lossy(&engine.log_file);
-        found.extend(diagnostics::warnings(&log, &self.entry));
+        let messages = self.session.messages(&self.entry).into_iter();
+        let mut found: Vec<Diagnostic> = messages.map(Diagnostic::from).collect();
+        let bbl = format!("{}.bbl", self.session.engine().job_name_text());
+        if self.session.needs_biber() && !self.project.contains(&bbl) {
+            found.push(Diagnostic {
+                level: Level::Warning,
+                file: None,
+                line: None,
+                message: format!("the browser can not run Biber; add {bbl} to the project"),
+            });
+        }
         found
     }
 
@@ -583,6 +555,22 @@ mod tests {
                 messages.collect::<Vec<_>>(),
                 ["I can't find file `missing'", "The main file has no end"]
             );
+        });
+    }
+
+    #[test]
+    fn a_document_for_biber_needs_a_finished_bibliography() {
+        with_stack(|| {
+            let project = Project::default();
+            let text = "\\immediate\\openout1=main.bcf \\immediate\\closeout1 \\page{one}\\end\n";
+            project.set("main.tex", text.into()).unwrap();
+            let mut document = document(&project, &Fonts::default());
+            let report = document.build();
+            assert_eq!(report.diagnostics.len(), 1);
+            let expected = "the browser can not run Biber; add main.bbl to the project";
+            assert_eq!(report.diagnostics[0].message, expected);
+            project.set("main.bbl", Vec::new()).unwrap();
+            assert_eq!(document.build().diagnostics, []);
         });
     }
 

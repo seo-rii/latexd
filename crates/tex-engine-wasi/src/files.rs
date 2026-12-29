@@ -87,6 +87,8 @@ pub fn kind_name(kind: FileKind) -> &'static str {
         FileKind::TrueType => "truetype",
         FileKind::Bitmap => "pk",
         FileKind::Image => "image",
+        FileKind::Bst => "bst",
+        FileKind::Bib => "bib",
     }
 }
 

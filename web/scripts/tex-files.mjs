@@ -55,7 +55,9 @@ export const DEFAULT_DIRECTORIES = [
   "fonts/type1/public/cm-super/sfti*", "fonts/type1/public/cm-super/sftt*",
   "fonts/type1/public/lm", "fonts/type1/public/rsfs", "fonts/type1/public/stmaryrd",
   "fonts/type1/urw/courier", "fonts/type1/urw/helvetic", "fonts/type1/urw/palatino",
-  "fonts/type1/urw/symbol", "fonts/type1/urw/times", "fonts/type1/urw/zapfding"
+  "fonts/type1/urw/symbol", "fonts/type1/urw/times", "fonts/type1/urw/zapfding",
+  "bibtex/bib/ieeetran", "bibtex/bst/amscls", "bibtex/bst/base", "bibtex/bst/elsarticle",
+  "bibtex/bst/ieeetran", "bibtex/bst/llncs", "bibtex/bst/natbib"
 ];
 
 const NAME = /^[^\0-\x1f\\]+$/;

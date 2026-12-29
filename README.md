@@ -128,8 +128,9 @@ cargo run --release -p latexd -- serve --root PROJECT --compiler-bin engine
 The engine needs a TeX Live tree for the LaTeX kernel, classes, packages and
 fonts, but no TeX program. It looks in the usual places; `TEXMFROOTS` names other
 trees. The first start makes the LaTeX format, which takes a few seconds, and
-keeps it in `~/.cache/latexd`. BibTeX and Biber run as external programs when the
-project needs them. An index program is not run.
+keeps it in `~/.cache/latexd`. The engine makes BibTeX bibliographies itself.
+Biber runs as an external program when the project needs it. An index program is not
+run.
 
 After an edit, the engine continues from the last page before it. A new edit stops
 a build that is still running, and a document that does not end is stopped after
