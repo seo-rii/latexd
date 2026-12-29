@@ -1,0 +1,23 @@
+% Unicode delimiter codes, grouping, family selection and math arguments.
+\catcode123=1 \catcode125=2 \catcode35=6 \catcode36=3 \catcode94=7
+\show\Udelcode\show\Udelcodenum\show\XeTeXdelcode\show\XeTeXdelcodenum
+\show\Udelimiter\show\XeTeXdelimiter\show\Uradical\show\XeTeXradical
+\show\Umathaccent\show\XeTeXmathaccent
+\def\D{\message{del=\the\delcode65 ,U=\the\Udelcodenum65 }}
+\D \delcode65="123456 \D
+{\Udelcode65=1 65 \D \message{bad=\the\Udelcode65}}
+\D
+\Udelcodenum65="12345678 \D
+\Udelcodenum65=-1 \D
+\Udelcode"10000=255 "1F600
+\message{S=\the\Udelcodenum"10000}
+\font\T=cmr10 \font\M=cmmi10 \font\S=cmsy10 \font\E=cmex10
+\textfont0=\T \scriptfont0=\T \scriptscriptfont0=\T
+\textfont1=\M \scriptfont1=\M \scriptscriptfont1=\M
+\textfont2=\S \scriptfont2=\S \scriptscriptfont2=\S
+\textfont3=\E \scriptfont3=\E \scriptscriptfont3=\E
+\Udelcode40=0 40 \Udelcode41=0 41
+\shipout\hbox{$\left(A\right) \Udelimiter 0 0 66 C^\Udelimiter 0 0 67
+\left\Udelimiter 4 0 40 A\right\Udelimiter 5 0 41
+\Uradical 2 112 A \Umathaccent 0 0 94 B $}
+\end

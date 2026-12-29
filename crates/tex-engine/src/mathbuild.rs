@@ -4,6 +4,7 @@
 use crate::constants::*;
 use crate::extcodes::*;
 use crate::state::*;
+use crate::xetexcodes::{EXTENDED_DELIMITER, UNICODE_MATH_FIELDS};
 
 /// A math code of this size stands for an active character (1151, 1155).
 pub(crate) const ACTIVE_MATH_CODE: i32 = 0o100000;
@@ -215,7 +216,7 @@ impl Engine {
                     }
                     c = code;
                 }
-                MATH_CHAR_NUM | MATH_GIVEN if self.is_umath_character() => {
+                MATH_CHAR_NUM | MATH_GIVEN | DELIM_NUM if self.is_umath_character() => {
                     let code = self.umath_character()?;
                     self.set_unicode_field(p, code);
                     self.set_origin(p, org);
@@ -286,6 +287,7 @@ impl Engine {
     pub(crate) fn is_umath_character(&self) -> bool {
         self.unicode
             && match self.cur_cmd {
+                DELIM_NUM => self.cur_chr == UNICODE_MATH_FIELDS,
                 MATH_CHAR_NUM => self.cur_chr != 0,
                 MATH_GIVEN => !(0..=0x7fff).contains(&self.cur_chr),
                 _ => false,
@@ -296,7 +298,9 @@ impl Engine {
         if self.cur_cmd == MATH_GIVEN {
             Ok(crate::xetexcodes::decode_given(self.cur_chr))
         } else {
-            self.scan_umath_value(self.cur_chr == crate::xetexcodes::UMATHCHAR)
+            self.scan_umath_value(
+                self.cur_cmd == DELIM_NUM || self.cur_chr == crate::xetexcodes::UMATHCHAR,
+            )
         }
     }
 
@@ -360,13 +364,20 @@ impl Engine {
     // 1160
     pub fn scan_delimiter(&mut self, p: Ptr, r: bool) -> R {
         let mut org = self.cur_org;
-        if r {
+        if r && self.cur_chr == UNICODE_MATH_FIELDS {
+            self.cur_val = self.scan_udel_value()?;
+        } else if r {
             self.scan_twenty_seven_bit_int()?;
         } else {
             self.next_math_token()?;
             org = self.cur_org;
             match self.cur_cmd {
                 LETTER | OTHER_CHAR => self.cur_val = self.del_code(self.cur_chr),
+                DELIM_NUM if self.cur_chr == UNICODE_MATH_FIELDS => {
+                    let code = self.scan_umath_value(true)?;
+                    self.cur_val =
+                        EXTENDED_DELIMITER | ((code >> 3) & 0x1fe00000) | (code & 0x1fffff);
+                }
                 DELIM_NUM => self.scan_twenty_seven_bit_int()?,
                 _ => self.cur_val = -1,
             }
@@ -384,6 +395,15 @@ impl Engine {
             ]);
             self.back_error()?;
             self.cur_val = 0;
+        }
+        if self.unicode && self.cur_val >= EXTENDED_DELIMITER {
+            let family = (self.cur_val >> 21) & 255;
+            self.set_small_fam(p, family | ((self.cur_val >> 8) & 0x1f00));
+            self.set_small_char(p, self.cur_val & 0xffff);
+            self.set_large_fam(p, 0);
+            self.set_large_char(p, 0);
+            self.set_origin(p, org);
+            return Ok(());
         }
         self.set_small_fam(p, (self.cur_val / 0o4000000) % 16);
         self.set_small_char(p, (self.cur_val / 0o10000) % 256);
@@ -428,6 +448,12 @@ impl Engine {
         }
         let p = self.new_five_word_noad(ACCENT_NOAD, ACCENT_NOAD_SIZE);
         let accent = self.accent_chr(p);
+        if self.cur_cmd == MATH_ACCENT && self.cur_chr == UNICODE_MATH_FIELDS {
+            let code = self.scan_umath_value(true)?;
+            self.set_unicode_field(accent, code);
+            self.set_origin(accent, org);
+            return self.scan_math(self.nucleus(p));
+        }
         self.set_math_type(accent, MATH_CHAR);
         self.scan_fifteen_bit_int()?;
         self.set_character(accent, self.cur_val % 256);

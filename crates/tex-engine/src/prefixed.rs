@@ -458,6 +458,19 @@ impl Engine {
         }
     }
 
+    /// Delimiters use a marker followed by the eight family bits and
+    /// the character. A classic pair of small and large glyphs has no marker.
+    pub(crate) fn scan_udel_value(&mut self) -> R<i32> {
+        self.scan_bounded_int(
+            255,
+            "Bad math family",
+            "Since I expected to read a number between 0 and 255,",
+        )?;
+        let family = self.cur_val;
+        self.scan_char_num()?;
+        Ok(crate::xetexcodes::EXTENDED_DELIMITER | (family << 21) | self.cur_val)
+    }
+
     /// Read the same three fields or packed signed number for assignments,
     /// math character definitions and direct use in a formula.
     pub(crate) fn scan_umath_value(&mut self, separate: bool) -> R<i32> {
@@ -496,8 +509,20 @@ impl Engine {
     // 1232
     fn assign_character_code(&mut self, a: i32) -> R {
         // 1233
-        use crate::xetexcodes::{UMATHCODE, UMATHCODENUM};
+        use crate::xetexcodes::{UDELCODE, UDELCODENUM, UMATHCODE, UMATHCODENUM};
         let base = self.cur_chr;
+        if matches!(base, UDELCODE | UDELCODENUM) {
+            self.scan_char_num()?;
+            let p = code_place(DEL_CODE_BASE, self.cur_val);
+            self.scan_optional_equals()?;
+            let value = if base == UDELCODE {
+                self.scan_udel_value()?
+            } else {
+                self.scan_int()?;
+                self.cur_val
+            };
+            return self.word_define(a, p, value);
+        }
         if matches!(base, UMATHCODE | UMATHCODENUM) {
             self.scan_char_num()?;
             let p = code_place(MATH_CODE_BASE, self.cur_val);

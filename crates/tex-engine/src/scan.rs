@@ -119,8 +119,35 @@ impl Engine {
             DEF_CODE => {
                 // 414
                 self.scan_char_num()?;
-                use crate::xetexcodes::{UMATHCODE, UMATHCODENUM, classic_math};
+                use crate::xetexcodes::{
+                    EXTENDED_DELIMITER, UDELCODE, UDELCODENUM, UMATHCODE, UMATHCODENUM,
+                    classic_math,
+                };
                 let code = match m {
+                    UDELCODE => {
+                        self.print_err("Can't use \\Udelcode as a number (try \\Udelcodenum)");
+                        self.help(&[
+                            "\\Udelcode is for setting a delcode from separate values;",
+                            "use \\Udelcodenum to access them as single values.",
+                        ]);
+                        self.error()?;
+                        0
+                    }
+                    UDELCODENUM => self.del_code(self.cur_val),
+                    DEL_CODE_BASE if self.unicode => {
+                        let value = self.del_code(self.cur_val);
+                        if value >= EXTENDED_DELIMITER {
+                            self.print_err("Extended delcode used as delcode");
+                            self.help(&[
+                                "A delimiter code must be between 0 and \"7FFFFFF.",
+                                "I changed this one to zero.",
+                            ]);
+                            self.error()?;
+                            0
+                        } else {
+                            value
+                        }
+                    }
                     UMATHCODE => {
                         self.print_err("Can't use \\Umathcode as a number (try \\Umathcodenum)");
                         self.help(&[

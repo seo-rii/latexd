@@ -29,6 +29,10 @@ pub const UCHARCAT_CODE: i32 = 106;
 pub const UMATHCODENUM: i32 = MATH_CODE_BASE + 1;
 pub const UMATHCODE: i32 = MATH_CODE_BASE + 2;
 pub const ACTIVE_UMATH: i32 = 0x1fffff;
+pub const UDELCODE: i32 = DEL_CODE_BASE + 1;
+pub const UDELCODENUM: i32 = DEL_CODE_BASE + 2;
+pub const EXTENDED_DELIMITER: i32 = 1 << 30;
+pub const UNICODE_MATH_FIELDS: i32 = 1;
 pub const UMATHCHAR: i32 = 100;
 pub const UMATHCHARNUM: i32 = 101;
 
@@ -125,6 +129,16 @@ const DROPPED: [&str; 9] = [
 const XETEX_PRIMITIVES: &[Primitive] = &[
     ("XeTeXversion", LAST_ITEM, XETEX_VERSION_CODE),
     ("XeTeXrevision", CONVERT, XETEX_REVISION_CODE),
+    ("XeTeXdelcode", DEF_CODE, UDELCODE),
+    ("XeTeXdelcodenum", DEF_CODE, UDELCODENUM),
+    ("XeTeXdelimiter", DELIM_NUM, UNICODE_MATH_FIELDS),
+    ("XeTeXradical", RADICAL, UNICODE_MATH_FIELDS),
+    ("XeTeXmathaccent", MATH_ACCENT, UNICODE_MATH_FIELDS),
+    ("Udelcode", DEF_CODE, UDELCODE),
+    ("Udelcodenum", DEF_CODE, UDELCODENUM),
+    ("Udelimiter", DELIM_NUM, UNICODE_MATH_FIELDS),
+    ("Uradical", RADICAL, UNICODE_MATH_FIELDS),
+    ("Umathaccent", MATH_ACCENT, UNICODE_MATH_FIELDS),
     ("XeTeXmathchar", MATH_CHAR_NUM, UMATHCHAR),
     ("XeTeXmathcharnum", MATH_CHAR_NUM, UMATHCHARNUM),
     ("XeTeXmathchardef", SHORTHAND_DEF, UMATHCHAR),

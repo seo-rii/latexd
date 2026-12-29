@@ -1,0 +1,48 @@
+(./delcode.tex
+> \Udelcode=\Udelcode.
+l.3 \show\Udelcode
+                  \show\Udelcodenum\show\XeTeXdelcode\show\XeTeXdelcodenum
+> \Udelcodenum=\Udelcodenum.
+l.3 \show\Udelcode\show\Udelcodenum
+                                   \show\XeTeXdelcode\show\XeTeXdelcodenum
+> \XeTeXdelcode=\Udelcode.
+l.3 ...Udelcode\show\Udelcodenum\show\XeTeXdelcode
+                                                  \show\XeTeXdelcodenum
+> \XeTeXdelcodenum=\Udelcodenum.
+l.3 ...enum\show\XeTeXdelcode\show\XeTeXdelcodenum
+> \Udelimiter=\Udelimiter.
+l.4 \show\Udelimiter
+                    \show\XeTeXdelimiter\show\Uradical\show\XeTeXradical
+> \XeTeXdelimiter=\Udelimiter.
+l.4 \show\Udelimiter\show\XeTeXdelimiter
+                                        \show\Uradical\show\XeTeXradical
+> \Uradical=\Uradical.
+l.4 ...delimiter\show\XeTeXdelimiter\show\Uradical
+                                                  \show\XeTeXradical
+> \XeTeXradical=\Uradical.
+l.4 ...eXdelimiter\show\Uradical\show\XeTeXradical
+> \Umathaccent=\Umathaccent.
+l.5 \show\Umathaccent
+                     \show\XeTeXmathaccent
+> \XeTeXmathaccent=\Umathaccent.
+l.5 \show\Umathaccent\show\XeTeXmathaccent
+del=-1,U=-1 del=1193046,U=1193046
+! Extended delcode used as delcode.
+\D ->\message {del=\the \delcode 65
+                                    ,U=\the \Udelcodenum 65 }
+l.8 {\Udelcode65=1 65 \D
+                         \message{bad=\the\Udelcode65}}
+A delimiter code must be between 0 and "7FFFFFF.
+I changed this one to zero.
+del=0,U=1075839041
+! Can't use \Udelcode as a number (try \Udelcodenum).
+<to be read again>
+                   }
+l.8 ...ode65=1 65 \D \message{bad=\the\Udelcode65}
+                                                  }
+\Udelcode is for setting a delcode from separate values;
+use \Udelcodenum to access them as single values.
+bad=0 del=1193046,U=1193046 del=305419896,U=305419896 del=-1,U=-1 S=1608644096
+[0] )
+Output written on delcode.xdv (1 page, 416 bytes).
+MD5 of the DVI file: 636b155f5641eccb70ec2a5adb81d0cf

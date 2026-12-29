@@ -740,7 +740,7 @@ impl Engine {
                 self.scan_char_command()?;
                 self.set_math_letter()?;
             }
-            (MMODE, MATH_CHAR_NUM | MATH_GIVEN) if self.is_umath_character() => {
+            (MMODE, MATH_CHAR_NUM | MATH_GIVEN | DELIM_NUM) if self.is_umath_character() => {
                 let org = self.cur_org;
                 let code = self.umath_character()?;
                 self.cur_org = org;

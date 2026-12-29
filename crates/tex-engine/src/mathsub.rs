@@ -220,7 +220,9 @@ impl Engine {
         let mut x = self.small_char(d);
         'found: loop {
             // 707
-            if z != 0 || x != MIN_QUARTERWORD {
+            // Classic font tables have 16 families per style. A larger
+            // family or supplementary character cannot index these tables.
+            if z < 16 && (z != 0 || x != MIN_QUARTERWORD) {
                 z = z + s + 16;
                 loop {
                     z -= 16;
