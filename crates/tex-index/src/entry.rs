@@ -1,5 +1,7 @@
 //! Reads the entries of `.idx`, `.glo` and similar files.
 
+use std::cell::Cell;
+
 use crate::page::{Page, Reader};
 use crate::report::{Dots, Report, Severity};
 use crate::source::Source;
@@ -30,6 +32,8 @@ pub struct Entry {
     pub range: Range,
     pub encap: Vec<u8>,
     pub page: Page,
+    /// Marked when the sort compares this entry with an equivalent one.
+    pub duplicate: Cell<bool>,
     pub file: usize,
     pub line: usize,
 }
@@ -243,6 +247,7 @@ impl Scanner<'_> {
             range: Range::None,
             encap: Vec::new(),
             page: Page::default(),
+            duplicate: Cell::new(false),
             file: 0,
             line: 0,
         };

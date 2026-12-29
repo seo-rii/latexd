@@ -252,10 +252,6 @@ impl<'a> Writer<'a> {
 
     /// One more page of an item.
     fn add(&mut self, previous: &Entry, entry: &'a Entry) {
-        let is_plain = previous.range == Range::None && entry.range == Range::None;
-        if is_plain && previous.page.parts == entry.page.parts && previous.encap == entry.encap {
-            return;
-        }
         match self.open.is_some() {
             true => self.add_in_range(previous, entry),
             false => self.add_alone(entry),

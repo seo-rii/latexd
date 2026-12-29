@@ -211,11 +211,20 @@ fn sorted(
     };
     report.print(b"Sorting entries...");
     let mut dots = report::Dots::new(COMPARISONS);
+    // MakeIndex discards the right entry of an equal pair during the sort,
+    // unless the left one was already discarded. A range marker can separate
+    // two such entries in the final order. Keep both in the sort so that
+    // later comparisons and their count are unchanged.
     sort::sort(&mut entries, &mut |a, b| {
         dots.step(report);
-        rules.compare(a, b)
+        let order = rules.compare(a, b);
+        if order.is_eq() && !a.duplicate.get() {
+            b.duplicate.set(true);
+        }
+        order
     });
     report.print(format!("done ({} comparisons).\n", dots.count()).as_bytes());
+    entries.retain(|entry| !entry.duplicate.take());
     entries
 }
 
