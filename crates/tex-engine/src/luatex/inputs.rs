@@ -13,6 +13,7 @@ pub(super) enum Query {
     CatCode(i32, i32),
     ScanString,
     ScanInteger,
+    ScanToken(bool),
     ScanKeyword(String),
 }
 
@@ -24,6 +25,7 @@ pub(super) enum Reply {
     Code(Option<i32>),
     Text(Arc<[u8]>),
     Found(bool),
+    Character(i32, i32),
 }
 
 impl Reply {
@@ -85,6 +87,28 @@ impl Engine {
         Ok(text.into_bytes().into())
     }
 
+    fn lua_next_token(&mut self, expanded: bool) -> crate::state::R<Reply> {
+        use crate::hash::CsCharacter;
+        if expanded {
+            self.get_x_token()?;
+        } else {
+            self.get_token()?;
+        }
+        let cs = self.cur_cs;
+        if cs == 0 {
+            return Ok(Reply::Character(self.cur_cmd, self.cur_chr));
+        }
+        let name = match self.character_of(cs) {
+            Some(CsCharacter::Active(c) | CsCharacter::Single(c)) => char::from_u32(c as u32)
+                .unwrap_or(char::REPLACEMENT_CHARACTER)
+                .to_string()
+                .into_bytes(),
+            None if cs == NULL_CS => Vec::new(),
+            None => self.str_bytes(self.cs_text(cs)).to_vec(),
+        };
+        Ok(Reply::Text(name.into()))
+    }
+
     pub(super) fn lua_query(
         &mut self,
         q: &Query,
@@ -109,7 +133,10 @@ impl Engine {
             }
             Query::CatCode(table, ch) => Reply::Code(self.lua_cat_code(*table, *ch)),
             Query::Token(name) => Reply::Token(self.lua_token(name)),
-            Query::ScanString | Query::ScanInteger | Query::ScanKeyword(_) => {
+            Query::ScanString
+            | Query::ScanInteger
+            | Query::ScanKeyword(_)
+            | Query::ScanToken(_) => {
                 // Preserve the outer definition (possibly an edef) and source
                 // location, but deliberately advance the real input stream.
                 let outer = (
@@ -119,6 +146,7 @@ impl Engine {
                     self.cur_org,
                 );
                 let answer = match q {
+                    Query::ScanToken(expanded) => self.lua_next_token(*expanded),
                     Query::ScanInteger => self.scan_int().map(|_| Reply::Code(Some(self.cur_val))),
                     Query::ScanKeyword(word) => self.scan_keyword(word).map(Reply::Found),
                     _ => self.lua_scan_string().map(Reply::Text),
@@ -219,6 +247,9 @@ impl super::modules::Loader {
                     (Value::Integer(t @ 0..=32767), Value::Integer(ch @ 0..=1114111)) => {
                         Some(Query::CatCode(t as i32, ch as i32))
                     }
+                    (Value::Integer(-4), Value::Boolean(expanded)) => {
+                        Some(Query::ScanToken(expanded))
+                    }
                     (Value::Integer(-1), Value::Nil) => Some(Query::ScanString),
                     (Value::Integer(-2), Value::Nil) => Some(Query::ScanInteger),
                     (Value::Integer(-3), Value::String(key))
@@ -248,6 +279,10 @@ impl super::modules::Loader {
                                 values.set(ctx, (i + 1) as i32, ctx.intern(n.as_bytes()))?;
                             }
                             stack.push_back(Value::Table(values));
+                        }
+                        Ok(Reply::Character(cmd, ch)) => {
+                            stack.push_back(Value::Integer(ch.into()));
+                            stack.push_back(Value::Integer(cmd.into()));
                         }
                         Ok(Reply::Found(found)) => stack.push_back(Value::Boolean(found)),
                         Ok(Reply::Text(text)) => stack.push_back(Value::String(ctx.intern(&text))),

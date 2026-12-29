@@ -467,6 +467,13 @@ function token.create(name)
     t.csname=t.cmdname=="undefined_cs" and "" or name
     return t
 end
+local function next_token(expand)
+    local name,cmd=query(-4,expand)
+    if cmd then return token.new(name,cmd) end
+    return token.create(name)
+end
+function token.scan_token() return next_token(true) end
+function token.get_next() return next_token(false) end
 function token.is_defined(name)
     return token.create(name).cmdname~="undefined_cs"
 end

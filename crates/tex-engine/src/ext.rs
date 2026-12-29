@@ -265,6 +265,8 @@ impl Engine {
                 self.call_lua_slot(self.cur_val)?;
             }
             #[cfg(feature = "luatex")]
+            crate::luatex::PDF_EXTENSION => self.lua_pdf_extension(false)?,
+            #[cfg(feature = "luatex")]
             crate::luatex::LATE_CODE => {
                 self.new_whatsit(WRITE_NODE, WRITE_NODE_SIZE);
                 self.set_write_stream(self.cur_list.tail, crate::luatex::LATE_STREAM);
@@ -294,6 +296,10 @@ impl Engine {
             IMMEDIATE_CODE => {
                 // 1375
                 self.get_x_token()?;
+                #[cfg(feature = "luatex")]
+                if self.cur_cmd == EXTENSION && self.cur_chr == crate::luatex::PDF_EXTENSION {
+                    return self.lua_pdf_extension(true);
+                }
                 if self.cur_cmd == EXTENSION && Self::can_be_immediate(self.cur_chr) {
                     let code = self.cur_chr;
                     self.do_pdf_extension()?;

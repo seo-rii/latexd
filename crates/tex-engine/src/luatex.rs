@@ -27,6 +27,7 @@ pub(crate) const LATE_STREAM: i32 = 19;
 pub(crate) const LATE_CODE: i32 = 200;
 pub(crate) const LUA_DEF: i32 = 201;
 pub(crate) const CALL_SLOT: i32 = 202;
+pub(crate) const PDF_EXTENSION: i32 = 203;
 // Keep dynamic operands out of the range of ordinary conversion and
 // extension codes. The command selects expandable or protected dispatch.
 pub(crate) const SLOT_BASE: i32 = 65536;
@@ -157,6 +158,7 @@ pub(crate) fn primitives() -> &'static [Primitive] {
             ("luadef", SHORTHAND_DEF, LUA_DEF),
             ("luafunctioncall", EXTENSION, CALL_SLOT),
             ("pdfvariable", CONVERT, PDF_VARIABLE),
+            ("pdfextension", EXTENSION, PDF_EXTENSION),
             ("luaescapestring", CONVERT, ESCAPE),
             ("luatexrevision", CONVERT, REVISION),
             ("luatexversion", LAST_ITEM, VERSION_CODE),
@@ -174,6 +176,50 @@ pub(crate) fn primitives() -> &'static [Primitive] {
 }
 
 impl Engine {
+    // Longer keywords such as trailerid must win over a shared prefix.
+    pub(crate) fn lua_pdf_extension(&mut self, immediate: bool) -> R {
+        use crate::extcodes::*;
+        for (name, code) in [
+            ("literal", PDF_LITERAL_NODE),
+            ("colorstack", PDF_COLORSTACK_NODE),
+            ("setmatrix", PDF_SETMATRIX_NODE),
+            ("save", PDF_SAVE_NODE),
+            ("restore", PDF_RESTORE_NODE),
+            ("obj", PDF_OBJ_CODE),
+            ("refobj", PDF_REFOBJ_NODE),
+            ("annot", PDF_ANNOT_NODE),
+            ("startlink", PDF_START_LINK_NODE),
+            ("endlink", PDF_END_LINK_NODE),
+            ("outline", PDF_OUTLINE_CODE),
+            ("dest", PDF_DEST_NODE),
+            ("thread", PDF_THREAD_NODE),
+            ("startthread", PDF_START_THREAD_NODE),
+            ("endthread", PDF_END_THREAD_NODE),
+            ("info", PDF_INFO_CODE),
+            ("catalog", PDF_CATALOG_CODE),
+            ("names", PDF_NAMES_CODE),
+            ("fontattr", PDF_FONT_ATTR_CODE),
+            ("includechars", PDF_INCLUDE_CHARS_CODE),
+            ("mapfile", PDF_MAP_FILE_CODE),
+            ("mapline", PDF_MAP_LINE_CODE),
+            ("trailerid", PDF_TRAILER_ID_CODE),
+            ("trailer", PDF_TRAILER_CODE),
+            ("glyphtounicode", PDF_GLYPH_TO_UNICODE_CODE),
+        ] {
+            if self.scan_keyword(name)? {
+                self.cur_chr = code;
+                self.do_pdf_extension()?;
+                if immediate && Self::can_be_immediate(code) {
+                    self.finish_immediate_object(code)?;
+                }
+                return Ok(());
+            }
+        }
+        self.print_err("Unknown PDF extension");
+        self.help(&["Check the keyword after pdfextension."]);
+        self.error()
+    }
+
     pub(crate) fn call_lua_slot(&mut self, slot: i32) -> R {
         self.run_lua(format!("_luafunction({slot})").into(), false)
     }

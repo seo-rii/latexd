@@ -36,6 +36,9 @@ pub(super) fn install(lua: &mut Lua) {
         ctx.set_global("md5", checksums).expect("static key");
 
         let os = Table::new(&ctx);
+        let system = if cfg!(windows) { "windows" } else { "unix" };
+        os.set(ctx, "type", ctx.intern(system.as_bytes()))
+            .expect("static key");
         let time = Callback::from_fn(&ctx, |ctx, _, mut stack| {
             if !stack.get(0).is_nil() {
                 return Err(error(ctx, "os.time only accepts the job clock"));

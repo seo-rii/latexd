@@ -585,3 +585,38 @@ fn lua_parsing_expressions_backtrack_and_substitute_byte_captures() {
 \message{[slot \the\count10]}\end"#);
     assert!(log(&e).contains("[slot 3]"));
 }
+
+#[test]
+fn expanded_and_raw_token_reads_preserve_names_and_category_codes() {
+    let e = run(r#"
+\def\test{a}\countdef\i=13
+\directlua{
+    local m=token.get_next()
+    local a=token.scan_token()
+    local i=token.scan_token()
+    local z=token.get_next()
+    assert(m.csname=="test" and m.cmdname=="call")
+    assert(a.command==11 and a.mode==97 and a.csname==nil)
+    assert(i.csname=="i" and i.index==13 and i.cmdname=="assign_int")
+    assert(z.command==11 and z.mode==90)
+}\test\test\i Z
+\end"#);
+    log(&e);
+}
+
+#[test]
+fn pdf_extension_dispatches_immediate_objects_and_page_literals() {
+    let e = run(r#"
+\outputmode=1
+\pdfvariable compresslevel=0
+\pdfvariable objcompresslevel=0
+\immediate\pdfextension obj {<414243>}
+\pdfextension info {/Title (Lua PDF)}
+\shipout\hbox{\pdfextension literal direct {0.75 g}\vrule}
+\end"#);
+    log(&e);
+    let pdf = String::from_utf8_lossy(&e.outputs["check.pdf"]);
+    for value in ["<414243>", "/Title (Lua PDF)", "0.75 g"] {
+        assert!(pdf.contains(value), "{value}");
+    }
+}
