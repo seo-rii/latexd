@@ -322,6 +322,23 @@ fn math_of_a_macro_table_is_not_repeated_before_the_table() {
 }
 
 #[test]
+fn paragraphs_of_a_macro_argument_with_math_stay_apart() {
+    // The mini kernel of a project prints a paragraph break as a space.
+    const MACROS: &str = r"\newcommand{\rev}[1]{#1}\def\par{ }";
+    for (source, expected) in [
+        ("\\rev{one $x$\n\ntwo}", "one $x$/ two"),
+        ("\\rev{one\n\ntwo $x$ end}", "one/ two $x$ end"),
+        ("\\rev{\\rev{$x$ one}\n\n$y$ two}", "$x$ one/ $y$ two"),
+    ] {
+        assert_eq!(
+            separate_body(MACROS, &format!("First {source} Last")),
+            format!("First {expected} Last"),
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn math_next_to_a_link_of_the_same_macro_is_kept() {
     const MACROS: &str = r"\def\data{\href{u}{Data $a$} $v_2$}\newcommand{\rev}[1]{#1}\def\&{and}";
     let flow = separate_body(MACROS, r"First \data{} b Last");

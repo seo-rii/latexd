@@ -800,6 +800,12 @@ impl Vm<'_> {
                     | RenderEvent::SetDocumentLayout(_)
             )
         });
+        let breaks = span_index(&self.render_events, |event| {
+            matches!(
+                &event.event,
+                RenderEvent::LineBreak(_) | RenderEvent::ParagraphBreak(_)
+            )
+        });
         let mut placed_arguments = HashSet::new();
         let mut overlapping = Vec::new();
         executed.retain_mut(|event| {
@@ -843,6 +849,16 @@ impl Vm<'_> {
                     slots[*index].start_utf8 <= span.start_utf8
                         && span.end_utf8 <= slots[*index].end_utf8
                 });
+                if !is_expanded {
+                    // The scanner reads these where the argument holds them, but
+                    // the mini kernel executes them as spaces.
+                    breaks.collect_overlapping(
+                        &span.path,
+                        span.start_utf8,
+                        span.end_utf8,
+                        &mut contained,
+                    );
+                }
                 if holds_placeholder || !contained.is_empty() {
                     if is_expanded && matches!(event.event, RenderEvent::InlineMath(_)) {
                         return false;
