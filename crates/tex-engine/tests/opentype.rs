@@ -18,6 +18,14 @@ fn run_with_output(source: &str, xdv: bool) -> Box<Engine> {
     let root = tempfile::tempdir().unwrap();
     let tree = root.path().join("texmf");
     let fonts = tree.join("fonts/truetype/test");
+    let mut table = font::words(&[1, 0, 10, 0, 0, 70, 50, 1500, 2000]);
+    table.extend(font::words(&[0; 102]));
+    table.extend(font::words(&[60]));
+    std::fs::write(
+        root.path().join("math.otf"),
+        font::build_font(3, 10, Some(table)),
+    )
+    .unwrap();
     std::fs::create_dir_all(&fonts).unwrap();
     std::fs::write(fonts.join("triangle.ttf"), font::font_data()).unwrap();
     std::fs::write(fonts.join("regular.otf"), font::font_data()).unwrap();
@@ -134,6 +142,18 @@ fn extra_directories_contribute_font_names_without_expanding_file_search() {
     assert!(host.read(&found.path, FileKind::TrueType).is_some());
     let mut second = NativeHost::new(root.path(), trees);
     assert_eq!(second.find_font(&place, 0).unwrap().path, found.path);
+}
+
+#[test]
+fn math_parameters_follow_text_dimensions_and_scale_only_design_units() {
+    let engine = run(r#"
+\font\M="[math.otf]:script=math;extend=2" at 10pt
+\font\T="[triangle.ttf]"
+\W{\number\fontdimen9\M,\number\fontdimen10\M,\number\fontdimen11\M}
+\W{\number\fontdimen12\M,\number\fontdimen13\M,\number\fontdimen65\M}
+\end
+"#);
+    check(&engine, &["65,70,50", "983040,1310720,60"]);
 }
 
 #[test]

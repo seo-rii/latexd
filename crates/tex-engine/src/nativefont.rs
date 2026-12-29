@@ -116,7 +116,12 @@ impl Engine {
         let size = self.native_size(dsize, s);
         let instance = Instance::new(face, size, request.options);
         let dimensions = instance.metrics().dimensions;
-        let params = dimensions.len() as i32;
+        let math = instance
+            .math()
+            .and_then(|table| table.constants())
+            .map(|constants| constants.dimensions());
+        let params =
+            dimensions.len() as i32 + math.as_ref().map_or(0, |values| values.len() as i32);
         if self.font_ptr == FONT_MAX {
             return self.overflow("font max", FONT_MAX);
         }
@@ -125,7 +130,7 @@ impl Engine {
         }
         let base = self.fmem_ptr;
         self.font_info.ensure(base + params);
-        for value in dimensions {
+        for value in dimensions.into_iter().chain(math.into_iter().flatten()) {
             self.font_info.set(self.fmem_ptr, Word::of_int(value));
             self.fmem_ptr += 1;
         }
