@@ -2,11 +2,11 @@
 //! Lower method receivers in the parsed chunk. Keep the method operation for
 //! tables, including its lookup order and single evaluation of the receiver.
 //! Binary arithmetic also needs explicit table metamethod dispatch.
-use piccolo::compiler::{
-    LineNumber, compile_chunk, interning::BasicInterner, parse_chunk, parser::*,
-};
+use piccolo::compiler::{LineNumber, interning::BasicInterner, parse_chunk, parser::*};
 use piccolo::{Closure, Context, FunctionPrototype, PrototypeError};
 use std::rc::Rc;
+
+mod wide;
 
 type Name = Rc<[u8]>;
 
@@ -70,7 +70,9 @@ pub(super) fn load<'gc>(
     name: &str,
     bytes: &[u8],
 ) -> Result<Closure<'gc>, PrototypeError> {
-    if !bytes.iter().any(|c| b":+-*/%^".contains(c)) {
+    if !bytes.iter().any(|c| b":+-*/%^".contains(c))
+        && !bytes.windows(8).any(|word| word == b"function")
+    {
         return Closure::load(ctx, Some(name), bytes);
     }
     let mut names = BasicInterner::default();
@@ -99,7 +101,7 @@ pub(super) fn load<'gc>(
         local.names[0] = name;
         chunk.block.statements.insert(0, declaration);
     }
-    let compiled = compile_chunk(&chunk, names)?;
+    let compiled = wide::compile(chunk, names)?;
     let proto = FunctionPrototype::from_compiled_map_strings(
         &ctx,
         ctx.intern(name.as_bytes()),
@@ -165,8 +167,8 @@ impl Methods {
                     self.block(&mut s.body)?;
                     self.expr(&mut s.until)?;
                 }
-                Statement::Function(s) => self.block(&mut s.definition.body)?,
-                Statement::LocalFunction(s) => self.block(&mut s.definition.body)?,
+                Statement::Function(s) => self.function(&mut s.definition)?,
+                Statement::LocalFunction(s) => self.function(&mut s.definition)?,
                 Statement::LocalStatement(s) => self.list(&mut s.values)?,
                 Statement::FunctionCall(s) => {
                     self.suffixed(&mut s.head)?;
@@ -189,6 +191,23 @@ impl Methods {
             self.list(&mut ret.inner.returns)?;
         }
         Ok(())
+    }
+
+    fn function(&mut self, f: &mut FunctionDefinition<Name>) -> ResultOfVisit {
+        // Piccolo can leave a temporary in a missing argument slot. Receive
+        // the actual argument list and let Lua's multiple assignment pad
+        // it with nil. Keep the original ... binding in variadic functions.
+        if !f.has_varargs && !f.parameters.is_empty() {
+            let params = Statement::LocalStatement(LocalStatement {
+                names: std::mem::take(&mut f.parameters),
+                values: vec![simple(SimpleExpression::VarArgs)],
+            });
+            f.has_varargs = true;
+            f.body
+                .statements
+                .insert(0, LineAnnotated::new(self.line, params));
+        }
+        self.block(&mut f.body)
     }
 
     fn list(&mut self, expressions: &mut [Expression<Name>]) -> ResultOfVisit {
@@ -214,7 +233,7 @@ impl Methods {
         }
         match &mut *expr.head {
             UnaryOperator(_, value) => self.expr(value)?,
-            Simple(Function(f)) => self.block(&mut f.body)?,
+            Simple(Function(f)) => self.function(f)?,
             Simple(Suffixed(head)) => self.suffixed(head)?,
             Simple(TableConstructor(table)) => {
                 for field in &mut table.fields {
@@ -443,6 +462,25 @@ mod tests {
             assert(obj.n == 18)
             local receiver, type, string = 123, false, false
             assert(("Hi"):lower() == "hi" and receiver == 123)
+        "#);
+    }
+
+    #[test]
+    fn calls_pad_omitted_fixed_parameters_with_nil() {
+        run(r#"
+            local function test(k, v, default)
+                assert(k=="abc" and v==2 and default==nil)
+            end
+            local t = { {"abc",2}, {"def",3} }
+            test(t[1][1], t[1][2])
+            local obj = {}
+            function obj:check(key, value)
+                assert(self==obj and value==nil and key==2)
+            end
+            obj:check(t[1][2])
+            local count = function(a,b,...) return a,b,select('#',...) end
+            local a,b,n = count(1,2,3,4)
+            assert(a==1 and b==2 and n==2)
         "#);
     }
 
