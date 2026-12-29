@@ -34,9 +34,10 @@ export class TexEngineWorker {
   private module!: WebAssembly.Module;
   private index!: TexFileIndex;
   private filesUrl = "";
-  private setLoaded!: (files: Promise<void>) => void;
+  private setInitialized!: () => void;
   // Requests may arrive before the engine itself.
-  private readonly loaded = new Promise<void>((resolve) => { this.setLoaded = resolve; });
+  private readonly initialized = new Promise<void>((resolve) => { this.setInitialized = resolve; });
+  private firstFiles: Promise<void> | null = null;
   // Compressed TeX files by digest.
   private readonly texFiles = new Map<string, Uint8Array>();
   private readonly project = new Map<string, Uint8Array>();
@@ -109,11 +110,20 @@ export class TexEngineWorker {
     this.index = index;
     this.filesUrl = filesUrl;
     for (const [digest, data] of cached) this.texFiles.set(digest, data);
-    this.loaded.catch(() => {}); // The first build reports it.
-    this.setLoaded(this.loadFirstFiles());
+    this.setInitialized();
+    this.loadFirstFiles().catch(() => {}); // The first build reports it.
   }
 
-  private async loadFirstFiles() {
+  /** A build after a failure tries again. */
+  private loadFirstFiles() {
+    return this.firstFiles ??= this.fetchFirstFiles().catch((error) => {
+      this.firstFiles = null;
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new Error(`Could not load the LaTeX format: ${reason}`);
+    });
+  }
+
+  private async fetchFirstFiles() {
     const load = async (digest: string) => {
       if (this.texFiles.has(digest)) return;
       this.keep(digest, await this.services.fetchFile(texFileUrl(this.filesUrl, digest)));
@@ -173,7 +183,8 @@ export class TexEngineWorker {
 
   /** An instance that has the document open. */
   private async open({ entry, epochSeconds }: BuildRequest) {
-    await this.loaded;
+    await this.initialized;
+    await this.loadFirstFiles();
     if (!this.instance) {
       const instance = await this.services.start(this.module, this.host);
       if (instance.formatKey() !== this.index.format_key) {

@@ -1,6 +1,17 @@
+import { PDFiumLibrary } from "@hyzyla/pdfium";
+import wasmUrl from "@hyzyla/pdfium/pdfium.wasm?url";
 import { drawingSize } from "./engine-drawing.ts";
 import type { EngineDrawing } from "./tex-engine-protocol.ts";
-import { loadPdfium } from "./pdf-raster.worker-lib.ts";
+
+let library: Promise<PDFiumLibrary> | undefined;
+
+function loadPdfium() {
+  // The worker lives on, so a failed download is tried again.
+  return library ??= PDFiumLibrary.init({ wasmUrl }).catch((error) => {
+    library = undefined;
+    throw error;
+  });
+}
 
 /** Draws a PDF file with one page and reads its text. `width` gives the width in pixels
  * for a page width in points. */

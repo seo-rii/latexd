@@ -164,6 +164,21 @@ test.describe("with real TeX files", () => {
     await expect(pages(page).first()).toContainText("After the endless one");
   });
 
+  test("failed downloads are told and tried again", async ({ context, page }) => {
+    let broken = "/texmf/files/";
+    await context.route(/\/texmf\/files\/|pdfium.*\.wasm/, (route) =>
+      route.request().url().includes(broken) ? route.abort() : route.fallback());
+    await page.goto("./?compiler=engine", { waitUntil: "domcontentloaded" });
+    await expect(status(page)).toContainText("Could not load the LaTeX format", { timeout: 60_000 });
+    broken = "pdfium";
+    await editor(page).fill("\\documentclass{article}\\begin{document}First words\\end{document}");
+    await expect(pages(page).first()).toContainText("could not be drawn", { timeout: 60_000 });
+    broken = "nothing";
+    await replaceText(page, "\\documentclass{article}\\begin{document}Other words\\end{document}");
+    await expect(pages(page).first()).toContainText("Other words");
+    await expect(pages(page).first()).not.toContainText("could not be drawn");
+  });
+
   test("the choice of the compiler is remembered", async ({ page }) => {
     await page.goto("./", { waitUntil: "domcontentloaded" });
     await expect(page.getByLabel("WebAssembly document preview")).toHaveAttribute("data-build-revision", /./);

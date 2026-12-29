@@ -110,6 +110,7 @@ const report = (ids: string[], change: Partial<EngineReport> = {}): EngineReport
 function workerFixture(build: (files: Map<string, string>, host: TexEngineHost) => EngineReport) {
   const messages: EngineResponse[] = [];
   const log: string[] = [];
+  const offline = { value: false };
   const services: EngineWorkerServices = {
     async start(_module, host) {
       log.push("start");
@@ -125,7 +126,11 @@ function workerFixture(build: (files: Map<string, string>, host: TexEngineHost) 
         documentFile: () => bytes("%PDF")
       };
     },
-    fetchFile: async (url) => { log.push(`fetch ${url}`); return bytes(url); },
+    fetchFile: async (url) => {
+      log.push(`fetch ${url}`);
+      if (offline.value) throw new Error("no network");
+      return bytes(url);
+    },
     readFile: (url) => { log.push(`read ${url}`); return bytes(url); },
     draw: async (pdf, width) => ({ bitmap: { width } as ImageBitmap, text: text(pdf) }),
     post: (message) => { messages.push(message); },
@@ -150,7 +155,7 @@ function workerFixture(build: (files: Map<string, string>, host: TexEngineHost) 
       type: "build", id, entry, removed, fresh, epochSeconds: 0,
       files: Object.fromEntries(Object.entries(files).map(([name, value]) => [name, bytes(value)]))
     });
-  return { worker, messages, log, last, initialize, send };
+  return { worker, messages, log, offline, last, initialize, send };
 }
 
 test("the worker keeps the instance and makes the PDF of a page once", async () => {
@@ -191,6 +196,18 @@ test("files are read once, and those of an earlier worker not at all", async () 
   await last("built", 1);
   assert.deepEqual(log, ["start", "open main.tex", `read /texmf/files/${digest("c")}.bin`]);
   assert.deepEqual(messages.filter(({ type }) => type === "file").map((message) => "digest" in message && message.digest), [digest("c")]);
+});
+
+test("a failed download of the format is tried again by the next build", async () => {
+  const { offline, last, initialize, send } = workerFixture(() => report(["a"]));
+  offline.value = true;
+  initialize();
+  send(1, { "main.tex": "" });
+  assert.equal((await last("failed", 1) as { error: string }).error,
+    "Could not load the LaTeX format: no network");
+  offline.value = false;
+  send(2, { "main.tex": "x" });
+  await last("built", 2);
 });
 
 test("a crash gives a message and the next build a new instance with all files", async () => {

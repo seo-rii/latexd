@@ -39,6 +39,7 @@
   let nearby = $state(false);
   let cssWidth = $state(0);
   let shown = $state.raw<{ page: string; pixels: number; text: string } | null>(null);
+  let problem = $state("");
   let hovered = $state.raw<SourceRun | null>(null);
   let map: { page: string; revision: number; value: Promise<EngineSourceMap> } | null = null;
 
@@ -73,8 +74,12 @@
         canvas.height = bitmap.height;
         canvas.getContext("bitmaprenderer")?.transferFromImageBitmap(bitmap);
         shown = { ...wanted, text };
-      } catch {
-        // The build that replaces this one, or its error message, follows.
+        problem = "";
+      } catch (error) {
+        // An abandoned drawing is followed by another build or its message.
+        if (live && (error as Error)?.name !== "AbortError") {
+          problem = error instanceof Error ? error.message : String(error);
+        }
       }
     }, shown?.page === wanted.page ? RESIZE_DELAY_MS : 0);
     return () => {
@@ -151,6 +156,9 @@
       style:height={`${(hovered.bottom - hovered.top) / page.height_pt * 100}%`}
     ></span>
   {/if}
+  {#if problem && !current}
+    <p class="engine-page__problem">This page could not be drawn: {problem}</p>
+  {/if}
   <p class="engine-page__text">{current ? shown?.text : ""}</p>
   <span class="engine-page__number">{pageNumber}</span>
 </article>
@@ -190,6 +198,16 @@
     margin: 0;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+
+  .engine-page__problem {
+    position: absolute;
+    inset: 1rem 1rem auto;
+    margin: 0;
+    padding: 0.6rem 0.9rem;
+    border-radius: 0.6rem;
+    background: #f6e3d9;
+    font: 0.9rem/1.4 "Source Sans 3", sans-serif;
   }
 
   .engine-page__number {
