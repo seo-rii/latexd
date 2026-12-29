@@ -397,3 +397,50 @@ Text.\label{key}
         assert!(text.contains(expected), "{expected}: {text}");
     }
 }
+
+#[tokio::test]
+async fn nested_lists_and_displays_keep_their_place_in_an_item() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = Utf8PathBuf::from_path_buf(temp.path().to_owned()).unwrap();
+    let pages = compile_pages(
+        &root,
+        1,
+        r"\documentclass{article}
+\begin{document}
+Start.
+\begin{enumerate}
+\item Alpha.
+\item Beta.
+\begin{itemize}
+\item Inner.
+\end{itemize}
+Rest.
+\item Gamma.
+\[x=1\]
+Delta.
+\item Epsilon.
+\begin{minipage}{5cm}Zeta.\end{minipage}
+Eta.
+\end{enumerate}
+End.
+\end{document}",
+    )
+    .await;
+    assert_eq!(
+        visible_lines(&pages),
+        [
+            "Start.",
+            "1. Alpha.",
+            "2. Beta.",
+            "- Inner.",
+            "Rest.",
+            "3. Gamma.",
+            "x=1",
+            "Delta.",
+            "4. Epsilon.",
+            "Zeta.",
+            "Eta.",
+            "End.",
+        ]
+    );
+}
