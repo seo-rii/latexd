@@ -1,4 +1,5 @@
 //! Expandable primitives in the optional LuaTeX profile.
+pub(crate) mod attributes;
 pub(crate) mod catcodes;
 mod methods;
 mod modules;
@@ -141,6 +142,8 @@ pub(crate) fn primitives() -> &'static [Primitive] {
                 .copied(),
         );
         p.extend([
+            ("attribute", REGISTER, attributes::REGISTER_CODE),
+            ("attributedef", SHORTHAND_DEF, attributes::DEF_CODE),
             ("catcodetable", ASSIGN_INT, catcodes::SELECT),
             ("initcatcodetable", EXTENSION, catcodes::INIT),
             ("savecatcodetable", EXTENSION, catcodes::SAVE),

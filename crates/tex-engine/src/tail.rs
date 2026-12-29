@@ -395,6 +395,11 @@ impl<'a> Pair<'a> {
             self.a.rest.char_codes.cat_tables == self.b.rest.char_codes.cat_tables,
             "category code tables",
         )?;
+        #[cfg(feature = "luatex")]
+        check(
+            self.a.rest.char_codes.attributes == self.b.rest.char_codes.attributes,
+            "attribute registers",
+        )?;
         // Equal addresses in separate snapshots can hold different tokens.
         let left = &self.a.rest.char_codes.sparse;
         let right = &self.b.rest.char_codes.sparse;

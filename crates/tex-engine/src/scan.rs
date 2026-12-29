@@ -202,7 +202,7 @@ impl Engine {
                 self.get_marked_primitive()?;
                 return self.scan_quantity(level, negative);
             }
-            ASSIGN_INT => self.scanned_result(self.equiv(m), INT_VAL),
+            ASSIGN_INT => self.scanned_result(self.register_value(m), INT_VAL),
             ASSIGN_DIMEN => self.scanned_result(self.equiv(m), DIMEN_VAL),
             ASSIGN_GLUE => self.scanned_result(self.equiv(m), GLUE_VAL),
             ASSIGN_MU_GLUE => self.scanned_result(self.equiv(m), MU_VAL),
@@ -298,6 +298,11 @@ impl Engine {
                     _ => self.scan_font_code(m, f)?,
                 };
                 self.scanned_result(value, INT_VAL);
+            }
+            #[cfg(feature = "luatex")]
+            REGISTER if m == crate::luatex::attributes::REGISTER_CODE => {
+                let place = self.scan_attribute_place()?;
+                self.scanned_result(self.register_value(place), INT_VAL);
             }
             REGISTER => {
                 // 427

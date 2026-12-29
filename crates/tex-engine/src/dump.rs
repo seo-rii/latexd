@@ -26,7 +26,7 @@ const MAGIC: &[u8; 8] = b"texfmt\r\n";
 /// Keep the byte layout unchanged. Cache keys cover both versions.
 const VERSION: i32 = 4;
 #[cfg(feature = "luatex")]
-const LUA_VERSION: i32 = if cfg!(feature = "opentype") { 13 } else { 12 };
+const LUA_VERSION: i32 = if cfg!(feature = "opentype") { 15 } else { 14 };
 // The OpenType layout also records the paragraph break mode.
 const XETEX_VERSION: i32 = if cfg!(feature = "opentype") { 9 } else { 8 };
 
@@ -513,6 +513,12 @@ impl Engine {
             }
             #[cfg(feature = "luatex")]
             if self.config.program == Program::LuaTex {
+                let attributes = &self.char_codes.attributes.0;
+                file.int(attributes.len() as i32);
+                for (&place, entry) in attributes.iter() {
+                    file.int(place - crate::luatex::attributes::BASE);
+                    file.int(entry.equiv);
+                }
                 let tables = &self.char_codes.cat_tables.tables;
                 file.int(tables.len() as i32);
                 for (&number, pages) in tables {
@@ -571,7 +577,15 @@ impl Engine {
             }
             #[cfg(feature = "luatex")]
             if self.config.program == Program::LuaTex {
+                use crate::luatex::attributes::{BASE, MAX_NUMBER, entry};
                 use crate::luatex::catcodes::{PAGE, SELECT};
+                let mut first_number = 0;
+                for _ in 0..file.int_in(0, MAX_NUMBER + 1)? {
+                    let number = file.int_in(first_number, MAX_NUMBER)?;
+                    first_number = number + 1;
+                    let value = file.int_in(-INFINITY, INFINITY)?;
+                    self.char_codes.attributes.set(BASE + number, entry(value));
+                }
                 let tables = &mut self.char_codes.cat_tables.tables;
                 let mut next = 0;
                 for _ in 0..file.int_in(0, MAX_REGISTERS)? {

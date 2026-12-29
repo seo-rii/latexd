@@ -33,6 +33,8 @@ pub struct CharCodes {
     kinds: [Pages; CODE_KINDS],
     #[cfg(feature = "luatex")]
     pub(crate) cat_tables: crate::luatex::catcodes::CatTables,
+    #[cfg(feature = "luatex")]
+    pub(crate) attributes: crate::luatex::attributes::Attributes,
     /// Sorted inter-character token registers followed by extended math fonts.
     pub(crate) sparse: Arc<Vec<(Ptr, EqEntry)>>,
 }
@@ -140,6 +142,10 @@ impl CharCodes {
     }
 
     pub fn get(&self, p: Ptr) -> EqEntry {
+        #[cfg(feature = "luatex")]
+        if p >= crate::luatex::attributes::BASE {
+            return self.attributes.get(p);
+        }
         if p >= INTER_CHAR_BASE {
             return self
                 .sparse
@@ -156,6 +162,11 @@ impl CharCodes {
     }
 
     pub fn set(&mut self, p: Ptr, entry: EqEntry) {
+        #[cfg(feature = "luatex")]
+        if p >= crate::luatex::attributes::BASE {
+            self.attributes.set(p, entry);
+            return;
+        }
         if p >= INTER_CHAR_BASE {
             let entries = Arc::make_mut(&mut self.sparse);
             // Both NULL_FONT and NULL are zero. Keep local clears until unsave.

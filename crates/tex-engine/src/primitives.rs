@@ -789,6 +789,11 @@ impl Engine {
                     self.print_esc(parameter.map_or("errhelp", |&(name, _)| name));
                 }
             }
+            #[cfg(feature = "luatex")]
+            ASSIGN_INT if chr_code >= crate::luatex::attributes::BASE => {
+                self.print_esc("attribute");
+                self.print_int(chr_code - crate::luatex::attributes::BASE);
+            }
             // 239
             ASSIGN_INT => {
                 if chr_code < COUNT_BASE {

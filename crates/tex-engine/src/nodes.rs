@@ -1036,6 +1036,16 @@ impl Engine {
         self.equiv(MATH_FONT_BASE + n)
     }
 
+    /// Integer and dimension registers, including the sparse LuaTeX attributes.
+    #[inline(always)]
+    pub(crate) fn register_value(&self, p: Ptr) -> i32 {
+        #[cfg(feature = "luatex")]
+        if p >= crate::luatex::attributes::BASE {
+            return self.char_codes.attributes.get(p).equiv;
+        }
+        self.equiv(p)
+    }
+
     /// An entry of the table of equivalents or of the character codes behind it.
     #[inline(always)]
     pub fn entry(&self, p: Ptr) -> EqEntry {

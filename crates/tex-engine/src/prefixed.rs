@@ -383,6 +383,11 @@ impl Engine {
         self.scan_optional_equals()?;
         match n {
             #[cfg(feature = "luatex")]
+            crate::luatex::attributes::DEF_CODE => {
+                let place = self.scan_attribute_place()?;
+                self.define(a, p, ASSIGN_INT, place)
+            }
+            #[cfg(feature = "luatex")]
             crate::luatex::LUA_DEF => {
                 self.scan_int()?;
                 if !(0..=i32::MAX - crate::luatex::SLOT_BASE).contains(&self.cur_val) {
@@ -613,7 +618,7 @@ impl Engine {
                     self.scan_normal_dimen()?;
                 }
                 if q == ADVANCE {
-                    self.cur_val = self.cur_val.wrapping_add(self.equiv(l));
+                    self.cur_val = self.cur_val.wrapping_add(self.register_value(l));
                 }
             } else {
                 self.scan_glue(p)?;
@@ -664,6 +669,13 @@ impl Engine {
             }
         }
         let p = self.cur_chr;
+        #[cfg(feature = "luatex")]
+        if p == crate::luatex::attributes::REGISTER_CODE {
+            return Ok(Some(RegisterLocation {
+                l: self.scan_attribute_place()?,
+                p: INT_VAL,
+            }));
+        }
         self.scan_register_num()?;
         let base = match p {
             INT_VAL => COUNT_BASE,
@@ -714,7 +726,7 @@ impl Engine {
         self.scan_int()?;
         let n = self.cur_val;
         if p < GLUE_VAL {
-            let old = self.equiv(l);
+            let old = self.register_value(l);
             self.cur_val = if q != MULTIPLY {
                 self.x_over_n(old, n)
             } else if p == INT_VAL {

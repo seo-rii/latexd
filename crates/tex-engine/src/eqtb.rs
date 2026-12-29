@@ -245,6 +245,13 @@ impl Engine {
             self.print_scaled(self.equiv(n));
             self.print_s("pt");
         } else {
+            #[cfg(feature = "luatex")]
+            if n >= crate::luatex::attributes::BASE {
+                self.print_register("attribute", n - crate::luatex::attributes::BASE);
+                self.print_equals();
+                self.print_int(self.register_value(n));
+                return;
+            }
             if n >= crate::charcodes::FAMILY_BASE {
                 let slot = n - crate::charcodes::FAMILY_BASE;
                 self.print_size((slot / 240) * 16);
