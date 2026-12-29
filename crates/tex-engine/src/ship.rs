@@ -606,7 +606,7 @@ impl Engine {
                 let origin = self.origin(rule);
                 self.place_rule(self.ship.cur_h, lower_edge, rule_wd, rule_ht, origin);
                 #[cfg(feature = "opentype")]
-                if self.unicode {
+                if self.config.program == Program::XeTex {
                     self.ship.dvi_h = self.ship.cur_h.wrapping_add(rule_wd);
                     self.ship.dvi_v = lower_edge;
                 }
@@ -1011,7 +1011,7 @@ impl Engine {
         }
         self.dvi_four(self.ship.last_bop);
         self.ship.last_bop = page_loc;
-        if self.unicode {
+        if self.config.program == Program::XeTex {
             self.page_size_out();
         }
         self.ship.cur_v = self.height(p).wrapping_add(self.v_offset());
@@ -1049,7 +1049,11 @@ impl Engine {
             if self.job_name == 0 {
                 self.open_log_file()?;
             }
-            self.pack_job_name(if self.unicode { ".xdv" } else { ".dvi" });
+            self.pack_job_name(if self.config.program == Program::XeTex {
+                ".xdv"
+            } else {
+                ".dvi"
+            });
             // 525
             self.output_file_name = if self.cur_length() > 0 {
                 i32::from(b'?')
@@ -1071,17 +1075,22 @@ impl Engine {
         self.ship.dvi_gone = 0;
 
         self.dvi_out(PRE);
-        self.dvi_out(if self.unicode { XDV_ID_BYTE } else { ID_BYTE });
+        self.dvi_out(if self.config.program == Program::XeTex {
+            XDV_ID_BYTE
+        } else {
+            ID_BYTE
+        });
         self.dvi_four(25400000);
         self.dvi_four(473628672);
         self.prepare_mag()?;
         self.dvi_four(self.mag());
         let old_setting = self.selector;
         self.selector = NEW_STRING;
-        self.print_s(if self.unicode {
-            " XeTeX output "
-        } else {
-            " TeX output "
+        self.print_s(match self.config.program {
+            Program::PdfTex => " TeX output ",
+            Program::XeTex => " XeTeX output ",
+            #[cfg(feature = "luatex")]
+            Program::LuaTex => " LuaTeX output ",
         });
         self.print_int(self.year());
         self.print_char(i32::from(b'.'));
@@ -1148,7 +1157,11 @@ impl Engine {
         }
         self.dvi_out(POST_POST);
         self.dvi_four(self.ship.last_bop);
-        self.dvi_out(if self.unicode { XDV_ID_BYTE } else { ID_BYTE });
+        self.dvi_out(if self.config.program == Program::XeTex {
+            XDV_ID_BYTE
+        } else {
+            ID_BYTE
+        });
         let dvi_ptr = self.ship.dvi_len() - self.ship.dvi_offset;
         for _ in 0..4 + (self.config.dvi_buf_size - dvi_ptr).rem_euclid(4) {
             self.dvi_out(223);

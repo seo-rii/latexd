@@ -231,3 +231,17 @@ fn pdf_variables_remain_assignable_after_expansion() {
         assert!(s.contains(expected), "{s}");
     }
 }
+
+#[test]
+fn unicode_input_does_not_imply_xdv() {
+    let e = run(r#"
+\outputmode=0 \font\rm=cmr10 \rm
+\shipout\hbox{Hello \directlua{tex.sprint(42)}}
+\end"#);
+    let s = log(&e);
+    assert!(s.contains("check.dvi"), "{s}");
+    let bytes = &e.ship.dvi;
+    assert_eq!(&bytes[..2], &[247, 2]);
+    assert!(bytes[15..].starts_with(b" LuaTeX output "));
+    assert_eq!(bytes.iter().rev().find(|&&b| b != 223), Some(&2));
+}
