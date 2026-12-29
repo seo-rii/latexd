@@ -127,3 +127,26 @@ function node.write(head)
         n = n.next
     end
 end
+
+-- Map the supported callbacks to bits kept with the job's replay state.
+local slots = {start_page_number=1, stop_page_number=2, stop_run=4, finish_pdfpage=8}
+local hooks = {}
+callback = {}
+function callback.register(name,fn)
+    local slot = slots[name]
+    assert(slot,"unsupported callback")
+    assert(type(fn)=="function" or fn==nil or fn==false,"expected a callback")
+    hooks[slot]=fn or false
+    put(3,slot,fn and 1 or 0)
+    return slot
+end
+function callback.find(name) return hooks[slots[name]] or nil end
+function callback.list()
+    local result = {}
+    for name,slot in pairs(slots) do result[name]=not not hooks[slot] end
+    return result
+end
+function _dispatch(slot,...)
+    local fn = hooks[slot]
+    if fn then fn(...) end
+end

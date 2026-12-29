@@ -8,6 +8,11 @@ use crate::extcodes::{EXT_PRIMITIVES, Primitive, SCANNED_TEXT_NAME};
 use crate::state::*;
 use std::sync::OnceLock;
 
+pub(crate) const START_PAGE_NUMBER: u8 = 1;
+pub(crate) const STOP_PAGE_NUMBER: u8 = 2;
+pub(crate) const STOP_RUN: u8 = 4;
+pub(crate) const FINISH_PDFPAGE: u8 = 8;
+
 const DIRECT: i32 = 200;
 const ESCAPE: i32 = 201;
 const REVISION: i32 = 202;
@@ -75,10 +80,25 @@ impl Engine {
             self.set_link(GARBAGE, tail);
             return self.ins_list(self.link(TEMP_HEAD));
         }
-        self.run_lua(String::from_utf8_lossy(&source).into())
+        self.run_lua(String::from_utf8_lossy(&source).into(), false)
     }
 
-    fn run_lua(&mut self, text: std::sync::Arc<str>) -> R {
+    pub(crate) fn lua_callback(&mut self, slot: u8) -> R<bool> {
+        if self.lua.callbacks & slot == 0 {
+            return Ok(false);
+        }
+        let source = match slot {
+            START_PAGE_NUMBER => "_dispatch(1)",
+            STOP_PAGE_NUMBER => "_dispatch(2)",
+            STOP_RUN => "_dispatch(4)",
+            FINISH_PDFPAGE => "_dispatch(8,true)",
+            _ => unreachable!(),
+        };
+        self.run_lua(source.into(), true)?;
+        Ok(true)
+    }
+
+    fn run_lua(&mut self, text: std::sync::Arc<str>, callback: bool) -> R {
         // A snapshot can replay Lua without access to the live engine, including
         // registers local to a group now closed. Store only nonzero values.
         let mut registers = Vec::new();
@@ -98,6 +118,7 @@ impl Engine {
             font: self.cur_font(),
             font_max: self.font_ptr,
             horizontal: self.cur_list.mode.abs() == HMODE,
+            callback,
             job: self.job_name_text().into(),
         };
         let events = match self.lua.call(call) {
@@ -112,6 +133,7 @@ impl Engine {
         let mut input = String::new();
         for event in events.iter() {
             match event {
+                Effect::Callback(..) => {}
                 &Effect::Register { key, value, global } => {
                     let address = if key < MAX_REGISTERS {
                         COUNT_BASE + key

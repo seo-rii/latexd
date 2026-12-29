@@ -147,3 +147,21 @@ local s=node.new("glue") s.width=131072 s.stretch=65536 node.write(s)
     let s = log(&e);
     assert!(s.contains("[15.58337pt,2.0pt,123]"), "{s}");
 }
+
+#[test]
+fn callbacks_observe_page_and_job_boundaries() {
+    let e = run(r#"\outputmode=1 \pagewidth=100pt \pageheight=100pt
+\directlua{
+ local seq=""
+ callback.register("start_page_number",function() seq=seq.."A" end)
+ callback.register("finish_pdfpage",function(page) if page then seq=seq.."B" end end)
+ callback.register("stop_page_number",function() seq=seq.."C" end)
+ callback.register("stop_run",function() texio.write_nl("sequence:"..seq) end)
+}
+\shipout\hbox{}
+\directlua{callback.register("stop_page_number",nil)}
+\shipout\hbox{}
+\end"#);
+    let s = log(&e);
+    assert!(s.contains("sequence:ABCAB"), "{s}");
+}

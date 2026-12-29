@@ -892,30 +892,47 @@ impl Engine {
             self.print_s("Completed box being shipped out");
         }
         self.begin_pdf_file()?;
-        if self.term_offset > self.config.max_print_line - 9 {
-            self.print_ln();
-        } else if self.term_offset > 0 || self.file_offset > 0 {
-            self.print_char(i32::from(b' '));
-        }
-        self.print_char(i32::from(b'['));
-        let mut j = 9;
-        while self.count(j) == 0 && j > 0 {
-            j -= 1;
-        }
-        for k in 0..=j {
-            self.print_int(self.count(k));
-            if k < j {
-                self.print_char(i32::from(b'.'));
+        #[cfg(feature = "luatex")]
+        let show_start = !self.lua_callback(crate::luatex::START_PAGE_NUMBER)?;
+        #[cfg(not(feature = "luatex"))]
+        let show_start = true;
+        if show_start {
+            if self.term_offset > self.config.max_print_line - 9 {
+                self.print_ln();
+            } else if self.term_offset > 0 || self.file_offset > 0 {
+                self.print_char(i32::from(b' '));
+            }
+            self.print_char(i32::from(b'['));
+            let mut j = 9;
+            while self.count(j) == 0 && j > 0 {
+                j -= 1;
+            }
+            for k in 0..=j {
+                self.print_int(self.count(k));
+                if k < j {
+                    self.print_char(i32::from(b'.'));
+                }
+            }
+            if self.tracing_output() > 0 {
+                self.print_char(i32::from(b']'));
             }
         }
         if self.tracing_output() > 0 {
-            self.print_char(i32::from(b']'));
             self.begin_diagnostic();
             self.show_box(p);
             self.end_diagnostic(true);
         }
         self.ship_box(p)?;
-        if self.tracing_output() <= 0 {
+        #[cfg(feature = "luatex")]
+        let show_stop = {
+            if self.pdf.fixed_output == Some(true) {
+                self.lua_callback(crate::luatex::FINISH_PDFPAGE)?;
+            }
+            !self.lua_callback(crate::luatex::STOP_PAGE_NUMBER)?
+        };
+        #[cfg(not(feature = "luatex"))]
+        let show_stop = true;
+        if show_stop && self.tracing_output() <= 0 {
             self.print_char(i32::from(b']'));
         }
         self.ship.dead_cycles = 0;

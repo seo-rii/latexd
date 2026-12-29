@@ -430,6 +430,8 @@ impl Engine {
             self.log_file.extend_from_slice(statistics.as_bytes());
         }
         self.close_output();
+        #[cfg(feature = "luatex")]
+        self.lua_callback(crate::luatex::STOP_RUN)?;
         if self.log_opened {
             self.log_file.push(b'\n');
             self.selector -= 2;

@@ -12,6 +12,7 @@ type Result<T> = std::result::Result<T, String>;
 #[derive(Clone, PartialEq, Eq)]
 pub(super) enum Effect {
     Text(String),
+    Callback(u8, bool),
     Glyph(i32, i32),
     Kern(i32),
     Penalty(i32),
@@ -28,6 +29,7 @@ pub(super) struct Call {
     pub font: i32,
     pub font_max: i32,
     pub horizontal: bool,
+    pub callback: bool,
 }
 
 fn execute(lua: &mut Lua, source: &str) -> Result<()> {
@@ -87,6 +89,9 @@ impl Vm {
                     dst.exceeded = true;
                 } else {
                     match (field(0), field(1), field(2)) {
+                        (Some(3), Some(slot @ (1 | 2 | 4 | 8)), Some(enabled @ (0 | 1))) => {
+                            dst.events.push(Effect::Callback(slot as u8, enabled == 1))
+                        }
                         (Some(kind @ (1 | 2)), Some(key @ 0..=65535), Some(value))
                             if value != i32::MIN
                                 && (key < 32768 || value.abs() <= crate::constants::MAX_DIMEN) =>
@@ -174,6 +179,16 @@ impl Vm {
         });
         execute(&mut self.lua, &call.text)?;
         let result = std::mem::take(&mut *self.buffer.borrow_mut());
+        if call.callback
+            && result.events.iter().any(|e| {
+                !matches!(
+                    e,
+                    Effect::Register { .. } | Effect::Log(..) | Effect::Callback(..)
+                )
+            })
+        {
+            return Err("page callbacks cannot insert text or nodes".into());
+        }
         if result.invalid {
             return Err("invalid TeX operation".into());
         }
@@ -213,6 +228,7 @@ pub(crate) struct Job {
     history: History,
     size: usize,
     worker: Option<mpsc::Sender<Request>>,
+    pub(super) callbacks: u8,
 }
 
 impl Clone for Job {
@@ -221,6 +237,7 @@ impl Clone for Job {
             history: self.history.clone(),
             size: self.size,
             worker: None,
+            callbacks: self.callbacks,
         }
     }
 }
@@ -267,6 +284,15 @@ impl Job {
                 .sum::<usize>();
         if size > 16 * 1024 * 1024 {
             return Err("Lua history limit exceeded".into());
+        }
+        for event in result.iter() {
+            if let &Effect::Callback(slot, enabled) = event {
+                if enabled {
+                    self.callbacks |= slot;
+                } else {
+                    self.callbacks &= !slot;
+                }
+            }
         }
         self.size = size;
         self.worker = Some(worker);
