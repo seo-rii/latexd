@@ -319,7 +319,10 @@ fn source_requests_are_recorded_but_invalid_names_never_reach_the_host() {
     local info=assert(io.open("data.lua","rb"))
     assert(info:read()=="--hi" and info:read("*a")=="return 7")
     assert(info:close() and not pcall(info.read,info))
-    local f=assert(loadfile("first.lua"))
+    local stem="first"
+    assert(loadfile(stem..".lua","b")==nil)
+    assert(loadfile(stem..".lua","t",{})==nil)
+    local f=assert(loadfile(stem..".lua"))
     assert(f()==dofile("./second.lua"))
     package.preload.example=function() return 6 end
     texio.write_nl("ANSWER "..(f()*require("example")))

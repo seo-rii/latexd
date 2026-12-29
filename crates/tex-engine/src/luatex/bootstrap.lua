@@ -355,8 +355,11 @@ function require(name)
     if loaded[name]==nil then loaded[name]=true end
     return loaded[name]
 end
-function loadfile(path,mode,env)
-    if (mode~=nil and mode~="t" and mode~="bt") or env~=nil then
+-- Read optional arguments from the actual argument list. Piccolo may
+-- otherwise leave expression temporaries in omitted parameter slots.
+function loadfile(path,...)
+    local mode,env=...
+    if (mode~=nil and mode~="t" and mode~="bt") or (env~=nil and env~=_G) then
         return nil,"only Lua text with the job environment is supported"
     end
     local f,message=source(path,3)
@@ -371,31 +374,42 @@ end
 -- Restrict reads to TeX inputs and Lua source files. Never export an
 -- operating-system handle, nor bypass the host's input tracking.
 io={}
-function io.open(path,mode)
+function io.open(path,...)
+    local mode=...
     if mode and mode~="r" and mode~="rb" then return nil,"read-only TeX inputs" end
     local bytes,err=source(path,6)
     if bytes==nil then return nil,err end
     local pos=1
     local f={}
-    function f:read(format)
+    function f:read(...)
+        local format=...
         assert(bytes,"closed Lua file")
+        if type(format)=="number" then
+            local count=integer(format,0,4194304)
+            if pos>#bytes then return nil end
+            local result=string.sub(bytes,pos,pos+count-1)
+            pos=pos+#result
+            return result
+        end
         if format=="*a" or format=="a" then
             local result=string.sub(bytes,pos)
             pos=#bytes+1
             return result
         end
-        assert(format==nil or format=="*l" or format=="l","unsupported read format")
+        local keep=format=="*L" or format=="L"
+        assert(keep or format==nil or format=="*l" or format=="l","unsupported read format")
         if pos>#bytes then return nil end
         local stop=string.find(bytes,"\n",pos,true) or #bytes+1
-        local line=string.sub(bytes,pos,stop-1)
-        pos=stop+1
+        local line=string.sub(bytes,pos,keep and stop or stop-1)
+        pos=math.min(stop+1,#bytes+1)
         return line
     end
     function f:lines()
         assert(bytes,"closed Lua file")
         return function() return self:read() end
     end
-    function f:seek(whence,offset)
+    function f:seek(...)
+        local whence,offset=...
         assert(bytes,"closed Lua file")
         local base=({set=0,cur=pos-1,["end"]=#bytes})[whence or "cur"]
         assert(base,"invalid seek origin")
@@ -420,7 +434,8 @@ function io.lines(path)
     end
 end
 lfs={}
-function lfs.attributes(path,key)
+function lfs.attributes(path,...)
+    local key=...
     local bytes,err=source(path,6)
     if not bytes then return nil,err end
     local attrs={mode="file",size=#bytes}
@@ -429,7 +444,8 @@ function lfs.attributes(path,key)
 end
 
 kpse = {}
-function kpse.find_file(path,kind)
+function kpse.find_file(path,...)
+    local kind=...
     if kind~=nil and kind~="lua" and kind~="tex" then return nil end
     if type(path)~="string" then return nil end
     if not string.find(path,"[^/]+%.[^/]+$") then
