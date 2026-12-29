@@ -15,7 +15,7 @@ local function truncate(c,n)
     for i=#c,n+1,-1 do c[i]=nil end
 end
 local function capture(c,a,b,value)
-    assert(#c<32768,"too many captures")
+    assert(#c<131072,"too many captures")
     c[#c+1]={a,b,value}
 end
 local function P(v)
@@ -181,7 +181,7 @@ local function collect(v,mode)
         elseif mode=="group" and #c>n then
             c[n+1][1],c[#c][2],c[n+1].last=i,j,#c
         else
-            assert(#c<32768,"too many captures")
+            assert(#c<131072,"too many captures")
             table.insert(c,n+1,{i,j,string.sub(s,i,j-1)})
         end
         return j

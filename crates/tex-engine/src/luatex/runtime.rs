@@ -55,9 +55,11 @@ fn execute(lua: &mut Lua, name: &str, source: &str) -> Result<()> {
 }
 
 enum Budget {
+    PatternLibrary,
     Standard,
     Format,
     Modules,
+    FormatModules,
 }
 
 // Repeated TeX function calls dispatch the live slot without constructing
@@ -79,17 +81,26 @@ fn invoke(
                 };
                 return Ok(ctx.stash(Executor::start(ctx, f, slot)));
             }
-            let f = super::methods::load(ctx, name, source.as_bytes())?;
+            // The built-in matcher uses native numbers and plain tables in
+            // its hot loop. Only this bundled source can skip the adapter.
+            let f = if matches!(budget, Budget::PatternLibrary) {
+                piccolo::Closure::load(ctx, Some(name), source.as_bytes())?
+            } else {
+                super::methods::load(ctx, name, source.as_bytes())?
+            };
             Ok(ctx.stash(Executor::start(ctx, f.into(), ())))
         })
         .map_err(|e| e.to_string())?;
     // Merged modules compile their own grammars and generated helpers.
     // Even a small document can initialize them on its first Lua call.
     let (steps, memory) = match budget {
-        Budget::Standard => (256, 32),
+        Budget::PatternLibrary | Budget::Standard => (256, 32),
         Budget::Format => (4096, 128),
         // Includes the distribution's Unicode case-folding data.
         Budget::Modules => (32768, 128),
+        // Large formats can also build Unicode normalization and font
+        // lookup tables from source in a single startup chunk.
+        Budget::FormatModules => (524288, 128),
     };
     for _ in 0..steps {
         let done = lua.enter(|ctx| ctx.fetch(&exec).step(ctx, &mut Fuel::with(8192)));
@@ -489,7 +500,13 @@ impl Vm {
         super::compression::install(&mut lua);
         super::pdfe::install(&mut lua);
         execute(&mut lua, "bit32", include_str!("bit32.lua"))?;
-        execute(&mut lua, "lpeg", include_str!("peg.lua"))?;
+        invoke(
+            &mut lua,
+            "lpeg",
+            include_str!("peg.lua"),
+            None,
+            Budget::PatternLibrary,
+        )?;
         Ok(Self {
             lua,
             large_format: saved.values().any(|s| s.len() >= 1024 * 1024),
@@ -528,7 +545,9 @@ impl Vm {
             call.slot,
             // Bare format builds also create large numeric tables in
             // ordinary chunks, before the pre_dump callback is reached.
-            if call.large_modules {
+            if call.large_modules && self.large_format && !call.callback && call.slot.is_none() {
+                Budget::FormatModules
+            } else if call.large_modules {
                 Budget::Modules
             } else if (call.bare && call.ini) || self.large_format {
                 Budget::Format
@@ -925,13 +944,13 @@ mod tests {
         let mut call = chunk(
             r#"
             local p=lpeg.C(lpeg.P("a"))^0
-            local input=string.rep("a",4300)
+            local input=string.rep("a",33000)
             local fields=lpeg.match(lpeg.Ct(p),input)
-            assert(#fields==4300 and fields[4300]=="a")
+            assert(#fields==33000 and fields[33000]=="a")
             assert(not pcall(lpeg.match,p,input))
         "#,
         );
-        call.bare = true;
+        call.large_modules = true;
         call.callback = true;
         job.call(call).unwrap();
     }
