@@ -15,7 +15,9 @@ export default defineConfig({
     baseURL: "http://127.0.0.1:4390/latexd/",
     browserName: "chromium",
     headless: true,
-    trace: "on-first-retry"
+    trace: "on-first-retry",
+    // Another browser in place of the one that Playwright installs.
+    launchOptions: { executablePath: process.env.LATEXD_CHROMIUM }
   },
   webServer: {
     command: "pnpm -C web --filter @latexd/viewer-app exec vite preview --host 127.0.0.1 --port 4390",
