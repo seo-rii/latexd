@@ -247,12 +247,15 @@ impl Engine {
                 }
             }
         }
-        let (height, depth) = if self.use_glyph_metrics() > 0 {
-            font.word_extents(&shaped.glyphs)
-        } else {
-            let metrics = font.metrics();
-            (metrics.ascent, metrics.descent)
-        };
+        // LuaTeX uses the actual shaped characters for a line's box. In
+        // XeTeX the font-wide ascent and descent remain the default.
+        let (height, depth) =
+            if self.config.program != Program::XeTex || self.use_glyph_metrics() > 0 {
+                font.word_extents(&shaped.glyphs)
+            } else {
+                let metrics = font.metrics();
+                (metrics.ascent, metrics.descent)
+            };
         let first = origins[0];
         let word = Arc::new(NativeWord {
             is_math: false,

@@ -129,3 +129,24 @@ fn lua_dvi_rejects_native_glyphs_without_publishing_an_incomplete_page() {
     assert_eq!(e.ship.total_pages, 0);
     assert!(!e.outputs.contains_key("query.pdf"));
 }
+
+#[test]
+fn line_boxes_measure_the_glyphs_instead_of_the_font_ascent() {
+    let e = run(r#"
+\font\F="file:triangle.ttf" at 16pt
+\setbox0=\hbox{\F A}
+\immediate\openout1=box.txt
+\immediate\write1{\number\ht0,\number\dp0}
+\end"#);
+    assert_eq!(e.history, 0, "{}", String::from_utf8_lossy(&e.log_file));
+    let font = e.fnt(1).native.as_ref().unwrap();
+    let a = font.glyph(font.glyph_of('A'));
+    assert_ne!(
+        (a.height, a.depth),
+        (font.metrics().ascent, font.metrics().descent)
+    );
+    assert_eq!(
+        std::str::from_utf8(&e.outputs["box.txt"]).unwrap().trim(),
+        format!("{},{}", a.height, a.depth)
+    );
+}
