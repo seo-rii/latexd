@@ -37,6 +37,7 @@ jobs:
           scripts.tests.test_check_v3_independence
           scripts.tests.test_check_v3_snapshot_migration
           scripts.tests.test_compare_tex_bibtex
+          scripts.tests.test_compare_tex_engine
           scripts.tests.test_fetch_arxiv_cc0_corpus
           scripts.tests.test_probe_pdftex_documents
           scripts.tests.test_run_ignored_test
@@ -274,7 +275,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: seo-rii/latexd-tests
-          ref: 939c5c5b8f176bf340d2f0fb63518f4fbd30cfc4
+          ref: 791cfdc57f8083efd02745b8d86fb9fc7cb3d406
           path: browser-suite
           persist-credentials: false
 
@@ -312,10 +313,10 @@ jobs:
 
   component-diff:
     name: External component PDF diff
-    uses: seo-rii/latexd-tests/.github/workflows/_component-diff.yml@939c5c5b8f176bf340d2f0fb63518f4fbd30cfc4
+    uses: seo-rii/latexd-tests/.github/workflows/_component-diff.yml@791cfdc57f8083efd02745b8d86fb9fc7cb3d406
     with:
       latexd_ref: ${{ github.sha }}
-      suite_ref: 939c5c5b8f176bf340d2f0fb63518f4fbd30cfc4
+      suite_ref: 791cfdc57f8083efd02745b8d86fb9fc7cb3d406
       tier: smoke
     permissions:
       contents: read
@@ -323,10 +324,10 @@ jobs:
   licensed-corpus:
     name: External licensed corpus
     if: github.event_name == 'push'
-    uses: seo-rii/latexd-tests/.github/workflows/_test-latexd.yml@939c5c5b8f176bf340d2f0fb63518f4fbd30cfc4
+    uses: seo-rii/latexd-tests/.github/workflows/_test-latexd.yml@791cfdc57f8083efd02745b8d86fb9fc7cb3d406
     with:
       latexd_ref: ${{ github.sha }}
-      suite_ref: 939c5c5b8f176bf340d2f0fb63518f4fbd30cfc4
+      suite_ref: 791cfdc57f8083efd02745b8d86fb9fc7cb3d406
       tier: smoke
     permissions:
       contents: read
@@ -334,10 +335,10 @@ jobs:
   renderer-benchmark:
     name: External renderer benchmark
     if: github.event_name == 'push'
-    uses: seo-rii/latexd-tests/.github/workflows/_benchmark-latexd.yml@939c5c5b8f176bf340d2f0fb63518f4fbd30cfc4
+    uses: seo-rii/latexd-tests/.github/workflows/_benchmark-latexd.yml@791cfdc57f8083efd02745b8d86fb9fc7cb3d406
     with:
       latexd_ref: ${{ github.sha }}
-      suite_ref: 939c5c5b8f176bf340d2f0fb63518f4fbd30cfc4
+      suite_ref: 791cfdc57f8083efd02745b8d86fb9fc7cb3d406
       iterations: 3
     permissions:
       contents: read
