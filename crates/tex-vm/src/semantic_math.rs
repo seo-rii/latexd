@@ -734,10 +734,12 @@ impl Vm<'_> {
             | RenderEvent::InlineLink(_) => event.meta.producer != EventProducer::Macro,
             _ => false,
         });
+        let is_contained = |span: &SourceSpan| {
+            containers.any_containing(&span.path, span.start_utf8, span.end_utf8, |_| true)
+        };
         math.retain(|event| {
-            math_invocation_span(event).is_some_and(|span| {
-                !containers.any_containing(&span.path, span.start_utf8, span.end_utf8, |_| true)
-            })
+            math_invocation_span(event).is_some_and(|span| !is_contained(span))
+                && !math_argument_span(event).is_some_and(is_contained)
         });
         executed_event_anchors.extend(math.iter().filter_map(|event| {
             math_anchors

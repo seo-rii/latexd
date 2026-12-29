@@ -13,8 +13,8 @@ fn capture_with_files(source: &str, files: &[(&str, &str)]) -> tex_vm::VmOutcome
     vm.run_plain(source)
 }
 
-/// Text, math as `$source$` and `$$source$$`, links as `[text]`, and list and
-/// footnote marks, in document order.
+/// Text, math as `$source$` and `$$source$$`, links as `[text]`, fallbacks as
+/// `|text|`, and list and footnote marks, in document order.
 fn flow(outcome: &tex_vm::VmOutcome) -> String {
     let mut flow = String::new();
     for event in &outcome.render_events {
@@ -29,6 +29,10 @@ fn flow(outcome: &tex_vm::VmOutcome) -> String {
             RenderEvent::ListItem(_) => flow.push('*'),
             RenderEvent::BeginFootnote(_) => flow.push('<'),
             RenderEvent::EndFootnote(_) => flow.push('>'),
+            RenderEvent::RawFallback(fallback) => flow.push_str(&format!(
+                "|{}|",
+                fallback.normalized_visible_text.as_deref().unwrap_or("")
+            )),
             _ => {}
         }
     }
@@ -348,4 +352,17 @@ fn math_next_to_a_link_of_the_same_macro_is_kept() {
     // The scanner and the execution read this link differently.
     let flow = separate_body(MACROS, r"First \rev{\href{u}{R\&D} $x$ b} Last");
     assert_eq!(flow.matches("$x$").count(), 1, "{flow}");
+}
+
+#[test]
+fn math_that_a_link_or_a_fallback_of_an_argument_shows_is_not_repeated() {
+    // The mini kernel of a project defines `\href` as a macro.
+    const MACROS: &str = r"\newcommand{\rev}[1]{#1}\def\href#1#2{#2}";
+    let flow = separate_body(MACROS, r"First \rev{\href{u}{R $a$} $x$ b} Last");
+    assert_eq!(flow, "First [R a]$x$ b Last");
+    let flow = separate_body(
+        MACROS,
+        r"First \rev{\begin{unknown}c $a$\end{unknown} $x$ b} Last",
+    );
+    assert_eq!(flow, "First |c a|$x$ b Last");
 }
