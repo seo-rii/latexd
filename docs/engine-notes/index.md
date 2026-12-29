@@ -85,6 +85,9 @@ produce the result, a finished file supplied by the project is visible again.
 - "accepted" for a style is the number of keys minus errors and can be -1.
 - The number of lines written does not count line ends in `delim_0/1/2/n/t` and `indent_space`. It
   does count those in items, headings, `group_skip`, preamble, postamble and before `indent_space`.
+- A page counter written for `-p` adds two lines by default. Both `setpage_prefix` and
+  `setpage_suffix` replace this count with the number of line ends in their own value.
+  The last assignment wins. Line ends in the page argument have no effect on this count.
 - The line number in a warning is that of the output at that moment. For "Conflicting entries",
   "Illegal range formation" and "Inconsistent page encapsulator" the pages before it are written first.
 - Without accepted entries: `Nothing written in x.ind.` and an empty `.ind` file, status 0.
@@ -165,7 +168,6 @@ Each was seen with random files; the seeds are those of `--fuzz`.
 
 - `-p any` with `[12] [ 13]` gives 13 in MakeIndex and 14 here, although `[ 8]` alone gives 9 there.
   TeX does not write such spaces.
-- A line end in `setpage_prefix` of a style is not counted in the lines written (seed 3).
 - Numbers above 2147483647, as keys or pages, have another order (seeds 125, 135, 146).
 - Entries with the same value but another text, `01` and `4294967297`, can appear with the other text
   (seed 110).
@@ -180,12 +182,12 @@ Each was seen with random files; the seeds are those of `--fuzz`.
 
 | Check | Result |
 | --- | --- |
-| `cargo test -p tex-index` | 12 tests pass, including 10 case tests |
-| `TEX_INDEX_FUZZ=0,20000 cargo test -p tex-index` | no panic; run before the last change to line breaks |
+| `cargo test -p tex-index` | 13 tests pass, including 11 case tests |
+| `TEX_INDEX_FUZZ=0,20000 cargo test -p tex-index` | no panic |
 | `cargo clippy -p tex-index --all-targets`, `cargo fmt --check` | no warnings from this crate |
 | Recorded cases with `compare_tex_index.py` | 9 of 9 the same |
 | `compare_tex_index.py --styles` | All 205 trials in a TeX Live 2023 installation and all 235 in a TeX Live 2025 installation agree, including all five option sets for `tikzpingus/indexstyle.ist` |
-| `compare_tex_index.py --fuzz 5000` | On TeX Live 2023, 4,678 agreed, 155 differed in `.ind`, 110 only in `.ilg`, and 40 in status. The script also counts 17 crashes or timeouts of MakeIndex as matches |
+| `compare_tex_index.py --fuzz 5000` | On TeX Live 2023, 4,695 agreed, 155 differed in `.ind`, 93 only in `.ilg`, and 40 in status. The script also counts 17 crashes or timeouts of MakeIndex as matches |
 | Order of two random keys, 20,000 pairs for each of ten sets of options | no difference |
 | 300 random page lists with styles | no difference |
 

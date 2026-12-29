@@ -84,6 +84,47 @@ fn a_terminator_counts_towards_the_next_item_in_the_group() {
 }
 
 #[test]
+fn the_last_counter_setting_controls_the_transcript_line_count() {
+    let command = Command::parse(["-p", "7\n8", "-s", "page.ist", "page.idx"]).unwrap();
+    let files = Files {
+        inputs: command.inputs,
+        output: "page.ind".to_owned(),
+        transcript: "page.ilg".to_owned(),
+    };
+    let prefix = r#"setpage_prefix "\n\n\n<""#;
+    let suffix = r#"setpage_suffix ">\n""#;
+    for (settings, lines) in [
+        ("", 2),
+        (prefix, 3),
+        (suffix, 1),
+        (&format!("{prefix}\n{suffix}"), 1),
+        (&format!("{suffix}\n{prefix}"), 3),
+        (r#"setpage_suffix ">""#, 0),
+    ] {
+        let style = format!("preamble \"\"\npostamble \"\"\nitem_0 \"\"\n{settings}\n");
+        let output = run(
+            &files,
+            &command.options,
+            Limits::default(),
+            &mut |name, _| {
+                let data = match name {
+                    "page.ist" => style.as_bytes(),
+                    "page.idx" => b"\\indexentry{a|)}{1}\n",
+                    _ => return None,
+                };
+                Some(File {
+                    path: name.to_owned(),
+                    data: data.into(),
+                })
+            },
+        );
+        let log = lossy(&output.ilg);
+        assert!(log.contains(&format!("output = page.ind, line = {}", lines + 1)));
+        assert!(log.contains(&format!("done ({lines} lines written, 1 warning)")));
+    }
+}
+
+#[test]
 fn broken_entries_and_styles() {
     let output = check("errors");
     assert_eq!(output.worst, Some(Severity::Error));

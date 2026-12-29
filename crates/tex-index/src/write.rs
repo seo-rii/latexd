@@ -104,9 +104,10 @@ impl<'a> Writer<'a> {
         let style = self.style;
         self.put(&style.preamble);
         if let Some(page) = start_page {
-            self.put(&style.setpage_prefix);
-            self.put(page.as_bytes());
-            self.put(&style.setpage_suffix);
+            self.put_quietly(&style.setpage_prefix);
+            self.put_quietly(page.as_bytes());
+            self.put_quietly(&style.setpage_suffix);
+            self.lines += style.setpage_lines;
         }
         let mut dots = Dots::new(DOT);
         let mut last: Option<&Entry> = None;

@@ -26,6 +26,8 @@ pub struct Style {
     pub postamble: Vec<u8>,
     pub setpage_prefix: Vec<u8>,
     pub setpage_suffix: Vec<u8>,
+    /// MakeIndex uses one line count for both parts of the page counter.
+    pub setpage_lines: usize,
     pub group_skip: Vec<u8>,
     pub headings_flag: i32,
     pub heading_prefix: Vec<u8>,
@@ -75,6 +77,7 @@ impl Default for Style {
             postamble: text("\n\n\\end{theindex}\n"),
             setpage_prefix: text("\n  \\setcounter{page}{"),
             setpage_suffix: text("}\n"),
+            setpage_lines: 2,
             group_skip: text("\n\n  \\indexspace\n"),
             headings_flag: 0,
             heading_prefix: Vec::new(),
@@ -109,6 +112,7 @@ impl Default for Style {
 enum Slot<'a> {
     Char(&'a mut u8),
     Text(&'a mut Vec<u8>),
+    SetPage(&'a mut Vec<u8>),
     Number(&'a mut i32),
     LineMax,
     IndentLength,
@@ -135,8 +139,8 @@ impl Style {
             "page_precedence" => Slot::Precedence,
             "preamble" => Text(&mut self.preamble),
             "postamble" => Text(&mut self.postamble),
-            "setpage_prefix" => Text(&mut self.setpage_prefix),
-            "setpage_suffix" => Text(&mut self.setpage_suffix),
+            "setpage_prefix" => Slot::SetPage(&mut self.setpage_prefix),
+            "setpage_suffix" => Slot::SetPage(&mut self.setpage_suffix),
             "group_skip" => Text(&mut self.group_skip),
             "headings_flag" => Number(&mut self.headings_flag),
             "heading_prefix" => Text(&mut self.heading_prefix),
@@ -258,6 +262,14 @@ impl Scanner<'_> {
         let is_good = match slot {
             Slot::Char(place) => self.char().map(|value| *place = value).is_some(),
             Slot::Text(place) => self.text().map(|value| *place = value).is_some(),
+            Slot::SetPage(place) => {
+                let Some(value) = self.text() else {
+                    return;
+                };
+                *place = value;
+                style.setpage_lines = place.iter().filter(|&&byte| byte == b'\n').count();
+                true
+            }
             Slot::Number(place) => {
                 if let Some(value) = self.number() {
                     *place = value;
