@@ -1,5 +1,6 @@
 //! Expandable primitives in the optional LuaTeX profile.
 pub(crate) mod catcodes;
+mod methods;
 mod modules;
 mod runtime;
 pub(crate) use runtime::Job;

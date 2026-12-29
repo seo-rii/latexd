@@ -1,6 +1,6 @@
 //! The worker requests Lua files from TeX and replays the original bytes.
 use super::runtime::{Effect, Result};
-use piccolo::{Callback, CallbackReturn, Closure, Lua, Value};
+use piccolo::{Callback, CallbackReturn, Lua, Value};
 use std::{
     cell::RefCell,
     rc::Rc,
@@ -111,7 +111,7 @@ impl Loader {
                     if matches!(mode, Value::Integer(2)) {
                         stack.push_back(Value::String(ctx.intern(path.as_bytes())));
                     } else {
-                        let f = Closure::load(ctx, Some(&path), data.as_ref())
+                        let f = super::methods::load(ctx, &path, data.as_ref())
                             .map_err(|e| format!("{path}: {e}"))?;
                         stack.push_back(Value::Function(f.into()));
                         stack.push_back(Value::String(ctx.intern(path.as_bytes())));

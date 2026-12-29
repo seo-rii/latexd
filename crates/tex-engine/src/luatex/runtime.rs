@@ -1,7 +1,7 @@
 //! One interpreter per job. Engine snapshots share an immutable transcript,
 //! never a live interpreter. A resumed snapshot replays into a private VM.
 use super::modules::{Files, Loader, Reads, Response, Source};
-use piccolo::{Callback, CallbackReturn, Closure, Executor, Fuel, Lua, Table, Value};
+use piccolo::{Callback, CallbackReturn, Executor, Fuel, Lua, Table, Value};
 use std::{
     cell::RefCell,
     rc::Rc,
@@ -38,7 +38,7 @@ pub(super) struct Call {
 fn execute(lua: &mut Lua, name: &str, source: &str) -> Result<()> {
     let exec = lua
         .try_enter(|ctx| {
-            let f = Closure::load(ctx, Some(name), source.as_bytes())?;
+            let f = super::methods::load(ctx, name, source.as_bytes())?;
             Ok(ctx.stash(Executor::start(ctx, f.into(), ())))
         })
         .map_err(|e| e.to_string())?;
