@@ -638,3 +638,17 @@ fn lua_token_lists_keep_catcodes_and_prepend_each_batch_after_printed_text() {
     let s = log(&e);
     assert!(s.contains("[DXCAB]") && s.contains("[AB]"), "{s}");
 }
+
+#[test]
+fn tokens_compare_by_identity_or_character_and_category() {
+    let e = run(r#"
+\def\first{one}\let\second\first
+\directlua{
+    assert(token.create("first")==token.get_next())
+    assert(token.create("first")~=token.create("second"))
+    assert(token.new(65,11)==token.create(65))
+    assert(token.new(65,12)~=token.create(65))
+}\first
+\end"#);
+    log(&e);
+}

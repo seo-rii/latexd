@@ -333,23 +333,9 @@ impl Engine {
             self.help(&["Finish the current Lua scan before running another Lua command."]);
             return self.error();
         }
-        // A snapshot can replay Lua without access to the live engine, including
-        // registers local to a group now closed. Store only nonzero values.
-        let mut registers = Vec::new();
-        for i in 0..MAX_REGISTERS {
-            let count = self.count(i);
-            let dimen = self.dimen(i);
-            if count != 0 {
-                registers.push((i, count));
-            }
-            if dimen != 0 {
-                registers.push((MAX_REGISTERS + i, dimen));
-            }
-        }
         let call = Call {
             name: name.into(),
             text,
-            registers: registers.into(),
             font: self.cur_font(),
             font_max: self.font_ptr,
             horizontal: self.cur_list.mode.abs() == HMODE,

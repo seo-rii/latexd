@@ -71,6 +71,8 @@ setmetatable(status,{__index=function(_,key)
 end})
 
 -- Each invocation sees the registers and font at its point in the input.
+local query = _texquery
+_texquery=false
 local put = _put
 _put = false
 local function integer(value,lo,hi)
@@ -91,7 +93,10 @@ local function registers(base,limit)
     end
     local function get(index)
         local key = key_for(index)
-        return _regs[key] or 0
+        if _regs[key]==nil then
+            _regs[key]=assert(query(-5,key),"cannot read register")
+        end
+        return _regs[key]
     end
     local function set(first,second,third)
         local global = first == "global"
@@ -389,8 +394,6 @@ function string.format(pattern,...)
     return result
 end
 
-local query = _texquery
-_texquery=false
 function tex.hashtokens()
     local names=assert(query(),"cannot read control sequence names")
     return names
@@ -455,17 +458,22 @@ function token.biggest_char() return 1114111 end
 function token.get_command(t) return t.command end
 function token.get_index(t) return t.index end
 function token.get_mode(t) return t.mode end
+-- Compare token values independently of the Lua tables carrying them.
+local token_meta={__eq=function(a,b)
+    if a.csname~=nil or b.csname~=nil then return a.csname==b.csname end
+    return a.command==b.command and a.mode==b.mode
+end}
 function token.new(n,cmd)
     n=integer(n,0,1114111)
     cmd=integer(cmd,0,15)
-    return {command=cmd,cmdname=categories[cmd] or "relax",mode=n,index=n}
+    return setmetatable({command=cmd,cmdname=categories[cmd],mode=n,index=n},token_meta)
 end
 function token.create(name)
     if type(name)=="number" then return token.new(name,tex.getcatcode(name)) end
     assert(type(name)=="string","expected a control sequence name")
     local t=assert(_changes[name] or query(name),"cannot read token")
     t.csname=t.cmdname=="undefined_cs" and "" or name
-    return t
+    return setmetatable(t,token_meta)
 end
 local function next_token(expand)
     local name,cmd=query(-4,expand)

@@ -14,6 +14,7 @@ pub(super) enum Query {
     ScanString,
     ScanInteger,
     ScanToken(bool),
+    Register(i32),
     ScanKeyword(String),
 }
 
@@ -131,6 +132,11 @@ impl Engine {
                 }
                 Reply::Names(names.into())
             }
+            Query::Register(key) => Reply::Code(Some(if *key < MAX_REGISTERS {
+                self.count(*key)
+            } else {
+                self.dimen(*key - MAX_REGISTERS)
+            })),
             Query::CatCode(table, ch) => Reply::Code(self.lua_cat_code(*table, *ch)),
             Query::Token(name) => Reply::Token(self.lua_token(name)),
             Query::ScanString
@@ -246,6 +252,9 @@ impl super::modules::Loader {
                     }
                     (Value::Integer(t @ 0..=32767), Value::Integer(ch @ 0..=1114111)) => {
                         Some(Query::CatCode(t as i32, ch as i32))
+                    }
+                    (Value::Integer(-5), Value::Integer(key @ 0..=65535)) => {
+                        Some(Query::Register(key as i32))
                     }
                     (Value::Integer(-4), Value::Boolean(expanded)) => {
                         Some(Query::ScanToken(expanded))

@@ -35,7 +35,6 @@ pub(super) struct Call {
     pub text: Arc<str>,
     pub name: Arc<str>,
     pub job: Arc<str>,
-    pub registers: Arc<[(i32, i32)]>,
     pub font: i32,
     pub font_max: i32,
     pub horizontal: bool,
@@ -301,11 +300,8 @@ impl Vm {
             ctx.set_global("_epoch", call.epoch).expect("static key");
             ctx.set_global("_fontmax", call.font_max)
                 .expect("static key");
-            let registers = Table::new(&ctx);
-            for &(key, value) in call.registers.iter() {
-                registers.set(ctx, key, value).expect("numeric key");
-            }
-            ctx.set_global("_regs", registers).expect("static key");
+            ctx.set_global("_regs", Table::new(&ctx))
+                .expect("static key");
             ctx.set_global("_changes", Table::new(&ctx))
                 .expect("static key");
             ctx.set_global("_font", call.font).expect("static key");
@@ -409,7 +405,14 @@ impl Job {
         call: Call,
         mut read: impl FnMut(&Query) -> Result<Reply>,
     ) -> Result<Arc<[Effect]>> {
-        if call.text.len() > 256 * 1024 || self.history.len() >= 4096 {
+        // Format builds populate large tables through individual Lua calls.
+        // Bound their retained memory separately from ordinary jobs.
+        let (calls, bytes_limit) = if call.ini {
+            (65536, 64 * 1024 * 1024)
+        } else {
+            (4096, 16 * 1024 * 1024)
+        };
+        if call.text.len() > 256 * 1024 || self.history.len() >= calls {
             return Err("Lua input limit exceeded".into());
         }
         let worker = if let Some(worker) = self.worker.take() {
@@ -455,7 +458,7 @@ impl Job {
                         }
                         + bytes;
                     if (matches!(name, Query::File(_)) && bytes > 1024 * 1024)
-                        || self.size + input_size > 16 * 1024 * 1024
+                        || self.size + input_size > bytes_limit
                     {
                         return Err("Lua source limit exceeded".into());
                     }
@@ -465,11 +468,11 @@ impl Job {
             }
         };
         let size = self.size
+            + std::mem::size_of::<(Call, Arc<[Effect]>, Reads)>()
             + input_size
             + call.text.len()
             + call.name.len()
             + call.job.len()
-            + std::mem::size_of_val(call.registers.as_ref())
             + std::mem::size_of_val(result.as_ref())
             + result
                 .iter()
@@ -482,7 +485,7 @@ impl Job {
                     _ => 0,
                 })
                 .sum::<usize>();
-        if size > 16 * 1024 * 1024 {
+        if size > bytes_limit {
             return Err("Lua history limit exceeded".into());
         }
         for event in result.iter() {
@@ -505,12 +508,11 @@ impl Job {
 mod tests {
     use super::*;
 
-    fn chunk(source: &str, value: i32) -> Call {
+    fn chunk(source: &str) -> Call {
         Call {
             text: source.into(),
             name: "test".into(),
             job: "test".into(),
-            registers: Arc::from([(12, value)]),
             font: 0,
             font_max: 0,
             horizontal: false,
@@ -522,8 +524,16 @@ mod tests {
         }
     }
 
+    fn with_register(job: &mut Job, source: &str, value: i32) -> Arc<[Effect]> {
+        job.call_with_host(chunk(source), |q| match q {
+            Query::Register(12) => Ok(Reply::Code(Some(value))),
+            _ => Err("unexpected query".into()),
+        })
+        .unwrap()
+    }
+
     fn output(job: &mut Job, source: &str, value: i32) -> String {
-        let events = job.call(chunk(source, value)).unwrap();
+        let events = with_register(job, source, value);
         let [Effect::Text(text, _, _)] = events.as_ref() else {
             panic!("one text event expected")
         };
@@ -535,7 +545,6 @@ mod tests {
         let mut job = Job::default();
         let call = chunk(
             r#"s=token.scan_string()..token.scan_int() if token.scan_keyword("next") then s=s.."!" end"#,
-            0,
         );
         job.call_with_host(call, |query| {
             Ok(match query {
@@ -561,11 +570,11 @@ mod tests {
           end
           callback.register("stop_run",function() texio.write_nl(x) end)
         "#;
-        original.call(chunk(init, 7)).unwrap();
+        with_register(&mut original, init, 7);
         let mut copy = original.clone();
         assert_eq!(output(&mut original, "step()", 1), "8");
         assert_eq!(output(&mut copy, "step()", 4), "11");
-        copy.call(chunk(r#"callback.register("stop_run",nil)"#, 0))
+        copy.call(chunk(r#"callback.register("stop_run",nil)"#))
             .unwrap();
         assert_eq!(copy.callbacks, 0);
         assert_eq!(original.callbacks, super::super::STOP_RUN);
@@ -578,10 +587,10 @@ mod tests {
     #[test]
     fn output_limit_discards_partial_events_and_mutations() {
         let mut job = Job::default();
-        job.call(chunk("v=42", 0)).unwrap();
+        job.call(chunk("v=42")).unwrap();
         let source = r#"v=7 local s="a" for i=1,16 do s=s..s end for i=1,17 do tex.sprint(s) end"#;
         assert_eq!(
-            job.call(chunk(source, 0)).err().as_deref(),
+            job.call(chunk(source)).err().as_deref(),
             Some("Lua output limit exceeded")
         );
         assert_eq!(output(&mut job, "tex.sprint(v)", 0), "42");
@@ -591,7 +600,7 @@ mod tests {
     fn replay_uses_saved_module_inputs_including_missing_candidates() {
         let mut job = Job::default();
         let mut names = Vec::new();
-        job.call_with_files(chunk(r#"m=require("a.b")"#, 0), |name| {
+        job.call_with_files(chunk(r#"m=require("a.b")"#), |name| {
             names.push(name.to_owned());
             (name == "a/b/init.lua").then(|| Source::from(&b"return {x=21}"[..]))
         })
@@ -609,7 +618,7 @@ mod tests {
     #[test]
     fn failed_and_oversized_modules_do_not_poison_future_calls() {
         let mut job = Job::default();
-        let load = || chunk(r#"tex.sprint(require("a"))"#, 0);
+        let load = || chunk(r#"tex.sprint(require("a"))"#);
         let result = job.call_with_files(load(), |_| Some(vec![0; 1024 * 1024 + 1].into()));
         assert_eq!(result.err().as_deref(), Some("Lua source limit exceeded"));
         for text in [
