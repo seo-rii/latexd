@@ -26,10 +26,11 @@ await run("cargo", [
   "build", "--locked", "--release",
   "--manifest-path", path.join(repoRoot, "Cargo.toml"),
   "--package", "tex-engine-wasi", "--lib", "--target", "wasm32-wasip1",
-  // Share code across the engine and its auxiliary tools. Optimize the indexing,
-  // bibliography and imported graphic readers for download size.
+  // Level 2 keeps the typesetting loop fast and limits code growth in WASI.
+  // Optimize indexing, bibliography and imported graphics for download size.
   "--config", 'profile.release.lto="thin"',
   "--config", 'profile.release.codegen-units=1',
+  "--config", 'profile.release.package.tex-engine.opt-level=2',
   "--config", 'profile.release.package.tex-bibtex.opt-level="z"',
   "--config", 'profile.release.package.tex-index.opt-level="z"',
   "--config", 'profile.release.package.lopdf.opt-level="z"',
