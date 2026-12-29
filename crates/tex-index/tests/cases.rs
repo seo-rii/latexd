@@ -284,3 +284,44 @@ fn page_counter_warnings_precede_the_banner_even_for_an_empty_index() {
         "Source log file sample.log not found"
     );
 }
+
+#[test]
+fn unknown_style_names_preserve_non_utf8_bytes() {
+    let out = synthetic(&[], b"", b"BAD\xe9 3\nq\xff");
+    let text = b"Unknown specifier bad\xe9.";
+    assert!(out.ilg.windows(text.len()).any(|w| w == text));
+    let text = b"No attribute for specifier q\xff (premature EOF)";
+    assert!(out.ilg.windows(text.len()).any(|w| w == text));
+}
+
+#[test]
+fn a_style_error_stops_at_the_first_invalid_value() {
+    let output = synthetic(&[], b"", b"actual '\r\npage_precedence \"rnxxxX\"\n");
+    assert_eq!(output.messages[0].text, "No character (premature EOF)");
+    assert_eq!(output.messages[0].line, Some(1));
+    assert_eq!(
+        output.messages[1].text,
+        "Unknow type `x' in page precedence specification"
+    );
+}
+
+#[test]
+fn escape_protects_a_quote_but_not_a_level_separator() {
+    let entries = b"\\indexentry{a\\!b}{1}\n\\indexentry{c\\\"!d}{2}\n\\indexentry{e\\\\\"!f}{3}\n";
+    let result = synthetic(&[], entries, b"");
+    let text = lossy(&result.ind);
+    assert!(text.contains("\\item a\\\n    \\subitem b, 1"));
+    assert!(text.contains("\\item c\\\"\n    \\subitem d, 2"));
+    assert!(text.contains("\\item e\\\\!f, 3"));
+}
+
+#[test]
+fn a_newline_between_consecutive_pages_is_not_a_reported_line() {
+    let output = synthetic(
+        &[],
+        b"\\indexentry{x}{1}\n\\indexentry{x}{2}\n",
+        b"delim_n \",\\n\"\n",
+    );
+    assert!(lossy(&output.ind).contains("x, 1,\n2"));
+    assert!(lossy(&output.ilg).contains("done (5 lines written, 0 warnings)"));
+}

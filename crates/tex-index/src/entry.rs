@@ -260,9 +260,15 @@ impl Scanner<'_> {
                 field.extend(key.get(at));
                 at += 1;
             } else if byte == style.escape {
+                // Only a quote or another escape loses its special meaning.
+                // In particular an escaped level separator still splits the key.
                 field.push(byte);
-                field.extend(key.get(at));
-                at += 1;
+                if let Some(&next) = key.get(at)
+                    && (next == style.quote || next == style.escape)
+                {
+                    field.push(next);
+                    at += 1;
+                }
             } else if self.compress && is_blank(byte) {
                 if field.last().is_some_and(|&last| last != b' ') {
                     field.push(b' ');

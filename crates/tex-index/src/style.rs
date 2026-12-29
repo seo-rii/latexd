@@ -186,9 +186,9 @@ impl Style {
             precedence: None,
         };
         let mut keys = 0;
-        while let Some(key) = scanner.word() {
+        while let Some(mut key) = scanner.word() {
             keys += 1;
-            let key = key.to_ascii_lowercase();
+            key.make_ascii_lowercase();
             scanner.value(self, &key);
         }
         scanner.check(self);
@@ -240,26 +240,31 @@ impl Scanner<'_> {
         false
     }
 
-    fn word(&mut self) -> Option<String> {
+    fn word(&mut self) -> Option<Vec<u8>> {
         if !self.skip_white() {
             return None;
         }
-        let word = self.source.take_until(is_white);
-        let word = String::from_utf8_lossy(word).into_owned();
+        let word = self.source.take_until(is_white).to_vec();
         if self.source.peek().is_none() {
-            let text = format!("No attribute for specifier {word} (premature EOF)\n");
-            self.error(text.as_bytes());
+            self.error(
+                &[
+                    b"No attribute for specifier ",
+                    &word[..],
+                    b" (premature EOF)\n",
+                ]
+                .concat(),
+            );
         }
         self.source.next();
         Some(word)
     }
 
-    fn value(&mut self, style: &mut Style, key: &str) {
-        let Some(slot) = style.slot(key) else {
+    fn value(&mut self, style: &mut Style, key: &[u8]) {
+        let Some(slot) = std::str::from_utf8(key).ok().and_then(|s| style.slot(s)) else {
             // MakeIndex looks for the value, even across blank lines, before
             // skipping through the line end. A comment here is itself a value.
             self.source.take_until(|byte| !is_white(byte));
-            self.error_and_skip(format!("Unknown specifier {key}.\n").as_bytes());
+            self.error_and_skip(&[b"Unknown specifier ", key, b".\n"].concat());
             return;
         };
         let is_good = match slot {
@@ -365,6 +370,13 @@ impl Scanner<'_> {
 
     fn char(&mut self) -> Option<u8> {
         if !self.open(b'\'') {
+            return None;
+        }
+        if self.source.is_line_end() {
+            if self.source.peek().is_some() {
+                self.source.skip_line();
+            }
+            self.error(b"No character (premature EOF).\n");
             return None;
         }
         let mut value = self.source.next();

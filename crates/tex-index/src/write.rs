@@ -410,7 +410,9 @@ impl<'a> Writer<'a> {
             self.column = style.indent_length as usize;
             self.put_quietly(&style.indent_space);
         }
-        self.put(&text);
+        // Line ends inside delimiters, suffixes and encapsulators do
+        // not contribute to the reported line number.
+        self.put_quietly(&text);
     }
 }
 

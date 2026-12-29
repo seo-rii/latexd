@@ -45,12 +45,12 @@ impl Precedence {
         *self = Self::default();
         let most = self.letters.len();
         self.letters = order.to_vec();
-        if order.len() > most {
-            return Err(b"Page precedence specification string too long.\n".to_vec());
-        }
         let mut offsets = self.offsets;
         let mut end = 0;
         for (at, &letter) in order.iter().enumerate() {
+            if at == most {
+                return Err(b"Page precedence specification string too long.\n".to_vec());
+            }
             let (kind, size) = match letter {
                 b'r' => (RomanLower, ROMAN_SIZE),
                 b'R' => (RomanUpper, ROMAN_SIZE),
