@@ -6,6 +6,7 @@ license.workspace = true
 description = "OpenType fonts for TeX: names, metrics, shaping, math and subsets"
 
 [dependencies]
+rustybuzz = "0.20.1"
 serde.workspace = true
 
 [dev-dependencies]

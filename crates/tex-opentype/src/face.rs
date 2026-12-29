@@ -1,0 +1,403 @@
+//! Font data, sizes and the dimensions of individual characters.
+
+use std::sync::Arc;
+
+use rustybuzz::ttf_parser::{self as ttf, GlyphId};
+
+use crate::Options;
+use crate::request::fixed;
+use crate::shape::Shaper;
+
+/// One face of a font file or collection. Snapshots share the file bytes.
+#[derive(Clone)]
+pub struct Face {
+    data: Arc<[u8]>,
+    index: u32,
+}
+
+impl Face {
+    /// The first face of a file has index zero.
+    pub fn new(data: Arc<[u8]>, index: u32) -> Option<Self> {
+        ttf::Face::parse(&data, index).ok()?;
+        Some(Self { data, index })
+    }
+
+    /// The file from which to embed glyphs.
+    pub fn data(&self) -> &[u8] {
+        &self.data
+    }
+
+    /// Zero-based index within the file.
+    pub fn index(&self) -> u32 {
+        self.index
+    }
+
+    pub(crate) fn parsed(&self) -> ttf::Face<'_> {
+        // The constructor checked this exact slice and index. The bytes never change.
+        ttf::Face::parse(&self.data, self.index).expect("validated face")
+    }
+
+    /// Number of glyphs, including glyph zero, the missing glyph.
+    pub fn glyph_count(&self) -> u16 {
+        self.parsed().number_of_glyphs()
+    }
+
+    /// PostScript name of a glyph, if the font supplies one.
+    pub fn glyph_name(&self, id: u16) -> Option<String> {
+        self.parsed().glyph_name(GlyphId(id)).map(str::to_owned)
+    }
+
+    /// Index for a PostScript glyph name.
+    pub fn glyph_index(&self, name: &str) -> Option<u16> {
+        self.parsed().glyph_index_by_name(name).map(|id| id.0)
+    }
+}
+
+/// Measurements in scaled points, with positive ascent and descent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FontMetrics {
+    /// The first eight TeX font parameters in order. Slant (index 0) is a
+    /// 16.16 ratio. The remaining values are distances.
+    pub dimensions: [i32; 8],
+    /// Height above the baseline.
+    pub ascent: i32,
+    /// Depth below the baseline.
+    pub descent: i32,
+}
+
+/// Measurements of an individual glyph in scaled points.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct GlyphMetrics {
+    /// Advance, before inter-glyph spacing or kerning.
+    pub width: i32,
+    /// Top of the ink above the baseline.
+    pub height: i32,
+    /// Bottom of the ink below the baseline.
+    pub depth: i32,
+    /// Distance from the origin to the left edge of the ink.
+    pub left: i32,
+    /// Distance from the right edge of the ink to the next origin.
+    pub right: i32,
+    /// Overhang at the right.
+    pub italic_correction: i32,
+}
+
+/// A face at a particular size and with a fixed set of shaping options.
+#[derive(Clone)]
+pub struct Instance {
+    pub(crate) face: Face,
+    pub(crate) size: i32,
+    pub(crate) options: Options,
+    pub(crate) shaper: Arc<Shaper>,
+    pub(crate) scale: Scale,
+    metrics: FontMetrics,
+}
+
+impl Instance {
+    /// The font size is in scaled points, including any magnification
+    /// requested with TeX's `scaled` keyword.
+    pub fn new(face: Face, size: i32, options: Options) -> Self {
+        let parsed = face.parsed();
+        let scale = Scale::new(&parsed, size, &options);
+        let metrics = font_metrics(&parsed, size, &options, &scale);
+        let shaper = Arc::new(Shaper::new(&options));
+        Self {
+            face,
+            size,
+            options,
+            metrics,
+            shaper,
+            scale,
+        }
+    }
+
+    /// Underlying font data.
+    pub fn face(&self) -> &Face {
+        &self.face
+    }
+
+    /// Requested size in scaled points.
+    pub fn size(&self) -> i32 {
+        self.size
+    }
+
+    /// Options on the original request.
+    pub fn options(&self) -> &Options {
+        &self.options
+    }
+
+    /// The dimensions computed when this instance was made.
+    pub fn metrics(&self) -> FontMetrics {
+        self.metrics
+    }
+
+    /// Requested letter spacing in scaled points.
+    pub fn letter_space(&self) -> i32 {
+        spacing(&self.options, self.size)
+    }
+
+    /// Additional weight of the strokes for the XDV font definition.
+    pub fn embolden(&self) -> i32 {
+        (self.options.embolden / 100.0 * f64::from(self.size) + 0.5) as i32
+    }
+
+    /// Glyph for a character, or the missing glyph if no mapping exists.
+    pub fn glyph_of(&self, c: char) -> u16 {
+        self.face.parsed().glyph_index(c).map_or(0, |id| id.0)
+    }
+
+    /// Measure a glyph in isolation. An out-of-range index gives zero dimensions.
+    pub fn glyph(&self, id: u16) -> GlyphMetrics {
+        self.measure(&self.face.parsed(), id)
+    }
+
+    fn measure(&self, face: &ttf::Face<'_>, id: u16) -> GlyphMetrics {
+        if id >= face.number_of_glyphs() {
+            return GlyphMetrics::default();
+        }
+        let glyph = GlyphId(id);
+        let scale = &self.scale;
+        let advance = face.glyph_hor_advance(glyph).unwrap_or(0);
+        let width = scale.x(advance.into(), 0);
+        let Some(bbox) = bounds(face, glyph) else {
+            return GlyphMetrics {
+                width,
+                right: width,
+                ..GlyphMetrics::default()
+            };
+        };
+        let left = scale.x(bbox.x_min.into(), 0);
+        let right = fixed(f64::from(
+            (scale.points(advance.into()) - scale.points(bbox.x_max.into())) * scale.extend,
+        ));
+        GlyphMetrics {
+            width,
+            height: scale.y(bbox.y_max.into()),
+            depth: scale.y(-i64::from(bbox.y_min)),
+            left,
+            right,
+            italic_correction: right.saturating_neg().max(0),
+        }
+    }
+
+    /// TeX character dimensions, using glyph zero for a missing character.
+    /// Small overshoots are normalized to the typeface's x-height, cap
+    /// height and baseline.
+    pub fn character(&self, c: char) -> GlyphMetrics {
+        let face = self.face.parsed();
+        let id = face.glyph_index(c).map_or(0, |id| id.0);
+        let mut metrics = self.measure(&face, id);
+        let [_, _, _, _, x, _, _, cap] = self.metrics.dimensions;
+        let tolerance = self.size.unsigned_abs() / 25;
+        for height in [0, x, cap] {
+            if metrics.height.abs_diff(height) <= tolerance {
+                metrics.height = height;
+            }
+        }
+        if metrics.depth.unsigned_abs() <= tolerance {
+            metrics.depth = 0;
+        }
+        metrics.italic_correction = metrics
+            .italic_correction
+            .saturating_add(self.letter_space());
+        metrics
+    }
+}
+
+fn spacing(options: &Options, size: i32) -> i32 {
+    (options.letter_space / 100.0 * f64::from(size)) as i32
+}
+
+/// CFF control points may be fractional. XeTeX rounds them toward the
+/// lower design unit, even on the negative side of the baseline. Keep the
+/// outline coordinates until then, as the integer box truncates toward zero.
+#[derive(Default)]
+struct CffBounds {
+    x: Extent,
+    y: Extent,
+}
+
+/// CFF positions are cumulative sums of relative coordinates. A fixed
+/// tolerance loses small genuine fractions on short paths and leaves
+/// rounding errors on outlines with thousands of points.
+struct Extent {
+    lo: f32,
+    hi: f32,
+    squares: f32,
+}
+
+impl Default for Extent {
+    fn default() -> Self {
+        Self {
+            lo: f32::INFINITY,
+            hi: f32::NEG_INFINITY,
+            squares: 0.0,
+        }
+    }
+}
+
+impl Extent {
+    fn add(&mut self, v: f32) {
+        self.lo = self.lo.min(v);
+        self.hi = self.hi.max(v);
+        self.squares += v * v;
+    }
+    fn units(&self) -> (i16, i16) {
+        // Estimate RMS error for rounding to the nearest float at each
+        // addition, with errors distributed over one unit of precision.
+        let error = f32::EPSILON * (self.squares / 12.0).sqrt();
+        let unit = |v: f32| (v + error.min(0.25)).floor() as i16;
+        (unit(self.lo), unit(self.hi))
+    }
+}
+
+impl CffBounds {
+    fn rect(&self) -> Option<ttf::Rect> {
+        let (x_min, x_max) = self.x.units();
+        let (y_min, y_max) = self.y.units();
+        (x_min <= x_max && y_min <= y_max).then_some(ttf::Rect {
+            x_min,
+            y_min,
+            x_max,
+            y_max,
+        })
+    }
+}
+
+impl ttf::OutlineBuilder for CffBounds {
+    fn move_to(&mut self, x: f32, y: f32) {
+        self.line_to(x, y);
+    }
+    fn line_to(&mut self, x: f32, y: f32) {
+        self.x.add(x);
+        self.y.add(y);
+    }
+    fn quad_to(&mut self, x1: f32, y1: f32, x: f32, y: f32) {
+        self.line_to(x1, y1);
+        self.line_to(x, y);
+    }
+    fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
+        self.line_to(x1, y1);
+        self.line_to(x2, y2);
+        self.line_to(x, y);
+    }
+    fn close(&mut self) {}
+}
+
+fn bounds(face: &ttf::Face<'_>, glyph: GlyphId) -> Option<ttf::Rect> {
+    if face.tables().cff.is_none() && face.tables().cff2.is_none() {
+        return face.glyph_bounding_box(glyph);
+    }
+    let mut bounds = CffBounds::default();
+    face.outline_glyph(glyph, &mut bounds)?;
+    bounds.rect()
+}
+
+fn font_metrics(face: &ttf::Face<'_>, size: i32, options: &Options, scale: &Scale) -> FontMetrics {
+    let advance = scale.advance(
+        face,
+        face.glyph_index(' ').unwrap_or(GlyphId(0)),
+        options.vertical,
+    );
+    let space = advance.saturating_add(spacing(options, size));
+    let cap = |c| bounds(face, face.glyph_index(c)?).map(|b| b.y_max);
+    let tables = face.tables();
+    let (asc, desc) = if let Some(os2) = tables.os2.filter(|os2| os2.use_typographic_metrics()) {
+        (os2.typographic_ascender(), os2.typographic_descender())
+    } else {
+        (tables.hhea.ascender, tables.hhea.descender)
+    };
+    let ascent = scale.y(asc.into()).max(0);
+    let descent = scale.y(i64::from(desc)).saturating_neg().max(0);
+    // Some fonts declare OS/2 version 5 but omit its final optical-size
+    // fields. The height fields from version 2 are still available.
+    let os2_height = |offset| {
+        let table = face.raw_face().table(ttf::Tag::from_bytes(b"OS/2"))?;
+        if crate::sfnt::u16_at(table, 0)? < 2 {
+            return None;
+        }
+        crate::sfnt::i16_at(table, offset)
+    };
+    let x = face
+        .x_height()
+        .or_else(|| os2_height(86))
+        .filter(|&v| v != 0)
+        .or_else(|| cap('x'))
+        .filter(|&v| v != 0)
+        .map_or(ascent / 2, |v| scale.y(v.into()));
+    let h = face
+        .capital_height()
+        .or_else(|| os2_height(88))
+        .filter(|&v| v != 0)
+        .or_else(|| cap('X'))
+        .filter(|&v| v != 0)
+        .map_or(ascent, |v| scale.y(v.into()));
+    let angle = f64::from(face.italic_angle()).to_radians();
+    let natural = fixed(-angle.tan());
+    let slant =
+        fixed(f64::from(scale.slant) + f64::from(natural) / 65536.0 * f64::from(scale.extend));
+    FontMetrics {
+        dimensions: [slant, space, space / 2, space / 3, x, size, space / 3, h],
+        ascent,
+        descent,
+    }
+}
+
+/// XeTeX scales a position once, after summing the advances in font units.
+/// Both the product and the quotient are single precision.
+#[derive(Clone, Copy)]
+pub(crate) struct Scale {
+    points: f32,
+    upem: f32,
+    extend: f32,
+    slant: f32,
+}
+
+impl Scale {
+    pub fn new(face: &ttf::Face<'_>, size: i32, options: &Options) -> Self {
+        Self {
+            points: size as f32 / 65536.0,
+            upem: f32::from(face.units_per_em()),
+            extend: options.factor("extend=", options.extend),
+            slant: options.factor("slant=", options.slant),
+        }
+    }
+
+    fn points(&self, units: i64) -> f32 {
+        units as f32 * self.points / self.upem
+    }
+
+    pub fn x(&self, x: i64, y: i64) -> i32 {
+        fixed(f64::from(
+            self.points(x) * self.extend + self.points(y) * self.slant,
+        ))
+    }
+
+    pub fn y(&self, units: i64) -> i32 {
+        fixed(f64::from(self.points(units)))
+    }
+
+    fn advance(&self, face: &ttf::Face<'_>, glyph: GlyphId, vertical: bool) -> i32 {
+        let units = if vertical {
+            face.glyph_ver_advance(glyph).unwrap_or(face.units_per_em())
+        } else {
+            face.glyph_hor_advance(glyph).unwrap_or(0)
+        };
+        self.x(units.into(), 0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CffBounds, ttf::OutlineBuilder};
+
+    #[test]
+    fn cff_uses_all_control_points_and_rounds_negative_fractions_down() {
+        let mut bounds = CffBounds::default();
+        bounds.move_to(8.999985, 22.0);
+        bounds.curve_to(24.5, -212.33333, 506.0, 130.0, 102.0, 540.3333);
+        let rect = bounds.rect().unwrap();
+        assert_eq!((rect.x_min, rect.x_max), (9, 506));
+        assert_eq!((rect.y_min, rect.y_max), (-213, 540));
+    }
+}

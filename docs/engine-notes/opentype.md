@@ -11,8 +11,9 @@ TrueType fonts made for the question, and reads the transcript or the XDV file.
 
 ## 1. Done
 
-Font requests and the font index for OpenType and TrueType files exist. Metrics, shaping, mappings,
-math and embedding have NO code yet. For those there are only the facts in section 5.
+The library resolves OpenType and TrueType requests, measures glyphs, and shapes one
+directional run at a time. It includes the punctuation substitutions of `tex-text`.
+The engine still needs to load these faces and store the resulting words.
 
 Public interface so far:
 - `FontRequest { place, options }`, `FontRequest::parse(&str) -> Option<Self>` (text without quotes).
@@ -27,16 +28,43 @@ Public interface so far:
   (uses `/S=` if given), serde `Serialize`/`Deserialize`. Size 0 means "no size given".
 - `FoundFont { path, index, full_name, design_size }`; `Tag` (four bytes, `number()` for the
   primitives of XeTeX, `From<u32>`).
-Additions to the design: `find_place`, `add*`, `Tag`, `Options::suffix/unknown`.
+- `Face::new(Arc<[u8]>, index) -> Option<Face>` validates the shared file. The face
+  exposes its data and index, glyph count, glyph names and the inverse name lookup.
+- `Instance::new(face, size_sp, options)` computes `metrics()` once. The eight
+  parameters have indices 0 through 7. `glyph_of(c)` maps a Unicode scalar to
+  its glyph index, with zero for a missing character. `glyph(id)` gives the
+  advance and raw ink bounds, `character(c)` the adjusted TeX measurements.
+- `shape(text, direction)` accepts logical UTF-8 text and `Direction::Auto`,
+  `LeftToRight` or `RightToLeft`. It returns the advance and visual-order
+  glyphs with scaled point positions and UTF-8 byte offsets in the original text.
+  Split mixed-direction text before shaping. The first plan is shared across
+  clones of an instance for runs with the same script and direction.
 
-`examples/probe.rs` answers JSON questions (`file`, `directory`, `names`, `find`);
-`scripts/compare_tex_opentype.py [names] [--every N] [--show N] [--fonts DIR]` drives it. New checks
-go into the table `CHECKS` of the script.
+`examples/probe.rs` answers JSON questions (`file`, `directory`, `names`, `find`, `measure`).
+To compare a known face with the installed XeTeX, run from the repository root:
+
+```sh
+python3 scripts/compare_tex_opentype.py fontdimen boxes shape \
+  --font "$(kpsewhich lmroman10-regular.otf)"
+```
+
+Repeat `--font` to add files, or use `--fonts DIR` for a directory and
+`--every N` to sample its members. The script compares each face at three
+sizes. One trial disables kerning and ligatures and another enables letter
+spacing, extension and slant. The text is `AVoffice`. Each `boxes` trial
+compares the word box and nine individual characters. The `shape` trial
+checks the width, each glyph ID and every position in the XDV run.
 
 ## 2. Checks
 
-- `cargo test -p tex-opentype`: 18 passed. `cargo clippy -p tex-opentype --all-targets -- -D warnings`: clean.
+- `cargo test -p tex-opentype`: 25 passed. `cargo clippy -p tex-opentype --all-targets -- -D warnings`: clean.
   `cargo fmt --check -p tex-opentype`: clean. `cargo build --release --target wasm32-wasip1 -p tex-opentype --lib`: ok.
+- XeTeX 0.999997 (TeX Live 2025/Debian), 1,978 installed faces after filtering
+  duplicate PostScript names. All 5,934 sets of parameters, 59,340 box and
+  character comparisons and 5,934 complete glyph runs agree for the three
+  trials above. Each face had its own XeTeX invocation. The full comparison
+  ran six of those in parallel. These are library comparisons. They do not
+  exercise engine nodes, PDF output or complete XeLaTeX documents.
 - `scripts/compare_tex_opentype.py names`: 10649 requests over the installed fonts; 10635 to 10639 equal,
   10 to 14 different in three runs. All different ones are in families where two fonts have the same
   style name (Fira Mono "Medium" twice, Theano, Nimbus Mono); XeTeX takes the one that fontconfig
@@ -48,18 +76,17 @@ go into the table `CHECKS` of the script.
 
 ## 3. Missing, by priority
 
-1. `Face` (Arc<[u8]> + index, cheap clone, Send + Sync) and `Instance`: `metrics`, `glyph`, `glyph_of`.
-   First verify the formulas of section 5.3 on many fonts.
-2. `Instance::shape` with rustybuzz or harfrust; choose by running both over the corpus (section 4).
-   Then letter space, extend, slant, embolden, vertical, script/language detection, right to left.
-3. Mapping `tex-text` built in, then a TECkit reader (section 5.6).
+1. Test more combining marks, vertical fonts with their own metrics, complex
+   scripts and mixed-direction text. Only single-direction runs are implemented.
+2. Compare the shaping backends on the same inputs (section 4). Graphite,
+   explicit shaper selection and arbitrary language tag conversions are open.
+3. A TECkit reader for user-supplied mappings (section 5.6).
 4. `math()`: constants, italics correction, accents, extended shapes, kern info, variants, assemblies.
 5. `embed()`: CIDFontType0C / CIDFontType2 subsets, widths, vertical metrics, descriptor, ToUnicode; check with
    mutool, pdftoppm, pdftotext.
-6. Checks "shape", "fontdimen", "boxes" in `scripts/compare_tex_opentype.py` (needs a reader for XDV files).
-7. Small queries that fontspec and unicode-math need: the script/language/feature tags, glyph name and index,
+6. Small queries that fontspec and unicode-math need: the script/language/feature tags,
    character range, axes (`\XeTeXOTcountscripts` ... `\XeTeXcountvariations`).
-8. Final wasm size.
+7. Final wasm size.
 Known gaps in what exists:
 - Type 1 fonts (.pfb, .t1) are not indexed. XeTeX finds them by name ("Bitstream Charter", "Utopia/B",
   "Nimbus Roman" -> X11/Type1/NimbusRoman-Regular.pfb).
@@ -73,15 +100,15 @@ Known gaps in what exists:
 
 - The index reads name, OS/2, head, post and the feature "size" with 4 KB blocks instead of a memory map:
   no `unsafe`, works for bytes and for files, fast enough.
-- Leaning to rustybuzz 0.20.1 + ttf-parser 0.25.1 for size. wasm32-wasip1 release, opt-level "s" for
+- The first implementation uses rustybuzz 0.20.1 + ttf-parser 0.25.1 for size. wasm32-wasip1 release, opt-level "s" for
   dependencies, stripped, raw/gzip bytes: empty program 71372/28542; rustybuzz 703521/260296;
   rustybuzz+ttf-parser 712357/263088; harfrust 1001683/344101; harfrust+ttf-parser 1118478/391334;
   harfrust+skrifa 1335044/456911; ttf-parser boxes 188160/75202; skrifa outlines 543636/187987.
   rustybuzz is HarfBuzz 10.0.1 (without the Arabic fallback shaper), harfrust 0.16.2 is HarfBuzz 15.2, XeTeX here has 8.3.0.
-  Not decided: the corpus comparison is not done. The budget (web/benchmarks/tex-engine-cost-budget.json) is
+  The comparative corpus run with harfrust is still open. The budget (web/benchmarks/tex-engine-cost-budget.json) is
   3200000 raw / 1100000 gzip / 850000 brotli for the whole engine module.
-- rustybuzz::Face borrows its data; `self_cell` 1.3.0 (Apache-2.0 or GPL-2.0) solves it. Cache shape plans by
-  direction, script and language.
+- The parsed font borrows an immutable byte slice for the duration of each query.
+  Only the file data and the first shape plan need to outlive a call.
 - subsetter 0.2.6 without the feature `variable-fonts` needs only rustc-hash; it turns SID fonts into CID
   fonts and has no CFF2. With the feature it pulls skrifa, write-fonts and kurbo.
 - Test fonts are built by the tests (see `TestFont` in index.rs), so there are no licence questions. For variable fonts:
@@ -133,13 +160,29 @@ INITEX has no `\space`. A run that is stopped leaves no XDV.
 - Noto Color Emoji (only bitmaps) is not found.
 
 ### 5.3 Metrics
-- `\fontdimen` of Latin Modern Roman 10 at 10pt: 1 slant, 2 space, 3 = space/2, 4 = space/3, 5 x-height, 6 size, 7 = space/3,
-  8 cap height. `\fontcharic` of an upright "f" is its overhang at the right (0.50998pt). Not verified on other fonts; 9 to 65 not looked at.
+- `\fontdimen` 1 slant, 2 space, 3 = space/2, 4 = space/3, 5 x-height, 6 size, 7 = space/3,
+  8 cap height. Parameters 9 to 65 have not been checked.
+- In XeTeX 0.999997, the horizontal header supplies ascent and descent unless
+  the OS/2 table selects typographic metrics. Descent is negated after conversion.
+  An absent character uses glyph zero, including the character for a space.
+- The glyph bounds measure the ink. The character height snaps to zero, cap
+  height or x-height within 0.04 em, and depth snaps to zero within that
+  distance. The character's italic correction includes the right overhang and
+  letter spacing. For the upright "f" of Latin Modern Roman 10 at 10pt, the
+  overhang is 33,422 scaled points.
+- The right side bearing subtracts the scaled right bound from the scaled
+  advance before conversion to an integer. Fractional control points of CFF
+  outlines round down to whole font units. The library estimates floating-point
+  accumulation error from the control points to distinguish nearly integral
+  coordinates on long paths. This approximation can disagree on other outlines.
 
 ### 5.4 Positions
 - Shaping is done in font units. x of glyph i = trunc(f32(f32(units*size_pt)/upem)*65536 + 0.5), units = integer sum of the
   advances, single precision after each operation. 2400 of 2400 positions and 40 of 40 widths equal.
-- Letter space: trunc(value/100*size) sp for each glyph before the one at hand; the width has n-1 of them.
+- Letter space: trunc(value/100*size) sp before each glyph after the first
+  with a nonzero advance. The width includes these additions.
+- The extension factor is applied before conversion to a scaled point. The
+  16.16 number written into the XDV font definition can lose precision.
 - `embolden` is written as value*size/100 in 16.16. extend= (0) gives width 0.
 - Not studied: marks with letter space, vertical, mixed directions in one word, detection of script and language.
 

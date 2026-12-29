@@ -184,6 +184,19 @@ fn read_variants(text: &str, options: &mut Options) -> Style {
 }
 
 impl Options {
+    /// XDV records a 16.16 factor, but XeTeX uses the unrounded value in
+    /// layout. Keep explicitly assigned fixed values authoritative if the
+    /// caller changed them after parsing a request.
+    pub(crate) fn factor(&self, key: &str, value: i32) -> f32 {
+        self.suffix
+            .rsplit([':', ';', ','])
+            .filter_map(|item| item.trim_start_matches([' ', '\t']).strip_prefix(key))
+            .next()
+            .map(number)
+            .filter(|&v| fixed(v) == value)
+            .map_or(value as f32 / 65536.0, |v| v as f32)
+    }
+
     fn read(&mut self, text: &str) {
         if !text.is_empty() {
             self.suffix.push(':');

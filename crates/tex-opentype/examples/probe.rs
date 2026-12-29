@@ -6,7 +6,7 @@ use std::io::{self, BufRead, BufWriter, Write};
 use std::path::Path;
 
 use serde_json::{Value, json};
-use tex_opentype::{FontIndex, FontRequest};
+use tex_opentype::{Direction, Face, FontIndex, FontRequest, Instance};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut probe = Probe {
@@ -29,6 +29,42 @@ impl Probe {
         let text = |key: &str| question[key].as_str().ok_or(format!("no {key}"));
         let number = |key: &str| question[key].as_i64().unwrap_or(0) as i32;
         match text("ask")? {
+            "measure" => {
+                let data = std::fs::read(text("path")?)?;
+                let Some(face) = Face::new(data.into(), number("index") as u32) else {
+                    return Ok(Value::Null);
+                };
+                let request = FontRequest::parse(&format!("font:{}", text("options")?))
+                    .ok_or("invalid options")?;
+                let font = Instance::new(face, number("size"), request.options);
+                let metrics = font.metrics();
+                let mut boxes = Vec::new();
+                for c in text("chars")?.chars() {
+                    let id = font.glyph_of(c);
+                    let ch = font.character(c);
+                    let ink = font.glyph(id);
+                    boxes.push(json!([
+                        ch.width,
+                        ch.height,
+                        ch.depth,
+                        ch.italic_correction,
+                        ink.left,
+                        ink.height,
+                        ink.right,
+                        ink.depth,
+                        id
+                    ]));
+                }
+                let shaped = font.shape(text("text")?, Direction::Auto);
+                let glyphs: Vec<_> = shaped.glyphs.iter().map(|g| (g.id, g.x, g.y)).collect();
+                Ok(json!({
+                    "metrics": metrics.dimensions,
+                    "box": [shaped.width, metrics.ascent, metrics.descent],
+                    "characters": boxes,
+                    "glyphs": glyphs,
+                    "width": shaped.width,
+                }))
+            }
             "directory" => {
                 self.index.add_directory(Path::new(text("path")?));
                 Ok(json!(self.index.len()))
