@@ -405,8 +405,11 @@ pub struct Config {
     /// Size of the DVI buffer of the original program; it limits how far back the
     /// movement optimization looks (section 615).
     pub dvi_buf_size: i32,
-    /// Seconds since 1970-01-01 UTC, the only clock the engine sees.
+    /// Seconds since 1970-01-01 UTC, for the document date.
     pub epoch_seconds: i64,
+    /// Logical time added after each `\pdfelapsedtime` read, in 1/65536 seconds.
+    /// Zero freezes the logical clock. A host can supply its own elapsed ticks.
+    pub timer_step: u32,
     pub interaction: i32,
     /// `\shellescape` status: 0 disabled, 1 enabled, 2 restricted.
     pub shell_escape: i32,
@@ -442,6 +445,7 @@ impl Default for Config {
             max_print_line: DEFAULT_MAX_PRINT_LINE,
             dvi_buf_size: 16384,
             epoch_seconds: 0,
+            timer_step: 1,
             interaction: NONSTOP_MODE,
             shell_escape: 0,
             eight_bit: true,

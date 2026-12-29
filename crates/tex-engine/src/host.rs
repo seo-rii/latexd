@@ -58,6 +58,13 @@ pub trait Host {
         None
     }
 
+    /// Optional monotonic time since the start of this job in 1/65536 seconds.
+    /// A host that provides it should do so consistently. Otherwise the engine
+    /// uses its reproducible logical clock for `\pdfelapsedtime`.
+    fn elapsed_ticks(&mut self) -> Option<u64> {
+        None
+    }
+
     /// Lets the host stop a long run. Called between commands of the main loop.
     fn cancelled(&mut self) -> bool {
         false

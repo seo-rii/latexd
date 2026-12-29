@@ -301,8 +301,10 @@ impl Engine {
                 }
             }
             INPUT_ENCODING_CODE | DEFAULT_ENCODING_CODE => self.set_encoding(self.cur_chr)?,
-            // The engine has no clock that could start again.
-            RESET_TIMER_CODE => {}
+            RESET_TIMER_CODE => {
+                let now = self.host.0.as_mut().and_then(|host| host.elapsed_ticks());
+                self.pdf.timer.reset(now);
+            }
             SET_RANDOM_SEED_CODE => self.set_random_seed()?,
             PDF_SPACE_FONT_CODE => self.set_space_font()?,
             PDF_FONT_EXPAND_CODE => self.expand_font()?,

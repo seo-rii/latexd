@@ -8,6 +8,11 @@ by object. The remaining differences are listed below.
 
 ## Done
 
+* `\pdfelapsedtime` starts at zero and advances one tick per read.
+  `Config::timer_step` changes the increment, including zero for a frozen
+  clock. `\pdfresettimer` restarts it independently of the document date.
+  A host may supply monotonic ticks instead. The tests compare ordering
+  against pdfTeX and verify exact increments, reset and replay in the engine.
 * Interword and fake spaces: the two switches run during shipping and persist
   across pages. The engine checks the gap on the same baseline against the
   current font dimensions. A non-expanded font with `/space` at 32 in its
@@ -78,19 +83,17 @@ cargo test -p tex-engine --test programs
 
 ## Missing, in order of priority
 
-1. **clock.** `\pdfelapsedtime` is 0 (`pdfconv.rs`, `pdf_quantity`), `\pdfresettimer`
-   does nothing (`ext.rs`, `RESET_TIMER_CODE`).
-2. Space insertion for glyphs inside a virtual font packet needs a separate
+1. Space insertion for glyphs inside a virtual font packet needs a separate
    check. The present implementation uses the text run before virtual font expansion.
-3. Record a program with all names of primitives.
-4. Not looked at yet: `\pdfcolorstack` page modes, `\pdfrefximage` and `\pdfannot` in
+2. Record a program with all names of primitives.
+3. Not looked at yet: `\pdfcolorstack` page modes, `\pdfrefximage` and `\pdfannot` in
    leaders, `\pdfmatch` flags, `\pdfescape*`, `\pdfgentounicode` with ligatures,
    `\pdfomitinfodict`, `\pdfinfoomitdate`, `\pdfmajorversion`, compression of imported objects,
    `\pdfpxdimen`, `\letterspacefont`, `\pdfcopyfont`, autoexpand, `\pdfadjustinterwordglue`,
    `\pdfprependkern`, `\knbscode` etc., `\pdfuniqueresname`, `\pdfxformname`, `\pdfximagebbox`,
    `\pdfpagesattr`, `\pdfpkmode`. Transcript programs for some of them exist already
    (`ls crates/tex-engine/tests/programs`); the PDF side was never compared.
-5. Small known differences, see "Open differences found on the way".
+4. Small known differences, see "Open differences found on the way".
 
 ## Design decisions
 
@@ -112,10 +115,9 @@ cargo test -p tex-engine --test programs
   Tail reuse checks the map, fixed entries and encodings already reported. Page
   identities include effective overrides in sorted order. The DVI driver still
   handles its own map changes when it writes PDF.
-* Planned, not written:
-  * Clock: `Config` gets a deterministic clock that advances by a fixed step at each look (so that
-    loops which wait end), optionally replaced by a method of `Host`. Counters live in `PdfState`;
-    the tail comparison accepts different counters only if the tail did not read the clock.
+* A logical timer belongs to the snapshot. An edit can change its value and
+  still reuse a tail with no timer reads or resets. A host timer makes all
+  snapshots after its first use ineligible for reuse on the next pass.
 
 ## Facts from black-box probes
 
@@ -190,7 +192,8 @@ Probe: page with text, rule, image, link, destination, form, `\mag=2000`.
 
 ### clock
 
-`\pdfelapsedtime` counts 1/65536 s since the start or `\pdfresettimer` (from the manual; no probe result recorded).
+`\pdfelapsedtime` counts 1/65536 s since the start or `\pdfresettimer`.
+The reference checks in `pdf_clock.tex` do not assume a particular processor speed.
 
 ### primitives
 

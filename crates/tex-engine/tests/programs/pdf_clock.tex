@@ -1,0 +1,10 @@
+% The reference uses real time. Compare only properties independent of machine speed.
+\catcode123=1 \catcode125=2
+\count10=\pdfelapsedtime
+\ifnum\count10<0 \message{negative start}\fi
+\ifnum\pdfelapsedtime<\count10 \message{backwards}\else \message{ordered}\fi
+\pdfresettimer
+\count11=\pdfelapsedtime
+\ifnum\count11<0 \message{negative reset}\else \message{reset}\fi
+\ifnum\pdfelapsedtime<\count11 \message{backwards}\else \message{ordered}\fi
+\end

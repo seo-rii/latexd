@@ -188,7 +188,10 @@ impl Engine {
             PDF_RETVAL_CODE => self.pdf.retval,
             PDF_SHELL_ESCAPE_CODE => self.config.shell_escape,
             RANDOM_SEED_CODE => self.pdf.random.seed,
-            // `\pdfelapsedtime`: no time passes, or a job could not be repeated.
+            ELAPSED_TIME_CODE => {
+                let now = self.host.0.as_mut().and_then(|host| host.elapsed_ticks());
+                self.pdf.timer.read(now, self.config.timer_step)
+            }
             _ => 0,
         }
     }
@@ -709,6 +712,42 @@ fn unescape_hex(text: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pdf_timer_can_be_replayed_reset_and_frozen() {
+        let config = Config {
+            timer_step: 19,
+            ..Config::default()
+        };
+        let mut engine = Engine::initex(config, None);
+        let status = engine.run(concat!(
+            r"\count11=\pdfelapsedtime \count12=\pdfelapsedtime ",
+            r"\pdfresettimer \count13=\pdfelapsedtime \count14=\pdfelapsedtime \end"
+        ));
+        assert_eq!(status, SPOTLESS);
+        assert_eq!([11, 12, 13, 14].map(|n| engine.count(n)), [0, 19, 0, 19]);
+        let snapshot = engine.snapshot();
+        assert_eq!(engine.pdf_quantity(ELAPSED_TIME_CODE), 38);
+        engine.restore(&snapshot);
+        assert_eq!(engine.pdf_quantity(ELAPSED_TIME_CODE), 38);
+        let config = Config {
+            timer_step: 0,
+            ..Config::default()
+        };
+        let mut frozen = Engine::initex(config, None);
+        assert_eq!(frozen.pdf_quantity(ELAPSED_TIME_CODE), 0);
+        assert_eq!(frozen.pdf_quantity(ELAPSED_TIME_CODE), 0);
+    }
+
+    #[test]
+    fn pdf_timer_uses_host_ticks_and_bounds_the_result() {
+        let mut timer = crate::pdfstate::PdfTimer::default();
+        assert_eq!(timer.read(Some(1000), 0), 1000);
+        timer.reset(Some(1234));
+        assert_eq!(timer.read(Some(1410), 0), 176);
+        assert_eq!(timer.read(Some(1000), 0), 0);
+        assert_eq!(timer.read(Some(u64::MAX), 0), i32::MAX);
+    }
 
     #[test]
     fn texts_are_escaped_for_pdf() {

@@ -658,6 +658,7 @@ impl<'a> Pair<'a> {
             match_subject: _,
             match_ranges: _,
             random: _,
+            timer: _,
             space_font: _,
             space_font_number: _,
             interword_spaces: _,
@@ -666,6 +667,13 @@ impl<'a> Pair<'a> {
         // A DVI file contains the addresses of its earlier parts.
         check(*fixed_output == Some(true), "output is not PDF")?;
         check(!shipping && !b.shipping, "unfinished page")?;
+        // The earlier run can supply a tail which never touched the timer.
+        // Otherwise it needs the same logical starting point and no host time.
+        let timer = last.rest.pdf.timer;
+        check(
+            timer == b.timer || (!timer.external && a.timer == b.timer),
+            "PDF timer",
+        )?;
         check(pages.len() == b.pages.len(), "number of pages")?;
         check(objects.len() == b.objects.len(), "number of PDF objects")?;
         same_fields!(
@@ -1394,6 +1402,9 @@ impl Junction {
         }
         later.line_shifts.extend_from_slice(&self.lines);
         later.answer_count = later.answer_count - before.answer_count + now.answer_count;
+        if later.pdf.timer == before.pdf.timer {
+            later.pdf.timer = now.pdf.timer;
+        }
 
         let pages = now.pdf.pages.unshared(&before.pdf.pages);
         let changed: Vec<usize> = pages

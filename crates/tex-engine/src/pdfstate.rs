@@ -237,6 +237,39 @@ pub struct FileSetup {
     pub draft_mode: i32,
 }
 
+/// State of the PDF timer, independent of the document date.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct PdfTimer {
+    next: u32,
+    reset_at: u64,
+    /// A reset or read must be visible to tail comparison even if the timer
+    /// later has exactly the same value.
+    accesses: u64,
+    pub external: bool,
+}
+
+impl PdfTimer {
+    pub fn reset(&mut self, now: Option<u64>) {
+        self.accesses = self.accesses.wrapping_add(1);
+        self.external |= now.is_some();
+        self.next = 0;
+        self.reset_at = now.unwrap_or(0);
+    }
+
+    pub fn read(&mut self, now: Option<u64>, step: u32) -> i32 {
+        self.accesses = self.accesses.wrapping_add(1);
+        let value = if let Some(ticks) = now {
+            self.external = true;
+            ticks.saturating_sub(self.reset_at)
+        } else {
+            let elapsed = self.next;
+            self.next = self.next.saturating_add(step);
+            u64::from(elapsed)
+        };
+        i32::try_from(value).unwrap_or(i32::MAX)
+    }
+}
+
 /// Variables that only the extensions use.
 #[derive(Debug, Clone)]
 pub struct PdfState {
@@ -315,6 +348,7 @@ pub struct PdfState {
     pub match_subject: Bytes,
     pub match_ranges: Vec<Option<(usize, usize)>>,
     pub random: crate::random::Random,
+    pub(crate) timer: PdfTimer,
     /// Name of the font that `\pdfspacefont` chose, empty for the usual one.
     pub space_font: Bytes,
     /// The space font is fixed when the first space needs it.
@@ -384,6 +418,7 @@ impl Default for PdfState {
             match_subject: Arc::from([]),
             match_ranges: Vec::new(),
             random: crate::random::Random::default(),
+            timer: PdfTimer::default(),
             space_font: Arc::from([]),
             space_font_number: None,
             interword_spaces: false,

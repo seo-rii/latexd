@@ -49,6 +49,10 @@ impl Host for WithWrittenFiles {
         self.host.modified(name)
     }
 
+    fn elapsed_ticks(&mut self) -> Option<u64> {
+        self.host.elapsed_ticks()
+    }
+
     fn cancelled(&mut self) -> bool {
         self.host.cancelled()
     }
@@ -389,10 +393,13 @@ impl Session {
         while low < high {
             let middle = (low + high) / 2;
             let records = self.snapshots[middle].reads();
-            if records.iter().all(|record| {
-                let now = files.get(record, host.as_mut());
-                record.is_still_valid(now.as_ref())
-            }) {
+            // Reads of an external clock cannot be replayed on the next pass.
+            if !self.snapshots[middle].rest.pdf.timer.external
+                && records.iter().all(|record| {
+                    let now = files.get(record, host.as_mut());
+                    record.is_still_valid(now.as_ref())
+                })
+            {
                 low = middle + 1;
             } else {
                 high = middle;
@@ -1086,6 +1093,78 @@ mod tests {
                 clean.run(&mut |_| {});
                 assert_same(&session, &clean, &format!("{changes:?}"));
             }
+        });
+    }
+
+    #[test]
+    fn a_changed_logical_timer_can_carry_over_a_tail_without_reads() {
+        with_stack(|| {
+            for reads_timer in [false, true] {
+                let host = Shared::default();
+                let source = |first: &str| {
+                    let last = if reads_timer {
+                        r"\count10=\pdfelapsedtime"
+                    } else {
+                        ""
+                    };
+                    format!(
+                        r"\catcode123=1 \catcode125=2 \pdfoutput=1 \count20={first} \count20=0
+\shipout\hbox{{}} \shipout\hbox{{}} \shipout\hbox{{}} {last} \shipout\hbox{{}} \end"
+                    )
+                };
+                host.set("main.tex", &source("0"));
+                let mut run = session(&host);
+                assert_eq!(run.run(&mut |_| {}).history, SPOTLESS);
+                host.set("main.tex", &source(r"\pdfelapsedtime"));
+                let outcome = run.run(&mut |_| {});
+                assert_eq!(outcome.history, SPOTLESS);
+                if reads_timer {
+                    assert_eq!(run.engine.count(10), 1);
+                } else {
+                    assert!(outcome.passes[0].kept_pages > 0, "{outcome:?}");
+                }
+                let next = run.engine.pdf_quantity(crate::extcodes::ELAPSED_TIME_CODE);
+                assert_eq!(next, if reads_timer { 2 } else { 1 });
+            }
+        });
+    }
+
+    #[test]
+    fn a_host_timer_is_read_again_on_the_next_pass() {
+        struct Clock(Shared, u64);
+        impl Host for Clock {
+            fn read(&mut self, name: &str, kind: FileKind) -> Option<HostFile> {
+                self.0.read(name, kind)
+            }
+
+            fn elapsed_ticks(&mut self) -> Option<u64> {
+                self.1 += 123;
+                Some(self.1)
+            }
+        }
+        with_stack(|| {
+            let files = Shared::default();
+            files.set(
+                "main.tex",
+                concat!(
+                    r"\catcode123=1 \catcode125=2 \pdfoutput=1 \shipout\hbox{} ",
+                    r"\count10=\pdfelapsedtime \shipout\hbox{\vrule width\count10 sp height1pt}\end"
+                ),
+            );
+            let mut run = Session::new(
+                Config::default(),
+                None,
+                Box::new(Clock(files, 0)),
+                "main.tex",
+                SessionOptions::default(),
+            )
+            .unwrap();
+            assert_eq!(run.run(&mut |_| {}).history, SPOTLESS);
+            assert_eq!(run.engine.count(10), 123);
+            let repeat = run.run(&mut |_| {});
+            assert_eq!(repeat.history, SPOTLESS);
+            assert_eq!(repeat.passes[0].reused_pages, 1);
+            assert_eq!(run.engine.count(10), 246);
         });
     }
 
