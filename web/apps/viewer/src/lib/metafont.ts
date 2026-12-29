@@ -1,7 +1,21 @@
-// A bounded interpreter for straight-line METAFONT drawings. Metric sizes
+// A bounded interpreter for METAFONT lines and explicit cubic curves. Metric sizes
 // stay in TeX points. Paths and pen diameters are in device pixels.
 type Point = [number, number];
 type Value = number | Point;
+
+function midpoint(a: Point, b: Point): Point {
+  return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+}
+
+// The convex hull of the controls bounds the whole cubic. Measure against
+// the finite chord, so a loop or an overshoot cannot disappear as a line.
+function nearChord(p: Point, start: Point, end: Point): boolean {
+  const dx = end[0] - start[0], dy = end[1] - start[1];
+  const u = p[0] - start[0], v = p[1] - start[1];
+  const length2 = dx * dx + dy * dy;
+  const t = length2 ? Math.max(0, Math.min(1, (u * dx + v * dy) / length2)) : 0;
+  return (u - t * dx) ** 2 + (v - t * dy) ** 2 <= (1 / 128) ** 2;
+}
 
 export type MfShape = {
   kind: "fill" | "unfill" | "draw" | "undraw";
@@ -53,7 +67,7 @@ function tokenize(source: string, resolve?: Resolver): Token[] {
   function read(content: string, file: string) {
     remaining -= content.length;
     if (remaining < 0) throw new Error("METAFONT source exceeds 256 KiB");
-    const word = /\s+|%[^\r\n]*|"[^"\r\n]*"|[A-Za-z_][A-Za-z_0-9]*#?|\d+(?:\.\d+)?|\.\d+|:=|--|\+\+|[=,;:()[\]+*/.-]/y;
+    const word = /\s+|%[^\r\n]*|"[^"\r\n]*"|[A-Za-z_][A-Za-z_0-9]*#?|\d+(?:\.\d+)?|\.\d+|:=|--|\.\.|\+\+|[=,;:()[\]+*/.-]/y;
     const filename = /[ \t]*(?:"([^"\r\n]+)"|([^\s%;"]+))/y;
     let line = 1;
     const error = (reason: string) => new Error(location(line, file) + reason);
@@ -243,7 +257,7 @@ class Program {
         n /= divisor;
       }
       const next = this.peek();
-      if (/^[a-zA-Z_(]/.test(next) && !["upto", "downto", "step", "until", "withpen"].includes(next)) {
+      if (/^[a-zA-Z_(]/.test(next) && !["upto", "downto", "step", "until", "withpen", "and"].includes(next)) {
         return this.multiply(n, this.primary(depth + 1));
       }
       return this.checked(n);
@@ -331,23 +345,53 @@ class Program {
     return width;
   }
 
+  private appendPoint(points: Point[], point: Point) {
+    if (--this.points < 0) this.error("too many path points");
+    points.push(point);
+  }
+
+  // De Casteljau subdivision in device pixels. Charge each internal node as
+  // well as each leaf, and share the output budget with all other contours.
+  private cubic(points: Point[], a: Point, b: Point, c: Point, d: Point, depth = 0) {
+    if (--this.budget < 0) this.error("execution limit exceeded");
+    if (nearChord(b, a, d) && nearChord(c, a, d)) {
+      this.appendPoint(points, d);
+      return;
+    }
+    if (depth >= 16) this.error("curve subdivision limit exceeded");
+    const ab = midpoint(a, b), bc = midpoint(b, c), cd = midpoint(c, d);
+    const abc = midpoint(ab, bc), bcd = midpoint(bc, cd);
+    const middle = midpoint(abc, bcd);
+    this.cubic(points, a, ab, abc, middle, depth + 1);
+    this.cubic(points, middle, bcd, cd, d, depth + 1);
+  }
+
   private draw(command: MfShape["kind"] | "drawdot") {
     const glyph = this.glyph ?? this.error("drawing outside beginchar");
     const points: Point[] = [];
+    this.appendPoint(points, this.pair(this.expression()));
     let closed = false;
-    do {
-      if (points.length && this.take("cycle")) {
-        closed = true;
-        break;
+    while (!closed && (this.peek() === "--" || this.peek() === "..")) {
+      if (command === "drawdot") this.error("drawdot requires one point");
+      if (this.take("--")) {
+        closed = this.take("cycle");
+        if (!closed) this.appendPoint(points, this.pair(this.expression()));
+      } else {
+        this.expect("..");
+        this.expect("controls");
+        const b = this.pair(this.expression());
+        const c = this.take("and") ? this.pair(this.expression()) : b;
+        this.expect("..");
+        closed = this.take("cycle");
+        const end = closed ? points[0] : this.pair(this.expression());
+        this.cubic(points, points[points.length - 1], b, c, end);
+        if (closed) points.pop(); // The rasterizer closes the final edge.
       }
-      if (--this.points < 0) this.error("too many path points");
-      points.push(this.pair(this.expression()));
-    } while (this.take("--"));
+    }
     let pen = 0;
     if (command === "fill" || command === "unfill") {
       if (!closed || points.length < 3) this.error("fill requires a closed polygon");
     } else {
-      if (command === "drawdot" && points.length !== 1) this.error("drawdot requires one point");
       pen = this.take("withpen") ? this.readPen() : this.pen;
       if (!pen) this.error("draw requires a pen");
     }
