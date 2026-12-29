@@ -8,7 +8,7 @@
 //! of their own. The table keeps what was replaced, so that origins in the pages
 //! that the new run takes over still lead to the right place.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::hash::{DefaultHasher, Hasher};
 use std::sync::Arc;
 
@@ -31,31 +31,88 @@ struct Change {
     new_end: u32,
 }
 
-/// The changes that turn `old` into `new`, one after the other.
+/// The changes that turn `old` into `new`, one after the other. Several places can
+/// change at once.
 fn changes(old: &[u8], new: &[u8]) -> Vec<Change> {
     let whole = Change::between(old, new, 0);
-    // Several places can change at once. If the number of lines is the same, compare
-    // them one by one.
-    let lines = |data: &[u8]| data.split_inclusive(|&c| c == b'\n').count();
-    if lines(old) != lines(new) {
-        return vec![whole];
-    }
+    let old: Vec<&[u8]> = old.split_inclusive(|&c| c == b'\n').collect();
+    let new: Vec<&[u8]> = new.split_inclusive(|&c| c == b'\n').collect();
     let mut changes = Vec::new();
-    let mut start = 0;
-    let pairs = std::iter::zip(
-        old.split_inclusive(|&c| c == b'\n'),
-        new.split_inclusive(|&c| c == b'\n'),
-    );
-    for (one, two) in pairs {
-        if one != two {
-            changes.push(Change::between(one, two, start));
+    let (mut i, mut j, mut start) = (0, 0, 0);
+    let anchors = same_lines(&old, &new);
+    for (next_i, next_j) in anchors.into_iter().chain([(old.len(), new.len())]) {
+        let (one, two) = (&old[i..next_i], &new[j..next_j]);
+        if one.len() == two.len() {
+            for (one, two) in std::iter::zip(one, two) {
+                if one != two {
+                    changes.push(Change::between(one, two, start));
+                }
+                start += two.len();
+            }
+        } else {
+            let (one, two) = (one.concat(), two.concat());
+            changes.push(Change::between(&one, &two, start));
+            start += two.len();
         }
-        start += two.len();
+        (i, j) = (next_i, next_j);
     }
     match changes.len() {
         ..=100 => changes,
         _ => vec![whole],
     }
+}
+
+/// Lines that are the same in both texts, in ascending order: all at the start and at
+/// the end, and those between that occur only once.
+fn same_lines(old: &[&[u8]], new: &[&[u8]]) -> Vec<(usize, usize)> {
+    let start = std::iter::zip(old, new).take_while(|(a, b)| a == b).count();
+    let end = std::iter::zip(old[start..].iter().rev(), new[start..].iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let (old_end, new_end) = (old.len() - end, new.len() - end);
+    let old_places = single_lines(&old[start..old_end]);
+    let new_places = single_lines(&new[start..new_end]);
+    let mut pairs: Vec<(usize, usize)> = old_places
+        .iter()
+        .filter_map(|(line, place)| Some((*place, *new_places.get(line)?)))
+        .map(|(old, new)| (start + old, start + new))
+        .collect();
+    pairs.sort_unstable();
+    (0..start)
+        .map(|index| (index, index))
+        .chain(longest_ascending(&pairs))
+        .chain((0..end).map(|index| (old_end + index, new_end + index)))
+        .collect()
+}
+
+/// Where the lines are that occur once.
+fn single_lines<'a>(lines: &[&'a [u8]]) -> HashMap<&'a [u8], usize> {
+    let mut places: HashMap<&[u8], Vec<usize>> = HashMap::new();
+    for (index, line) in lines.iter().enumerate() {
+        places.entry(line).or_default().push(index);
+    }
+    let single = places.into_iter().filter(|(_, places)| places.len() == 1);
+    single.map(|(line, places)| (line, places[0])).collect()
+}
+
+/// As many of the pairs as possible, so that the second numbers ascend as well.
+fn longest_ascending(pairs: &[(usize, usize)]) -> Vec<(usize, usize)> {
+    // The last pairs of the best sequences of each length, and what comes before.
+    let mut ends: Vec<usize> = Vec::new();
+    let mut before: Vec<Option<usize>> = Vec::new();
+    for (index, pair) in pairs.iter().enumerate() {
+        let length = ends.partition_point(|&end| pairs[end].1 < pair.1);
+        before.push(length.checked_sub(1).map(|last| ends[last]));
+        match ends.get_mut(length) {
+            Some(end) => *end = index,
+            None => ends.push(index),
+        }
+    }
+    let mut sequence: Vec<_> = std::iter::successors(ends.last().copied(), |&index| before[index])
+        .map(|index| pairs[index])
+        .collect();
+    sequence.reverse();
+    sequence
 }
 
 impl Change {
@@ -236,5 +293,20 @@ mod tests {
         open(&mut table, "the first\nmiddle\nthe last\n");
         let after = [0, 6, 13].map(|at| place(&table, before + at));
         assert_eq!(after, [4, 10, 21]);
+    }
+
+    #[test]
+    fn origins_follow_lines_that_move() {
+        let mut table = OriginTable::default();
+        let path: Arc<str> = "a.tex".into();
+        let old = "one\n\ntwo\nthree\n\nfour\nfive\nsix\n";
+        let new = "the one\n\ntwo\nthree and\nor\n\nfour\nsix\nfive\nsix\nsix\n";
+        let before = table.open(&path, &Arc::from(old.as_bytes()));
+        table.open(&path, &Arc::from(new.as_bytes()));
+        for word in ["one", "two", "three", "four", "five", "six"] {
+            let at = u32::try_from(old.find(word).unwrap()).unwrap();
+            let (_, place) = table.resolve(before + at).unwrap();
+            assert!(new[place as usize..].starts_with(word), "{word} at {place}");
+        }
     }
 }

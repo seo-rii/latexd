@@ -8,6 +8,7 @@
 
 use crate::constants::*;
 use crate::extcodes::*;
+use crate::lines::Line;
 use crate::state::*;
 
 /// An open group as seen from the save stack.
@@ -26,7 +27,7 @@ struct OpenCondition {
     limit: i32,
     /// The modifier of the command `if_test`.
     test: i32,
-    line: i32,
+    line: Line,
     /// The entry of the condition stack that describes the next outer level.
     outer: Ptr,
 }
@@ -44,12 +45,13 @@ impl Engine {
     // --- groups ----------------------------------------------------------------
 
     /// What the boundary entry of a new group remembers.
-    pub(crate) fn group_start(&self) -> EqEntry {
-        EqEntry {
-            equiv: self.line,
+    pub(crate) fn group_start(&mut self) -> EqEntry {
+        let mut entry = EqEntry {
             level: self.nest.len() as u16,
             ..EqEntry::default()
-        }
+        };
+        entry.set_line(self.current_line());
+        entry
     }
 
     fn innermost_group(&self) -> OpenGroup {
@@ -70,8 +72,8 @@ impl Engine {
     }
 
     /// The line on which the group was entered.
-    fn group_line(&mut self, group: OpenGroup) -> i32 {
-        self.save_entry(group.boundary).old.equiv
+    fn group_line(&mut self, group: OpenGroup) -> Line {
+        self.save_entry(group.boundary).old.line()
     }
 
     /// Prints for example `simple group (level 1)`.
@@ -101,10 +103,10 @@ impl Engine {
         self.print_char(i32::from(b')'));
     }
 
-    fn print_entered_at_line(&mut self, line: i32) {
-        if line != 0 {
+    fn print_entered_at_line(&mut self, line: Line) {
+        if line.number != 0 {
             self.print_s(" entered at line ");
-            self.print_int(line);
+            self.print_line(line);
         }
     }
 
@@ -115,7 +117,8 @@ impl Engine {
         self.print_group(self.innermost_group());
         if self.line != 0 {
             self.print_s(" at line ");
-            self.print_int(self.line);
+            let line = self.current_line();
+            self.print_line(line);
         }
         self.print_char(i32::from(b'}'));
         self.end_diagnostic(false);
@@ -344,7 +347,7 @@ impl Engine {
         OpenCondition {
             limit: self.type_(p),
             test: self.subtype(p),
-            line: self.mem_sc(p + 1),
+            line: self.condition_line(p),
             outer: self.link(p),
         }
     }
@@ -381,10 +384,10 @@ impl Engine {
         }
     }
 
-    fn print_entered_on_line(&mut self, line: i32) {
-        if line != 0 {
+    fn print_entered_on_line(&mut self, line: Line) {
+        if line.number != 0 {
             self.print_s(" entered on line ");
-            self.print_int(line);
+            self.print_line(line);
         }
     }
 
@@ -426,7 +429,7 @@ impl Engine {
             self.if_line
         } else {
             level += 1;
-            self.line
+            self.current_line()
         };
         self.print_s("(level ");
         self.print_int(level);

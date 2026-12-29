@@ -2,7 +2,16 @@
 
 use crate::constants::*;
 use crate::extcodes::*;
+use crate::lines::Line;
 use crate::state::*;
+
+/// The line in the second word of the record of an outer conditional.
+pub(crate) fn line_in_condition(word: Word) -> Line {
+    Line {
+        number: word.lh(),
+        file: word.rh() as u32,
+    }
+}
 
 impl Engine {
     // 494
@@ -10,7 +19,7 @@ impl Engine {
         let save_scanner_status = self.scanner_status;
         self.scanner_status = SKIPPING;
         let mut l = 0;
-        self.skip_line = self.line;
+        self.skip_line = self.current_line();
         loop {
             self.get_next()?;
             if self.cur_cmd == FI_OR_ELSE {
@@ -37,18 +46,27 @@ impl Engine {
         self.set_link(p, self.cond_ptr);
         self.set_type(p, self.if_limit);
         self.set_subtype(p, self.cur_if);
-        self.set_mem_sc(p + 1, self.if_line);
+        self.set_condition_line(p, self.if_line);
         self.cond_ptr = p;
         self.cur_if = self.cur_chr;
         self.if_limit = IF_CODE;
-        self.if_line = self.line;
+        self.if_line = self.current_line();
+    }
+
+    /// The line of an outer conditional.
+    pub(crate) fn condition_line(&self, p: Ptr) -> Line {
+        line_in_condition(self.mem.get(p + 1))
+    }
+
+    pub(crate) fn set_condition_line(&mut self, p: Ptr, line: Line) {
+        self.mem.set(p + 1, Word::hh(line.file as i32, line.number));
     }
 
     // 496
     pub(crate) fn pop_condition(&mut self) {
         self.note_condition_end();
         let p = self.cond_ptr;
-        self.if_line = self.mem_sc(p + 1);
+        self.if_line = self.condition_line(p);
         self.cur_if = self.subtype(p);
         self.if_limit = self.type_(p);
         self.cond_ptr = self.link(p);
@@ -282,6 +300,8 @@ impl Engine {
                 true
             } else {
                 while p != NULL && q != NULL {
+                    self.use_line_digit(self.origin(p));
+                    self.use_line_digit(self.origin(q));
                     if self.info(p) != self.info(q) {
                         p = NULL;
                     } else {

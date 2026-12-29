@@ -52,7 +52,7 @@ impl Engine {
                 self.print_err("Incomplete ");
                 self.print_cmd_chr(IF_TEST, self.cur_if);
                 self.print_s("; all text was ignored after line ");
-                self.print_int(self.skip_line);
+                self.print_line(self.skip_line);
                 self.help(&[
                     "A forbidden control sequence occurred in skipped text.",
                     "This kind of error happens when you say `\\if...' and forget",
@@ -136,6 +136,8 @@ impl Engine {
                 }
                 let word = self.mem.get(p);
                 self.cur_org = self.org.get(p);
+                // `scan_toks` takes this back.
+                self.use_line_digit(self.cur_org);
                 self.cur_input.loc = word.rh();
                 let t = word.lh();
                 if t >= CS_TOKEN_FLAG {

@@ -61,6 +61,7 @@ pub mod hyph;
 mod init;
 mod inputstack;
 pub mod linebreak;
+pub mod lines;
 mod lists;
 mod mathbuild;
 mod mathlist;

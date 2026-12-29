@@ -7,6 +7,7 @@
 
 use crate::constants::*;
 use crate::etexnodes::LastLineFit;
+use crate::lines::Line;
 use crate::microline::ParMicro;
 use crate::state::*;
 use crate::texxet::formula_boundary;
@@ -578,7 +579,7 @@ impl Engine {
             self.forget_segments();
         }
         self.free_break_nodes();
-        self.pack_begin_line = 0;
+        self.pack_begin_line = Line::default();
         Ok(())
     }
 

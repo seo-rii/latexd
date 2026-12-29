@@ -514,7 +514,7 @@ impl Engine {
                 self.push_nest()?;
                 self.cur_list.mode = -VMODE;
                 self.cur_list.prev_depth = self.ignored_depth();
-                self.cur_list.mode_line = -self.line;
+                self.cur_list.mode_line = -self.current_line();
                 self.begin_token_list(self.output_routine(), OUTPUT_TEXT)?;
                 self.new_save_level(OUTPUT_GROUP)?;
                 self.normal_paragraph()?;

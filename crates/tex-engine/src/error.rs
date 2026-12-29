@@ -10,6 +10,30 @@ const APOLOGY: [&str; 4] = [
     "``If all else fails, read the instructions.''",
 ];
 
+fn in_one_line(message: &str) -> String {
+    let words: Vec<&str> = message.split_whitespace().collect();
+    words.join(" ")
+}
+
+impl ErrorRecord {
+    /// Takes the texts from the transcript. A question to the user has none there.
+    pub(crate) fn read(&mut self, log: &[u8]) {
+        let ErrorPlace {
+            start,
+            message_end,
+            end,
+            ..
+        } = self.place;
+        if message_end == 0 {
+            return;
+        }
+        let text = |range| String::from_utf8_lossy(log.get(range).unwrap_or_default());
+        let message = text(start..message_end);
+        self.message = in_one_line(message.strip_prefix('!').unwrap_or(&message));
+        self.context = text(message_end + 1..end).trim().to_owned();
+    }
+}
+
 impl Engine {
     /// 81
     pub fn jump_out<T>(&mut self) -> R<T> {
@@ -68,12 +92,16 @@ impl Engine {
 
     /// Remembers the message that ends at `end` in the transcript.
     fn record_error(&mut self, end: usize) {
-        let text = |bytes: Option<&[u8]>| -> String {
-            String::from_utf8_lossy(bytes.unwrap_or_default()).into_owned()
+        let place = ErrorPlace {
+            start: self.message_start,
+            message_end: end,
+            end: self.log_file.len(),
+            ..ErrorPlace::default()
         };
-        let message = text(self.log_file.get(self.message_start..end));
-        let context = text(self.log_file.get(end + 1..));
-        self.add_error_record(message.strip_prefix('!').unwrap_or(&message), &context);
+        self.add_error_record("", "", place);
+        if let Some(error) = self.errors.last_mut() {
+            error.read(&self.log_file);
+        }
     }
 
     /// An empty line answers a question of the document. LaTeX asks for the name of
@@ -88,26 +116,34 @@ impl Engine {
             // The period is no part of the messages of TeX either.
             Some(message) => {
                 let message = message.trim_end();
-                self.add_error_record(message.strip_suffix('.').unwrap_or(message), "");
+                let message = message.strip_suffix('.').unwrap_or(message);
+                self.add_error_record(message, "", ErrorPlace::default());
             }
-            None => self.add_error_record(&format!("No answer to: {question}"), ""),
+            None => {
+                let message = format!("No answer to: {question}");
+                self.add_error_record(&message, "", ErrorPlace::default());
+            }
         }
         self.history = self.history.max(ERROR_MESSAGE_ISSUED);
         self.print_ln();
     }
 
-    fn add_error_record(&mut self, message: &str, context: &str) {
-        let words: Vec<&str> = message.split_whitespace().collect();
+    fn add_error_record(&mut self, message: &str, context: &str, place: ErrorPlace) {
         let file = self
             .input_file
             .get(self.in_open as usize)
             .and_then(|file| file.as_ref())
             .map(|file| file.path.clone());
+        let line = self.current_line();
         self.errors.push(ErrorRecord {
-            message: words.join(" "),
+            message: in_one_line(message),
             context: context.trim().to_owned(),
             file,
-            line: self.line,
+            line: line.number,
+            place: ErrorPlace {
+                file: line.file,
+                ..place
+            },
         });
     }
 
@@ -136,7 +172,8 @@ impl Engine {
                     self.print_nl("You want to edit file ");
                     self.slow_print(self.base_file_name());
                     self.print_s(" at line ");
-                    self.print_int(self.line);
+                    let line = self.current_line();
+                    self.print_line(line);
                     self.interaction = SCROLL_MODE;
                     return self.jump_out();
                 }

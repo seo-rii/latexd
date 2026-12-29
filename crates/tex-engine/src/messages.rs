@@ -124,6 +124,7 @@ mod tests {
             context: "l.7 Some \\nothing\n              words.".into(),
             file: None,
             line: 7,
+            place: Default::default(),
         };
         let message = from_error(&error, "main.tex");
         assert_eq!(message.text, "Undefined control sequence: \\nothing");

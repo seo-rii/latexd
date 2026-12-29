@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use crate::constants::*;
 use crate::host::{Host, HostSlot};
+use crate::lines::Line;
 use crate::paged::Paged;
 use crate::pdf::cache::PdfCache;
 use crate::state::*;
@@ -105,6 +106,10 @@ impl Engine {
             line_org: vec![0],
             line: 0,
             line_stack: vec![0],
+            log_lines: Vec::new(),
+            term_lines: Vec::new(),
+            line_uses: Vec::new(),
+            line_shifts: Vec::new(),
             level_start: vec![Default::default()],
             scanner_status: 0,
             warning_index: 0,
@@ -129,8 +134,8 @@ impl Engine {
             cond_ptr: 0,
             if_limit: 0,
             cur_if: 0,
-            if_line: 0,
-            skip_line: 0,
+            if_line: Line::default(),
+            skip_line: Line::default(),
             in_csname: 0,
             cur_name: 0,
             cur_area: 0,
@@ -152,7 +157,7 @@ impl Engine {
             last_badness: 0,
             adjust_tail: 0,
             pre_adjust_tail: 0,
-            pack_begin_line: 0,
+            pack_begin_line: Line::default(),
             cur_mlist: 0,
             cur_style: 0,
             cur_size: 0,

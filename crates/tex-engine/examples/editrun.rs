@@ -1,10 +1,12 @@
 //! Edits a document at random places and compares each repeated run of one session
 //! with a clean run.
 //!
-//! `editrun --fmt FILE [--dir DIR] [--edits N] [--typing KEYS] [--seed N] MAIN.tex`
+//! `editrun --fmt FILE [--dir DIR] [--edits N] [--typing KEYS] [--seed N] [--unbroken]
+//! MAIN.tex`
 //!
 //! The directory is not changed. Prints one line for each edit, with the time from
 //! the edit to its first new page and to the last page, and fails if a run differs.
+//! With `--unbroken`, transcripts have long lines, as in the daemon.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -49,14 +51,18 @@ struct Documents {
     texmf: Arc<Texmf>,
     edited: Edited,
     main: String,
+    unbroken: bool,
 }
 
 impl Documents {
     fn session(&self) -> Session {
-        let config = Config {
+        let mut config = Config {
             epoch_seconds: 1_000_000_000,
             ..Config::default()
         };
+        if self.unbroken {
+            config.max_print_line = 100_000;
+        }
         let host = WithEditedFile {
             host: NativeHost::new(&self.dir, self.texmf.clone()),
             edited: self.edited.clone(),
@@ -187,11 +193,16 @@ fn change(text: &str, random: &mut Random) -> Option<(usize, &'static str, Strin
     let at = places[random.uniform(count).unsigned_abs() as usize % places.len()];
     let (before, after) = text.split_at(at);
     let word = after.find([' ', '\r', '\n']).map_or(0, |end| end + 1);
-    let (what, new) = match random.uniform(6) {
+    let (what, new) = match random.uniform(8) {
         0 | 1 => ("insert", format!("{before}another {after}")),
         2 => ("delete", format!("{before}{}", &after[word..])),
         3 => ("paragraph", format!("{before}\n\n{after}")),
         4 => ("formula", format!("{before}$x^2_i$ {after}")),
+        5 => ("new line", format!("{before}\n{after}")),
+        6 => (
+            "join lines",
+            format!("{before}{}", after.replacen('\n', " ", 1)),
+        ),
         _ => ("error", format!("{before}\\unknowncommand {after}")),
     };
     Some((at, what, new))
@@ -224,6 +235,7 @@ fn report(outcome: &Outcome, first: f64, all: f64) {
 fn check() -> ExitCode {
     let (mut format, mut dir) = (PathBuf::new(), PathBuf::from("."));
     let (mut edits, mut seed, mut typing, mut main) = (10, 1, 1, String::new());
+    let mut unbroken = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         let mut value = || args.next().unwrap_or_default();
@@ -233,6 +245,7 @@ fn check() -> ExitCode {
             "--edits" => edits = value().parse().expect("a number"),
             "--typing" => typing = value().parse().expect("a number"),
             "--seed" => seed = value().parse().expect("a number"),
+            "--unbroken" => unbroken = true,
             _ => main = arg,
         }
     }
@@ -243,6 +256,7 @@ fn check() -> ExitCode {
         texmf: Arc::new(Texmf::discover()),
         edited: Edited::default(),
         main,
+        unbroken,
     };
     let mut random = Random::new(seed);
     let mut session = documents.session();

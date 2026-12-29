@@ -11,7 +11,7 @@ use crate::state::*;
 #[derive(Clone)]
 pub struct Snapshot {
     pub(crate) mem: PagedImage<Word>,
-    org: PagedImage<u32>,
+    pub(crate) org: PagedImage<u32>,
     pub(crate) eqtb: PagedImage<EqEntry>,
     pub(crate) hash: PagedImage<HashEntry>,
     hash_bucket: PagedImage<i32>,
@@ -112,5 +112,6 @@ impl Engine {
         *self = (*snapshot.rest).clone();
         (self.host, self.origins) = (host, origins);
         self.put_tables(tables);
+        self.settle_lines();
     }
 }

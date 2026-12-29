@@ -770,6 +770,95 @@ mod tests {
         });
     }
 
+    /// Lines that need their number in different ways.
+    fn line_with_number(kind: u32) -> &'static str {
+        match kind {
+            0 => "\\immediate\\write-1{This is line \\the\\inputlineno, says \\where.}",
+            1 => "\\edef\\where{line \\the\\inputlineno}\\bars 4 ",
+            2 => "\\setbox1=\\hbox to 3pt{\\bars 6 }",
+            3 => "\\unknown \\bars 12 ",
+            4 => "\\hbadness=0 \\bars 40 ",
+            5 => "\\edef\\deep{\\where; \\noexpand\\deep}\\immediate\\write16{\\where}",
+            6 => "\\begingroup \\def\\x{1}",
+            7 => "\\ifnum0<1 \\bars 9 ",
+            8 => "\\input part ",
+            9 => "\\edef\\here{\\the\\inputlineno}\\ifx\\here\\where \\else\\bars 3 \\fi",
+            10 => "\\uccode`1=`2 \\uppercase\\expandafter{\\where}",
+            _ => "\\hrule width \\inputlineno sp",
+        }
+    }
+
+    #[test]
+    fn the_end_is_kept_when_lines_are_added_or_removed() {
+        fn document(lines: &[String]) -> String {
+            let setup = r"\newlinechar=`\^^J \def\where{nowhere}\hfuzz=0pt ";
+            format!("{SETUP}{setup}\n{}\n\\end\n", lines.join("\n"))
+        }
+        fn session(host: &Shared, max_print_line: i32) -> Session {
+            let options = SessionOptions {
+                commands: 200,
+                snapshots: 60,
+                passes: 6,
+            };
+            let config = Config {
+                max_print_line,
+                ..Config::default()
+            };
+            Session::new(config, None, Box::new(host.clone()), "main.tex", options).unwrap()
+        }
+        with_stack(|| {
+            let host = Shared::default();
+            let mut random = Random::new(3);
+            let mut number = |below: i32| random.uniform(below).unsigned_abs();
+            let mut new_line = |kinds: i32| match number(12) {
+                0 => String::new(),
+                1 => "% nothing".to_owned(),
+                2..=4 => line_with_number(number(kinds)).to_owned(),
+                _ => format!("\\bars {} \n", 5 + number(70)),
+            };
+            let page_end = "\n\\vfill\\penalty-10000 ";
+            let mut lines: Vec<String> = (0..120)
+                .map(|index| match index % 6 {
+                    5 => page_end.to_owned(),
+                    _ => new_line(9),
+                })
+                .collect();
+            host.set("main.tex", &document(&lines));
+            let part = "\\bars 30 \n\n\\immediate\\write-1{Part, line \\the\\inputlineno}";
+            host.set("part.tex", &format!("{part}\\begingroup\n"));
+            for width in [79, 100_000] {
+                let mut edited = session(&host, width);
+                edited.run(&mut |_| {});
+                assert!(edited.engine().pdf.pages.len() > 15);
+                let (mut kept, mut reasons) = (0, Vec::new());
+                for step in 0..16 {
+                    let at = (step * 7919 + 31) % lines.len();
+                    match step % 4 {
+                        0 => lines.insert(at, new_line(if step % 7 == 0 { 12 } else { 6 })),
+                        1 => lines
+                            .splice(at..at, [new_line(6), new_line(6)])
+                            .for_each(drop),
+                        2 => lines[at] = new_line(6),
+                        _ => lines
+                            .drain(at..(at + 1 + step % 3).min(lines.len()))
+                            .for_each(drop),
+                    }
+                    host.set("main.tex", &document(&lines));
+                    let outcome = edited.run(&mut |_| {});
+                    kept += outcome.passes[0].kept_pages;
+                    reasons.extend(outcome.passes[0].mismatch);
+                    let mut clean = session(&host, width);
+                    clean.run(&mut |_| {});
+                    let what = format!("width {width}, step {step} at {at}");
+                    assert_same(&edited, &clean, &what);
+                    let (a, b) = (edited.engine(), clean.engine());
+                    assert_eq!(a.log_lines, b.log_lines, "{what}");
+                }
+                assert!(kept > 60, "only {kept} pages were kept: {reasons:?}");
+            }
+        });
+    }
+
     #[test]
     fn the_end_is_not_kept_before_a_second_change() {
         with_stack(|| {

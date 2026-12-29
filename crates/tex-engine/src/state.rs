@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use crate::constants::*;
 use crate::host::{HostSlot, InFile, OutFile, ReadRecord};
+use crate::lines::{Line, LineShift, PrintedLine};
 use crate::paged::Paged;
 use crate::pdf::cache::PdfCache;
 
@@ -140,6 +141,21 @@ pub struct EqEntry {
     pub equiv: i32,
 }
 
+impl EqEntry {
+    /// The line in the boundary entry of a group.
+    pub fn line(self) -> Line {
+        Line {
+            number: self.equiv,
+            file: u32::from(self.kind),
+        }
+    }
+
+    pub fn set_line(&mut self, line: Line) {
+        self.equiv = line.number;
+        self.kind = line.file as u16;
+    }
+}
+
 /// One control sequence name (section 256): chain link and string number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct HashEntry {
@@ -167,7 +183,7 @@ pub struct ListState {
     pub head: Ptr,
     pub tail: Ptr,
     pub prev_graf: i32,
-    pub mode_line: i32,
+    pub mode_line: Line,
     /// `aux` split into its uses. `prev_depth` in vertical modes.
     pub prev_depth: Scaled,
     /// `space_factor` and `clang` in horizontal modes.
@@ -241,6 +257,17 @@ pub struct ErrorRecord {
     /// The innermost open file, or `None` for the terminal.
     pub file: Option<Arc<str>>,
     pub line: i32,
+    pub place: ErrorPlace,
+}
+
+/// Where an error message is in the transcript, and the file of its line number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ErrorPlace {
+    pub start: usize,
+    pub message_end: usize,
+    pub end: usize,
+    /// As in [`Line`].
+    pub file: u32,
 }
 
 /// What the pdfTeX microtypography primitives add to a font. Each table of codes
@@ -510,6 +537,13 @@ pub struct Engine {
     pub line_org: Vec<u32>,
     pub line: i32,
     pub line_stack: Vec<i32>,
+    /// Where the transcript and the terminal show line numbers.
+    pub log_lines: Vec<PrintedLine>,
+    pub term_lines: Vec<PrintedLine>,
+    /// How often a macro has done something else with a line number, for each file.
+    pub line_uses: Vec<u32>,
+    /// Changes that the stored line numbers of a snapshot do not have yet.
+    pub line_shifts: Vec<LineShift>,
     /// What was open when each input level started, for `\tracingnesting`.
     pub level_start: Vec<crate::etrace::OpenedInside>,
     pub scanner_status: i32,
@@ -539,8 +573,8 @@ pub struct Engine {
     pub cond_ptr: Ptr,
     pub if_limit: i32,
     pub cur_if: i32,
-    pub if_line: i32,
-    pub skip_line: i32,
+    pub if_line: Line,
+    pub skip_line: Line,
     /// Depth of `\csname` scanning, for `\ifincsname`.
     pub in_csname: i32,
 
@@ -572,7 +606,7 @@ pub struct Engine {
     pub last_badness: i32,
     pub adjust_tail: Ptr,
     pub pre_adjust_tail: Ptr,
-    pub pack_begin_line: i32,
+    pub pack_begin_line: Line,
 
     // --- math (719, 724, 764) ---
     pub cur_mlist: Ptr,

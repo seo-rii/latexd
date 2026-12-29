@@ -34,7 +34,7 @@ impl Engine {
         self.cur_list.head = self.get_avail();
         self.cur_list.tail = self.cur_list.head;
         self.cur_list.prev_graf = 0;
-        self.cur_list.mode_line = self.line;
+        self.cur_list.mode_line = self.current_line();
         self.cur_list.delim_ptr = NULL;
         self.cur_list.open_segments = NULL;
         self.cur_list.display_frame = NULL;
@@ -59,7 +59,7 @@ impl Engine {
             self.print_nl("### ");
             self.print_mode(m);
             self.print_s(" entered at line ");
-            self.print_int(list.mode_line.abs());
+            self.print_line(list.mode_line);
             if m == HMODE && list.prev_graf != PLAIN_LANGUAGE_DATA {
                 self.print_s(" (language");
                 self.print_int(list.prev_graf % 0o200000);
@@ -69,7 +69,7 @@ impl Engine {
                 self.print_int((list.prev_graf / 0o200000) % 0o100);
                 self.print_char(i32::from(b')'));
             }
-            if list.mode_line < 0 {
+            if list.mode_line.number < 0 {
                 self.print_s(" (\\output routine)");
             }
             if p == 0 {

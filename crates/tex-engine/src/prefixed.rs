@@ -982,6 +982,7 @@ impl Engine {
                 let c = t % 256;
                 let changed = self.equiv(b + c);
                 if changed != 0 {
+                    self.use_line_digit(self.origin(p));
                     self.set_info(p, t - c + changed);
                 }
             }

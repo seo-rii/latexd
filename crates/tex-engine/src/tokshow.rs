@@ -2,7 +2,11 @@
 
 use crate::constants::*;
 use crate::extcodes::*;
+use crate::lines::is_line_origin;
 use crate::state::*;
+
+/// A length that no token list reaches.
+const WHOLE_LIST: i32 = 10_000_000;
 
 impl Engine {
     /// 292
@@ -13,6 +17,7 @@ impl Engine {
         let mut match_chr = i32::from(b'#');
         let mut n = i32::from(b'0');
         self.tally = 0;
+        let mut digits_noted = 0;
         while p != NULL && self.tally < l {
             if p == q {
                 // 320, set_trick_count
@@ -29,6 +34,11 @@ impl Engine {
                 return;
             }
             let info = self.info(p);
+            if digits_noted > 0 {
+                digits_noted -= 1;
+            } else if is_line_origin(self.origin(p)) {
+                digits_noted = self.note_line_number_in_list(p, l == WHOLE_LIST) - 1;
+            }
             if info >= CS_TOKEN_FLAG {
                 self.print_cs(info - CS_TOKEN_FLAG);
             } else if info < 0 {
@@ -106,7 +116,7 @@ impl Engine {
     /// 295
     pub fn token_show(&mut self, p: i32) {
         if p != NULL {
-            self.show_token_list(self.link(p), NULL, 10_000_000);
+            self.show_token_list(self.link(p), NULL, WHOLE_LIST);
         }
     }
 

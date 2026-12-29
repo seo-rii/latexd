@@ -271,18 +271,19 @@ impl Engine {
         if self.output_active {
             self.print_s(") has occurred while \\output is active");
         } else {
-            if self.pack_begin_line != 0 {
-                if self.pack_begin_line > 0 {
+            if self.pack_begin_line.number != 0 {
+                if self.pack_begin_line.number > 0 {
                     self.print_s(") in paragraph at lines ");
                 } else {
                     self.print_s(") in alignment at lines ");
                 }
-                self.print_int(self.pack_begin_line.abs());
+                self.print_line(self.pack_begin_line);
                 self.print_s("--");
             } else {
                 self.print_s(") detected at line ");
             }
-            self.print_int(self.line);
+            let line = self.current_line();
+            self.print_line(line);
         }
         self.print_ln();
         self.font_in_short_display = NULL_FONT;
@@ -427,14 +428,15 @@ impl Engine {
         if self.output_active {
             self.print_s(") has occurred while \\output is active");
         } else {
-            if self.pack_begin_line != 0 {
+            if self.pack_begin_line.number != 0 {
                 self.print_s(") in alignment at lines ");
-                self.print_int(self.pack_begin_line.abs());
+                self.print_line(self.pack_begin_line);
                 self.print_s("--");
             } else {
                 self.print_s(") detected at line ");
             }
-            self.print_int(self.line);
+            let line = self.current_line();
+            self.print_line(line);
             self.print_ln();
         }
         self.begin_diagnostic();

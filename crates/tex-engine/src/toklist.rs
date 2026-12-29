@@ -32,6 +32,10 @@ impl Engine {
         // Tokens made here get the origin of the command that asked for them.
         let org = self.cur_org;
         self.get_x_token()?;
+        if self.cur_cmd == LAST_ITEM && self.cur_chr == INPUT_LINE_NO_CODE {
+            self.cur_org = org;
+            return Ok(self.line_number_tokens());
+        }
         self.scan_something_internal(TOK_VAL, false)?;
         self.cur_org = org;
         if self.cur_val_level >= IDENT_VAL {
@@ -255,6 +259,7 @@ impl Engine {
             } else {
                 self.get_token()?;
             }
+            self.keep_line_digit();
             if self.cur_tok < RIGHT_BRACE_LIMIT {
                 if self.cur_cmd < RIGHT_BRACE {
                     unbalance += 1;

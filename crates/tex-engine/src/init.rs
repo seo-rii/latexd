@@ -10,6 +10,7 @@ use std::sync::Arc;
 use crate::constants::*;
 use crate::files::BANNER;
 use crate::host::Host;
+use crate::lines::Line;
 use crate::paged::Paged;
 use crate::ship::ShipState;
 use crate::state::*;
@@ -135,7 +136,7 @@ impl Engine {
         self.cond_ptr = NULL;
         self.if_limit = NORMAL;
         self.cur_if = 0;
-        self.if_line = 0;
+        self.if_line = Line::default();
         // 551: `used` is false in every new `Font`.
         // 593, 596, 606
         self.ship = ShipState::default();
@@ -146,7 +147,7 @@ impl Engine {
         self.pre_adjust_tail = NULL;
         self.last_badness = 0;
         // 662
-        self.pack_begin_line = 0;
+        self.pack_begin_line = Line::default();
         // 771
         self.align_ptr = NULL;
         self.cur_align = NULL;
@@ -528,12 +529,12 @@ impl Engine {
             self.print_esc("end occurred ");
             self.print_s("when ");
             self.print_cmd_chr(IF_TEST, self.cur_if);
-            if self.if_line != 0 {
+            if self.if_line.number != 0 {
                 self.print_s(" on line ");
-                self.print_int(self.if_line);
+                self.print_line(self.if_line);
             }
             self.print_s(" was incomplete)");
-            self.if_line = self.mem_sc(self.cond_ptr + 1);
+            self.if_line = self.condition_line(self.cond_ptr);
             self.cur_if = self.subtype(self.cond_ptr);
             self.temp_ptr = self.cond_ptr;
             self.cond_ptr = self.link(self.cond_ptr);

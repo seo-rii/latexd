@@ -1,6 +1,7 @@
 //! Alignment: `\halign` and `\valign` (part 37).
 
 use crate::constants::*;
+use crate::lines::Line;
 use crate::state::*;
 
 /// 659, 665: the highest order of infinity with a nonzero total.
@@ -496,7 +497,7 @@ impl Engine {
                 }
             }
         }
-        self.pack_begin_line = 0;
+        self.pack_begin_line = Line::default();
         // 805
         let mut q = self.link(self.cur_list.head);
         let mut s = self.cur_list.head;

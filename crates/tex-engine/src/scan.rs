@@ -310,7 +310,9 @@ impl Engine {
     fn fetch_last_item(&mut self) {
         if self.cur_chr > GLUE_VAL {
             self.cur_val = if self.cur_chr == INPUT_LINE_NO_CODE {
-                self.line
+                let line = self.current_line();
+                self.use_line_number(line.file);
+                line.number
             } else {
                 self.last_badness
             };

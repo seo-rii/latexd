@@ -86,13 +86,8 @@ impl Engine {
                 }
             } else {
                 self.print_nl("l.");
-                // The line of an outer file was saved when the next one was opened.
-                let line = if self.cur_input.index == self.in_open {
-                    self.line
-                } else {
-                    self.line_stack[self.cur_input.index as usize + 1]
-                };
-                self.print_int(line);
+                let line = self.line_of_level(self.cur_input.index as usize);
+                self.print_line_in_context(line);
             }
             self.print_char(i32::from(b' '));
             // 318

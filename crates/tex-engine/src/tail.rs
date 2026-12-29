@@ -10,11 +10,16 @@
 //! then turns a later state of the earlier run into the one that the new run would
 //! reach.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
+use crate::cond::line_in_condition;
 use crate::constants::*;
 use crate::host::{InFile, ReadRecord};
+use crate::lines::{
+    Line, LinePairs, LineShift, NewText, PrintedPlace, is_line_origin, number_in_list, uses_of_file,
+};
 use crate::pdf::page::{Page, PageOp};
 use crate::pdfext::{PDF_NODE_SIZE, is_pdf_node};
 use crate::pdfstate::{Object, OpenLink, PdfState, Spec};
@@ -54,6 +59,7 @@ struct Pair<'a> {
     /// Positions in `a` of the other control sequences, by name, and the same for `b`.
     by_name: [HashMap<Vec<u8>, Ptr>; 2],
     fonts: FontPairs,
+    lines: RefCell<LinePairs>,
 }
 
 /// Where a node or token list of `a` is in `b`.
@@ -83,6 +89,7 @@ impl<'a> Pair<'a> {
             names: HASH_BASE,
             by_name: Default::default(),
             fonts: FontPairs::default(),
+            lines: RefCell::default(),
         };
         let used = a.rest.hash_used.min(b.rest.hash_used);
         pair.names = (HASH_BASE..used)
@@ -129,6 +136,24 @@ impl<'a> Pair<'a> {
         }
     }
 
+    /// False if the lines are different ones. Otherwise the lists of all pairs shows
+    /// later whether they can be the same.
+    fn same_line(&self, x: Line, y: Line) -> bool {
+        let shifts = &self.b.rest.line_shifts;
+        self.lines.borrow_mut().add(x, y, shifts)
+    }
+
+    /// How the numbers of the lines have changed.
+    fn line_shifts(&self) -> Result<Vec<LineShift>, &'static str> {
+        let (a, b) = (&*self.a.rest, &*self.b.rest);
+        let mut open = LinePairs::default();
+        for level in 0..=a.in_open as usize {
+            let (x, y) = (a.line_of_level(level), b.line_of_level(level));
+            check(open.add(x, y, &b.line_shifts), "line")?;
+        }
+        self.lines.borrow().shifts(&open)
+    }
+
     // --- token lists and small records -----------------------------------------------
 
     /// Compares token lists from the first token on.
@@ -136,6 +161,18 @@ impl<'a> Pair<'a> {
         while p != NULL && q != NULL {
             if let Some(places) = places {
                 places.insert(p, q);
+            }
+            if is_line_origin(self.a.org.get(p)) && is_line_origin(self.b.org.get(q)) {
+                let number = |state: &Snapshot, p: Ptr| {
+                    number_in_list(|p| (state.mem.get(p), state.org.get(p)), p)
+                };
+                match (number(self.a, p), number(self.b, q)) {
+                    (Some((x, next)), Some((y, other))) if self.same_line(x, y) => {
+                        (p, q) = (next, other);
+                        continue;
+                    }
+                    _ => return false,
+                }
             }
             let (x, y) = (self.a.mem.get(p), self.b.mem.get(q));
             if !self.same_token(x.lh(), y.lh()) {
@@ -381,6 +418,10 @@ impl<'a> Pair<'a> {
                         self.same_name(x.index, y.index) && self.value(x.index, x.old, y.old)
                     }
                     RESTORE_ZERO => self.same_name(x.index, y.index),
+                    LEVEL_BOUNDARY => {
+                        (x.index, x.old.level) == (y.index, y.old.level)
+                            && self.same_line(x.old.line(), y.old.line())
+                    }
                     _ => x.index == y.index && x.old == y.old,
                 };
             check(same, "save stack")?;
@@ -466,7 +507,8 @@ impl<'a> Pair<'a> {
         } = *x;
         places.insert(head, y.head);
         mode.abs() != MMODE
-            && (mode, prev_graf, mode_line) == (y.mode, y.prev_graf, y.mode_line)
+            && (mode, prev_graf) == (y.mode, y.prev_graf)
+            && self.same_line(mode_line, y.mode_line)
             && (prev_depth, space_factor, clang) == (y.prev_depth, y.space_factor, y.clang)
             && [incompleat_noad, delim_ptr, open_segments, display_frame] == [NULL; 4]
             && [
@@ -525,19 +567,14 @@ impl<'a> Pair<'a> {
         while p != NULL && q != NULL {
             conditions.insert(p, q);
             let (x, y) = (self.a.mem.get(p), self.b.mem.get(q));
-            let line = |snapshot: &Snapshot, p: Ptr| snapshot.mem.get(p + 1).int();
-            let same = x.lh() == y.lh() && line(self.a, p) == line(self.b, q);
+            let line = |state: &Snapshot, p: Ptr| line_in_condition(state.mem.get(p + 1));
+            let same = x.lh() == y.lh() && self.same_line(line(self.a, p), line(self.b, q));
             check(same, "condition")?;
             (p, q) = (x.rh(), y.rh());
         }
         check(p == q, "conditions")?;
         // Entries above the innermost open file are left from earlier ones.
         let open = a.in_open as usize + 1;
-        let lines = a.line_stack.iter().zip(&b.line_stack).take(open);
-        check(
-            lines.into_iter().all(|(x, y)| x == y),
-            "line of an outer file",
-        )?;
         for (x, y) in a.level_start.iter().zip(&b.level_start).take(open) {
             let same = x.level == y.level && conditions.get(&x.condition) == Some(&y.condition);
             check(same, "start of an input level")?;
@@ -851,6 +888,10 @@ impl<'a> Pair<'a> {
             line_org: _,
             line: _,
             line_stack: _,
+            log_lines: _,
+            term_lines: _,
+            line_uses: _,
+            line_shifts: _,
             level_start: _,
             scanner_status: _,
             // They belong to a scan in progress.
@@ -998,8 +1039,6 @@ impl<'a> Pair<'a> {
             b,
             term_in,
             selector,
-            term_offset,
-            file_offset,
             interaction,
             deletions_allowed,
             set_box_allowed,
@@ -1021,7 +1060,6 @@ impl<'a> Pair<'a> {
             mag_set,
             in_open,
             open_parens,
-            line,
             scanner_status,
             par_loc,
             par_token,
@@ -1029,7 +1067,6 @@ impl<'a> Pair<'a> {
             read_open,
             if_limit,
             cur_if,
-            if_line,
             in_csname,
             name_in_progress,
             log_opened,
@@ -1116,6 +1153,7 @@ impl<'a> Pair<'a> {
         self.pdf()?;
         self.marks()?;
         self.lists()?;
+        check(self.same_line(a.if_line, b.if_line), "condition")?;
         self.equivalents()
     }
 }
@@ -1125,6 +1163,10 @@ pub(crate) struct Junction {
     now: Snapshot,
     before: Snapshot,
     fonts: FontPairs,
+    lines: Vec<LineShift>,
+    /// How the transcript and the text on the terminal change after the junction.
+    log: NewText,
+    terminal: NewText,
     /// PDF objects that only the file shows and that differ.
     objects: Vec<usize>,
     /// The lengths of the files that the earlier run had read.
@@ -1159,6 +1201,31 @@ pub(crate) fn compare(
     }
     let mut pair = Pair::new(now, before, all);
     pair.state(later, last)?;
+    let lines = pair.line_shifts()?;
+    let (after, end) = (&*before.rest, &*last.rest);
+    if !lines.is_empty() {
+        let used =
+            |file: u32| uses_of_file(&after.line_uses, file) != uses_of_file(&end.line_uses, file);
+        let used = used(0) || lines.iter().any(|shift| used(shift.file));
+        check(!used, "use of a line number")?;
+        check(after.line_shifts.len() < 50, "many changes of the lines")?;
+    }
+    let width = after.config.max_print_line as usize;
+    let engine = &*now.rest;
+    let log = NewText::new(
+        PrintedPlace::new(&after.log_file, after.file_offset),
+        PrintedPlace::new(&engine.log_file, engine.file_offset),
+        (&end.log_file, &end.log_lines),
+        &lines,
+        width,
+    )?;
+    let terminal = NewText::new(
+        PrintedPlace::new(&after.term_out, after.term_offset),
+        PrintedPlace::new(&engine.term_out, engine.term_offset),
+        (&end.term_out, &end.term_lines),
+        &lines,
+        width,
+    )?;
     let objects = pair.objects()?;
     for &index in &objects {
         // The later pages must not have changed it once more.
@@ -1173,6 +1240,9 @@ pub(crate) fn compare(
         now: now.clone(),
         before: before.clone(),
         fonts: pair.fonts,
+        lines,
+        log,
+        terminal,
         objects,
         lengths: earlier
             .iter()
@@ -1196,17 +1266,30 @@ impl Junction {
         let later = &mut *later.rest;
         let log = before.log_file.len();
         if later.message_start >= log {
-            later.message_start = later.message_start - log + now.log_file.len();
+            later.message_start = self.log.place(later.message_start);
         } else {
             later.message_start = now.message_start;
         }
-        let failed = later.errors.len() > before.errors.len();
-        replace_start(&mut later.log_file, log, &now.log_file);
-        replace_start(&mut later.term_out, before.term_out.len(), &now.term_out);
-        replace_start(&mut later.errors, before.errors.len(), &now.errors);
-        if !failed {
+        let (text, lines) = (&mut later.log_file, &mut later.log_lines);
+        later.file_offset += self.log.apply(text, lines, &now.log_file, &now.log_lines);
+        let (text, lines) = (&mut later.term_out, &mut later.term_lines);
+        later.term_offset += self
+            .terminal
+            .apply(text, lines, &now.term_out, &now.term_lines);
+        if later.errors.len() == before.errors.len() {
             later.history = now.history;
         }
+        for error in &mut later.errors[before.errors.len()..] {
+            self.move_error(error, &later.log_file);
+        }
+        replace_start(&mut later.errors, before.errors.len(), &now.errors);
+        let count = later.line_uses.len().max(now.line_uses.len());
+        later.line_uses.resize(count, 0);
+        for (file, uses) in (0..).zip(&mut later.line_uses) {
+            *uses -= uses_of_file(&before.line_uses, file);
+            *uses += uses_of_file(&now.line_uses, file);
+        }
+        later.line_shifts.extend_from_slice(&self.lines);
         later.answer_count = later.answer_count - before.answer_count + now.answer_count;
 
         let pages = now.pdf.pages.unshared(&before.pdf.pages);
@@ -1284,6 +1367,24 @@ impl Junction {
 }
 
 impl Junction {
+    /// An error after the junction.
+    fn move_error(&self, error: &mut ErrorRecord, log: &[u8]) {
+        let line = Line {
+            number: error.line,
+            file: error.place.file,
+        };
+        error.line = line.after(&self.lines).number;
+        let place = &mut error.place;
+        if place.message_end > 0 {
+            place.start = self.log.place(place.start);
+            place.message_end = self.log.place(place.message_end);
+            place.end = self.log.place(place.end);
+            if !self.lines.is_empty() {
+                error.read(log);
+            }
+        }
+    }
+
     /// True if some fonts have other numbers in the earlier run.
     pub(crate) fn renumbers_fonts(&self) -> bool {
         !self.fonts.are_the_same()
