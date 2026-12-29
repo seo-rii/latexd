@@ -83,6 +83,8 @@ pub const DEFAULT_ENCODING_CODE: i32 = 104;
 pub const XETEX_PIC_FILE: i32 = 105;
 #[cfg(feature = "opentype")]
 pub const XETEX_PDF_FILE: i32 = 106;
+#[cfg(feature = "opentype")]
+pub const XETEX_GLYPH: i32 = 107;
 
 /// The primitives of pdfTeX that XeTeX has under another name.
 const RENAMED: [(&str, &str); 16] = [
@@ -155,6 +157,8 @@ const XETEX_PRIMITIVES: &[Primitive] = &[
     ("Ucharcat", CONVERT, UCHARCAT_CODE),
     ("XeTeXinputencoding", EXTENSION, INPUT_ENCODING_CODE),
     ("XeTeXdefaultencoding", EXTENSION, DEFAULT_ENCODING_CODE),
+    #[cfg(feature = "opentype")]
+    ("XeTeXglyph", EXTENSION, XETEX_GLYPH),
     #[cfg(feature = "opentype")]
     ("XeTeXpicfile", EXTENSION, XETEX_PIC_FILE),
     #[cfg(feature = "opentype")]

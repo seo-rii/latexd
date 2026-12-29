@@ -429,3 +429,83 @@ fn embedding_failure_cannot_return_a_partial_page() {
     assert!(!String::from_utf8_lossy(&e.log_file).contains("Output written on"));
     assert!(e.single_page_files(&[0], "query.pdf").is_empty());
 }
+
+#[test]
+fn explicit_glyphs_are_isolated_from_shaping_and_actual_text() {
+    let e = run(r#"
+\font\F="[triangle.ttf]:extend=1.2" at 10pt\F
+\XeTeXgenerateactualtext=1
+\setbox0=\hbox{\XeTeXglyph\XeTeXcharglyph65 }
+\W{\number\wd0,\number\ht0,\number\dp0}
+\shipout\hbox{A\XeTeXglyph2 A}
+\shipout\box0
+\end"#);
+    check(&e, &["458752,524288,131071"]);
+    let glyph = [253, 0, 7, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2];
+    assert_eq!(
+        e.ship
+            .dvi
+            .windows(glyph.len())
+            .filter(|w| *w == glyph)
+            .count(),
+        2
+    );
+    let text = [254, 0, 1, 0, 65];
+    assert_eq!(
+        e.ship
+            .dvi
+            .windows(text.len())
+            .filter(|w| *w == text)
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn explicit_glyphs_check_the_number_and_the_current_font() {
+    let e = run(r#"
+\setbox0=\hbox{\XeTeXglyph27 }
+\font\F="[triangle.ttf]" at 10pt\F
+\shipout\hbox{\XeTeXglyph-1 \XeTeXglyph65536 \XeTeXglyph65535 }
+\end"#);
+    let log = String::from_utf8_lossy(&e.log_file);
+    assert!(
+        log.contains(r"Cannot use \XeTeXglyph with nullfont; not a native platform font"),
+        "{log}"
+    );
+    assert!(log.contains("Bad glyph number (-1)."), "{log}");
+    assert!(log.contains("Bad glyph number (65536)."), "{log}");
+    let ids: Vec<_> = e.native_words.iter().map(|w| w.glyphs[0].id).collect();
+    assert_eq!(ids, [0, 0, 65535]);
+}
+
+#[test]
+fn explicit_glyphs_retain_pdf_mapping_and_source_even_without_text() {
+    let e = run_with_output(
+        r#"
+\font\F="[triangle.ttf]" at 10pt\F
+\XeTeXgenerateactualtext=1
+\shipout\hbox{\XeTeXglyph2 }
+\shipout\hbox{\XeTeXglyph65535 }
+\end"#,
+        false,
+    );
+    check(&e, &[]);
+    let doc = lopdf::Document::load_mem(&e.outputs["query.pdf"]).unwrap();
+    let page = doc.get_pages()[&1];
+    let stream = doc.get_page_content(page);
+    assert!(!String::from_utf8_lossy(&stream).contains("/ActualText"));
+    let fonts = doc.get_page_fonts(page).unwrap();
+    let font = fonts.get(b"N0".as_slice()).unwrap();
+    let cmap = font.get(b"ToUnicode").unwrap().as_reference().unwrap();
+    let stream = doc.get_object(cmap).unwrap().as_stream().unwrap();
+    let data = stream
+        .decompressed_content()
+        .unwrap_or_else(|_| stream.content.clone());
+    assert!(String::from_utf8_lossy(&data).contains("<0001> <0041>"));
+    let runs = e.source_runs(e.pdf.pages.get(0).unwrap(), &|path| {
+        path.ends_with("query.tex")
+    });
+    assert_eq!(runs.len(), 1);
+    assert!(runs[0].rect.left < runs[0].rect.right);
+}

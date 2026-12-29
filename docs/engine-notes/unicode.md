@@ -76,7 +76,7 @@ are aliases. These commands do not yet select OpenType assemblies.
 ## What is missing, most important first
 
 1. **Remaining primitives.** The main gaps are `\XeTeXinterchartoks` and
-   `\XeTeXlinebreaklocale`. Explicit glyph insertion, variation axes and
+   `\XeTeXlinebreaklocale`. Variation axes and
    AAT feature selectors are separate from the [OpenType queries](opentype.md).
 2. **Mathematics.** Noads can retain a plane and extended family, but fonts
    are still limited to 16 families per style. The optional OpenType implementation
@@ -122,8 +122,9 @@ are aliases. These commands do not yet select OpenType assemblies.
   `xetexcodes.rs`), made from the shared list by names to change, to keep and to drop. A
   primitive that is not implemented is not in the list: "Undefined control sequence" is
   better than a wrong answer.
-- **Format files** have version 4 and store the program; `format_key` covers both lists
-  of primitives. `Engine::from_format` takes the program from the file.
+- **Format files** use version 4 for the byte profile and version 6 for XeTeX.
+  `format_key` covers both lists of primitives. `Engine::from_format` takes
+  the program from the file.
 
 ### Mathematics and planned extensions
 
@@ -131,9 +132,9 @@ are aliases. These commands do not yet select OpenType assemblies.
   number of `\Umathcodenum` (`family << 24 | class << 21 | character`); a noad field keeps
   the low 16 bits of the character in `b1` and `family | plane << 8` in `b0`; `\Umathcode`
   and `\Umathcodenum` have separate assignment and lookup semantics.
-- Planned extensions include 3 x 256 family fonts, a sparse table by pairs of
-  classes for `\XeTeXinterchartoks`, and native words stored as whatsit nodes
-  with an index into a table of shared words.
+- Native words use whatsit nodes with an index into a table of shared words.
+  Planned extensions include 3 x 256 family fonts and a sparse table by
+  pairs of classes for `\XeTeXinterchartoks`.
 
 ## Facts measured with xetex
 

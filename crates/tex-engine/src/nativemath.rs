@@ -2,10 +2,8 @@
 //! ligatures. Preserve the logical scalar when a larger variant is used.
 
 use crate::constants::*;
-use crate::nativeword::{INDEX, NATIVE_WORD, WORD_SIZE};
 use crate::state::*;
-use std::sync::Arc;
-use tex_opentype::{Glyph, MathAxis};
+use tex_opentype::MathAxis;
 
 impl NativeFont {
     /// Script fonts often use the ssty feature for alternate digit and
@@ -35,26 +33,7 @@ impl Engine {
             .as_ref()
             .expect("native math font")
             .glyph(id);
-        let word = NativeWord {
-            is_math: true,
-            font: f,
-            text: c.to_string().into(),
-            origins: Arc::from([origin]),
-            glyphs: Arc::from([Glyph {
-                id,
-                x: 0,
-                y: 0,
-                cluster: 0,
-            }]),
-        };
-        let index = self.native_words.push(Arc::new(word));
-        let p = self.get_node(WORD_SIZE);
-        self.set_type(p, WHATSIT_NODE);
-        self.set_subtype(p, NATIVE_WORD);
-        self.set_link(p, NULL);
-        self.set_info(p + INDEX, index as i32);
-        self.set_link(p + INDEX, NULL);
-        self.set_origin(p, origin);
+        let p = self.single_native_glyph(f, Some(c), id, origin);
         self.set_width(p, metric.width);
         self.set_height(p, metric.height);
         self.set_depth(p, metric.depth);

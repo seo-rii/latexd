@@ -729,7 +729,12 @@ impl Engine {
                 && let Some(last) = word.glyphs.last()
                 && let Some(font) = &self.fnt(word.font).native
             {
-                let kern = self.new_kern(font.word_italic_correction(last.id));
+                let correction = if word.text.is_empty() {
+                    font.glyph_italic_correction(last.id)
+                } else {
+                    font.word_italic_correction(last.id)
+                };
+                let kern = self.new_kern(correction);
                 self.tail_append(kern);
                 self.set_subtype(kern, EXPLICIT);
                 return;

@@ -240,7 +240,7 @@ impl Engine {
     /// hyphenation. Positions count Unicode scalars, not bytes or glyphs.
     #[cfg(feature = "opentype")]
     fn hyphenate_native_word(&mut self, p: Ptr) -> R {
-        let Some(word) = self.native_word(p).filter(|w| !w.is_math).cloned() else {
+        let Some(word) = self.native_word(p).filter(|w| w.is_shaped()).cloned() else {
             return Ok(());
         };
         let next = self.link(p);

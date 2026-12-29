@@ -171,6 +171,17 @@ impl Instance {
         self.measure(&self.face.parsed(), id)
     }
 
+    /// Advance of an explicit \XeTeXglyph. It is measured at the type size,
+    /// without the extension, slant or letter spacing applied to a shaped run.
+    pub fn glyph_advance(&self, id: u16) -> i32 {
+        let face = self.face.parsed();
+        if id >= face.number_of_glyphs() {
+            return 0;
+        }
+        self.scale
+            .y(face.glyph_hor_advance(GlyphId(id)).unwrap_or(0).into())
+    }
+
     /// Height and depth of a positioned run for XeTeX's glyph metrics
     /// setting. The bottom edge is converted before it is negated.
     pub fn word_extents(&self, glyphs: &[crate::Glyph]) -> (i32, i32) {
@@ -189,15 +200,20 @@ impl Instance {
 
     /// Explicit italic correction of the final glyph. The positive overhang
     /// is rounded independently of the right side bearing in a glyph query.
-    pub fn word_italic_correction(&self, id: u16) -> i32 {
+    pub fn glyph_italic_correction(&self, id: u16) -> i32 {
         let face = self.face.parsed();
         let glyph = GlyphId(id);
-        let overhang = bounds(&face, glyph).map_or(0, |ink| {
+        bounds(&face, glyph).map_or(0, |ink| {
             let advance = face.glyph_hor_advance(glyph).unwrap_or_default();
             let right = self.scale.points(ink.x_max.into()) - self.scale.points(advance.into());
             fixed(f64::from(right * self.scale.extend)).max(0)
-        });
-        overhang.saturating_add(self.letter_space())
+        })
+    }
+
+    /// A shaped word also contributes the font's letter spacing.
+    pub fn word_italic_correction(&self, id: u16) -> i32 {
+        self.glyph_italic_correction(id)
+            .saturating_add(self.letter_space())
     }
 
     fn measure(&self, face: &ttf::Face<'_>, id: u16) -> GlyphMetrics {

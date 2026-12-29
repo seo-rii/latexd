@@ -60,6 +60,7 @@ leave the feature off.
 cargo build -p tex-engine --features opentype --example texrun
 python3 scripts/compare_tex_engine.py --program xetex \
   --binary "${CARGO_TARGET_DIR:-target}/debug/examples/texrun" \
+  crates/tex-engine/tests/opentype/glyphs.tex \
   crates/tex-engine/tests/opentype/queries.tex \
   crates/tex-engine/tests/opentype/words.tex
 ```
@@ -106,6 +107,22 @@ sizes. One trial disables kerning and ligatures and another enables letter
 spacing, extension and slant. The text is `AVoffice`. Each `boxes` trial
 compares the word box and nine individual characters. The `shape` trial
 checks the width, each glyph ID and every position in the XDV run.
+
+### Explicit glyphs
+
+`\XeTeXglyph` takes a number from 0 through 65535 in a native font.
+It starts a paragraph in vertical mode. In math mode or with a TFM
+font it reports an error before reading the number. A glyph is separate
+from both neighbouring words. Its advance ignores extension and letter
+spacing. Its italic correction includes extension but no letter spacing.
+`\XeTeXuseglyphmetrics` selects ink bounds in place of ascent and descent.
+
+Even with `\XeTeXgenerateactualtext` set, XDV uses opcode 253 for the
+glyph. A four-page comparison with TeX Live 2023 matched all 980 bytes
+and the transcript. Direct PDF output preserves the command's source
+position and uses the font's character map for text extraction when possible.
+An out-of-font glyph number stays intact in XDV. Direct PDF output uses
+the missing glyph so the font subset remains valid.
 
 ### Word breaks
 
@@ -160,7 +177,7 @@ remain open.
 - For each of those 2,288 files the engine shipped `AVoffice` at 10pt
   with `\XeTeXuseglyphmetrics` first off and then on. All 4,576 box
   dimensions matched. Each of the eight batches produced byte-identical
-  XDV. The two checked-in comparison programs above exercise mixed
+  XDV. The checked-in comparison programs above exercise mixed
   TFM and native fonts, transforms, grouping, copying, missing characters,
   a paragraph and actual text.
 - `cargo test -p tex-opentype`: 26 passed. `cargo clippy -p tex-opentype --all-targets -- -D warnings`: clean.
@@ -189,7 +206,7 @@ remain open.
 3. A TECkit reader for user-supplied mappings (section 5.6).
 4. OpenType math layout, device and variable font adjustments.
 5. Vertical fonts, CFF2 and vertical PDF metrics.
-6. Variation axes, explicit glyph insertion, interword
+6. Variation axes, interword
    shaping, mixed directions and additional fontconfig rules.
 7. Size of a future browser module with these optional features.
 

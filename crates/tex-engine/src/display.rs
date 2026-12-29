@@ -588,6 +588,10 @@ impl Engine {
         let Some(word) = self.native_word(p).cloned() else {
             return;
         };
+        if short && word.text.is_empty() {
+            self.print_s("[]");
+            return;
+        }
         if !short || self.font_in_short_display != word.font {
             self.print_font_identifier(word.font);
             self.print_s(" ");
@@ -595,7 +599,10 @@ impl Engine {
                 self.font_in_short_display = word.font;
             }
         }
-        if let Some(font) = self.fnt(word.font).native.clone() {
+        if word.text.is_empty() {
+            self.print_s("glyph#");
+            self.print_int(i32::from(word.glyphs[0].id));
+        } else if let Some(font) = self.fnt(word.font).native.clone() {
             for c in font.mapped_text(&word.text).chars() {
                 self.print_character(c as i32);
             }

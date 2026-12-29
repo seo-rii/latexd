@@ -46,8 +46,9 @@ Code that brings in the OpenType libraries stands behind the cargo feature `open
   `NativeWord { font, text: Arc<str>, origins: Arc<[u32]> (one per char), glyphs: Arc<[NativeGlyph]> }`,
   `NativeGlyph { id: u16, x: i32, y: i32, cluster: u32 }` with positions in scaled points from
   the start of the word. Width, height and depth are in the node as in a box.
-  A second subtype is a single glyph (`\XeTeXglyph`, OpenType math), a third a picture
-  (`\XeTeXpicfile`, `\XeTeXpdffile`).
+  A single glyph shares this node layout. A math atom keeps its scalar,
+  while `\XeTeXglyph` keeps one origin and an empty string. Picture nodes
+  (`\XeTeXpicfile`, `\XeTeXpdffile`) have their own subtypes.
 - The renderer gets logical text, glyph ids and clusters and makes no layout decision.
 
 ## Library crate `crates/tex-opentype`

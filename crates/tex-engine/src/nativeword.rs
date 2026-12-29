@@ -1,7 +1,7 @@
 //! Shaping and XDV output of native words. One word is one directional run.
 
 use std::sync::Arc;
-use tex_opentype::Direction;
+use tex_opentype::{Direction, Glyph};
 
 use crate::constants::*;
 use crate::state::*;
@@ -16,7 +16,87 @@ const XDV_NATIVE_FONT_DEF: i32 = 252;
 const XDV_GLYPHS: i32 = 253;
 const XDV_TEXT_AND_GLYPHS: i32 = 254;
 
+impl NativeWord {
+    /// An empty source string is a glyph number, with no text to shape.
+    pub(crate) fn is_shaped(&self) -> bool {
+        !self.is_math && !self.text.is_empty()
+    }
+}
+
 impl Engine {
+    /// A glyph selected by number or by a math atom is never ligated with
+    /// adjacent text. Only the math atom carries a logical character.
+    pub(crate) fn single_native_glyph(
+        &mut self,
+        f: i32,
+        c: Option<char>,
+        id: u16,
+        origin: u32,
+    ) -> Ptr {
+        let word = NativeWord {
+            is_math: c.is_some(),
+            font: f,
+            text: c.map(|c| c.to_string()).unwrap_or_default().into(),
+            origins: Arc::from([origin]),
+            glyphs: Arc::from([Glyph {
+                id,
+                x: 0,
+                y: 0,
+                cluster: 0,
+            }]),
+        };
+        let index = self.native_words.push(Arc::new(word));
+        let p = self.get_node(WORD_SIZE);
+        self.set_type(p, WHATSIT_NODE);
+        self.set_subtype(p, NATIVE_WORD);
+        self.set_link(p, NULL);
+        self.set_info(p + INDEX, index as i32);
+        self.set_link(p + INDEX, NULL);
+        self.set_origin(p, origin);
+        p
+    }
+
+    pub(crate) fn insert_native_glyph(&mut self) -> R {
+        match self.cur_list.mode.abs() {
+            VMODE => {
+                self.back_input()?;
+                return self.new_graf(true);
+            }
+            HMODE => {}
+            _ => return self.report_illegal_case(),
+        }
+        let origin = self.cur_org;
+        let f = self.cur_font();
+        let Some(font) = self.fnt(f).native.clone() else {
+            self.print_err("Cannot use ");
+            self.print_esc("XeTeXglyph");
+            self.print_s(" with ");
+            self.slow_print(self.fnt(f).name);
+            self.print_s("; not a native platform font");
+            self.help(&[]);
+            return self.error();
+        };
+        self.scan_bounded_int(
+            i32::from(u16::MAX),
+            "Bad glyph number",
+            "A glyph number must be between 0 and 65535.",
+        )?;
+        let id = self.cur_val as u16;
+        let p = self.single_native_glyph(f, None, id, origin);
+        let (height, depth) = if self.use_glyph_metrics() > 0 {
+            let glyph = font.glyph(id);
+            (glyph.height, glyph.depth)
+        } else {
+            let metrics = font.metrics();
+            (metrics.ascent, metrics.descent)
+        };
+        self.set_width(p, font.glyph_advance(id));
+        self.set_height(p, height);
+        self.set_depth(p, depth);
+        self.tail_append(p);
+        Ok(())
+    }
+
     pub(crate) fn native_word(&self, p: Ptr) -> Option<&Arc<NativeWord>> {
         if self.is_char_node(p) || self.type_(p) != WHATSIT_NODE || self.subtype(p) != NATIVE_WORD {
             return None;
@@ -44,7 +124,7 @@ impl Engine {
         let tail = self.cur_list.tail;
         let previous = self
             .native_word(tail)
-            .filter(|word| !word.is_math && word.font == f && self.link(tail + INDEX) == NULL);
+            .filter(|word| word.is_shaped() && word.font == f && self.link(tail + INDEX) == NULL);
         let replace = previous.is_some();
         let prefix = previous.map_or(0, |word| word.text.len());
         if let Some(previous) = previous {
@@ -228,7 +308,7 @@ impl Engine {
     /// Now the line is known. Shape the text that survived the break as
     /// one run, restoring kerning and ligatures across unused breaks.
     pub(crate) fn join_native_word(&mut self, p: Ptr) -> R {
-        let Some(word) = self.native_word(p).filter(|w| !w.is_math) else {
+        let Some(word) = self.native_word(p).filter(|w| w.is_shaped()) else {
             return Ok(());
         };
         if self.link(p + INDEX) != NULL {
@@ -252,7 +332,7 @@ impl Engine {
             }
             let Some(part) = self
                 .native_word(next)
-                .filter(|w| !w.is_math && w.font == font)
+                .filter(|w| w.is_shaped() && w.font == font)
             else {
                 break;
             };
@@ -342,7 +422,7 @@ impl Engine {
     }
 
     pub(crate) fn xdv_glyphs(&mut self, width: i32, word: &NativeWord) -> R {
-        if !word.is_math && self.generate_actual_text() > 0 {
+        if word.is_shaped() && self.generate_actual_text() > 0 {
             let Some(font) = self.fnt(word.font).native.clone() else {
                 return self.confusion("native font");
             };

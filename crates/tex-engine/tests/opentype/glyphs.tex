@@ -1,0 +1,18 @@
+% Latin Modern lets the reference choose each glyph number by character.
+\catcode 123=1 \catcode 125=2
+\font\F="[lmroman10-regular.otf]" at 10pt
+\font\G="[lmroman10-regular.otf]:extend=1.2;letterspace=5" at 10pt
+\F
+\def\measure{\immediate\write16{box: \number\wd0, \number\ht0, \number\dp0}}
+\tracingoutput=1 \showboxdepth=8 \showboxbreadth=40
+\XeTeXgenerateactualtext=1
+\setbox0=\hbox{A\XeTeXglyph\XeTeXcharglyph86 A}\measure
+\shipout\copy0
+\XeTeXuseglyphmetrics=1
+\setbox0=\hbox{\XeTeXglyph\XeTeXcharglyph103 }\measure
+\shipout\box0
+\setbox0=\hbox{\G\XeTeXglyph\XeTeXcharglyph102 \/\XeTeXglyph\XeTeXcharglyph65 }\measure
+\shipout\box0
+\hsize=100pt \parindent=12pt
+\shipout\vbox{\XeTeXglyph27 A\par}
+\end

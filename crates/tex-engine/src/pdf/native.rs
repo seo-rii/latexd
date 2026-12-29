@@ -29,6 +29,8 @@ pub struct NativeFontUse {
     glyphs: BTreeMap<u16, u16>,
     /// CID to text of the source cluster. A ligature may span several scalars.
     text: BTreeMap<u16, String>,
+    /// Explicit glyph IDs with no input text, mapped to their CIDs.
+    explicit: BTreeMap<u16, u16>,
 }
 
 impl NativeFontUse {
@@ -44,6 +46,7 @@ impl NativeFontUse {
             mapper,
             glyphs: BTreeMap::from([(0, 0)]),
             text: BTreeMap::new(),
+            explicit: BTreeMap::new(),
         })
     }
 
@@ -60,6 +63,43 @@ impl NativeFontUse {
             self.text.entry(cid).or_insert_with(|| text.to_owned());
         }
         cid
+    }
+
+    /// XDV retains the full glyph number. A PDF subset can only include
+    /// outlines present in the face, so fall back to .notdef for a bad ID.
+    pub fn encode_explicit(&mut self, gid: u16) -> u16 {
+        let gid = if gid < self.font.face().glyph_count() {
+            gid
+        } else {
+            0
+        };
+        let cid = self.encode(gid, "");
+        if gid != 0 {
+            self.explicit.insert(gid, cid);
+        }
+        cid
+    }
+
+    /// Resolve all explicit glyphs in one cmap walk per font. Always prefer
+    /// actual source clusters when the same glyph also occurs in text.
+    fn unicode_map(&self, face: &Face<'_>) -> String {
+        let Some(cmap) = face.tables().cmap.filter(|_| !self.explicit.is_empty()) else {
+            return to_unicode(&self.text);
+        };
+        let mut text = self.text.clone();
+        for table in cmap.subtables {
+            if table.is_unicode() {
+                table.codepoints(|code| {
+                    if let Some(ch) = char::from_u32(code)
+                        && let Some(id) = face.glyph_index(ch)
+                        && let Some(&cid) = self.explicit.get(&id.0)
+                    {
+                        text.entry(cid).or_insert_with(|| ch.to_string());
+                    }
+                });
+            }
+        }
+        to_unicode(&text)
     }
 
     /// Fill the reserved Type 0 dictionary and its descendant objects. Finish
@@ -123,7 +163,7 @@ impl NativeFontUse {
              /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >>\n\
              /FontDescriptor {descriptor} 0 R {mapping} /W [{widths}] >>"
         ));
-        let cmap = writer.add_stream("", to_unicode(&self.text).into_bytes());
+        let cmap = writer.add_stream("", self.unicode_map(&face).into_bytes());
         writer.set(
             object,
             format!(

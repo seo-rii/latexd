@@ -71,10 +71,11 @@ impl Fonts {
         let ends = run.cluster_ends();
         // Preserve logical order for RTL runs and repeated clusters. A single
         // CID cannot describe the source text of a ligature in all contexts.
-        let actual = run.actual_text
-            || ends.len() != word.text.chars().count()
-            || word.glyphs.iter().any(|g| g.id == 0)
-            || word.glyphs.windows(2).any(|g| g[0].cluster >= g[1].cluster);
+        let actual = !word.text.is_empty()
+            && (run.actual_text
+                || ends.len() != word.text.chars().count()
+                || word.glyphs.iter().any(|g| g.id == 0)
+                || word.glyphs.windows(2).any(|g| g[0].cluster >= g[1].cluster));
         if actual {
             content.out.push_str("/Span << /ActualText <FEFF");
             for u in font.mapped_text(&word.text).encode_utf16() {
@@ -104,7 +105,11 @@ impl Fonts {
                     .unwrap_or("")
             };
             previous = Some(at);
-            let cid = entry.usage.encode(glyph.id, &font.mapped_text(text));
+            let cid = if word.text.is_empty() {
+                entry.usage.encode_explicit(glyph.id)
+            } else {
+                entry.usage.encode(glyph.id, &font.mapped_text(text))
+            };
             let (x, y) = content.point(run.h.wrapping_add(glyph.x), run.v.wrapping_add(glyph.y));
             let _ = writeln!(
                 content.out,

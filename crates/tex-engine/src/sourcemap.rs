@@ -54,7 +54,12 @@ impl Engine {
                         };
                         // A ligature can map several source characters to one glyph.
                         let first = positions.partition_point(|&k| k < start);
-                        let last = positions.partition_point(|&k| k < end);
+                        // An explicit glyph has one command origin and no source scalar.
+                        let last = if run.word.text.is_empty() {
+                            1
+                        } else {
+                            positions.partition_point(|&k| k < end)
+                        };
                         if let Some(origins) = run.word.origins.get(first..last) {
                             for &origin in origins {
                                 self.add_to_run(&mut runs, &mut open, rect, origin, run.v, wanted);
