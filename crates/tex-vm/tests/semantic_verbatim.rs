@@ -294,3 +294,25 @@ fn a_package_can_declare_lstinline_itself() {
     assert_eq!(outcome.diagnostics, []);
     assert_eq!(runs(&outcome.render_events), "[a_b]");
 }
+
+#[test]
+fn a_heading_with_verb_and_an_unknown_command_is_kept() {
+    for (heading, expected) in [
+        (r"\verb|a_b| \unknowncommand end", "a_b end"),
+        (r"The \verb|a_b| \unknowncommand end", "The a_b end"),
+        (r"The \unknowncommand end \verb|a_b|", "The end a_b"),
+    ] {
+        let outcome = capture(&format!(
+            r"\begin{{document}}First \section{{{heading}}} Last\end{{document}}"
+        ));
+        let headings = outcome
+            .render_events
+            .iter()
+            .filter_map(|event| match &event.event {
+                RenderEvent::Heading(heading) => Some(heading.text.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(headings, [expected], "{heading}");
+    }
+}

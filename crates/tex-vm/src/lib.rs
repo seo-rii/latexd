@@ -16719,7 +16719,7 @@ impl<'i> Vm<'i> {
         if self.render_event_capture {
             self.finish_executed_bibliography_item();
             self.discard_unexecuted_bibliography_recovery_events();
-            self.keep_fallback_environments_with_inline_text();
+            self.keep_containers_of_inline_text();
             self.reconcile_executed_bibliography_events();
             self.reconcile_executed_math_events();
             self.reconcile_executed_heading_events();

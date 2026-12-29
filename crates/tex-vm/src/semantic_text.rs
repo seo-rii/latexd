@@ -502,28 +502,30 @@ impl Vm<'_> {
         );
     }
 
-    /// Releases the executed ranges inside an environment that has only a
-    /// fallback. The fallback holds all the text of the environment, which the
-    /// text of one inline command cannot replace.
-    pub(super) fn keep_fallback_environments_with_inline_text(&mut self) {
+    /// Releases the executed ranges inside an event that holds its whole text: an
+    /// environment that has only a fallback, or a heading. The text of one inline
+    /// command cannot replace such an event.
+    pub(super) fn keep_containers_of_inline_text(&mut self) {
         if self.semantic_text.forced_execution_ranges.is_empty() {
             return;
         }
-        let mut environments = HashMap::<&Utf8Path, Vec<(u32, u32)>>::new();
+        let mut containers = HashMap::<&Utf8Path, Vec<(u32, u32)>>::new();
         for event in self.render_events.iter() {
-            if let RenderEvent::RawFallback(fallback) = &event.event
-                && fallback.environment.is_some()
-                && let Some((path, start_utf8, end_utf8)) = event_anchor(event)
-            {
-                environments
+            let holds_its_text = match &event.event {
+                RenderEvent::RawFallback(fallback) => fallback.environment.is_some(),
+                RenderEvent::Heading(_) => true,
+                _ => false,
+            };
+            if holds_its_text && let Some((path, start_utf8, end_utf8)) = event_anchor(event) {
+                containers
                     .entry(path)
                     .or_default()
                     .push((start_utf8, end_utf8));
             }
         }
-        for spans in environments.values_mut() {
+        for spans in containers.values_mut() {
             spans.sort_unstable();
-            // The end of the longest environment that starts no later.
+            // The end of the longest container that starts no later.
             let mut last_end = 0;
             for (_, end_utf8) in spans {
                 last_end = last_end.max(*end_utf8);
@@ -532,10 +534,10 @@ impl Vm<'_> {
         }
         let mut released = HashSet::new();
         self.semantic_text.forced_execution_ranges.retain(|range| {
-            let is_inside = environments.get(range.path.as_path()).is_some_and(|spans| {
+            let is_inside = containers.get(range.path.as_path()).is_some_and(|spans| {
                 let before =
-                    spans.partition_point(|(start_utf8, _)| *start_utf8 < range.start_utf8);
-                before > 0 && range.end_utf8 < spans[before - 1].1
+                    spans.partition_point(|(start_utf8, _)| *start_utf8 <= range.start_utf8);
+                before > 0 && range.end_utf8 <= spans[before - 1].1
             });
             if is_inside {
                 released.insert((
