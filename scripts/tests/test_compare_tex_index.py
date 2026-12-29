@@ -10,6 +10,15 @@ from scripts import compare_tex_index as check
 
 
 class CompareIndexTests(unittest.TestCase):
+    def test_only_the_version_banner_is_removed(self):
+        warning = b"Couldn't find any page number in job.log...ignored\n"
+        banner = b"This is makeindex, version 2.17 (latexd).\n"
+        body = b"Scanning input file job.idx...\n"
+        self.assertEqual(check.without_banner(warning + banner + body), warning + body)
+        self.assertEqual(check.without_banner(warning + body), warning + body)
+        self.assertEqual(check.without_banner(banner + body + banner), body + banner)
+        self.assertEqual(check.without_banner(b"This is makeindex, version 2.17 [TeX Live]\r\n"), b"")
+
     def test_incomplete_reference_never_replaces_a_recording(self):
         with tempfile.TemporaryDirectory() as directory:
             stem = Path(directory, "job.idx")

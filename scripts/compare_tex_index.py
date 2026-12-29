@@ -54,6 +54,11 @@ class Result:
     ilg: bytes
 
 
+def without_banner(log: bytes) -> bytes:
+    """Keep diagnostics, including any page counter warning before the banner."""
+    return re.sub(rb"(?m)^This is makeindex, version [0-9][^\r\n]*\r?\n", b"", log, count=1)
+
+
 def run(program: str, case: Case) -> Result:
     with tempfile.TemporaryDirectory() as directory:
         folder = Path(directory)
@@ -79,8 +84,7 @@ def run(program: str, case: Case) -> Result:
             return paths[0].read_bytes() if paths else b""
 
         ind, ilg = read(".ind"), read(".ilg")
-    # The first line has the version.
-    return Result(status if status in (0, 1) else None, ind, ilg.partition(b"\n")[2])
+    return Result(status if status in (0, 1) else None, ind, without_banner(ilg))
 
 
 def compare(case: Case, args: argparse.Namespace) -> tuple[list[str], bool, int]:
