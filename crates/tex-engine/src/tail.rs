@@ -865,7 +865,7 @@ impl<'a> Pair<'a> {
             def_ref: _,
             param_stack,
             max_param_stack: _,
-            align_state: _,
+            align_state,
             base_ptr: _,
             par_loc: _,
             par_token: _,
@@ -1030,7 +1030,6 @@ impl<'a> Pair<'a> {
             open_parens,
             line,
             scanner_status,
-            align_state,
             par_loc,
             par_token,
             force_eof,
@@ -1065,6 +1064,10 @@ impl<'a> Pair<'a> {
         let clean = (*history == SPOTLESS, b.history == SPOTLESS);
         check(clean.0 == clean.1, "history")?;
         check(*align_ptr == NULL && b.align_ptr == NULL, "alignment")?;
+        // Outside alignments only a small number would matter. Braces in skipped text
+        // change it for good.
+        let braces = *align_state == b.align_state || *align_state.min(&b.align_state) > 500_000;
+        check(braces, "align_state")?;
         check(self.same_token(*after_token, b.after_token), "after_token")?;
         check(self.same_name(*write_loc, b.write_loc), "write_loc")?;
         for (s, t) in [

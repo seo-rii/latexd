@@ -208,8 +208,8 @@ fn run(session: &mut Session) -> (Outcome, f64, f64) {
     (outcome, first, all.as_secs_f64())
 }
 
-fn report(what: &str, outcome: &Outcome, first: f64, all: f64) {
-    print!("{what} first {first:.3} all {all:.3}");
+fn report(outcome: &Outcome, first: f64, all: f64) {
+    print!(" first {first:.3} all {all:.3}");
     for pass in &outcome.passes {
         let (reused, kept) = (pass.reused_pages, pass.kept_pages);
         print!(" [{} pages, {reused} + {kept}", pass.pages);
@@ -290,15 +290,19 @@ fn check() -> ExitCode {
             *edited.unwrap_or_else(PoisonError::into_inner) = Some((path.clone(), new));
         };
         set(new.clone());
+        // Before the run, so that one that does not end is known.
+        eprintln!("{edit} {what} {path}:{at}");
+        print!("{edit} {what} {path}:{at}");
         let (outcome, first, all) = run(&mut session);
-        report(&format!("{edit} {what} {path}:{at}"), &outcome, first, all);
+        report(&outcome, first, all);
         // The next keys go to the same place.
         let mut settled = outcome.settled;
         for key in 0..typing {
             let new = [&new[..at], &b"text, and "[..key + 1], &new[at..]].concat();
             set(new.into());
             let (outcome, first, all) = run(&mut session);
-            report("   next key", &outcome, first, all);
+            print!("   next key");
+            report(&outcome, first, all);
             settled = outcome.settled;
         }
         let ours = Trace::of(session.engine_mut());

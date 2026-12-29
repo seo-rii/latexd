@@ -688,6 +688,26 @@ mod tests {
     }
 
     #[test]
+    fn a_brace_in_skipped_text_does_not_end_the_reuse() {
+        with_stack(|| {
+            let host = Shared::default();
+            let text = document(&[40; 60]);
+            host.set("main.tex", &text);
+            host.set("part.tex", "");
+            let mut session = session(&host);
+            session.run(&mut |_| {});
+            let edited = text.replacen("\\label{b}", "\\iffalse{\\fi\\label{b}", 1);
+            assert_ne!(text, edited);
+            host.set("main.tex", &edited);
+            let outcome = session.run(&mut |_| {});
+            assert!(outcome.passes[0].kept_pages > 5, "{outcome:?}");
+            let mut clean = super::tests::session(&host);
+            clean.run(&mut |_| {});
+            assert_same(&session, &clean, "brace");
+        });
+    }
+
+    #[test]
     fn a_new_file_ends_the_reuse_where_it_was_missing() {
         with_stack(|| {
             let host = Shared::default();
