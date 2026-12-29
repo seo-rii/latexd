@@ -13,6 +13,7 @@ class CompareBibtexTests(unittest.TestCase):
             b'Capacity: max_strings=200000, hash_size=200000, hash_prime=170003',
             b'The top-level auxiliary file: a.aux',
             b'Reallocated wiz_functions (elt_size=4) to 6000 items from 3000.',
+            b'Field filled up at 61, reallocating.',
             b'Warning--empty title in x',
             b"You've used 1 entries,",
             b'            2118 wiz_defined-function locations,',
@@ -32,6 +33,10 @@ class CompareBibtexTests(unittest.TestCase):
         for seed in range(12):
             self.assertEqual(compare.fuzz_case(seed), compare.fuzz_case(seed))
         self.assertNotEqual(compare.fuzz_case(1), compare.fuzz_case(7))
+        style = compare.Case('x', 'job.aux', {'style.bst': b'READ\n', 'all.bib': b'@book{a}\n'})
+        self.assertEqual(compare.changed_style([style], 3), compare.changed_style([style], 3))
+        self.assertNotEqual(compare.changed_style([style], 3).files, style.files)
+        self.assertEqual(style.files['style.bst'], b'READ\n')
         self.assertEqual(compare.style_database(1), compare.style_database(1))
 
     def test_random_texts_close_their_braces(self):

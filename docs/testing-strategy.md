@@ -620,7 +620,11 @@ python3 scripts/compare_tex_bibtex.py --record "$cases"/{broken,functions,labels
 python3 scripts/compare_tex_bibtex.py --styles
 python3 scripts/compare_tex_bibtex.py --corpus SOURCES AUXFILES
 python3 scripts/compare_tex_bibtex.py --fuzz 500
+python3 scripts/compare_tex_bibtex.py --styles --fuzz 500
 ```
+
+The test `tests/fuzz.rs` looks for crashes only: it runs files with random changes, by
+default 3000. `TEX_BIBTEX_FUZZ=1000,50000` starts with seed 1000 and runs 50000.
 
 Known differences:
 
@@ -628,7 +632,10 @@ Known differences:
 - A style that does not end, or that needs too much memory, stops with an error.
 - After `READ`, BibTeX shows text of a database as the start of the current line of the
   style, if an error follows in the same line.
-- A style without any complete function can make BibTeX hang.
+- A style without any complete function can make BibTeX hang. After `READ` without
+  `ENTRY`, BibTeX works with tables that it has not filled and often crashes; here there
+  are no entries then.
+- BibTeX writes the number -2147483648 with wrong characters.
 - A style can keep fields of more than 200000 bytes in a global string, which are cut
   here.
 

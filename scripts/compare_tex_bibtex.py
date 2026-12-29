@@ -4,7 +4,7 @@
     compare_tex_bibtex.py [--record] CASE.aux ...
     compare_tex_bibtex.py --styles [STYLE.bst ...]
     compare_tex_bibtex.py --corpus SOURCES AUXFILES
-    compare_tex_bibtex.py --fuzz COUNT [--seed N]
+    compare_tex_bibtex.py [--styles [STYLE.bst ...]] --fuzz COUNT [--seed N]
 
 Both programs run on copies of the same files. The .bbl files must have the same
 bytes, the .blg files the same lines without sizes and statistics, and the exit
@@ -18,7 +18,7 @@ The first form takes .aux files with their .bst and .bib files next to them. Wit
 that this script makes. `--corpus` runs the documents of a directory with one
 directory for each paper; AUXFILES has the .aux files of pdfTeX in the same layout.
 `--fuzz` makes broken databases, styles and .aux files. The same seed makes the same
-files.
+files. With `--styles`, it makes random changes in these styles and their database.
 """
 
 from __future__ import annotations
@@ -542,6 +542,17 @@ def fuzz_case(seed: int) -> Case:
     return Case(f"{kind} {seed}", "job.aux", files)
 
 
+def changed_style(cases: list[Case], seed: int) -> Case:
+    """One of the cases with a broken style, and sometimes a broken database."""
+    random_ = random.Random(seed)
+    case = random_.choice(cases)
+    files = dict(case.files)
+    for name in ("style.bst", random_.choice(["style.bst", "all.bib"])):
+        text = mutate(random_, files[name].decode("latin-1"), random_.choice([1, 2, 4]))
+        files[name] = text.encode("latin-1", "replace")
+    return Case(f"{case.name} {seed}", case.aux, files)
+
+
 # ----------------------------------------------------------------------------------------
 
 
@@ -573,6 +584,9 @@ def main() -> int:
     args.binary = args.binary.resolve()
     if args.styles:
         cases = style_cases([path.resolve() for path in args.files])
+        if args.fuzz:
+            seeds = range(args.seed, args.seed + args.fuzz)
+            cases = [changed_style(cases, seed) for seed in seeds]
     elif args.corpus:
         cases = corpus_cases(*args.corpus)
     elif args.fuzz:
