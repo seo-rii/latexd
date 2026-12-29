@@ -337,3 +337,28 @@ See \cite{first} and \cite{last}.
         ]
     );
 }
+
+#[tokio::test]
+async fn preview_keeps_the_notes_of_a_table() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = Utf8PathBuf::from_path_buf(temp.path().to_owned()).unwrap();
+    let pages = compile_pages(
+        &root,
+        1,
+        r"\documentclass{article}
+\begin{document}
+See Table \ref{tab}.
+\begin{table}
+\caption{Values.}\label{tab}
+\begin{tabular}{l}cell\footnotemark[1]\end{tabular}
+\footnotetext[1]{Taken from the data.}
+\end{table}
+\end{document}",
+    )
+    .await;
+    let lines = visible_lines(&pages);
+    assert!(
+        lines.iter().any(|line| line == "1Taken from the data."),
+        "{lines:#?}"
+    );
+}

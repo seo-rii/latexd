@@ -6687,16 +6687,14 @@ fn has_loose_text(body: &str) -> bool {
                         {
                             return true;
                         }
-                        match environment {
-                            "center" | "flushleft" | "flushright" | "quote" | "small"
-                            | "footnotesize" | "scriptsize" | "threeparttable" | "tablenotes" => {
-                                skip_optional_bracket_arguments(body, argument_end)
-                            }
-                            "minipage" | "subfigure" | "subtable" | "adjustwidth" | "adjustbox" => {
-                                skip_command_arguments(body, argument_end)
-                            }
-                            _ => find_environment_end(body, argument_end, environment)
-                                .map_or(body.len(), |(_, end)| end),
+                        if VM_FLOAT_ENVIRONMENTS.contains(&environment) {
+                            find_environment_end(body, argument_end, environment)
+                                .map_or(body.len(), |(_, end)| end)
+                        } else {
+                            let Some(end) = skip_command_arguments(body, argument_end) else {
+                                return true;
+                            };
+                            end
                         }
                     }
                     "end" => {
@@ -6706,9 +6704,36 @@ fn has_loose_text(body: &str) -> bool {
                         let width = skip_optional_bracket_arguments(body, command_end);
                         read_braced_argument(body, width).map_or(width, |(end, _)| end)
                     }
-                    "makebox" | "framebox" => skip_optional_bracket_arguments(body, command_end),
+                    "makebox" | "framebox" | "footnote" | "footnotetext" | "tablenotetext" => {
+                        skip_optional_bracket_arguments(body, command_end)
+                    }
+                    // `\hbox to 3cm{..}`
+                    "hbox" | "vbox" | "vtop" => body[command_end..]
+                        .find('{')
+                        .map_or(command_end, |brace| command_end + brace),
+                    "includegraphics" | "hspace" | "vspace" | "label" | "color" | "epsfbox" => {
+                        let star = skip_optional_command_star(body, command_end);
+                        let argument = skip_optional_bracket_arguments(body, star);
+                        read_braced_argument(body, argument).map_or(argument, |(end, _)| end)
+                    }
+                    // The VM emits these titles, and labels in a graphic are lost anyway.
+                    "caption" | "captionof" | "subcaption" | "subcaptionbox" | "psfrag" => {
+                        let mut argument = skip_optional_command_star(body, command_end);
+                        argument = skip_optional_bracket_arguments(body, argument);
+                        while let Some((end, _)) = read_braced_argument(body, argument)
+                            .filter(|(end, _)| body[argument..*end].ends_with('}'))
+                        {
+                            argument = end;
+                        }
+                        argument
+                    }
                     name if TEXT_ARGUMENT_COMMANDS.contains(&name) => command_end,
-                    _ => skip_command_arguments(body, command_end),
+                    _ => {
+                        let Some(end) = skip_command_arguments(body, command_end) else {
+                            return true;
+                        };
+                        end
+                    }
                 };
             }
             ch if ch.is_alphabetic() => return true,
@@ -6718,16 +6743,40 @@ fn has_loose_text(body: &str) -> bool {
     false
 }
 
-/// Declarations and boxes whose argument is ordinary float content.
+/// Environments that the VM emits as a whole inside a float.
+const VM_FLOAT_ENVIRONMENTS: &[&str] = &[
+    "array",
+    "longtable",
+    "longtable*",
+    "longtabu",
+    "overpic",
+    "overpic*",
+    "pgfpicture",
+    "picture",
+    "picture*",
+    "pspicture",
+    "pspicture*",
+    "tabu",
+    "tabular",
+    "tabular*",
+    "tabularx",
+    "tikzpicture",
+    "tikzpicture*",
+];
+
+/// Declarations and boxes whose argument is ordinary float content, and
+/// spacing commands without an argument.
 const TEXT_ARGUMENT_COMMANDS: &[&str] = &[
     "bf",
     "bfseries",
+    "bigskip",
     "centering",
     "centerline",
     "emph",
     "em",
     "fbox",
     "footnotesize",
+    "hfill",
     "it",
     "item",
     "itshape",
@@ -6735,14 +6784,18 @@ const TEXT_ARGUMENT_COMMANDS: &[&str] = &[
     "Large",
     "leftline",
     "mbox",
+    "medskip",
     "noindent",
     "normalsize",
     "par",
+    "qquad",
+    "quad",
     "raggedright",
     "rightline",
     "rm",
     "scriptsize",
     "small",
+    "smallskip",
     "text",
     "textbf",
     "textit",
@@ -6756,8 +6809,9 @@ const TEXT_ARGUMENT_COMMANDS: &[&str] = &[
 ];
 
 /// Skips the star, the bracket, brace and parenthesis arguments and a
-/// dimension (`\hskip 1em plus 2pt`, `\epsfxsize=3in`) of a command.
-fn skip_command_arguments(source: &str, command_end: usize) -> usize {
+/// dimension (`\hskip 1em plus 2pt`, `\epsfxsize=3in`) of a command. Returns
+/// nothing if a brace argument reads like a note (`\floatfoot{Own work.}`).
+fn skip_command_arguments(source: &str, command_end: usize) -> Option<usize> {
     let mut cursor = command_end;
     if source[cursor..].starts_with('*') {
         cursor += 1;
@@ -6767,15 +6821,20 @@ fn skip_command_arguments(source: &str, command_end: usize) -> usize {
         cursor = match source[start..].chars().next() {
             Some('[') => match read_bracket_argument(source, start) {
                 Some((end, _)) if end > start => end,
-                _ => return cursor,
+                _ => return Some(cursor),
             },
             Some('{') => match read_braced_argument(source, start) {
-                Some((end, _)) if end > start => end,
-                _ => return cursor,
+                Some((end, argument)) if end > start => {
+                    if has_adjacent_words(&argument) && has_loose_text(&argument) {
+                        return None;
+                    }
+                    end
+                }
+                _ => return Some(cursor),
             },
             Some('(') => match source[start..].find(')') {
                 Some(length) => start + length + 1,
-                None => return cursor,
+                None => return Some(cursor),
             },
             Some('=' | '-' | '+' | '.' | '0'..='9') => {
                 let number = source[start..]
@@ -6784,7 +6843,7 @@ fn skip_command_arguments(source: &str, command_end: usize) -> usize {
                     .trim_start_matches(|ch: char| ch.is_ascii_alphabetic())
                     .len();
                 if number.len() - unit > 2 {
-                    return source.len() - number.len();
+                    return Some(source.len() - number.len());
                 }
                 source.len() - unit
             }
@@ -6799,9 +6858,21 @@ fn skip_command_arguments(source: &str, command_end: usize) -> usize {
                         5
                     }
             }
-            _ => return cursor,
+            _ => return Some(cursor),
         };
     }
+}
+
+/// Key lists and file names have no two plain words next to each other.
+fn has_adjacent_words(argument: &str) -> bool {
+    let mut previous = false;
+    argument.split_whitespace().any(|word| {
+        let word = word.trim_matches(|ch: char| ch.is_ascii_punctuation() && ch != '\\');
+        let plain = word.chars().count() > 1 && word.chars().all(char::is_alphabetic);
+        let adjacent = plain && previous;
+        previous = plain;
+        adjacent
+    })
 }
 
 /// The start and the end of the `\end` that closes `environment`.
@@ -10061,6 +10132,14 @@ mod tests {
             r"\input{table}",
             r"\begin{minipage}{3cm}Side\end{minipage}",
             r"\begin{itemize}\item q\end{itemize}",
+            r"\begin{tabular}{l}x\footnotemark[1]\end{tabular}\footnotetext[1]{Note}",
+            r"\begin{tabular}{l}x\end{tabular}\tablenotetext{a}{Note}",
+            r"\includegraphics{a}\footnote{Note}",
+            r"\includegraphics{a} {\small Note}",
+            r"\includegraphics{a}\floatfoot{Own work.}",
+            r"\hbox to 3cm{Note}",
+            r"\begin{algorithmic}\STATE Step\end{algorithmic}",
+            r"\begin{tcolorbox}[boxrule=1pt]Boxed\end{tcolorbox}",
         ] {
             let source = format!(r"A\begin{{table}}[t]{body}\end{{table}}\section{{B}}");
             fs::write(root.join(path), &source).unwrap();
@@ -10116,6 +10195,10 @@ mod tests {
             r"\unitlength=0.5cm \begin{picture}(4,3)(0,0)\put(1,2){text}\end{picture}",
             r"\begin{subfigure}[b]{0.3\linewidth}\includegraphics{a}\caption{One}\end{subfigure}",
             r"\subfloat[Left]{\includegraphics{a}}\caption[Short]{A caption}\label{fig:a}",
+            r"\resizebox{3cm}{!}{\begin{tabular}{l}Two words\end{tabular}}",
+            r"\subcaptionbox{Left side}{\includegraphics{a}}\psfrag{x}{Time in s}",
+            r"\begin{sideways}\psfig{file=a.eps, width=3in}\end{sideways}",
+            r"\hbox to \textwidth{\includegraphics{a}\includegraphics{b}}",
             "% \\begin{figure} commented $x$\n\\includegraphics{a}",
         ] {
             let source = format!("\\begin{{figure}}[t]{body}\\end{{figure}}Tail $x$.");
