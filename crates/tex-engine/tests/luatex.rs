@@ -620,3 +620,21 @@ fn pdf_extension_dispatches_immediate_objects_and_page_literals() {
         assert!(pdf.contains(value), "{value}");
     }
 }
+
+#[test]
+fn lua_token_lists_keep_catcodes_and_prepend_each_batch_after_printed_text() {
+    let e = run(r#"
+\def\X{X}
+\catcode65=0
+\message{[\directlua{
+ local a,b,c=token.new(65,12),token.new(66,12),token.new(67,12)
+ token.put_next(a,b)
+ token.put_next(c)
+ tex.sprint("D")
+ token.put_next(token.create("X"))
+}]}
+\message{[\directlua{token.put_next({token.new(65,12),token.new(66,12)})}]}
+\end"#);
+    let s = log(&e);
+    assert!(s.contains("[DXCAB]") && s.contains("[AB]"), "{s}");
+}

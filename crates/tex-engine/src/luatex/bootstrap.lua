@@ -519,11 +519,16 @@ function token.put_next(...)
         define(dst.csname,src.mode,src.command,src.cmdname,false)
         return
     end
-    for i=1,select("#",...) do
-        local t=select(i,...)
-        assert(t.command==12 and t.mode~=32 or t.command==10 and t.mode==32,
-               "expected literal character tokens")
-        tex.write(utf8.char(t.mode))
+    local items={...}
+    if #items==1 and items[1].command==nil then items=items[1] end
+    for i=#items,1,-1 do
+        local t=items[i]
+        if t.csname then
+            assert(type(t.csname)=="string" and #t.csname<=4096,"invalid control sequence")
+            emit(10,t.csname)
+        else
+            put(6,integer(t.command,1,12),integer(t.mode,0,1114111))
+        end
     end
 end
 

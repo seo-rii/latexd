@@ -16,6 +16,8 @@ pub(super) type Result<T> = std::result::Result<T, String>;
 #[derive(Clone, PartialEq, Eq)]
 pub(super) enum Effect {
     Text(String, bool, bool),
+    Character(i32, i32),
+    Control(String),
     Primitive(String, i32, i32),
     Binding(String, i32, i32, bool),
     CatCode(i32, i32, i32, bool),
@@ -210,6 +212,13 @@ impl Vm {
                         {
                             dst.events.push(Effect::Glyph(font, ch));
                         }
+                        (
+                            Some(6),
+                            Some(cmd @ (1..=4 | 6..=8 | 10..=12)),
+                            Some(ch @ 0..=1114111),
+                        ) => {
+                            dst.events.push(Effect::Character(cmd, ch));
+                        }
                         (Some(13), Some(w), _) if valid_dimension(w) => {
                             dst.events.push(Effect::Kern(w))
                         }
@@ -252,6 +261,7 @@ impl Vm {
                         let text = bytes.to_str_lossy().into_owned();
                         dst.events.push(match kind {
                             0 | 3 | 6 | 9 => Effect::Text(text, kind % 2 != 0, kind >= 6),
+                            10 => Effect::Control(text),
                             _ => Effect::Log(
                                 text,
                                 kind % 2 == 0,
@@ -464,7 +474,8 @@ impl Job {
             + result
                 .iter()
                 .map(|e| match e {
-                    Effect::Text(t, ..)
+                    Effect::Control(t)
+                    | Effect::Text(t, ..)
                     | Effect::Log(t, ..)
                     | Effect::Primitive(t, ..)
                     | Effect::Binding(t, ..) => t.len(),

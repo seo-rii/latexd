@@ -383,9 +383,32 @@ impl Engine {
         // only when followed by another fragment in the same invocation.
         let mut fragments: Vec<(bool, String)> = Vec::new();
         let mut newline = false;
+        let mut inserted = NULL;
         for event in events.iter() {
             match event {
                 Effect::Callback(..) => {}
+                Effect::Character(..) | Effect::Control(_) => {
+                    let value = match event {
+                        Effect::Character(cmd, ch) => (cmd << CHAR_BITS) + ch,
+                        Effect::Control(name) => {
+                            let cs = if name.is_empty() {
+                                NULL_CS
+                            } else {
+                                self.lua_control_sequence(name.as_bytes())
+                            };
+                            if cs == UNDEFINED_CONTROL_SEQUENCE {
+                                return self.overflow("hash size", HASH_SIZE);
+                            }
+                            CS_TOKEN_FLAG + cs
+                        }
+                        _ => unreachable!(),
+                    };
+                    let p = self.get_avail();
+                    self.set_info(p, value);
+                    self.set_origin(p, self.cur_org);
+                    self.set_link(p, inserted);
+                    inserted = p;
+                }
                 Effect::Primitive(name, cmd, code) => {
                     let cs = self.lua_control_sequence(name.as_bytes());
                     if cs != UNDEFINED_CONTROL_SEQUENCE && self.eq_type(cs) == UNDEFINED_CS {
@@ -464,6 +487,11 @@ impl Engine {
                     self.selector = previous;
                 }
             }
+        }
+        // Printed fragments precede the token stack, even when put_next
+        // followed sprint. Each separate put_next prepends a whole list.
+        if inserted != NULL {
+            self.ins_list(inserted)?;
         }
         // Inputs form a stack. The first fragment must be read first.
         for (literal, input) in fragments.into_iter().rev() {
