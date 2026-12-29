@@ -1,0 +1,6 @@
+\input plain
+\font\r=cmr10 \r \def\s#1{\special{#1}} \s{papersize=300bp,200bp}\hsize=200bp \vsize=120bp \parindent=0pt \nopagenumbers
+A\s{color push rgb 1 0 0}B\s{color push cmyk 0 1 0 0}C\s{color pop}D\s{pdf:bc [0 1 0] [0 0 1]}E\s{pdf:literal 0 0 m 20 20 l S}\s{pdf:ec}\par
+\s{x:gsave}\s{x:scale 2 2}\s{x:rotate 30}Turned\s{x:grestore} \s{pdf:btrans rotate 45 scale 1.5}more\s{pdf:etrans} text\par
+\s{pdf:content 0 0 10 10 re f}\s{pdf:code 0 0 5 5 re f}\s{pdf:bcontent}\s{pdf:code 1 0 0 rg 20 0 5 5 re f}\s{pdf:econtent}after\vfill\eject
+Still red\s{color pop}\s{color push hsb .5 1 .5}now\s{color pop}\s{background gray .9}\bye

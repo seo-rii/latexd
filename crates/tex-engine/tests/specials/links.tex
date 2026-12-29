@@ -1,0 +1,7 @@
+\input plain
+\font\r=cmr10 \r \def\s#1{\special{#1}} \s{papersize=300bp,200bp}\hsize=100bp \vsize=120bp \parindent=0pt \nopagenumbers
+\s{pdf:docinfo <</Title(A nested title)/Author(Me)>>}\s{pdf:docview <</PageMode/UseOutlines>>}%
+\s{pdf:out 1 <</Title(one)/A<</S/GoTo/D(first)>>>>}\s{pdf:out 2 <</Title(two)/A<</S/GoTo/D(second)>>>>}\s{pdf:out 1 <</Title(three)>>}%
+\s{pdf:dest (first) [@thispage /XYZ @xpos @ypos null]}Some words before the link \s{pdf:bann <</Subtype/Link/Border[0 0 1]/C[1 0 0]/A<</S/GoTo/D(second)>>>>}that is long enough to be broken over two or three lines\s{pdf:eann} and after it.\par
+\s{pdf:ann width 30bp height 10bp depth 2bp <</Subtype/Text/Contents(note)>>}\s{pdf:bann <</Subtype/Link/A<</S/URI/URI(http://x.org/)>>>>}web\s{pdf:eann}\vfill\eject
+\s{pdf:dest (second) [@thispage /FitH @ypos]}Second\bye

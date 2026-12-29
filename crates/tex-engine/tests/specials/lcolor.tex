@@ -1,0 +1,9 @@
+\pdfoutput=0 \documentclass{article}\usepackage[T1]{fontenc}
+\usepackage[dvipdfmx]{color}\usepackage[dvipdfmx]{graphicx}\pagestyle{empty}
+\begin{document}
+\textcolor{red}{Red text} and \colorbox{yellow}{boxed \textcolor[cmyk]{1,0,0,0}{cyan}}.
+\fcolorbox{blue}{white}{frame} \rotatebox{30}{turned} \scalebox{2}[1]{wide} \reflectbox{mirror}
+
+\includegraphics[width=3cm]{s.png} \includegraphics[angle=45,scale=.5]{s.png}
+\includegraphics[height=2cm,page=2]{box.pdf}
+\end{document}

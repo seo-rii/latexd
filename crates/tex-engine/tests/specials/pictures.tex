@@ -1,0 +1,7 @@
+\input plain
+\font\r=cmr10 \r \def\s#1{\special{#1}} \s{papersize=400bp,400bp}\hsize=300bp \vsize=280bp \parindent=0pt \nopagenumbers \baselineskip=45bp
+\def\w{\hskip 60bp}
+\s{pdf:image (s.png)}\w\s{pdf:image width 50bp (s.png)}\w\s{pdf:image scale .5 rotate 30 (s.png)}\w\s{pdf:image (s144.png)}\w x\par
+\s{pdf:image pagebox mediabox (box.pdf)}\hskip110bp\s{pdf:image width 50bp (box.pdf)}\hskip100bp\s{pdf:image bbox 10 10 50 30 (box.pdf)}x\par
+\s{pdf:image page 2 scale .5 (box.pdf)}\w\s{pdf:image height 20bp depth 5bp (s.png)}\w\s{pdf:image bbox 10 5 30 20 (s.png)}\w y\par
+\s{pdf:bxobj @f width 20bp height 8bp depth 2bp}\s{pdf:content 0 0 10 5 re S}form\s{pdf:exobj}\s{pdf:uxobj @f}\w\s{pdf:uxobj @f scale 2 rotate 20}\w\s{pdf:uxobj @f width 40bp}\w z\bye
