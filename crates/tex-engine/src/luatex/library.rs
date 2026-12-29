@@ -3,6 +3,8 @@
 use piccolo::{Callback, CallbackReturn, Context, Error, Lua, Stack, Table, Value};
 use std::borrow::Cow;
 
+mod strings;
+
 const MAX_BYTES: usize = 1024 * 1024;
 const MAX_ITEMS: usize = 16_384;
 
@@ -192,33 +194,7 @@ pub(super) fn install(lua: &mut Lua) {
         });
         string.set(ctx, "byte", byte).expect("static key");
 
-        let character = Callback::from_fn(&ctx, |ctx, mut exec, mut stack| {
-            if stack.len() > MAX_ITEMS {
-                return Err(error(ctx, "too many utf8.char values"));
-            }
-            let mut out = Vec::new();
-            for i in 0..stack.len() {
-                let n = integer(ctx, stack.get(i))?;
-                if (0xd800..=0xdfff).contains(&n) {
-                    // Lua 5.3 accepts isolated surrogate values as three raw bytes.
-                    out.extend_from_slice(&[
-                        0xed,
-                        0x80 | ((n >> 6) & 63) as u8,
-                        0x80 | (n & 63) as u8,
-                    ]);
-                } else if let Ok(cp) = u32::try_from(n)
-                    && let Some(ch) = char::from_u32(cp)
-                {
-                    out.extend_from_slice(ch.encode_utf8(&mut [0; 4]).as_bytes());
-                } else {
-                    return Err(error(ctx, "UTF-8 value out of range"));
-                }
-            }
-            exec.fuel().consume(out.len() as i32);
-            stack.replace(ctx, ctx.intern(&out));
-            Ok(CallbackReturn::Return)
-        });
-        utf8.set(ctx, "char", character).expect("static key");
+        strings::install(ctx, string, utf8);
 
         let concat = Callback::from_fn(&ctx, |ctx, mut exec, mut stack| {
             let Value::Table(values) = stack.get(0) else {
@@ -266,6 +242,12 @@ pub(super) fn install(lua: &mut Lua) {
             )
             .expect("static key");
 
+        let matches = Callback::from_fn(&ctx, |ctx, mut exec, stack| {
+            gmatch(ctx, exec.fuel(), stack)?;
+            Ok(CallbackReturn::Return)
+        });
+        string.set(ctx, "gmatch", matches).expect("static key");
+
         for (name, find) in [("match", false), ("find", true)] {
             let search = Callback::from_fn(&ctx, move |ctx, mut exec, mut stack| {
                 let text = bytes(ctx, stack.get(0))?;
@@ -296,22 +278,11 @@ pub(super) fn install(lua: &mut Lua) {
                     stack.push_back(Value::Nil);
                     return Ok(CallbackReturn::Return);
                 }
+                let mode = if plain { Mode::Plain } else { Mode::Pattern };
                 let mut pattern =
-                    Pattern::compile(&text, &pat, plain, exec.fuel()).map_err(|e| error(ctx, e))?;
+                    Pattern::compile(text, &pat, mode, exec.fuel()).map_err(|e| error(ctx, e))?;
                 if let Some(hit) = pattern.search(offset) {
-                    if find {
-                        stack.push_back(Value::Integer(hit.start as i64 + 1));
-                        stack.push_back(Value::Integer(hit.end as i64));
-                    } else if pattern.captures.is_empty() {
-                        stack.push_back(Value::String(ctx.intern(&text[hit])));
-                    }
-                    for capture in &pattern.captures {
-                        let value = match pattern.capture(capture) {
-                            Capture::Position(i) => Value::Integer(i as i64),
-                            Capture::Text(s) => Value::String(ctx.intern(s)),
-                        };
-                        stack.push_back(value);
-                    }
+                    pattern.push_match(ctx, &mut stack, hit, find);
                 } else {
                     stack.push_back(Value::Nil);
                 }
@@ -403,8 +374,14 @@ enum Capture<'a> {
     Text(&'a [u8]),
 }
 
-struct Pattern<'a> {
-    text: &'a [u8],
+enum Mode {
+    Plain,
+    Pattern,
+    Iterator,
+}
+
+struct Pattern<T> {
+    text: T,
     anchored: bool,
     // A step consumes one byte or a run of a matching byte class.
     steps: Vec<(Set, u8)>,
@@ -413,17 +390,14 @@ struct Pattern<'a> {
     valid: Vec<bool>,
 }
 
-impl<'a> Pattern<'a> {
-    fn compile(
-        text: &'a [u8],
-        mut input: &[u8],
-        plain: bool,
-        fuel: &mut piccolo::Fuel,
-    ) -> Parsed<Self> {
+impl<T: AsRef<[u8]>> Pattern<T> {
+    fn compile(subject: T, mut input: &[u8], mode: Mode, fuel: &mut piccolo::Fuel) -> Parsed<Self> {
+        let text = subject.as_ref();
+        let plain = matches!(mode, Mode::Plain);
         if input.len() > MAX_ITEMS || text.len() > MAX_BYTES {
             return Err("Lua pattern input limit exceeded");
         }
-        let anchored = !plain && input.first() == Some(&b'^');
+        let anchored = matches!(mode, Mode::Pattern) && input.first() == Some(&b'^');
         if anchored {
             input = &input[1..];
         }
@@ -516,7 +490,7 @@ impl<'a> Pattern<'a> {
             }
         }
         Ok(Self {
-            text,
+            text: subject,
             anchored,
             boundary: vec![0; steps.len() + 1],
             steps,
@@ -526,7 +500,8 @@ impl<'a> Pattern<'a> {
     }
 
     fn search(&mut self, from: usize) -> Option<std::ops::Range<usize>> {
-        let width = self.text.len() + 1;
+        let text = self.text.as_ref();
+        let width = text.len() + 1;
         if from >= width {
             return None;
         }
@@ -540,10 +515,7 @@ impl<'a> Pattern<'a> {
             let row = i * width;
             match repeat {
                 b'*' => {
-                    while p < self.text.len()
-                        && set.contains(self.text[p])
-                        && self.valid[row + p + 1]
-                    {
+                    while p < text.len() && set.contains(text[p]) && self.valid[row + p + 1] {
                         p += 1;
                     }
                 }
@@ -553,10 +525,7 @@ impl<'a> Pattern<'a> {
                     }
                 }
                 b'?' => {
-                    if p < self.text.len()
-                        && set.contains(self.text[p])
-                        && self.valid[row + width + p + 1]
-                    {
+                    if p < text.len() && set.contains(text[p]) && self.valid[row + width + p + 1] {
                         p += 1;
                     }
                 }
@@ -567,12 +536,117 @@ impl<'a> Pattern<'a> {
         Some(start..p)
     }
 
-    fn capture(&self, &(start, end): &(usize, Option<usize>)) -> Capture<'a> {
+    fn next_match(&mut self, end: Option<usize>) -> Option<std::ops::Range<usize>> {
+        if self.anchored && end.is_some() {
+            return None;
+        }
+        let hit = self.search(end.unwrap_or(0))?;
+        // Both gmatch and gsub skip an empty match at the previous end.
+        if hit.is_empty() && end == Some(hit.start) {
+            self.search(hit.start + 1)
+        } else {
+            Some(hit)
+        }
+    }
+
+    fn push_match<'gc>(
+        &self,
+        ctx: Context<'gc>,
+        stack: &mut Stack<'gc, '_>,
+        hit: std::ops::Range<usize>,
+        find: bool,
+    ) {
+        if find {
+            stack.push_back(Value::Integer(hit.start as i64 + 1));
+            stack.push_back(Value::Integer(hit.end as i64));
+        } else if self.captures.is_empty() {
+            stack.push_back(Value::String(ctx.intern(&self.text.as_ref()[hit])));
+        }
+        for capture in &self.captures {
+            let value = match self.capture(capture) {
+                Capture::Position(i) => Value::Integer(i as i64),
+                Capture::Text(s) => Value::String(ctx.intern(s)),
+            };
+            stack.push_back(value);
+        }
+    }
+
+    fn capture(&self, &(start, end): &(usize, Option<usize>)) -> Capture<'_> {
         match end {
-            Some(end) => Capture::Text(&self.text[self.boundary[start]..self.boundary[end]]),
+            Some(end) => {
+                Capture::Text(&self.text.as_ref()[self.boundary[start]..self.boundary[end]])
+            }
             None => Capture::Position(self.boundary[start] + 1),
         }
     }
+}
+
+// Iterators can survive several VM invocations. The comparison table and
+// subject are owned Rust allocations, so charge them to the Lua memory budget.
+struct Matches<F: Fn()> {
+    pattern: Parsed<Pattern<Vec<u8>>>,
+    end: Option<usize>,
+    release: F,
+}
+
+impl<F: Fn()> Drop for Matches<F> {
+    fn drop(&mut self) {
+        (self.release)();
+    }
+}
+
+fn gmatch<'gc>(
+    ctx: Context<'gc>,
+    fuel: &mut piccolo::Fuel,
+    mut stack: Stack<'gc, '_>,
+) -> Result<(), Error<'gc>> {
+    let subject = bytes(ctx, stack.get(0))?;
+    let input = bytes(ctx, stack.get(1))?;
+    if subject.len() > MAX_BYTES {
+        return Err(error(ctx, "Lua pattern input limit exceeded"));
+    }
+    // Lua 5.3 treats a leading ^ as a literal here, ignores any third
+    // argument and reports malformed patterns when the iterator is called.
+    let pattern = Pattern::compile(subject.into_owned(), &input, Mode::Iterator, fuel);
+    let retained = match &pattern {
+        Ok(p) => {
+            fn allocation<T>(v: &Vec<T>) -> usize {
+                v.capacity() * std::mem::size_of::<T>()
+            }
+            allocation(&p.text)
+                + allocation(&p.valid)
+                + allocation(&p.boundary)
+                + allocation(&p.steps)
+                + allocation(&p.captures)
+        }
+        Err(_) => 0,
+    };
+    let metrics = ctx.metrics().clone();
+    metrics.mark_external_allocation(retained);
+    let state = std::cell::RefCell::new(Matches {
+        pattern,
+        end: None,
+        release: move || metrics.mark_external_deallocation(retained),
+    });
+    let iter = Callback::from_fn(&ctx, move |ctx, mut exec, mut stack| {
+        stack.clear();
+        let mut state = state.borrow_mut();
+        let end = state.end;
+        let pattern = state.pattern.as_mut().map_err(|e| error(ctx, e))?;
+        if let Some(hit) = pattern.next_match(end) {
+            let next = hit.end;
+            exec.fuel()
+                .consume((next - end.unwrap_or(0) + pattern.steps.len()) as i32);
+            pattern.push_match(ctx, &mut stack, hit, false);
+            state.end = Some(next);
+        } else {
+            // An exhausted iterator always returns zero results.
+            state.end = Some(pattern.text.len() + 1);
+        }
+        Ok(CallbackReturn::Return)
+    });
+    stack.replace(ctx, iter);
+    Ok(())
 }
 
 fn substitute<'gc>(
@@ -585,18 +659,13 @@ fn substitute<'gc>(
     let replacement = bytes(ctx, stack.get(2))?;
     let limit = index(ctx, stack.get(3), i64::MAX)?;
     let mut pattern =
-        Pattern::compile(&subject, &pattern, false, fuel).map_err(|e| error(ctx, e))?;
+        Pattern::compile(&subject, &pattern, Mode::Pattern, fuel).map_err(|e| error(ctx, e))?;
     let mut out = Vec::new();
-    let (mut cursor, mut offset, mut count) = (0, 0, 0);
+    let (mut cursor, mut count) = (0, 0);
     while count < limit {
-        let Some(hit) = pattern.search(offset) else {
+        let Some(hit) = pattern.next_match((count != 0).then_some(cursor)) else {
             break;
         };
-        // Lua skips an empty match immediately following another match.
-        if hit.is_empty() && count > 0 && hit.start == cursor {
-            offset = cursor + 1;
-            continue;
-        }
         push(ctx, &mut out, &subject[cursor..hit.start])?;
         count += 1;
         let mut repl = replacement.iter();
@@ -625,10 +694,6 @@ fn substitute<'gc>(
             }
         }
         cursor = hit.end;
-        if pattern.anchored {
-            break;
-        }
-        offset = cursor + usize::from(hit.is_empty());
     }
     push(ctx, &mut out, &subject[cursor..])?;
     fuel.consume(out.len() as i32);
@@ -641,9 +706,13 @@ mod tests {
     use super::install;
     use piccolo::{Executor, Lua};
 
-    fn run(text: &str) {
+    pub(super) fn run(text: &str) {
         let mut lua = Lua::core();
         install(&mut lua);
+        run_in(&mut lua, text);
+    }
+
+    fn run_in(lua: &mut Lua, text: &str) {
         let exec = lua.enter(|ctx| {
             let f = super::super::methods::load(ctx, "library", text.as_bytes()).unwrap();
             ctx.stash(Executor::start(ctx, f.into(), ()))
@@ -753,11 +822,70 @@ mod tests {
     }
 
     #[test]
+    fn gmatch_advances_after_empty_matches_and_exhaustion() {
+        run(r##"
+            local function check(s, p, ...)
+                local n = select("#", ...)
+                local iter = string.gmatch(s, p)
+                for i=1,n do
+                    assert(iter() == select(i, ...))
+                end
+                assert(select("#",iter()) == 0 and select("#",iter()) == 0)
+            end
+            check("", "", "")
+            check("abc", "", "", "", "", "")
+            check("ab", "()", 1, 2, 3)
+            check("aab", "a*", "aa", "")
+            check("aaa", "a*", "aaa")
+            check("abc", "$", "")
+            check("abc", "^.")
+            check("^x^y", "^.", "^x", "^y")
+            check("x\0y", "%z", "\0")
+            local bad = string.gmatch("x", "[")
+            assert(not pcall(bad))
+        "##);
+    }
+
+    #[test]
+    fn live_iterators_keep_their_pattern_under_the_vm_memory_limit() {
+        let mut lua = Lua::core();
+        install(&mut lua);
+        run_in(&mut lua, "it = string.gmatch(string.rep('a', 32768), 'a')");
+        lua.gc_collect();
+        let live = lua.total_memory();
+        run_in(&mut lua, "assert(it() == 'a'); it = nil");
+        lua.gc_collect();
+        // Storage includes the subject and two rows of match decisions.
+        assert!(live >= lua.total_memory() + 3 * 32768);
+    }
+
+    #[test]
+    fn gmatch_keeps_capture_offsets_and_independent_cursors() {
+        run(r#"
+            local x = ("a1 b2"):gmatch("(%a)(%d)")
+            local y = string.gmatch(123, ".", 3)
+            local a,b = x()
+            assert(a == "a" and b == "1" and y() == "1")
+            a,b = x()
+            assert(a == "b" and b == "2" and y() == "2")
+            assert(x() == nil and y() == "3")
+            local result = ""
+            for i,word,j in string.gmatch("주ab  cd","()(%a+)()") do
+                result = result .. i .. word .. j
+            end
+            assert(result == "4ab68cd10")
+        "#);
+    }
+
+    #[test]
     fn excessive_capture_lists_and_comparison_tables_are_rejected() {
         let mut fuel = piccolo::Fuel::with(1000);
         let pattern = "()".repeat(33);
-        assert!(super::Pattern::compile(b"x", pattern.as_bytes(), false, &mut fuel).is_err());
+        assert!(
+            super::Pattern::compile(b"x", pattern.as_bytes(), super::Mode::Pattern, &mut fuel)
+                .is_err()
+        );
         let wide = vec![b'a'; 4096];
-        assert!(super::Pattern::compile(&wide, &wide, false, &mut fuel).is_err());
+        assert!(super::Pattern::compile(&wide, &wide, super::Mode::Pattern, &mut fuel).is_err());
     }
 }
