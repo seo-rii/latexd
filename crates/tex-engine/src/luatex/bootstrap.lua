@@ -72,15 +72,24 @@ local function integer(value,lo,hi)
 end
 
 local function registers(base,limit)
+    local function key_for(index)
+        if type(index)=="string" then
+            local t=token.create(index)
+            local kind=base==0 and "assign_int" or "assign_dimen"
+            assert(t.cmdname==kind and t.index,"expected register name")
+            index=t.index
+        end
+        return base+integer(index,0,32767)
+    end
     local function get(index)
-        local key = base + integer(index,0,32767)
+        local key = key_for(index)
         return _regs[key] or 0
     end
     local function set(first,second,third)
         local global = first == "global"
         local index,value = first,second
         if global then index,value = second,third end
-        local key = base + integer(index,0,32767)
+        local key = key_for(index)
         value = integer(value,-limit,limit)
         _regs[key] = value
         put(global and 2 or 1,key,value)
@@ -167,7 +176,7 @@ function node.write(head)
 end
 
 -- Map the supported callbacks to bits kept with the job's replay state.
-local slots = {start_page_number=1, stop_page_number=2, stop_run=4, finish_pdfpage=8}
+local slots = {start_page_number=1, stop_page_number=2, stop_run=4, finish_pdfpage=8, pre_dump=16}
 local hooks = {}
 callback = {}
 function callback.register(name,fn)

@@ -19,6 +19,7 @@ pub(crate) const START_PAGE_NUMBER: u8 = 1;
 pub(crate) const STOP_PAGE_NUMBER: u8 = 2;
 pub(crate) const STOP_RUN: u8 = 4;
 pub(crate) const FINISH_PDFPAGE: u8 = 8;
+pub(crate) const PRE_DUMP: u8 = 16;
 
 // A deferred chunk owns an unexpanded token list like a write. Ordinary
 // writes normalize stream numbers to 0..=18 before storing their nodes.
@@ -269,6 +270,7 @@ impl Engine {
             STOP_PAGE_NUMBER => "_dispatch(2)",
             STOP_RUN => "_dispatch(4)",
             FINISH_PDFPAGE => "_dispatch(8,true)",
+            PRE_DUMP => "_dispatch(16)",
             _ => unreachable!(),
         };
         self.run_lua(source.into(), true)?;

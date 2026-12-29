@@ -555,6 +555,8 @@ impl Engine {
                 self.print_nl("(\\dump is performed only by INITEX)");
                 return Ok(());
             }
+            #[cfg(feature = "luatex")]
+            self.lua_callback(crate::luatex::PRE_DUMP)?;
             self.forget_marks();
             self.flush_page_discards();
             self.flush_split_discards();

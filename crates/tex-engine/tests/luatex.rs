@@ -453,3 +453,37 @@ fn lua_definitions_and_catcode_changes_respect_groups_and_errors() {
     let s = String::from_utf8_lossy(&e.log_file).replace('\n', "");
     assert!(e.history > 0 && s.contains("[after:undefined/12]"), "{s}");
 }
+
+#[test]
+fn pre_dump_writes_named_registers_before_serialization() {
+    let ini = run(r#"
+\countdef\total=17 \dimendef\amount=19
+\total=6 \amount=1pt
+\directlua{
+    assert(not pcall(tex.getcount,"amount"))
+    assert(not pcall(tex.getdimen,"total"))
+    assert(not pcall(tex.getcount,"missing"))
+    callback.register("pre_dump", function()
+        tex.setcount("global","total",tex.count.total*7)
+        tex.dimen.amount=tex.getdimen("amount")+65536
+    end)
+}
+\dump"#);
+    log(&ini);
+    let source = String::from(
+        r#"\message{[\the\total,\the\amount]}\directlua{assert(not callback.find("pre_dump"))}\end"#,
+    );
+    let mut restored = Engine::from_format(
+        Config::default(),
+        Some(Box::new(Files(source))),
+        &ini.outputs["check.fmt"],
+    )
+    .unwrap();
+    restored.run("fromfmt");
+    let s = log(&restored);
+    assert!(s.contains("[42,2.0pt]"), "{s}");
+    let e = run(
+        r#"\directlua{callback.register("pre_dump",function() error("only on dump") end)}\end"#,
+    );
+    log(&e);
+}

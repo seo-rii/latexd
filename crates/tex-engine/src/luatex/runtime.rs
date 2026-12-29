@@ -184,7 +184,7 @@ impl Vm {
                     dst.exceeded = true;
                 } else {
                     match (field(0), field(1), field(2)) {
-                        (Some(3), Some(slot @ (1 | 2 | 4 | 8)), Some(enabled @ (0 | 1))) => {
+                        (Some(3), Some(slot @ (1 | 2 | 4 | 8 | 16)), Some(enabled @ (0 | 1))) => {
                             dst.events.push(Effect::Callback(slot as u8, enabled == 1))
                         }
                         (Some(kind @ (1 | 2)), Some(key @ 0..=65535), Some(value))
