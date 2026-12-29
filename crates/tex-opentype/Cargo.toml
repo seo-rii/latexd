@@ -1,0 +1,9 @@
+[package]
+name = "tex-opentype"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "OpenType fonts for TeX: names, metrics, shaping, math and subsets"
+
+[dependencies]
+serde.workspace = true

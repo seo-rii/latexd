@@ -15,6 +15,7 @@ members = [
     "crates/tex-bootstrap",
     "crates/tex-engine",
     "crates/tex-engine-wasi",
+    "crates/tex-opentype",
     "crates/tex-layout",
     "crates/tex-fonts",
     "crates/tex-tfm-metrics",

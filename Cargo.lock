@@ -1717,6 +1717,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "tex-opentype"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "tex-pdf"
 version = "0.1.0"
 dependencies = [
