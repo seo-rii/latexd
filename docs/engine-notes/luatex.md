@@ -96,8 +96,10 @@ cargo test --locked -p tex-engine --features luatex --lib luatex
 python3 ../latexd-tests/scripts/run_luatex_checks.py --texrun target/debug/examples/texrun --plain --dvi
 ```
 
-On TeX Live 2023 the comparison matched seven jobs containing ten PDF pages,
-their text, writes and selected log markers. It also matched a separate
+On TeX Live 2023 the comparison matched eight jobs containing twelve PDF pages,
+their text, writes and selected log markers. A copied box exercised
+`\latelua` on two pages after a protected `\luadef` command changed a
+register. The check also matched a separate
 188-byte DVI file. The format check builds and restores `plain.tex`
 independently in each engine and verifies that a Lua global disappears
 while a TeX macro and register persist.
