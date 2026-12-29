@@ -42,6 +42,12 @@ impl Snapshot {
     pub fn page_count(&self) -> usize {
         self.rest.pdf.pages.len()
     }
+
+    /// The characters of string number `s`.
+    pub(crate) fn string(&self, s: i32) -> impl Iterator<Item = u8> + '_ {
+        let (start, end) = (self.str_start.get(s), self.str_start.get(s + 1));
+        (start..end).map(|at| self.str_pool.get(at))
+    }
 }
 
 impl Engine {

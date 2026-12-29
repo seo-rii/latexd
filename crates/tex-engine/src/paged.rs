@@ -152,6 +152,33 @@ impl<T: Copy + PartialEq> PagedImage<T> {
         self.pages.len()
     }
 
+    fn page_len(&self, page: usize) -> usize {
+        PAGE_LEN.min(self.len - (page << PAGE_BITS))
+    }
+
+    /// Changes one value, which must be inside of the table. Other images keep the old
+    /// page.
+    pub fn set(&mut self, i: i32, value: T) {
+        let i = i as u32 as usize;
+        let page = i >> PAGE_BITS;
+        let len = self.page_len(page);
+        let data = self.pages[page].get_or_insert_with(|| vec![self.default; len].into());
+        Arc::make_mut(data)[i % PAGE_LEN] = value;
+    }
+
+    /// Makes the table long enough for `len` values.
+    fn grow(&mut self, len: usize) {
+        let len = len.next_multiple_of(PAGE_LEN);
+        if let Some(Some(last)) = self.pages.last_mut() {
+            // It may have been cut off at the end of the table.
+            let mut data = last.to_vec();
+            data.resize(PAGE_LEN, self.default);
+            *last = data.into();
+        }
+        self.len = len;
+        self.pages.resize(len / PAGE_LEN, None);
+    }
+
     /// True if both images share this page, which needs no look at its contents.
     pub fn shares_page(&self, other: &Self, page: usize) -> bool {
         match (self.pages.get(page), other.pages.get(page)) {
@@ -159,6 +186,13 @@ impl<T: Copy + PartialEq> PagedImage<T> {
             (None | Some(None), None | Some(None)) => true,
             _ => false,
         }
+    }
+
+    /// True if the images have the same values in this range.
+    pub fn has_same_values(&self, other: &Self, mut range: std::ops::Range<i32>) -> bool {
+        range.all(|i| {
+            self.shares_page(other, i as u32 as usize >> PAGE_BITS) || self.get(i) == other.get(i)
+        })
     }
 
     /// The first index below `end` at which the images differ, or `end`.
@@ -198,6 +232,61 @@ impl<T: Copy + PartialEq> PagedImage<T> {
     }
 }
 
+/// Changes of images that share their pages also afterwards.
+#[derive(Default)]
+pub struct SharedWrites<T>(Vec<Rewritten<T>>);
+
+struct Rewritten<T> {
+    page: usize,
+    start: i32,
+    old: Option<Arc<[T]>>,
+    new: Arc<[T]>,
+}
+
+impl<T: Copy + PartialEq> SharedWrites<T> {
+    /// Writes `values` from `start` on. The same `start` must have the same values in
+    /// all images.
+    pub fn write(&mut self, image: &mut PagedImage<T>, start: i32, values: &[T]) {
+        let end = start as usize + values.len();
+        // A longer table gets a new last page.
+        let last = image.pages.len().wrapping_sub(1);
+        let last_page = image.pages.last().cloned().flatten();
+        if end > image.len {
+            image.grow(end);
+        }
+        for page in start as usize >> PAGE_BITS..end.div_ceil(PAGE_LEN) {
+            let old = match page == last {
+                true => last_page.clone(),
+                false => image.pages[page].clone(),
+            };
+            let known = self.0.iter().find(|known| {
+                let same = match (&known.old, &old) {
+                    (Some(known), Some(old)) => Arc::ptr_eq(known, old),
+                    (known, old) => known.is_none() && old.is_none(),
+                };
+                same && (known.page, known.start) == (page, start)
+                    && known.new.len() == image.page_len(page)
+            });
+            if let Some(known) = known {
+                image.pages[page] = Some(known.new.clone());
+                continue;
+            }
+            let first = page << PAGE_BITS;
+            for at in first.max(start as usize)..end.min(first + PAGE_LEN) {
+                image.set(at as i32, values[at - start as usize]);
+            }
+            if let Some(new) = image.pages[page].clone() {
+                self.0.push(Rewritten {
+                    page,
+                    start,
+                    old,
+                    new,
+                });
+            }
+        }
+    }
+}
+
 /// An empty stand-in, used while the owner is cloned without its tables.
 impl<T: Copy + Default> Default for Paged<T> {
     fn default() -> Self {
@@ -232,6 +321,36 @@ mod tests {
         assert_eq!(table.get((PAGE_LEN * 5 + 1) as i32), 0);
         table.restore(&second);
         assert_eq!(table.get((PAGE_LEN * 5 + 1) as i32), 9);
+    }
+
+    #[test]
+    fn shared_writes_keep_pages_common() {
+        let mut table = Paged::new(0i32, PAGE_LEN + 10);
+        table.set(PAGE_LEN as i32 + 5, 1);
+        let first = table.snapshot();
+        table.set(3, 2);
+        let mut images = [first.clone(), first.clone(), table.snapshot()];
+        let mut writes = SharedWrites::default();
+        // Beyond the end of the table.
+        let start = PAGE_LEN as i32 + 8;
+        let values: Vec<i32> = (10..10 + PAGE_LEN as i32).collect();
+        for image in &mut images {
+            writes.write(image, start, &values);
+            assert_eq!(image.get(PAGE_LEN as i32 + 5), 1);
+            assert_eq!(image.get(start - 1), 0);
+            for (at, &value) in (start..).zip(&values) {
+                assert_eq!(image.get(at), value);
+            }
+        }
+        let [one, two, three] = &images;
+        assert_eq!(one.pages_not_shared_with(two), 0);
+        assert_eq!(one.pages_not_shared_with(three), 1);
+        assert_eq!((one.get(3), three.get(3)), (0, 2));
+        // The image itself has not changed.
+        assert_eq!(first.len, PAGE_LEN + 10);
+        table.restore(three);
+        assert_eq!((table.get(3), table.get(start)), (2, 10));
+        assert_eq!(table.get(start + PAGE_LEN as i32), 0);
     }
 
     #[test]

@@ -20,6 +20,7 @@ use crate::origin::OriginTable;
 use crate::snapshot::Snapshot;
 use crate::state::{Config, Engine, Halt};
 use crate::tail;
+use crate::tailfont::has_numbers_of;
 
 type Files = Arc<Mutex<BTreeMap<String, Arc<[u8]>>>>;
 
@@ -326,13 +327,24 @@ impl Session {
             return Ok(false);
         };
         let mut present = |record: &ReadRecord| files.get(record, host.as_mut());
-        let junction = tail::compare(now, before, end, &mut present)?;
+        let later = &self.tail[place + 1..];
+        let mut junction = tail::compare(now, before, later, end, &mut present)?;
         let origins = &mut self.engine.origins;
-        for later in self.tail[place + 1..].iter_mut().chain([&mut *end]) {
+        let mut first = place + 1;
+        if junction.renumbers_fonts() {
+            // The next comparison needs states with the same numbers, so the earlier run
+            // takes over at once.
+            self.snapshots.pop();
+            first = place;
+        }
+        for later in self.tail[first..].iter_mut().chain([&mut *end]) {
             junction.carry_over(later, origins, &mut present);
         }
+        if junction.renumbers_fonts() {
+            self.snapshots.retain(|state| has_numbers_of(state, end));
+        }
         self.engine.restore(end);
-        self.snapshots.extend(self.tail.drain(..).skip(place + 1));
+        self.snapshots.extend(self.tail.drain(..).skip(first));
         self.complete = self.snapshots.len();
         self.thin_out();
         Ok(true)
@@ -658,6 +670,103 @@ mod tests {
             }
             assert!(reused > 100, "only {reused} pages were reused");
             assert!(kept > 50, "only {kept} pages were kept");
+        });
+    }
+
+    /// Words in fonts that lines may expand. Some paragraphs load a font, change one or
+    /// keep one in a macro.
+    fn words(paragraphs: &[u32]) -> String {
+        let mut text = r"\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \pdfoutput=1 \pdfadjustspacing=2
+\vsize=80pt \hsize=90pt \maxdepth=2pt \topskip=10pt \parfillskip=0pt plus 1fil
+\baselineskip=12pt \hbadness=10000 \vbadness=10000 \pretolerance=10000
+\hfuzz=100pt \vfuzz=100pt
+\output={\global\advance\count0 by 1 \shipout\box255 }
+\def\load#1 #2 {\global\expandafter\font\csname#1#2\endcsname=#1 at #2pt
+  \expandafter\pdffontexpand\csname#1#2\endcsname 40 30 2 autoexpand}
+\load cmr10 10 \csname cmr1010\endcsname
+"
+        .to_owned();
+        for (index, &seed) in paragraphs.iter().enumerate() {
+            text += match index {
+                20 => "\\load cmr10 12 \\csname cmr1012\\endcsname\n",
+                24 => "\\xdef\\old{\\the\\font}\\csname cmr1010\\endcsname\n",
+                30 => "\\fontdimen2\\csname cmr1012\\endcsname=5pt \\old\n",
+                40 => "\\setbox1=\\hbox to 91pt{\\old some words in a box}\n",
+                45 => "\\csname cmr1010\\endcsname\\copy1 \n",
+                _ => "",
+            };
+            let mut random = Random::new(seed as i32);
+            for _ in 0..15 {
+                for _ in 0..=random.uniform(8).unsigned_abs() {
+                    text.push(char::from(b'a' + random.uniform(26).unsigned_abs() as u8));
+                }
+                text.push(' ');
+            }
+            text += "\n\n";
+            if index % 3 == 2 {
+                text += "\\vfill\\penalty-10000 \n";
+            }
+        }
+        text + "\\vfill\\penalty-10000 \\end\n"
+    }
+
+    #[test]
+    fn the_end_is_kept_when_a_line_needs_other_fonts() {
+        fn session(host: &Shared) -> Session {
+            let options = SessionOptions {
+                commands: 100,
+                snapshots: 60,
+                passes: 1,
+            };
+            let config = Config {
+                max_print_line: 100_000,
+                ..Config::default()
+            };
+            Session::new(config, None, Box::new(host.clone()), "main.tex", options).unwrap()
+        }
+        fn digests(session: &mut Session) -> Vec<String> {
+            let engine = session.engine_mut();
+            let all: Vec<usize> = (0..engine.pdf.pages.len()).collect();
+            engine.page_digests(&all)
+        }
+        with_stack(|| {
+            let host = Shared::default();
+            let assets = concat!(env!("CARGO_MANIFEST_DIR"), "/../tex-fonts/assets/classic");
+            let metrics = std::fs::read(format!("{assets}/tfm/cmr10.tfm")).unwrap();
+            let mut files = host.files.lock().unwrap();
+            files.insert("cmr10.tfm".to_owned(), metrics.into());
+            drop(files);
+            let mut random = Random::new(5);
+            let mut number = |below: i32| random.uniform(below).unsigned_abs();
+            let mut paragraphs: Vec<u32> = (0..60).map(|_| number(1000)).collect();
+            host.set("main.tex", &words(&paragraphs));
+            let mut edited = session(&host);
+            edited.run(&mut |_| {});
+            assert_eq!(edited.engine().errors, []);
+            let (mut kept, mut other_fonts, mut reasons) = (0, 0, Vec::new());
+            for step in 0..40 {
+                let at = number(paragraphs.len() as i32) as usize;
+                paragraphs[at] = number(1000);
+                host.set("main.tex", &words(&paragraphs));
+                let fonts = edited.engine().font_ptr;
+                let outcome = edited.run(&mut |_| {});
+                kept += outcome.passes[0].kept_pages;
+                reasons.extend(outcome.passes[0].mismatch);
+                other_fonts += usize::from(edited.engine().font_ptr != fonts);
+                let mut clean = session(&host);
+                clean.run(&mut |_| {});
+                let what = format!("step {step}, paragraph {at}");
+                assert_eq!(digests(&mut edited), digests(&mut clean), "{what}");
+                let text = |session: &Session| {
+                    String::from_utf8_lossy(&session.engine().log_file).into_owned()
+                };
+                assert_eq!(text(&edited), text(&clean), "{what}");
+            }
+            assert!(
+                other_fonts > 9,
+                "only {other_fonts} edits changed the fonts"
+            );
+            assert!(kept > 600, "only {kept} pages were kept: {reasons:?}");
         });
     }
 

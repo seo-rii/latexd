@@ -164,8 +164,9 @@ Not done:
 - `\pdfspacefont` is stored only, and `\pdfelapsedtime` is always 0.
 - `\ignoreprimitiveerror` is missing.
 - The transcript does not name the map file and the font files that were used.
-- After an edit, the rest of the document is typeset again when the number of lines,
-  of fonts or of PDF objects has changed, or when a message has another place in the
+- After an edit, the rest of the document is typeset again when the number of lines
+  or of PDF objects has changed, when the document loads another font (one that only
+  font expansion needs does not count), or when a message has another place in the
   line of the transcript.
 - The daemon does not run an index program.
 - Bibliographies for BibTeX are made by `tex-bibtex`. Those for Biber need the

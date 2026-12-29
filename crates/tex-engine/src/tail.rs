@@ -15,10 +15,12 @@ use std::sync::Arc;
 
 use crate::constants::*;
 use crate::host::{InFile, ReadRecord};
+use crate::pdf::page::{Page, PageOp};
 use crate::pdfext::{PDF_NODE_SIZE, is_pdf_node};
 use crate::pdfstate::{Object, OpenLink, PdfState, Spec};
 use crate::snapshot::Snapshot;
 use crate::state::*;
+use crate::tailfont::FontPairs;
 
 /// `Err` names what is different.
 type Same = Result<(), &'static str>;
@@ -51,15 +53,11 @@ struct Pair<'a> {
     names: Ptr,
     /// Positions in `a` of the other control sequences, by name, and the same for `b`.
     by_name: [HashMap<Vec<u8>, Ptr>; 2],
+    fonts: FontPairs,
 }
 
 /// Where a node or token list of `a` is in `b`.
 type Places = HashMap<Ptr, Ptr>;
-
-fn string(snapshot: &Snapshot, s: i32) -> impl Iterator<Item = u8> + '_ {
-    let (start, end) = (snapshot.str_start.get(s), snapshot.str_start.get(s + 1));
-    (start..end).map(|at| snapshot.str_pool.get(at))
-}
 
 impl<'a> Pair<'a> {
     fn new(a: &'a Snapshot, b: &'a Snapshot, files: &'a [ReadRecord]) -> Self {
@@ -84,6 +82,7 @@ impl<'a> Pair<'a> {
             strings: low,
             names: HASH_BASE,
             by_name: Default::default(),
+            fonts: FontPairs::default(),
         };
         let used = a.rest.hash_used.min(b.rest.hash_used);
         pair.names = (HASH_BASE..used)
@@ -93,7 +92,7 @@ impl<'a> Pair<'a> {
             for p in pair.names..snapshot.rest.hash_used {
                 let text = snapshot.hash.get(p).text;
                 if text != 0 {
-                    pair.by_name[index].insert(string(snapshot, text).collect(), p);
+                    pair.by_name[index].insert(snapshot.string(text).collect(), p);
                 }
             }
         }
@@ -101,7 +100,7 @@ impl<'a> Pair<'a> {
     }
 
     fn same_string(&self, s: i32, t: i32) -> bool {
-        (s == t && s < self.strings) || string(self.a, s).eq(string(self.b, t))
+        (s == t && s < self.strings) || self.a.string(s).eq(self.b.string(t))
     }
 
     fn is_moving_name(p: Ptr) -> bool {
@@ -110,6 +109,10 @@ impl<'a> Pair<'a> {
 
     /// True if the control sequence `p` of `a` has the name of `q` in `b`.
     fn same_name(&self, p: Ptr, q: Ptr) -> bool {
+        let fonts = FONT_ID_BASE..UNDEFINED_CONTROL_SEQUENCE;
+        if fonts.contains(&p) && fonts.contains(&q) {
+            return self.fonts.number(p - FONT_ID_BASE) == q - FONT_ID_BASE;
+        }
         if p == q && (!Self::is_moving_name(p) || p < self.names) {
             return true;
         }
@@ -184,8 +187,18 @@ impl<'a> Pair<'a> {
             GLUE_REF => self.glue(x.equiv, y.equiv),
             SHAPE_REF => self.shape(x.equiv, y.equiv),
             BOX_REF => self.nodes(x.equiv, y.equiv, &mut Places::new()),
+            SET_FONT => self.fonts.number(x.equiv) == y.equiv,
             _ => x.equiv == y.equiv,
         }
+    }
+
+    /// Compares two values of the entry `p`.
+    fn value(&self, p: Ptr, x: EqEntry, y: EqEntry) -> bool {
+        if (CUR_FONT_LOC..CAT_CODE_BASE).contains(&p) {
+            let font = self.fonts.number(x.equiv);
+            return (x.kind, x.level, font) == (y.kind, y.level, y.equiv);
+        }
+        self.meaning(x, y)
     }
 
     // --- nodes -----------------------------------------------------------------------
@@ -213,12 +226,13 @@ impl<'a> Pair<'a> {
     fn node(&self, p: Ptr, q: Ptr, lists: &mut Vec<(Ptr, Ptr)>) -> bool {
         let (a, b) = (&self.a.mem, &self.b.mem);
         let head = a.get(p);
-        // Type and subtype, or font and character.
-        if (p >= HI_BASE) != (q >= HI_BASE) || head.lh() != b.get(q).lh() {
-            return false;
+        let character = |x: Word, y: Word| self.fonts.number(x.b0()) == y.b0() && x.b1() == y.b1();
+        if p >= HI_BASE || q >= HI_BASE {
+            return p >= HI_BASE && q >= HI_BASE && character(head, b.get(q));
         }
-        if p >= HI_BASE {
-            return true;
+        // Type and subtype.
+        if head.lh() != b.get(q).lh() {
+            return false;
         }
         let same_ints = |words: std::ops::Range<i32>| {
             words
@@ -271,7 +285,7 @@ impl<'a> Pair<'a> {
             KERN_NODE | MATH_NODE | PENALTY_NODE => x.int() == y.int(),
             LIGATURE_NODE => {
                 lists.push((x.rh(), y.rh()));
-                x.lh() == y.lh()
+                character(x, y)
             }
             DISC_NODE => {
                 lists.push((x.lh(), y.lh()));
@@ -319,7 +333,9 @@ impl<'a> Pair<'a> {
             }
             for p in start..end {
                 let moved = Self::is_moving_name(p) && p >= self.names;
-                if moved || boxes.contains(&p) {
+                // Those of the fonts have been compared with them.
+                let font = (FONT_ID_BASE..UNDEFINED_CONTROL_SEQUENCE).contains(&p);
+                if moved || font || boxes.contains(&p) {
                     continue;
                 }
                 let what = match p {
@@ -330,7 +346,7 @@ impl<'a> Pair<'a> {
                     BOX_BASE..INT_BASE => "code or font",
                     _ => "number",
                 };
-                check(self.meaning(a.get(p), b.get(p)), what)?;
+                check(self.value(p, a.get(p), b.get(p)), what)?;
             }
         }
         // Names that only one state has seen must have no meaning.
@@ -345,9 +361,9 @@ impl<'a> Pair<'a> {
             let known = self.by_name[0].contains_key(name);
             check(known || undefined(b.get(q)), "missing control sequence")?;
         }
-        for p in FROZEN_CONTROL_SEQUENCE..UNDEFINED_CONTROL_SEQUENCE {
+        for p in FROZEN_CONTROL_SEQUENCE..FONT_ID_BASE {
             let (text, other) = (self.a.hash.get(p).text, self.b.hash.get(p).text);
-            check(self.same_string(text, other), "name of a font")?;
+            check(self.same_string(text, other), "name of a control sequence")?;
         }
         // Statistics of the memory would show the differences.
         let tracing = a.get(INT_BASE + TRACING_STATS_CODE).equiv;
@@ -362,7 +378,7 @@ impl<'a> Pair<'a> {
                 && match x.kind {
                     INSERT_TOKEN => self.same_token(x.index, y.index),
                     RESTORE_OLD_VALUE => {
-                        self.same_name(x.index, y.index) && self.meaning(x.old, y.old)
+                        self.same_name(x.index, y.index) && self.value(x.index, x.old, y.old)
                     }
                     RESTORE_ZERO => self.same_name(x.index, y.index),
                     _ => x.index == y.index && x.old == y.old,
@@ -542,38 +558,6 @@ impl<'a> Pair<'a> {
         check(classes, "marks")
     }
 
-    // --- fonts --------------------------------------------------------------------------
-
-    fn fonts(&self) -> Same {
-        let (a, b) = (&*self.a.rest, &*self.b.rest);
-        same_fields!(a, b, font_ptr, fmem_ptr);
-        if !Arc::ptr_eq(&a.fonts, &b.fonts) {
-            check(a.fonts.len() == b.fonts.len(), "fonts")?;
-            for (x, y) in a.fonts.iter().zip(b.fonts.iter()) {
-                let micro = match (&x.micro, &y.micro) {
-                    (Some(x), Some(y)) => same_arc(x, y),
-                    (x, y) => x.is_none() && y.is_none(),
-                };
-                let numbers = |font: &Font| Font {
-                    // The glue is a copy of numbers in `font_info`.
-                    glue: NULL,
-                    name: 0,
-                    area: 0,
-                    micro: None,
-                    ..font.clone()
-                };
-                let same = micro
-                    && self.same_string(x.name, y.name)
-                    && self.same_string(x.area, y.area)
-                    && numbers(x) == numbers(y);
-                check(same, "font")?;
-            }
-        }
-        let end = a.fmem_ptr;
-        let same = self.a.font_info.first_difference(&self.b.font_info, end) == end;
-        check(same, "font parameter")
-    }
-
     // --- PDF ----------------------------------------------------------------------------
 
     fn pdf(&self) -> Same {
@@ -682,6 +666,12 @@ impl<'a> Pair<'a> {
             same_arc(glyph_to_unicode, &b.glyph_to_unicode),
             "Unicode values",
         )?;
+        let keys = a.font_objects.keys().chain(a.font_attrs.keys());
+        let mut keys = keys
+            .chain(a.included_chars.keys())
+            .chain(&a.no_unicode_fonts);
+        let same = keys.all(|&f| self.fonts.number(f) == f);
+        check(same, "number of a font in the PDF file")?;
         let entries = outlines.len() == b.outlines.len() && outlines.iter().eq(b.outlines.iter());
         check(entries, "outline")?;
         let pictures = images.len() == b.images.len()
@@ -744,6 +734,9 @@ impl<'a> Pair<'a> {
                         changed.push(index);
                     }
                 }
+                (Object::Font(x), Object::Font(y)) => {
+                    check(self.fonts.number(*x) == *y, "PDF object")?;
+                }
                 _ => check(x == y, "PDF object")?,
             }
         }
@@ -752,7 +745,7 @@ impl<'a> Pair<'a> {
 
     // --- everything ----------------------------------------------------------------------
 
-    fn state(&self) -> Same {
+    fn state(&mut self, later: &[Snapshot], last: &Snapshot) -> Same {
         let Engine {
             config,
             host: _,
@@ -1102,6 +1095,7 @@ impl<'a> Pair<'a> {
             check(same, "open files")?;
         }
 
+        self.fonts = FontPairs::new(self.a, self.b, later, last, &|s, t| self.same_string(s, t))?;
         check(input_stack.len() == b.input_stack.len(), "input stack")?;
         let levels = input_stack.iter().zip(&b.input_stack);
         for (x, y) in levels.chain([(cur_input, &b.cur_input)]) {
@@ -1122,7 +1116,6 @@ impl<'a> Pair<'a> {
         self.pdf()?;
         self.marks()?;
         self.lists()?;
-        self.fonts()?;
         self.equivalents()
     }
 }
@@ -1131,17 +1124,20 @@ impl<'a> Pair<'a> {
 pub(crate) struct Junction {
     now: Snapshot,
     before: Snapshot,
+    fonts: FontPairs,
     /// PDF objects that only the file shows and that differ.
     objects: Vec<usize>,
     /// The lengths of the files that the earlier run had read.
     lengths: Vec<usize>,
 }
 
-/// Decides whether `now` goes on like `before`. `last` is the end of the earlier run,
-/// and `files` gives the present contents of a file that it read later.
+/// Decides whether `now` goes on like `before`. The earlier run went through the states
+/// `later` until its end, `last`. `files` gives the present contents of a file that it
+/// read later.
 pub(crate) fn compare(
     now: &Snapshot,
     before: &Snapshot,
+    later: &[Snapshot],
     last: &Snapshot,
     files: &mut dyn FnMut(&ReadRecord) -> Option<Arc<[u8]>>,
 ) -> Result<Junction, &'static str> {
@@ -1161,8 +1157,8 @@ pub(crate) fn compare(
             check(rest, "rest of a file")?;
         }
     }
-    let pair = Pair::new(now, before, all);
-    pair.state()?;
+    let mut pair = Pair::new(now, before, all);
+    pair.state(later, last)?;
     let objects = pair.objects()?;
     for &index in &objects {
         // The later pages must not have changed it once more.
@@ -1176,6 +1172,7 @@ pub(crate) fn compare(
     Ok(Junction {
         now: now.clone(),
         before: before.clone(),
+        fonts: pair.fonts,
         objects,
         lengths: earlier
             .iter()
@@ -1189,11 +1186,12 @@ impl Junction {
     /// Makes `later`, a state of the earlier run after the junction, one of the
     /// present run.
     pub(crate) fn carry_over(
-        &self,
+        &mut self,
         later: &mut Snapshot,
         origins: &mut crate::origin::OriginTable,
         files: &mut dyn FnMut(&ReadRecord) -> Option<Arc<[u8]>>,
     ) {
+        self.fonts.add_to(later);
         let (now, before) = (&*self.now.rest, &*self.before.rest);
         let later = &mut *later.rest;
         let log = before.log_file.len();
@@ -1224,7 +1222,7 @@ impl Junction {
             if let (Some(place), Some(page)) =
                 (later.pdf.pages.get_mut(index), now.pdf.pages.get(index))
             {
-                *place = page.clone();
+                *place = self.with_own_fonts(page, place);
             }
         }
         for &index in &self.objects {
@@ -1232,6 +1230,10 @@ impl Junction {
                 (later.pdf.objects.get_mut(index), now.pdf.objects.get(index))
             {
                 *place = object.clone();
+                if let (Object::Form(form), false) = (place, self.fonts.are_the_same()) {
+                    let form = Arc::make_mut(form);
+                    form.contents = form.contents.as_ref().map(|page| self.renumber(page));
+                }
             }
         }
 
@@ -1278,6 +1280,32 @@ impl Junction {
             }
             file.data = data;
         }
+    }
+}
+
+impl Junction {
+    /// True if some fonts have other numbers in the earlier run.
+    pub(crate) fn renumbers_fonts(&self) -> bool {
+        !self.fonts.are_the_same()
+    }
+
+    /// A page of the present run in the place of `old`.
+    fn with_own_fonts(&self, page: &Arc<Page>, old: &Arc<Page>) -> Arc<Page> {
+        if self.fonts.are_the_same() {
+            return page.clone();
+        }
+        let page = self.renumber(page);
+        if page == *old { old.clone() } else { page }
+    }
+
+    fn renumber(&self, page: &Arc<Page>) -> Arc<Page> {
+        let mut page = Page::clone(page);
+        for op in &mut page.ops {
+            if let PageOp::Chars { font, .. } = op {
+                *font = self.fonts.number(*font);
+            }
+        }
+        Arc::new(page)
     }
 }
 

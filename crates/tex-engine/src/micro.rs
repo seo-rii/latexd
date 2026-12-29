@@ -29,6 +29,15 @@ pub(crate) fn per_mille(x: Scaled, n: i32) -> Scaled {
     product.clamp(-i64::from(MAX_DIMEN), i64::from(MAX_DIMEN)) as Scaled
 }
 
+/// Where the widths, italic corrections and kerns of a font are.
+pub(crate) fn horizontal_dimensions(font: &Font) -> [std::ops::Range<i32>; 3] {
+    [
+        font.width_base..font.height_base,
+        font.italic_base..font.lig_kern_base,
+        font.kern_base + KERN_BASE_OFFSET..font.exten_base,
+    ]
+}
+
 impl FontMicro {
     /// The codes that belong to one of the primitives `\lpcode` ... `\knaccode`.
     fn codes(&self, table: i32) -> &Vec<i32> {
@@ -502,12 +511,7 @@ impl Engine {
     /// Font `f` with its horizontal dimensions multiplied by the expansion.
     fn scaled_font(&mut self, f: i32, ratio: i32) -> R<i32> {
         let k = self.duplicate_font(f)?;
-        let font = self.fnt(k).clone();
-        let kerns = font.kern_base + KERN_BASE_OFFSET..font.exten_base;
-        for at in (font.width_base..font.height_base)
-            .chain(font.italic_base..font.lig_kern_base)
-            .chain(kerns)
-        {
+        for at in horizontal_dimensions(self.fnt(k)).into_iter().flatten() {
             let value = per_mille(self.font_info.get(at).int(), 1000 + ratio);
             self.font_info.set(at, Word::of_int(value));
         }

@@ -80,6 +80,7 @@ pub mod ship;
 pub mod sourcemap;
 mod strings;
 mod tail;
+mod tailfont;
 pub mod texxet;
 mod toklist;
 mod tokshow;
