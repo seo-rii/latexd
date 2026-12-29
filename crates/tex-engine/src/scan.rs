@@ -119,7 +119,35 @@ impl Engine {
             DEF_CODE => {
                 // 414
                 self.scan_char_num()?;
-                self.scanned_result(self.code(m, self.cur_val), INT_VAL);
+                use crate::xetexcodes::{UMATHCODE, UMATHCODENUM, classic_math};
+                let code = match m {
+                    UMATHCODE => {
+                        self.print_err("Can't use \\Umathcode as a number (try \\Umathcodenum)");
+                        self.help(&[
+                            "\\Umathcode is for setting a mathcode from separate values;",
+                            "use \\Umathcodenum to access them as single values.",
+                        ]);
+                        self.error()?;
+                        0
+                    }
+                    UMATHCODENUM => self.math_code(self.cur_val),
+                    MATH_CODE_BASE if self.unicode => {
+                        let code = self.math_code(self.cur_val);
+                        if let Some(short) = classic_math(code) {
+                            short
+                        } else {
+                            self.print_err("Extended mathchar used as mathchar");
+                            self.help(&[
+                                "A mathchar number must be between 0 and \"7FFF.",
+                                "I changed this one to zero.",
+                            ]);
+                            self.int_error(code)?;
+                            0
+                        }
+                    }
+                    _ => self.code(m, self.cur_val),
+                };
+                self.scanned_result(code, INT_VAL);
             }
             TOKS_REGISTER | ASSIGN_TOKS | DEF_FAMILY | SET_FONT | DEF_FONT => {
                 // 415

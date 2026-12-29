@@ -1,0 +1,18 @@
+% Access to the traditional and the extended math code of the same character.
+\catcode123=1 \catcode125=2 \catcode35=6
+\def\test#1{\message{ (#1)=\the\Umathcodenum#1 , \the\mathcode#1 }}
+\test{65}\test{33}\test{256}
+\show\XeTeXmathcode\show\XeTeXmathcodenum
+\show\Umathcode\show\Umathcodenum
+\Umathcode65=7 1 "FF \test{65}
+\Umathcodenum65="1FFFFF \test{65}
+\Umathcode65=0 16 67 \test{65}
+\Umathcode65=3 200 68 \test{65}
+\Umathcode65=8 1 67 \test{65}
+\Umathcode65=9 256 68 \test{65}
+\Umathcodenum65=-1 \test{65}
+{\XeTeXmathcode"AC00=2 3 "1F604 \test{"AC00}}
+\test{"AC00}
+\mathcode"AC00="8000 \test{"AC00}
+\message{useless=\the\Umathcode65}
+\end

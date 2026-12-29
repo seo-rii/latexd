@@ -15,6 +15,7 @@ use crate::texxet::formula_boundary;
 /// Largest index of the packed pattern table, and the largest number of nodes of
 /// the linked trie.
 pub const TRIE_SIZE: i32 = 500_000;
+const UNICODE_TRIE_SIZE: i32 = 2_000_000;
 /// Largest number of different pattern operations.
 pub const TRIE_OP_SIZE: i32 = 35_111;
 
@@ -737,7 +738,20 @@ impl Engine {
             let HyphState { hc, hyf, .. } = &mut self.hyphen;
             hc[0] = 0;
             hc[hn + 1] = 0;
-            hc[hn + 2] = 256;
+            // One past the alphabet never matches a packed node. It also
+            // stops a search at a letter absent from all the patterns.
+            let stop = 256 + tables.alphabet.len() as i32;
+            if self.unicode {
+                for c in &mut hc[1..=hn] {
+                    if *c >= 256 {
+                        *c = tables
+                            .alphabet
+                            .binary_search(c)
+                            .map_or(stop, |k| k as i32 + 256);
+                    }
+                }
+            }
+            hc[hn + 2] = stop;
             for j in 0..=hn + 1 - r_hyf {
                 let mut l = j;
                 let mut z = trie[(start + hc[l]) as usize];
@@ -773,6 +787,14 @@ impl Engine {
         for c in &word[1..] {
             h = (h + h + c) % HYPH_SIZE;
         }
+        // Probe using string pool bytes. Positions still count letters.
+        let mut encoded = Vec::new();
+        if self.unicode {
+            for &c in word {
+                crate::encoding::push(c, &mut encoded);
+            }
+        }
+        let len = if self.unicode { encoded.len() } else { n };
         loop {
             // 931
             let k = self.hyph_exc.word[h as usize];
@@ -780,15 +802,19 @@ impl Engine {
                 return false;
             }
             let entry = self.str_bytes(k);
-            if entry.len() < n {
+            if entry.len() < len {
                 return false;
             }
-            if entry.len() == n {
-                match entry
-                    .iter()
-                    .map(|&c| i32::from(c))
-                    .cmp(word.iter().copied())
-                {
+            if entry.len() == len {
+                let ordering = if self.unicode {
+                    entry.cmp(&encoded)
+                } else {
+                    entry
+                        .iter()
+                        .map(|&c| i32::from(c))
+                        .cmp(word.iter().copied())
+                };
+                match ordering {
                     std::cmp::Ordering::Less => return false,
                     std::cmp::Ordering::Greater => {}
                     std::cmp::Ordering::Equal => {
@@ -877,7 +903,7 @@ impl Engine {
         for j in 1..=n {
             let c = self.hyphen.hc[j];
             h = (h + h + c) % HYPH_SIZE;
-            self.append_byte(c as u8);
+            self.append_char(c);
         }
         let s = self.make_string();
         self.insert_exception(h, s, p)
@@ -914,12 +940,15 @@ impl Engine {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct TableFull(&'static str, i32);
 
-const PATTERN_MEMORY_FULL: TableFull = TableFull("pattern memory", TRIE_SIZE);
-
 impl TrieBuild {
     /// 946, 951
-    fn start() -> Self {
+    fn start(unicode: bool) -> Self {
         Self {
+            limit: if unicode {
+                UNICODE_TRIE_SIZE
+            } else {
+                TRIE_SIZE
+            },
             trie_op_hash: vec![0; 2 * TRIE_OP_SIZE as usize + 1],
             trie_used: vec![0; 256],
             trie_op_lang: vec![0],
@@ -995,8 +1024,8 @@ impl TrieBuild {
             }
             if p == 0 || c < self.trie_c[p] {
                 // 964
-                if self.trie_ptr == TRIE_SIZE {
-                    return Err(PATTERN_MEMORY_FULL);
+                if self.trie_ptr == self.limit {
+                    return Err(TableFull("pattern memory", self.limit));
                 }
                 self.trie_ptr += 1;
                 self.trie_r.push(p as i32);
@@ -1053,7 +1082,8 @@ impl TrieBuild {
         let key = node(self, p);
         // The sum can need more than 32 bits.
         let (c, o, l, r) = (key.0 as u64, key.1 as u64, key.2 as u64, key.3 as u64);
-        let mut h = ((c + 1009 * o + 2718 * l + 3142 * r) % TRIE_SIZE as u64) as usize;
+        let capacity = self.trie_hash.len() - 1;
+        let mut h = ((c + 1009 * o + 2718 * l + 3142 * r) % capacity as u64) as usize;
         loop {
             let q = self.trie_hash[h] as usize;
             if q == 0 {
@@ -1063,7 +1093,7 @@ impl TrieBuild {
             if node(self, q) == key {
                 return q;
             }
-            h = if h > 0 { h - 1 } else { TRIE_SIZE as usize };
+            h = if h > 0 { h - 1 } else { capacity };
         }
     }
 
@@ -1088,16 +1118,17 @@ impl TrieBuild {
     /// 953: packs the family that starts at node `p`. `trie_hash` is `trie_ref` here.
     fn first_fit(&mut self, tables: &mut HyphTables, p: usize) -> Result<(), TableFull> {
         let trie = &mut tables.trie;
+        let width = self.trie_min.len() as i32;
         let c = self.trie_c[p] as usize;
         let mut z = self.trie_min[c] as usize;
         let h = 'found: loop {
             let h = z - c;
             // 954
-            if tables.trie_max < h as i32 + 256 {
-                if TRIE_SIZE <= h as i32 + 256 {
-                    return Err(PATTERN_MEMORY_FULL);
+            if tables.trie_max < h as i32 + width {
+                if self.limit <= h as i32 + width {
+                    return Err(TableFull("pattern memory", self.limit));
                 }
-                while tables.trie_max < h as i32 + 256 {
+                while tables.trie_max < h as i32 + width {
                     tables.trie_max += 1;
                     self.trie_taken.push(false);
                     trie.push(Word::hh(tables.trie_max + 1, tables.trie_max - 1));
@@ -1125,7 +1156,7 @@ impl TrieBuild {
             trie[r as usize] = trie[r as usize].with_lh(l);
             trie[l as usize] = trie[l as usize].with_rh(r);
             trie[z] = trie[z].with_rh(0);
-            let ll = 256.min(z as i32);
+            let ll = width.min(z as i32);
             while l < ll {
                 self.trie_min[l as usize] = r;
                 l += 1;
@@ -1164,13 +1195,32 @@ impl TrieBuild {
 
     /// 966: brings the trie into its final form.
     fn finish(mut self, tables: &mut HyphTables) -> Result<(), TableFull> {
+        // Rank only non-byte codes occurring in patterns. Sorting preserves
+        // the sibling order required by first_fit and leaves byte codes alone.
+        let alphabet = &mut tables.alphabet;
+        alphabet.extend(self.trie_c.iter().copied().filter(|&c| c >= 256));
+        alphabet.sort_unstable();
+        alphabet.dedup();
+        let width = 256 + alphabet.len();
+        if width > usize::from(u16::MAX) + 1 {
+            return Err(TableFull("pattern memory", self.limit));
+        }
+        if !alphabet.is_empty() {
+            for c in &mut self.trie_c {
+                if *c >= 256 {
+                    *c = 256 + alphabet.binary_search(c).unwrap() as i32;
+                }
+            }
+        }
         // 952
         self.sort_ops(tables);
-        self.trie_hash = vec![0; TRIE_SIZE as usize + 1];
+        // Leave room for probing without reserving the maximum size on
+        // every INITEX run, including programs that have no patterns.
+        self.trie_hash = vec![0; self.trie_ptr as usize * 2 + 2];
         let root = self.compress(self.trie_l[0] as usize);
         self.trie_l[0] = root as i32;
         self.trie_hash = vec![0; self.trie_ptr as usize + 1];
-        self.trie_min = (1..=256).collect();
+        self.trie_min = (1..=width as i32).collect();
         self.trie_taken = vec![false];
         tables.trie = vec![Word::hh(1, 0)];
         tables.trie_max = 0;
@@ -1208,6 +1258,7 @@ impl Engine {
         });
         self.hyph = Arc::new(HyphTables {
             trie: Vec::new(),
+            alphabet: Vec::new(),
             // Operations are numbered from 1.
             hyf_distance: vec![0],
             hyf_num: vec![0],
@@ -1218,7 +1269,7 @@ impl Engine {
             trie_not_ready: true,
             hyph_codes: Default::default(),
         });
-        self.trie_build = Some(Arc::new(TrieBuild::start()));
+        self.trie_build = Some(Arc::new(TrieBuild::start(self.unicode)));
     }
 
     /// `trie_used[k]`: number of pattern operations of language `k`, for the statistics
@@ -1233,7 +1284,7 @@ impl Engine {
     pub fn new_trie_op(&mut self, d: i32, n: i32, v: i32) -> R<i32> {
         let build = self
             .trie_build
-            .get_or_insert_with(|| Arc::new(TrieBuild::start()));
+            .get_or_insert_with(|| Arc::new(TrieBuild::start(self.unicode)));
         let tables = Arc::make_mut(&mut self.hyph);
         match Arc::make_mut(build).new_op(tables, self.cur_lang, d, n, v) {
             Ok(op) => Ok(op),
@@ -1328,7 +1379,7 @@ impl Engine {
         self.hyphen.hc[0] = self.cur_lang;
         let build = self
             .trie_build
-            .get_or_insert_with(|| Arc::new(TrieBuild::start()));
+            .get_or_insert_with(|| Arc::new(TrieBuild::start(self.unicode)));
         let build = Arc::make_mut(build);
         let q = match build.insert(&self.hyphen.hc[..=k]) {
             Ok(q) => q,
@@ -1345,7 +1396,7 @@ impl Engine {
     /// 966: compresses and packs the patterns. No more patterns can be added then.
     pub fn init_trie(&mut self) -> R {
         let build = self.trie_build.take();
-        let build = build.map_or_else(TrieBuild::start, Arc::unwrap_or_clone);
+        let build = build.map_or_else(|| TrieBuild::start(self.unicode), Arc::unwrap_or_clone);
         let tables = Arc::make_mut(&mut self.hyph);
         match build.finish(tables) {
             Ok(()) => Ok(()),
@@ -1368,12 +1419,12 @@ mod tests {
     fn add_pattern(engine: &mut Engine, pattern: &str) {
         let mut k = 0;
         engine.hyphen.hyf[0] = 0;
-        for c in pattern.bytes() {
+        for c in pattern.chars() {
             if c.is_ascii_digit() {
-                engine.hyphen.hyf[k] = i32::from(c - b'0');
+                engine.hyphen.hyf[k] = c as i32 - 48;
             } else {
                 k += 1;
-                engine.hyphen.hc[k] = if c == b'.' { 0 } else { i32::from(c) };
+                engine.hyphen.hc[k] = if c == '.' { 0 } else { c as i32 };
                 engine.hyphen.hyf[k] = 0;
             }
         }
@@ -1382,9 +1433,9 @@ mod tests {
 
     fn hyphenated(engine: &mut Engine, word: &str) -> String {
         (engine.l_hyf, engine.r_hyf) = (2, 3);
-        engine.hyphen.hn = word.len() as i32;
-        for (k, c) in word.bytes().enumerate() {
-            engine.hyphen.hc[k + 1] = i32::from(c);
+        engine.hyphen.hn = word.chars().count() as i32;
+        for (k, c) in word.chars().enumerate() {
+            engine.hyphen.hc[k + 1] = c as i32;
         }
         let found = engine.find_hyphens();
         let mut result = String::new();
@@ -1432,6 +1483,44 @@ mod tests {
         engine.cur_lang = 3;
         assert_eq!(hyphenated(&mut engine, "xabcdefg"), "xa-b-c-defg");
         assert_eq!(hyphenated(&mut engine, "xabcefg"), "xa-bcefg");
+    }
+
+    #[test]
+    fn wide_patterns_do_not_alias_bytes_or_the_end_marker() {
+        let mut e = engine();
+        e.unicode = true;
+        // Same low byte, and one character outside the BMP.
+        add_pattern(&mut e, "Ł1𐐀");
+        add_pattern(&mut e, "a2Ł");
+        e.init_trie().unwrap();
+        assert_eq!(e.hyph.alphabet, [0x141, 0x10400]);
+        assert_eq!(hyphenated(&mut e, "aŁ𐐀cd"), "aŁ-𐐀cd");
+        assert_eq!(hyphenated(&mut e, "aA𐐀cd"), "aA𐐀cd");
+        assert_eq!(hyphenated(&mut e, "aŁ한cd"), "aŁ한cd");
+        assert_eq!(hyphenated(&mut e, "aŁ𐐀cdŁ"), "aŁ-𐐀cdŁ");
+    }
+
+    #[test]
+    fn a_unicode_format_preserves_patterns_exceptions_and_saved_lowercase_codes() {
+        let config = Config {
+            program: Program::XeTex,
+            ..Config::default()
+        };
+        let mut ini = Engine::initex(config, None);
+        ini.run(r"\catcode123=1 \catcode125=2 \savinghyphcodes=1 \lccode256=256 \lccode257=256 \lccode66560=66560 \patterns{Ā1𐐀} \hyphenation{aĀ𐐀-bcd} \lccode257=0 \dump");
+        let bytes = ini
+            .outputs
+            .values()
+            .find(|bytes| bytes.starts_with(b"texfmt"))
+            .unwrap();
+        let mut e = Engine::from_format(Config::default(), None, bytes).unwrap();
+        assert!(e.unicode);
+        assert_eq!(e.lc_code(257), 0);
+        assert_eq!(e.hyph_code(257), 256);
+        assert_eq!(e.hyph_code(66560), 66560);
+        assert_eq!(e.hyph_code(258), 0);
+        assert_eq!(hyphenated(&mut e, "aĀ𐐀bcd"), "aĀ𐐀-bcd");
+        assert_eq!(hyphenated(&mut e, "aĀ𐐀bbd"), "aĀ-𐐀bbd");
     }
 
     #[test]

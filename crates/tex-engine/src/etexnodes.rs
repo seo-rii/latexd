@@ -427,7 +427,16 @@ impl Engine {
     /// language are hyphenated with the present `\lccode` values from now on.
     pub(crate) fn save_hyph_codes(&mut self) {
         if self.saving_hyph_codes() > 0 {
-            let codes = (0..256).map(|c| self.pattern_letter(c)).collect();
+            let mut codes: Vec<_> = (0..256).map(|c| self.pattern_letter(c)).collect();
+            if self.unicode {
+                let base = crate::charcodes::code_place(LC_CODE_BASE, 256) - 256;
+                for (first, length, delta) in self.char_codes.runs() {
+                    let c = first - base;
+                    if (256..=MAX_CHAR).contains(&c) {
+                        codes.extend([c, c + length, delta]);
+                    }
+                }
+            }
             Arc::make_mut(&mut self.hyph)
                 .hyph_codes
                 .insert(self.cur_lang, codes);
@@ -441,18 +450,22 @@ impl Engine {
         if !self.hyph.trie_not_ready
             && let Some(codes) = self.hyph.hyph_codes.get(&self.cur_lang)
         {
-            return codes.get(c as usize).copied().unwrap_or(0);
+            if c < 256 {
+                return codes.get(c as usize).copied().unwrap_or(0);
+            }
+            let (runs, _) = codes[256..].as_chunks::<3>();
+            let i = runs.partition_point(|&[_, end, _]| end <= c);
+            return match runs.get(i) {
+                Some(&[start, _, delta]) if start <= c => c + delta,
+                _ => 0,
+            };
         }
         self.pattern_letter(c)
     }
 
-    /// The lowercase code of a character that patterns can have. Those above 255 count
-    /// as nonletters, because the tables of the patterns have 256 characters.
+    /// Patterns and exception keys use the uncompressed lowercase codes.
     pub(crate) fn pattern_letter(&self, c: i32) -> i32 {
-        match self.lc_code(c) {
-            code @ 0..256 => code,
-            _ => 0,
-        }
+        self.lc_code(c)
     }
 }
 

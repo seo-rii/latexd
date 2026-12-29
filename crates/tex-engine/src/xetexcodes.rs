@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 use crate::charcodes::CLASS_BASE;
 use crate::constants::*;
 use crate::extcodes::*;
+use crate::mathbuild::ACTIVE_MATH_CODE;
 use crate::state::Program;
 
 /// `last_item`
@@ -20,6 +21,30 @@ pub const XETEX_REVISION_CODE: i32 = 100;
 pub const XETEX_REVISION: &str = ".999995";
 pub const UCHAR_CODE: i32 = 105;
 pub const UCHARCAT_CODE: i32 = 106;
+
+/// Extended math codes store eight family bits, three class bits and
+/// 21 character bits. The active code cannot collide with a character.
+pub const UMATHCODENUM: i32 = MATH_CODE_BASE + 1;
+pub const UMATHCODE: i32 = MATH_CODE_BASE + 2;
+pub const ACTIVE_UMATH: i32 = 0x1fffff;
+
+pub fn extend_math(code: i32) -> i32 {
+    if code == ACTIVE_MATH_CODE {
+        ACTIVE_UMATH
+    } else {
+        ((code & 0xf00) << 16) | ((code & 0x7000) << 9) | (code & 255)
+    }
+}
+
+pub fn classic_math(code: i32) -> Option<i32> {
+    if code == ACTIVE_UMATH {
+        Some(ACTIVE_MATH_CODE)
+    } else if code & 0x1fffff > 255 || (code as u32 >> 24) > 15 {
+        None
+    } else {
+        Some(((code >> 9) & 0x7000) | ((code >> 16) & 0xf00) | (code & 255))
+    }
+}
 
 /// `extension`
 pub const INPUT_ENCODING_CODE: i32 = 103;
@@ -70,6 +95,10 @@ const DROPPED: [&str; 9] = [
 const XETEX_PRIMITIVES: &[Primitive] = &[
     ("XeTeXversion", LAST_ITEM, XETEX_VERSION_CODE),
     ("XeTeXrevision", CONVERT, XETEX_REVISION_CODE),
+    ("XeTeXmathcode", DEF_CODE, UMATHCODE),
+    ("XeTeXmathcodenum", DEF_CODE, UMATHCODENUM),
+    ("Umathcode", DEF_CODE, UMATHCODE),
+    ("Umathcodenum", DEF_CODE, UMATHCODENUM),
     ("Uchar", CONVERT, UCHAR_CODE),
     ("Ucharcat", CONVERT, UCHARCAT_CODE),
     ("XeTeXinputencoding", EXTENSION, INPUT_ENCODING_CODE),

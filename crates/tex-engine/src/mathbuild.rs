@@ -6,7 +6,7 @@ use crate::extcodes::*;
 use crate::state::*;
 
 /// A math code of this size stands for an active character (1151, 1155).
-const ACTIVE_MATH_CODE: i32 = 0o100000;
+pub(crate) const ACTIVE_MATH_CODE: i32 = 0o100000;
 
 impl Engine {
     // 1136
@@ -204,7 +204,12 @@ impl Engine {
             match self.cur_cmd {
                 LETTER | OTHER_CHAR | CHAR_GIVEN => {
                     let code = self.math_code(self.cur_chr);
-                    if code == ACTIVE_MATH_CODE {
+                    if self.unicode && code != crate::xetexcodes::ACTIVE_UMATH {
+                        self.set_unicode_field(p, code);
+                        self.set_origin(p, org);
+                        return Ok(());
+                    }
+                    if self.unicode || code == ACTIVE_MATH_CODE {
                         self.treat_as_active_character()?;
                         continue 'restart;
                     }
@@ -258,6 +263,35 @@ impl Engine {
         self.cur_chr = self.equiv(self.cur_cs);
         self.x_token()?;
         self.back_input()
+    }
+
+    /// Store the plane above the eight family bits. A supplementary
+    /// character must not alias a TFM slot with the same low byte.
+    fn set_unicode_field(&mut self, field: Ptr, code: i32) {
+        let mut family = (code >> 24) & 255;
+        if (code >> 21) & 7 == 7 && self.fam_in_range() {
+            family = self.cur_fam();
+        }
+        self.set_math_type(field, MATH_CHAR);
+        self.set_character(field, code & 0xffff);
+        self.set_fam(field, family | ((code >> 8) & 0x1f00));
+    }
+
+    pub(crate) fn set_math_letter(&mut self) -> R {
+        let code = self.math_code(self.cur_chr);
+        if !self.unicode {
+            return self.set_math_char(code);
+        }
+        if code == crate::xetexcodes::ACTIVE_UMATH {
+            return self.treat_as_active_character();
+        }
+        let p = self.new_noad();
+        let class = (code >> 21) & 7;
+        self.set_type(p, ORD_NOAD + if class == 7 { 0 } else { class });
+        self.set_unicode_field(self.nucleus(p), code);
+        self.set_origin(self.nucleus(p), self.cur_org);
+        self.tail_append(p);
+        Ok(())
     }
 
     // 1155

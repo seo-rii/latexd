@@ -1,0 +1,80 @@
+(./math-codes.tex  (65)=31457345, 28993  (33)=33, 33
+! Extended mathchar used as mathchar (256).
+\test ...the \Umathcodenum #1 , \the \mathcode #1
+                                                  }
+l.4 \test{65}\test{33}\test{256}
+A mathchar number must be between 0 and "7FFF.
+I changed this one to zero.
+ (256)=256, 0
+> \XeTeXmathcode=\Umathcode.
+l.5 \show\XeTeXmathcode
+                       \show\XeTeXmathcodenum
+> \XeTeXmathcodenum=\Umathcodenum.
+l.5 \show\XeTeXmathcode\show\XeTeXmathcodenum
+> \Umathcode=\Umathcode.
+l.6 \show\Umathcode
+                   \show\Umathcodenum
+> \Umathcodenum=\Umathcodenum.
+l.6 \show\Umathcode\show\Umathcodenum
+ (65)=31457535, 29183  (65)=2097151, 32768
+! Extended mathchar used as mathchar (268435523).
+\test ...the \Umathcodenum #1 , \the \mathcode #1
+                                                  }
+l.9 \Umathcode65=0 16 67 \test{65}
+A mathchar number must be between 0 and "7FFF.
+I changed this one to zero.
+ (65)=268435523, 0
+! Extended mathchar used as mathchar (-933232572).
+\test ...the \Umathcodenum #1 , \the \mathcode #1
+                                                  }
+l.10 \Umathcode65=3 200 68 \test{65}
+A mathchar number must be between 0 and "7FFF.
+I changed this one to zero.
+ (65)=-933232572, 0
+! Bad math class (8).
+l.11 \Umathcode65=8
+                    1 67 \test{65}
+Since I expected to read a number between 0 and 7,
+I changed this one to zero.
+ (65)=16777283, 323
+! Bad math class (9).
+l.12 \Umathcode65=9
+                    256 68 \test{65}
+Since I expected to read a number between 0 and 7,
+I changed this one to zero.
+! Bad math family (256).
+l.12 \Umathcode65=9 256
+                        68 \test{65}
+Since I expected to read a number between 0 and 255,
+I changed this one to zero.
+ (65)=68, 68
+! Bad active XeTeX math code (-1).
+l.13 \Umathcodenum65=-1
+                        \test{65}
+Since I ignore class and family for active math chars,
+I changed this one to "1FFFFF.
+ (65)=2097151, 32768
+! Extended mathchar used as mathchar (54654468).
+\test ...the \Umathcodenum #1 , \the \mathcode #1
+                                                  }
+l.14 {\XeTeXmathcode"AC00=2 3 "1F604 \test{"AC00}
+                                                 }
+A mathchar number must be between 0 and "7FFF.
+I changed this one to zero.
+ ("AC00)=54654468, 0
+! Extended mathchar used as mathchar (44032).
+\test ...the \Umathcodenum #1 , \the \mathcode #1
+                                                  }
+l.15 \test{"AC00}
+A mathchar number must be between 0 and "7FFF.
+I changed this one to zero.
+ ("AC00)=44032, 0  ("AC00)=2097151, 32768
+! Can't use \Umathcode as a number (try \Umathcodenum).
+<to be read again>
+                   }
+l.17 \message{useless=\the\Umathcode65}
+\Umathcode is for setting a mathcode from separate values;
+use \Umathcodenum to access them as single values.
+useless=0 )
+No pages of output.
+MD5 of the DVI file: none

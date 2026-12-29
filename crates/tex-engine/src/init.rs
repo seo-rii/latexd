@@ -283,6 +283,11 @@ impl Engine {
             }
             self.set_equiv(SF_CODE_BASE + upper, 999);
         }
+        if self.unicode {
+            for p in MATH_CODE_BASE..MATH_CODE_BASE + 256 {
+                self.set_equiv(p, crate::xetexcodes::extend_math(self.equiv(p)));
+            }
+        }
     }
 
     /// The table entries that are names. The book finds them in the string pool

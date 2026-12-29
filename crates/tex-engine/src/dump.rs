@@ -563,6 +563,7 @@ impl Engine {
         }
         let HyphTables {
             trie,
+            alphabet,
             hyf_distance,
             hyf_num,
             hyf_next,
@@ -579,6 +580,9 @@ impl Engine {
         file.int(*trie_op_ptr);
         for table in [hyf_distance, hyf_num, hyf_next, op_start] {
             file.ints(table);
+        }
+        if self.unicode {
+            file.ints(alphabet);
         }
         file.natural(hyph_codes.len() as u64);
         for (&language, codes) in hyph_codes {
@@ -798,12 +802,46 @@ impl Engine {
         if op_start.len() != 256 {
             return Err(DAMAGED);
         }
+        let alphabet = if self.unicode {
+            file.ints()?
+        } else {
+            Vec::new()
+        };
+        if alphabet.len() > 65536 - 256
+            || alphabet.iter().any(|&c| !(256..=MAX_CHAR).contains(&c))
+            || !alphabet.windows(2).all(|w| w[0] < w[1])
+            || trie.len() <= 256 + alphabet.len()
+        {
+            return Err(DAMAGED);
+        }
         let mut hyph_codes = BTreeMap::new();
         for _ in 0..file.natural()? {
-            hyph_codes.insert(file.int()?, file.ints()?);
+            let language = file.int_in(0, 255)?;
+            let codes = file.ints()?;
+            if codes.len() < 256 || (!self.unicode && codes.len() != 256) {
+                return Err(DAMAGED);
+            }
+            let (runs, remainder) = codes[256..].as_chunks::<3>();
+            let mut previous = 256;
+            for &[start, end, delta] in runs {
+                if start < previous
+                    || end <= start
+                    || end > MAX_CHAR + 1
+                    || start.saturating_add(delta) < 0
+                    || end.saturating_add(delta) > MAX_CHAR + 1
+                {
+                    return Err(DAMAGED);
+                }
+                previous = end;
+            }
+            if !remainder.is_empty() {
+                return Err(DAMAGED);
+            }
+            hyph_codes.insert(language, codes);
         }
         self.hyph = Arc::new(HyphTables {
             trie,
+            alphabet,
             hyf_distance,
             hyf_num,
             hyf_next,

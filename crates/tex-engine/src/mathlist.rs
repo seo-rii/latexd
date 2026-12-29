@@ -104,16 +104,22 @@ impl Engine {
 
     // 722
     pub fn fetch(&mut self, a: Ptr) -> R {
-        self.cur_c = self.character(a);
-        self.cur_f = self.fam_fnt(self.fam(a) + self.cur_size);
+        let family = self.fam(a) & 255;
+        self.cur_c = self.character(a) | ((self.fam(a) >> 8) << 16);
+        // Extended families have no entry in the three classic 16-font tables.
+        self.cur_f = if family < 16 {
+            self.fam_fnt(family + self.cur_size)
+        } else {
+            NULL_FONT
+        };
         if self.cur_f == NULL_FONT {
             // 723
             self.print_err("");
             self.print_size(self.cur_size);
             self.print_char(i32::from(b' '));
-            self.print_int(self.fam(a));
+            self.print_int(family);
             self.print_s(" is undefined (character ");
-            self.print(self.cur_c);
+            self.print_character(self.cur_c);
             self.print_char(i32::from(b')'));
             self.help(&[
                 "Somewhere in the math formula just ended, you used the",

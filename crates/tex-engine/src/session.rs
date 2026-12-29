@@ -673,6 +673,50 @@ mod tests {
     }
 
     #[test]
+    fn edits_of_utf8_commands_keep_the_byte_positions_of_later_pages() {
+        with_stack(|| {
+            let host = Shared::default();
+            let start = || {
+                let config = Config {
+                    program: crate::Program::XeTex,
+                    ..Config::default()
+                };
+                let options = SessionOptions {
+                    commands: 8,
+                    snapshots: 30,
+                    passes: 2,
+                };
+                Session::new(config, None, Box::new(host.clone()), "main.tex", options).unwrap()
+            };
+            let text = |middle: &str| {
+                let mut source = String::from(
+                    "\\catcode123=1 \\catcode125=2 \\def\\한{3}\\def\\é{5}\\def\\文{7}\n",
+                );
+                for n in 0..12 {
+                    let control = if n == 6 { middle } else { "한" };
+                    source += &format!(
+                        "\\shipout\\hbox{{\\vrule width \\{control} pt height 1pt}}% 😀\n"
+                    );
+                }
+                source + "\\end\n"
+            };
+            host.set("main.tex", &text("한"));
+            let mut running = start();
+            running.run(&mut |_| {});
+            assert_eq!(running.engine().pdf.pages.len(), 12);
+            assert_eq!(running.engine().history, SPOTLESS);
+            for changed in ["é", "文", "한"] {
+                host.set("main.tex", &text(changed));
+                let result = running.run(&mut |_| {});
+                assert!(result.passes[0].reused_pages > 0);
+                let mut clean = start();
+                clean.run(&mut |_| {});
+                assert_same(&running, &clean, changed);
+            }
+        });
+    }
+
+    #[test]
     fn an_edited_document_equals_a_clean_run() {
         with_stack(|| {
             let host = Shared::default();

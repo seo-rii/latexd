@@ -309,6 +309,8 @@ pub struct FontMicro {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct HyphTables {
     pub trie: Vec<Word>,
+    /// Sorted lowercase codes assigned to packed trie slots 256 and up.
+    pub alphabet: Vec<i32>,
     pub hyf_distance: Vec<i32>,
     pub hyf_num: Vec<i32>,
     pub hyf_next: Vec<i32>,
@@ -318,6 +320,8 @@ pub struct HyphTables {
     pub trie_op_ptr: i32,
     pub trie_not_ready: bool,
     /// Lowercase codes saved per language by `\savinghyphcodes`.
+    /// A direct table for 0..256 followed by triples (start, end, delta)
+    /// for the runs of letters above 255.
     pub hyph_codes: BTreeMap<i32, Vec<i32>>,
 }
 
@@ -333,6 +337,7 @@ pub struct HyphExceptions {
 /// 943, 947, 950).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct TrieBuild {
+    pub limit: i32,
     pub trie_op_hash: Vec<i32>,
     pub trie_used: Vec<i32>,
     pub trie_op_lang: Vec<i32>,

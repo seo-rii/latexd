@@ -702,11 +702,11 @@ impl Engine {
             }
             // 1154
             (MMODE, LETTER | OTHER_CHAR | CHAR_GIVEN) => {
-                self.set_math_char(self.math_code(self.cur_chr))?;
+                self.set_math_letter()?;
             }
             (MMODE, CHAR_NUM) => {
                 self.scan_char_command()?;
-                self.set_math_char(self.math_code(self.cur_chr))?;
+                self.set_math_letter()?;
             }
             (MMODE, MATH_CHAR_NUM) => {
                 let org = self.cur_org;
