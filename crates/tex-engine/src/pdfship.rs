@@ -18,6 +18,7 @@ use crate::pdf::output::{
 use crate::pdf::page::{
     Bytes, DestId, DestKind, LiteralMode, Page, PageOp, PageRect, PlacedAnnotation, PlacedDest,
 };
+use crate::pdf::writer::ObjectCounts;
 use crate::pdfstate::*;
 use crate::state::*;
 
@@ -775,6 +776,10 @@ impl Engine {
 
     /// Writes the PDF file with all pages so far and returns its length.
     pub fn write_pdf_file(&mut self) -> usize {
+        self.write_pdf_with_counts().0
+    }
+
+    fn write_pdf_with_counts(&mut self) -> (usize, ObjectCounts) {
         let (fonts, params) = (self.output_fonts(), self.output_params());
         let map = self.font_map();
         // Forms and images that only `\immediate` or `\pdfrefobj` asked for are in
@@ -794,7 +799,7 @@ impl Engine {
         let length = output.data.len();
         let name = self.str_text(self.output_file_name);
         self.outputs.insert(name, output.data.into());
-        length
+        (length, output.counts)
     }
 
     /// PDF files with one page each, for the pages with these indices. Links to
@@ -869,6 +874,7 @@ impl Engine {
         OutputParams {
             compress_level: self.int_par(PDF_COMPRESS_LEVEL_CODE).clamp(0, 9) as u32,
             object_streams: self.int_par(PDF_OBJCOMPRESSLEVEL_CODE) > 0,
+            separate_info: self.int_par(PDF_OBJCOMPRESSLEVEL_CODE) < 3,
             version: (
                 byte(self.int_par(PDF_MAJOR_VERSION_CODE), 1).max(1),
                 byte(self.int_par(PDF_MINOR_VERSION_CODE), 4),
@@ -921,16 +927,20 @@ impl Engine {
         self.pdf.shipping = false;
         if self.ship.total_pages == 0 {
             self.print_nl("No pages of output.");
+            self.log_pdf_statistics(ObjectCounts {
+                total: self.pdf.objects.len(),
+                ..ObjectCounts::default()
+            });
             return;
         }
         if !self.follows_dvipdfmx() {
             // The job ends here in any case, so a fatal error does not matter.
             let _ = self.check_pdf_version();
         }
-        let length = if self.config.defer_pdf {
-            0
+        let (length, counts) = if self.config.defer_pdf {
+            (0, ObjectCounts::default())
         } else {
-            self.write_pdf_file()
+            self.write_pdf_with_counts()
         };
         self.print_nl("Output written on ");
         self.slow_print(self.output_file_name);
@@ -946,6 +956,92 @@ impl Engine {
         self.print_s(", ");
         self.print_int(length as i32);
         self.print_s(" bytes).");
+        self.log_pdf_statistics(counts);
+    }
+
+    /// The PDF transcript counts the words that pdfTeX allocates for object
+    /// records and font tables. These are independent of the size of Rust values.
+    fn log_pdf_statistics(&mut self, counts: ObjectCounts) {
+        use std::io::Write as _;
+
+        if !self.log_opened || self.config.defer_pdf || self.follows_dvipdfmx() {
+            return;
+        }
+        let destinations = self
+            .pdf
+            .dests
+            .iter()
+            .filter(|id| matches!(id, DestId::Name(_)))
+            .count();
+        let mut words = 1;
+        for object in self.pdf.objects.iter() {
+            words += match object {
+                Object::Raw(_) => 4,
+                Object::Image(_) => 5,
+                Object::Form(_) => 6,
+                Object::Outline(_) => 8,
+                _ => 0,
+            };
+        }
+        for f in FONT_BASE..=self.font_ptr {
+            if let Some(micro) = &self.fnt(f).micro {
+                words += micro.pdf_words();
+            }
+        }
+        let log = &mut self.log_file;
+        let _ = writeln!(log, "\nPDF statistics:");
+        let _ = writeln!(
+            log,
+            " {} PDF objects out of {} (max. 8388607)",
+            counts.total,
+            table_size(counts.total, 1000, 8_388_607)
+        );
+        if counts.streams > 0 {
+            let plural = if counts.streams == 1 { "" } else { "s" };
+            let _ = writeln!(
+                log,
+                " {} compressed objects within {} object stream{plural}",
+                counts.compressed, counts.streams
+            );
+        }
+        let _ = writeln!(
+            log,
+            " {destinations} named destinations out of {} (max. 500000)",
+            table_size(destinations, 1000, 500_000)
+        );
+        let _ = writeln!(
+            log,
+            " {words} words of extra memory for PDF output out of {} (max. 10000000)",
+            table_size(words, 10000, 10_000_000)
+        );
+    }
+}
+
+fn table_size(used: usize, mut size: usize, limit: usize) -> usize {
+    while size < used && size < limit {
+        size += size / 5;
+    }
+    size.min(limit)
+}
+
+impl FontMicro {
+    fn pdf_words(&self) -> usize {
+        if self.expand_ratio != 0 {
+            // Instances share the base font's tables.
+            0
+        } else if self.auto_expand {
+            // Auto-expansion materializes all eight tables at once.
+            8 * 256
+        } else {
+            self.lp_code.len()
+                + self.rp_code.len()
+                + self.ef_code.len()
+                + self.kn_bs_code.len()
+                + self.st_bs_code.len()
+                + self.sh_bs_code.len()
+                + self.kn_bc_code.len()
+                + self.kn_ac_code.len()
+        }
     }
 }
 
@@ -975,6 +1071,82 @@ pub(crate) fn pdf_date(epoch_seconds: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pdf_statistics_use_the_actual_cross_reference_counts() {
+        for (level, compressed) in [(0, 0), (1, 4), (2, 4), (3, 5)] {
+            let mut engine = Engine::initex(Config::default(), None);
+            let input = format!(
+                r"\catcode123=1 \catcode125=2 \pdfoutput=1 \pdfminorversion=5
+                  \pdfcompresslevel=0 \pdfobjcompresslevel={level}
+                  \shipout\hbox{{\vrule width1pt height1pt}}\end"
+            )
+            .replace('\n', " ");
+            assert_eq!(engine.run(&input), SPOTLESS);
+            let log = String::from_utf8_lossy(&engine.log_file);
+            let data = &engine.outputs["texput.pdf"];
+            let pdf = lopdf::Document::load_mem(data).unwrap();
+            let objects = if level == 0 { 6 } else { 8 };
+            assert_eq!(
+                pdf.trailer.get(b"Size").unwrap().as_i64().unwrap(),
+                objects + 1
+            );
+            assert!(
+                log.contains(&format!("{objects} PDF objects out of 1000")),
+                "{log}"
+            );
+            if level == 0 {
+                assert!(!log.contains("compressed objects"));
+            } else {
+                assert!(
+                    log.contains(&format!(
+                        "{compressed} compressed objects within 1 object stream\n"
+                    )),
+                    "{log}"
+                );
+                let bytes = String::from_utf8_lossy(data);
+                assert!(bytes.contains(&format!("/N {compressed}\n")));
+                assert!(!bytes.contains("/FlateDecode"));
+            }
+            assert!(!String::from_utf8_lossy(&engine.term_out).contains("PDF statistics:"));
+        }
+    }
+
+    #[test]
+    fn pdf_statistics_account_for_reserved_objects_and_unshipped_forms() {
+        let mut engine = Engine::initex(Config::default(), None);
+        let status = engine.run(r"\catcode123=1 \catcode125=2 \pdfoutput=1 \pdfobj reserveobjnum \pdfobj{42} \setbox0=\hbox{} \pdfxform0 \end");
+        let log = String::from_utf8_lossy(&engine.log_file);
+        assert_eq!(status, SPOTLESS, "{log}");
+        assert!(
+            log.ends_with(
+                "No pages of output.\nPDF statistics:\n \
+             3 PDF objects out of 1000 (max. 8388607)\n \
+             0 named destinations out of 1000 (max. 500000)\n \
+             11 words of extra memory for PDF output out of 10000 (max. 10000000)\n\n"
+            ),
+            "{log}"
+        );
+        let mut dvi = Engine::initex(Config::default(), None);
+        assert_eq!(dvi.run(r"\pdfoutput=0 \end"), SPOTLESS);
+        assert!(!String::from_utf8_lossy(&dvi.log_file).contains("PDF statistics:"));
+    }
+
+    #[test]
+    fn pdf_table_capacities_and_font_words() {
+        assert_eq!(table_size(1000, 1000, 500_000), 1000);
+        assert_eq!(table_size(1300, 1000, 500_000), 1440);
+        assert_eq!(table_size(2074, 1000, 500_000), 2487);
+        assert_eq!(table_size(500_000, 1000, 500_000), 500_000);
+        let mut micro = FontMicro::default();
+        assert_eq!(micro.pdf_words(), 0);
+        micro.lp_code.resize(256, 0);
+        assert_eq!(micro.pdf_words(), 256);
+        micro.auto_expand = true;
+        assert_eq!(micro.pdf_words(), 2048);
+        micro.expand_ratio = 10;
+        assert_eq!(micro.pdf_words(), 0);
+    }
 
     #[test]
     fn magnification_scales_the_sheet_and_links_once() {

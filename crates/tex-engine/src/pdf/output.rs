@@ -10,7 +10,7 @@ use super::fonts::{BitmapFont, Drawn, FontProgram, FontSet, Glyph, TfmWidths};
 use super::image::GroupKind;
 use super::page::{DestId, DestKind, LiteralMode, Page, PageOp, PageRect, PlacedDest};
 use super::type1::subset_tag;
-use super::writer::{PdfWriter, number};
+use super::writer::{ObjectCounts, PdfWriter, number};
 use crate::host::Host;
 use crate::md5::{hex, md5};
 use crate::pdfstate::{Action, Object, Outline, PdfState, Spec, Target};
@@ -34,6 +34,7 @@ pub struct EngineFont {
 pub struct OutputParams {
     pub compress_level: u32,
     pub object_streams: bool,
+    pub separate_info: bool,
     pub version: (u8, u8),
     pub decimal_digits: usize,
     /// Pixels per inch in bitmap fonts.
@@ -66,6 +67,7 @@ pub struct Document<'a> {
 pub struct PdfOutput {
     pub data: Vec<u8>,
     pub warnings: Vec<String>,
+    pub(crate) counts: ObjectCounts,
 }
 
 /// A font dictionary: one for each TFM name.
@@ -599,8 +601,10 @@ impl<'a> Output<'a> {
         }
         self.warnings.sort();
         self.warnings.dedup();
+        let (data, counts) = self.writer.finish_with_counts(&trailer);
         PdfOutput {
-            data: self.writer.finish(&trailer),
+            data,
+            counts,
             warnings: self.warnings,
         }
     }
@@ -1695,6 +1699,9 @@ impl<'a> Output<'a> {
             }
             info.push_str(">>");
             let info = self.write_file_part("docinfo", bytes_of(&info));
+            if self.document.params.separate_info {
+                self.writer.separate_info = Some(info);
+            }
             let _ = write!(trailer, "\n/Info {info} 0 R");
         }
         let id = match &state.trailer_id {

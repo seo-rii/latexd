@@ -4,10 +4,16 @@ What the engine still lacks compared with pdfTeX 1.40.25, and the rules for it. 
 from published manuals and black-box runs of the installed program, never from its sources.
 
 The PDF writer produces the same object structure as pdfTeX, and a tool compares PDF files object
-by object. **Threads, snapping, interword spaces, the clock, and the file names and
-statistics in the transcript have no code yet.** Their rules are below.
+by object. **Threads, snapping, interword spaces, the clock and file names in the
+transcript have no code yet.** Their rules are below.
 
 ## Done
+
+* The PDF transcript reports the final object counts from the cross-reference table,
+  named destinations, and extra memory for object records and font code tables. This
+  includes jobs with no pages. A deferred preview has no final file to report.
+  Object streams can also be uncompressed. At levels 1 and 2 the information dictionary
+  stays outside the object stream, and at level 3 it joins the other dictionaries.
 
 * Magnification: pdfTeX checks `\mag` at shipout. The page records a non-unit
   magnification for its content matrix, sheet size, annotation rectangles and
@@ -48,7 +54,7 @@ cargo test -p tex-engine --test programs
 
 ## Missing, in order of priority
 
-1. **transcript**: map, encoding and font file names, statistics block.
+1. **transcript**: map, encoding and font file names.
 2. **threads.** Parsing, nodes and `\showbox` exist (`pdf_nodes.tex`); shipping does not.
 3. **snapping.** Same: nodes exist, shipping ignores them.
 4. **interword spaces.** Same.
@@ -57,7 +63,7 @@ cargo test -p tex-engine --test programs
 6. Record a program with all names of primitives.
 7. Not looked at yet: `\pdfcolorstack` page modes, `\pdfrefximage` and `\pdfannot` in
    leaders, `\pdfmatch` flags, `\pdfescape*`, `\pdfgentounicode` with ligatures,
-   `\pdfomitinfodict`, `\pdfinfoomitdate`, `\pdfmajorversion`, `\pdfobjcompresslevel` 1-3,
+  `\pdfomitinfodict`, `\pdfinfoomitdate`, `\pdfmajorversion`, compression of imported objects,
    `\pdfpxdimen`, `\letterspacefont`, `\pdfcopyfont`, autoexpand, `\pdfadjustinterwordglue`,
    `\pdfprependkern`, `\knbscode` etc., `\pdfuniqueresname`, `\pdfxformname`, `\pdfximagebbox`,
    `\pdfpagesattr`, `\pdfpkmode`. Transcript programs for some of them exist already
@@ -209,9 +215,10 @@ PDF statistics:
   `\pdfxform` +6; `\pdfoutline` +8; each bead +5; `\pdfannot`, links, destinations, `\pdfinfo`,
   `\pdfcatalog`, `\pdffontattr` +0; the first assignment to each of `\efcode`, `\lpcode`,
   `\rpcode`, `\knbscode`, `\stbscode`, `\shbscode`, `\knbccode`, `\knaccode` of a font +256 (also
-  when the value is 0; reading costs nothing; `\tagcode` +0); `\pdffontexpand ... autoexpand` +2048
-  per font, whatever tables it has, and nothing for tables set later; `\pdfcopyfont` and
-  `\letterspacefont` +0 (they share the tables of the font).
+  when the value is 0; reading costs nothing; `\tagcode` +0). `\pdffontexpand ... autoexpand`
+  brings the total to 2048 per font, including previously assigned tables, and nothing
+  for tables set later. `\pdfcopyfont` and `\letterspacefont` cost nothing at creation.
+  Assigning `\lpcode` to a copy costs 256 even when the original already has that table.
 * Objects: page with one rule 6; with one glyph 10; second font +4; `\pdfannot` +1; one link 11 in
   all; missing destination +1; first named destination +3 in all; one bead +4, next bead +2.
   `\pdfdraftmode1` with one glyph: 5.

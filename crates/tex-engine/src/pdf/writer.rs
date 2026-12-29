@@ -17,10 +17,20 @@ pub struct PdfWriter {
     pub compress_level: u32,
     /// `\pdfobjcompresslevel`: whether objects may go into object streams.
     pub object_streams: bool,
+    /// At levels 1 and 2 the information dictionary stays outside object streams.
+    pub(crate) separate_info: Option<usize>,
     pub version: (u8, u8),
     /// `\pdfsuppressptexinfo`
     pub hidden_info: i32,
     pub cache: PdfCache,
+}
+
+/// Counts in the finished cross-reference table or stream, excluding object zero.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct ObjectCounts {
+    pub total: usize,
+    pub compressed: usize,
+    pub streams: usize,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -120,7 +130,8 @@ impl PdfWriter {
         Self {
             objects: Vec::new(),
             compress_level,
-            object_streams: object_streams && compress_level > 0 && version >= (1, 5),
+            object_streams: object_streams && version >= (1, 5),
+            separate_info: None,
             version,
             hidden_info: 0,
             cache,
@@ -191,17 +202,26 @@ impl PdfWriter {
     }
 
     /// `trailer` holds the entries of the trailer besides `/Size`.
-    pub fn finish(mut self, trailer: &str) -> Vec<u8> {
+    pub fn finish(self, trailer: &str) -> Vec<u8> {
+        self.finish_with_counts(trailer).0
+    }
+
+    pub(crate) fn finish_with_counts(mut self, trailer: &str) -> (Vec<u8>, ObjectCounts) {
         let mut out = format!("%PDF-{}.{}\n", self.version.0, self.version.1).into_bytes();
         out.extend_from_slice(b"%\xd0\xd4\xc5\xd8\n");
         let count = self.objects.len();
+        let mut compressed = 0;
         // Kind and two values for each object, as in a cross reference stream.
         let mut entries = vec![(0_u8, 0_u32, 0_u16); count + 1];
 
         if self.object_streams {
             let small: Vec<usize> = (0..count)
-                .filter(|&index| matches!(self.objects[index], Object::Plain(_)))
+                .filter(|&index| {
+                    matches!(self.objects[index], Object::Plain(_))
+                        && self.separate_info != Some(index + 1)
+                })
                 .collect();
+            compressed = small.len();
             for chunk in small.chunks(100) {
                 let holder = self.objects.len() + 1;
                 let (mut index, mut body) = (String::new(), Vec::new());
@@ -264,11 +284,16 @@ impl PdfWriter {
                 table.extend_from_slice(&first.to_be_bytes());
                 table.extend_from_slice(&second.to_be_bytes());
             }
-            let table = compress(&table, self.compress_level);
+            let filter = if self.compress_level > 0 {
+                table = compress(&table, self.compress_level);
+                "\n/Filter /FlateDecode"
+            } else {
+                ""
+            };
             out.extend_from_slice(
                 format!(
                     "{number} 0 obj\n<<\n/Type /XRef\n/Size {}\n/W [1 4 2]\n{trailer}\n\
-                     /Length {}\n/Filter /FlateDecode\n>>\nstream\n",
+                     /Length {}{filter}\n>>\nstream\n",
                     entries.len(),
                     table.len()
                 )
@@ -289,7 +314,12 @@ impl PdfWriter {
             );
         }
         out.extend_from_slice(format!("startxref\n{start}\n%%EOF\n").as_bytes());
-        out
+        let counts = ObjectCounts {
+            total: entries.len() - 1,
+            compressed,
+            streams: self.objects.len() - count,
+        };
+        (out, counts)
     }
 }
 

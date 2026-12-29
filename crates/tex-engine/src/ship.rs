@@ -986,7 +986,9 @@ impl Engine {
 
     /// 642: finishes the DVI file with the postamble.
     pub fn close_output(&mut self) {
-        if self.pdf.fixed_output == Some(true) {
+        if self.pdf.fixed_output.unwrap_or_else(|| {
+            self.config.extended && !self.follows_dvipdfmx() && self.pdf_output() > 0
+        }) {
             return self.close_pdf();
         }
         while self.ship.cur_s > -1 {
