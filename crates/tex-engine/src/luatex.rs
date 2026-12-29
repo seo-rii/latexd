@@ -1,6 +1,7 @@
 //! Expandable primitives in the optional LuaTeX profile.
 pub(crate) mod attributes;
 pub(crate) mod catcodes;
+mod inputs;
 mod methods;
 mod modules;
 mod runtime;
@@ -297,16 +298,14 @@ impl Engine {
             font: self.cur_font(),
             font_max: self.font_ptr,
             horizontal: self.cur_list.mode.abs() == HMODE,
+            cat_table: self.equiv(catcodes::SELECT),
             ini: self.config.ini,
             line: self.line,
             callback,
             job: self.job_name_text().into(),
         };
         let mut lua = std::mem::take(&mut self.lua);
-        let result = lua.call_with_files(call, |name| {
-            self.host_file(name, crate::FileKind::Tex)
-                .map(|file| file.data)
-        });
+        let result = lua.call_with_host(call, |query| self.lua_query(query));
         self.lua = lua;
         let events = match result {
             Ok(events) => events,

@@ -1,0 +1,193 @@
+//! Queries about TeX's input state made during a Lua invocation. The worker
+//! receives values, never references into a live engine or another snapshot.
+use super::modules::Source;
+use super::runtime::Result;
+use crate::{Engine, FileKind, constants::*};
+use std::sync::Arc;
+
+#[derive(Clone, PartialEq, Eq)]
+pub(super) enum Query {
+    File(String),
+    Token(String),
+    Names,
+    CatCode(i32, i32),
+}
+
+#[derive(Clone)]
+pub(super) enum Reply {
+    File(Option<Source>),
+    Token(Token),
+    Names(Arc<[String]>),
+    Code(Option<i32>),
+}
+
+impl Reply {
+    pub(super) fn size(&self) -> usize {
+        match self {
+            Self::File(data) => data.as_ref().map_or(0, |bytes| bytes.len()),
+            Self::Names(names) => {
+                std::mem::size_of_val(&**names) + names.iter().map(String::len).sum::<usize>()
+            }
+            _ => 0,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(super) struct Token {
+    pub name: &'static str,
+    pub command: i32,
+    pub mode: i32,
+    pub index: Option<i32>,
+}
+
+impl Token {
+    fn new(name: &'static str, command: i32, mode: i32, index: Option<i32>) -> Self {
+        Self {
+            name,
+            command,
+            mode,
+            index,
+        }
+    }
+}
+
+impl Engine {
+    pub(super) fn lua_query(&mut self, q: &Query) -> Result<Reply> {
+        Ok(match q {
+            Query::File(name) => Reply::File(self.host_file(name, FileKind::Tex).map(|f| f.data)),
+            Query::Names => {
+                let mut names = Vec::new();
+                let mut size = 0;
+                for place in HASH_BASE..self.hash_used {
+                    let bytes = self.str_bytes(self.cs_text(place));
+                    if let Ok(name) = std::str::from_utf8(bytes) {
+                        size += name.len() + std::mem::size_of::<String>();
+                        if size > 8 * 1024 * 1024 {
+                            return Err("Lua name table limit exceeded".into());
+                        }
+                        names.push(name.to_owned());
+                    }
+                }
+                Reply::Names(names.into())
+            }
+            Query::CatCode(table, ch) => Reply::Code(self.lua_cat_code(*table, *ch)),
+            Query::Token(name) => Reply::Token(self.lua_token(name)),
+        })
+    }
+
+    fn lua_token(&self, name: &str) -> Token {
+        let Some(place) = self.lua_find_control_sequence(name.as_bytes()) else {
+            return Token::new("undefined_cs", 133, 0, Some(0));
+        };
+        let cmd = self.eq_type(place);
+        let v = self.equiv(place);
+        // Command codes and register offsets observed in LuaTeX 1.17.
+        let reg = |name, cmd, base, offset| {
+            let index = v - base;
+            Token::new(name, cmd, index + offset, Some(index))
+        };
+        let simple = |name, cmd, mode| Token::new(name, cmd, mode, Some(mode));
+        match cmd {
+            UNDEFINED_CS => simple("undefined_cs", 133, 0),
+            RELAX => Token::new("relax", 0, 1114112, None),
+            ASSIGN_INT if v >= super::attributes::BASE => {
+                reg("assign_attr", 89, super::attributes::BASE, 398994)
+            }
+            ASSIGN_INT if (COUNT_BASE..DEL_CODE_BASE).contains(&v) => {
+                reg("assign_int", 88, COUNT_BASE, 333458)
+            }
+            ASSIGN_DIMEN if v >= SCALED_BASE => reg("assign_dimen", 90, SCALED_BASE, 464569),
+            ASSIGN_TOKS if v >= TOKS_BASE => reg("assign_toks", 87, TOKS_BASE, 202200),
+            ASSIGN_GLUE if v >= SKIP_BASE => reg("assign_glue", 91, SKIP_BASE, 71107),
+            ASSIGN_MU_GLUE if v >= MU_SKIP_BASE => reg("assign_mu_glue", 92, MU_SKIP_BASE, 136643),
+            CHAR_GIVEN => simple("char_given", 82, v),
+            MATH_GIVEN => simple("math_given", 83, v),
+            CALL..=LONG_OUTER_CALL => Token::new(
+                match cmd {
+                    CALL => "call",
+                    LONG_CALL => "long_call",
+                    OUTER_CALL => "outer_call",
+                    _ => "long_outer_call",
+                },
+                147 + cmd - CALL,
+                v,
+                Some(v),
+            ),
+            LET => simple("let", 121, if name == "let" { 1 } else { 0 }),
+            REGISTER => simple(
+                "register",
+                111,
+                if v == super::attributes::REGISTER_CODE {
+                    1
+                } else if v == INT_VAL {
+                    0
+                } else {
+                    v + 1
+                },
+            ),
+            TOKS_REGISTER => simple("toks_register", 86, 0),
+            ASSIGN_INT if v == super::catcodes::SELECT => {
+                Token::new("assign_int", 88, 333348, None)
+            }
+            CONVERT if v == super::DIRECT => simple("convert", 142, 1),
+            CONVERT if v == super::FUNCTION => simple("convert", 142, 2),
+            CONVERT if v >= super::SLOT_BASE => {
+                simple("lua_expandable_call", 137, v - super::SLOT_BASE)
+            }
+            EXTENSION if v >= super::SLOT_BASE => simple("lua_call", 68, v - super::SLOT_BASE),
+            EXTENSION if v == super::CALL_SLOT => simple("lua_function_call", 66, 0),
+            SHORTHAND_DEF if v == super::LUA_DEF => simple("def_lua_call", 123, 0),
+            LAST_ITEM if v == super::VERSION_CODE => simple("last_item", 85, 13),
+            THE => simple("the", 145, v),
+            _ => Token::new("unsupported", -1, 0, None),
+        }
+    }
+}
+
+impl super::modules::Loader {
+    pub(super) fn install_queries(&self, lua: &mut piccolo::Lua) {
+        use piccolo::{Callback, CallbackReturn, Table, Value};
+        let loader = self.clone();
+        lua.enter(|ctx| {
+            let query = Callback::from_fn(&ctx, move |ctx, _, mut stack| {
+                let request = match (stack.get(0), stack.get(1)) {
+                    (Value::String(name), _) if name.as_bytes().len() <= 4096 => {
+                        Some(Query::Token(name.to_str_lossy().into_owned()))
+                    }
+                    (Value::Integer(t @ 0..=32767), Value::Integer(ch @ 0..=1114111)) => {
+                        Some(Query::CatCode(t as i32, ch as i32))
+                    }
+                    (Value::Nil, _) if stack.is_empty() => Some(Query::Names),
+                    _ => None,
+                };
+                stack.clear();
+                if let Some(q) = request {
+                    match loader.lookup(q) {
+                        Ok(Reply::Token(t)) => {
+                            let value = Table::new(&ctx);
+                            value.set(ctx, "command", t.command)?;
+                            value.set(ctx, "cmdname", ctx.intern(t.name.as_bytes()))?;
+                            value.set(ctx, "mode", t.mode)?;
+                            if let Some(index) = t.index {
+                                value.set(ctx, "index", index)?;
+                            }
+                            stack.push_back(Value::Table(value));
+                        }
+                        Ok(Reply::Names(names)) => {
+                            let values = Table::new(&ctx);
+                            for (i, n) in names.iter().enumerate() {
+                                values.set(ctx, (i + 1) as i32, ctx.intern(n.as_bytes()))?;
+                            }
+                            stack.push_back(Value::Table(values));
+                        }
+                        Ok(Reply::Code(Some(code))) => stack.push_back(Value::Integer(code.into())),
+                        _ => {}
+                    }
+                }
+                Ok(CallbackReturn::Return)
+            });
+            ctx.set_global("_texquery", query).expect("static key");
+        });
+    }
+}

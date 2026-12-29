@@ -1,4 +1,5 @@
 //! The worker requests Lua files from TeX and replays the original bytes.
+use super::inputs::{Query, Reply};
 use super::runtime::{Effect, Result};
 use piccolo::{Callback, CallbackReturn, Lua, Value};
 use std::{
@@ -8,9 +9,9 @@ use std::{
 };
 
 pub(super) type Source = Arc<[u8]>;
-pub(super) type Reads = Arc<[(String, Option<Source>)]>;
+pub(super) type Reads = Arc<[(Query, Reply)]>;
 pub(super) enum Response {
-    Read(String, mpsc::SyncSender<Option<Source>>),
+    Read(Query, mpsc::SyncSender<Reply>),
     Done(Result<Arc<[Effect]>>),
 }
 pub(super) enum Files {
@@ -19,10 +20,16 @@ pub(super) enum Files {
 }
 impl Files {
     fn read(&mut self, name: &str) -> Result<Option<Source>> {
+        match self.query(Query::File(name.into()))? {
+            Reply::File(data) => Ok(data),
+            _ => Err("unexpected TeX reply".into()),
+        }
+    }
+    fn query(&mut self, name: Query) -> Result<Reply> {
         match self {
             Self::Live(tx) => {
                 let (answer, rx) = mpsc::sync_channel(1);
-                tx.send(Response::Read(name.into(), answer))
+                tx.send(Response::Read(name, answer))
                     .map_err(|_| "Lua file channel closed")?;
                 rx.recv().map_err(|_| "Lua file channel closed".into())
             }
@@ -30,7 +37,7 @@ impl Files {
                 let next = reads.get(*i);
                 *i += 1;
                 match next {
-                    Some((saved, data)) if saved == name => Ok(data.clone()),
+                    Some((saved, data)) if saved == &name => Ok(data.clone()),
                     _ => Err("Lua replay changed its inputs".into()),
                 }
             }
@@ -67,6 +74,13 @@ fn resolve(name: &str, module: bool) -> Result<String> {
 #[derive(Default, Clone)]
 pub(super) struct Loader(Rc<RefCell<Option<Files>>>);
 impl Loader {
+    pub(super) fn lookup(&self, query: Query) -> Result<Reply> {
+        self.0
+            .borrow_mut()
+            .as_mut()
+            .ok_or("no active TeX host")?
+            .query(query)
+    }
     pub(super) fn begin(&self, files: Files) {
         self.0.replace(Some(files));
     }
@@ -97,6 +111,7 @@ impl Loader {
     // mode 1: require by module name, 2: find a file, 3: compile a file.
     pub(super) fn install(&self, lua: &mut Lua) {
         let loader = self.clone();
+        self.install_queries(lua);
         lua.enter(|ctx| {
             let load = Callback::from_fn(&ctx, move |ctx, _, mut stack| {
                 let mode = stack.get(1);

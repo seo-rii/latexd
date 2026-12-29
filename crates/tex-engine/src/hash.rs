@@ -234,6 +234,15 @@ impl Engine {
         }
     }
 
+    #[cfg(feature = "luatex")]
+    pub(crate) fn lua_find_control_sequence(&self, name: &[u8]) -> Option<Ptr> {
+        match name {
+            [] => Some(NULL_CS),
+            [single] if single.is_ascii() => Some(SINGLE_BASE + i32::from(*single)),
+            _ => self.find_name(bucket_of(name), name),
+        }
+    }
+
     /// The control sequence for a name supplied by Lua.
     #[cfg(feature = "luatex")]
     pub(crate) fn lua_control_sequence(&mut self, name: &[u8]) -> Ptr {

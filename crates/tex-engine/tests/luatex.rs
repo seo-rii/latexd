@@ -372,3 +372,34 @@ fn init_status_and_text_output_are_available_to_modules() {
         "{text}"
     );
 }
+
+#[test]
+fn token_queries_observe_the_current_group_without_defining_unknown_names() {
+    let e = run(r#"
+\luadef\slot=8 \protected\luadef\prot=9
+\countdef\firstcount=131 \attributedef\attr=8 \dimendef\firstdim=222
+\directlua{
+    local c=token.create("firstcount")
+    assert(c.cmdname=="assign_int" and c.command==88 and c.index==131)
+    assert(c.csname=="firstcount" and c.mode==333589)
+    assert(token.create("slot").command==137 and token.create("prot").command==68)
+    for i=1,40 do _G["global"..i]=i end
+    assert(token.create("attr").index==8 and token.create("firstdim").index==222)
+    assert(not token.is_defined("notyet"))
+    local found=false
+    for _,name in ipairs(tex.hashtokens()) do
+        assert(not (name=="notyet"))
+        if name=="firstcount" then found=true end
+    end
+    assert(found)
+}
+\savecatcodetable6
+{\catcodetable6 \catcode64=11 \def\notyet{a}
+\directlua{
+    assert(tex.catcodetable==6 and tex.getcatcode(64)==11 and tex.getcatcode(0,64)==12)
+    assert(token.is_defined("notyet") and token.create("notyet").cmdname=="call")
+}}
+\directlua{assert(tex.getcatcode(64)==12 and not token.is_defined("notyet"))}
+\end"#);
+    log(&e);
+}

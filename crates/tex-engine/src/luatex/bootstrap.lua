@@ -30,6 +30,7 @@ tex = {luatexversion=117,luatexrevision="0"}
 setmetatable(tex,{__index=function(_,key)
     if key == "jobname" then return _jobname end
     if key == "inputlineno" then return _line end
+    if key=="catcodetable" then return _cat_table end
 end})
 local function print_text(kind,...)
     local table_number = ...
@@ -186,7 +187,7 @@ end
 
 -- Lua source files are opened by TeX. Module state lives for one job.
 local source = _source
-_source = nil
+_source = false
 local loaded, preload, loading = {}, {}, {}
 package = {loaded=loaded, preload=preload, path="?.lua;?/init.lua"}
 function require(name)
@@ -198,7 +199,7 @@ function require(name)
     assert(f,path)
     loading[name]=true
     local ok,value=pcall(f,name,path)
-    loading[name]=nil
+    loading[name]=false
     if not ok then error(value) end
     if value~=nil then loaded[name]=value end
     if loaded[name]==nil then loaded[name]=true end
@@ -252,4 +253,26 @@ function string.format(pattern,...)
         i=i+1
     end
     return result
+end
+
+local query = _texquery
+_texquery=false
+function tex.hashtokens()
+    local names=assert(query(),"cannot read control sequence names")
+    return names
+end
+function tex.getcatcode(t,c)
+    if c==nil then c=t t=_cat_table end
+    local code=assert(query(t,c),"invalid catcode table or character")
+    return code
+end
+token={}
+function token.create(name)
+    assert(type(name)=="string","expected a control sequence name")
+    local t=assert(query(name),"cannot read token")
+    t.csname=t.cmdname=="undefined_cs" and "" or name
+    return t
+end
+function token.is_defined(name)
+    return token.create(name).cmdname~="undefined_cs"
 end

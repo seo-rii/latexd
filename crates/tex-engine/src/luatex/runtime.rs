@@ -1,6 +1,9 @@
 //! One interpreter per job. Engine snapshots share an immutable transcript,
 //! never a live interpreter. A resumed snapshot replays into a private VM.
-use super::modules::{Files, Loader, Reads, Response, Source};
+use super::inputs::{Query, Reply};
+#[cfg(test)]
+use super::modules::Source;
+use super::modules::{Files, Loader, Reads, Response};
 use piccolo::{Callback, CallbackReturn, Executor, Fuel, Lua, Table, Value};
 use std::{
     cell::RefCell,
@@ -32,6 +35,7 @@ pub(super) struct Call {
     pub font: i32,
     pub font_max: i32,
     pub horizontal: bool,
+    pub cat_table: i32,
     pub ini: bool,
     pub line: i32,
     pub callback: bool,
@@ -217,6 +221,8 @@ impl Vm {
         self.buffer.borrow_mut().horizontal = call.horizontal;
         self.buffer.borrow_mut().font_max = call.font_max;
         self.lua.enter(|ctx| {
+            ctx.set_global("_cat_table", call.cat_table)
+                .expect("static key");
             ctx.set_global("_ini", call.ini).expect("static key");
             ctx.set_global("_line", call.line).expect("static key");
             ctx.set_global("_fontmax", call.font_max)
@@ -308,10 +314,22 @@ impl Job {
         self.call_with_files(call, |_| None)
     }
 
-    pub(super) fn call_with_files(
+    #[cfg(test)]
+    fn call_with_files(
         &mut self,
         call: Call,
         mut read: impl FnMut(&str) -> Option<Source>,
+    ) -> Result<Arc<[Effect]>> {
+        self.call_with_host(call, |q| match q {
+            Query::File(name) => Ok(Reply::File(read(name))),
+            _ => Err("unexpected TeX query".into()),
+        })
+    }
+
+    pub(super) fn call_with_host(
+        &mut self,
+        call: Call,
+        mut read: impl FnMut(&Query) -> Result<Reply>,
     ) -> Result<Arc<[Effect]>> {
         if call.text.len() > 256 * 1024 || self.history.len() >= 4096 {
             return Err("Lua input limit exceeded".into());
@@ -336,17 +354,31 @@ impl Job {
             .map_err(|_| "Lua worker stopped")?;
         let mut inputs = Vec::new();
         let mut input_size = 0;
+        let mut file_count = 0;
         let result = loop {
             match rx.recv().map_err(|_| "Lua worker stopped")? {
                 Response::Done(result) => break result?,
                 Response::Read(name, reply) => {
-                    if inputs.len() >= 256 {
-                        return Err("too many Lua file requests".into());
+                    if inputs.len() >= 16384 {
+                        return Err("too many TeX queries".into());
                     }
-                    let data = read(&name);
-                    let bytes = data.as_ref().map_or(0, |d| d.len());
-                    input_size += name.len() + bytes;
-                    if bytes > 1024 * 1024 || self.size + input_size > 16 * 1024 * 1024 {
+                    if matches!(name, Query::File(_)) {
+                        file_count += 1;
+                        if file_count > 256 {
+                            return Err("too many Lua file requests".into());
+                        }
+                    }
+                    let data = read(&name)?;
+                    let bytes = data.size();
+                    input_size += std::mem::size_of::<(Query, Reply)>()
+                        + match &name {
+                            Query::File(s) | Query::Token(s) => s.len(),
+                            _ => 0,
+                        }
+                        + bytes;
+                    if (matches!(name, Query::File(_)) && bytes > 1024 * 1024)
+                        || self.size + input_size > 16 * 1024 * 1024
+                    {
                         return Err("Lua source limit exceeded".into());
                     }
                     inputs.push((name, data.clone()));
@@ -400,6 +432,7 @@ mod tests {
             font: 0,
             font_max: 0,
             horizontal: false,
+            cat_table: 0,
             ini: true,
             line: 1,
             callback: false,
