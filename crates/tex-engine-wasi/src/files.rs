@@ -21,6 +21,9 @@ fn bitmap_name(name: &str) -> bool {
     let Some((_, ext)) = name.rsplit_once('.') else {
         return false;
     };
+    if ext.eq_ignore_ascii_case("mf") {
+        return true;
+    }
     let (dpi, kind) = ext.as_bytes().split_at(ext.len().saturating_sub(2));
     !dpi.is_empty()
         && dpi.iter().all(u8::is_ascii_digit)
@@ -239,6 +242,21 @@ impl Host for ProjectHost {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bitmap_tag_tracks_font_program_edits() {
+        let project = Project::default();
+        let empty = project.bitmap_tag();
+        project.set("fonts/shape.MF", vec![1]).unwrap();
+        let first = project.bitmap_tag();
+        assert_ne!(first, empty);
+        project.set("main.tex", vec![2]).unwrap();
+        assert_eq!(project.bitmap_tag(), first);
+        project.set("fonts/shape.MF", vec![2]).unwrap();
+        assert_ne!(project.bitmap_tag(), first);
+        project.remove("fonts/shape.MF");
+        assert_eq!(project.bitmap_tag(), empty);
+    }
 
     #[derive(Default)]
     struct Trees(Arc<Mutex<Vec<String>>>);
