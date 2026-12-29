@@ -4,6 +4,11 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = []
+# Allow the engine backend to use XeLaTeX for documents that request it.
+xelatex = ["tex-engine/opentype"]
+
 [dependencies]
 anyhow.workspace = true
 axum.workspace = true

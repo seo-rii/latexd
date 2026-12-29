@@ -3,6 +3,8 @@
 //! The engine and its snapshots live on a thread of their own, because TeX needs
 //! a large native stack. One thread serves one document for as long as the daemon
 //! runs. Pages that an edit does not change keep their identity and their file.
+//! With the `xelatex` feature, a leading `% !TEX program = xelatex` (or `xetex`)
+//! on the main file selects XeLaTeX. Other documents still use pdfLaTeX.
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
@@ -20,7 +22,7 @@ use anyhow::{Context, Result, bail};
 use camino::{Utf8Path, Utf8PathBuf};
 use hmr_protocol::{Diagnostic, DiagnosticLevel, PageAnchors, PagePreviewArtifact};
 use tex_engine::{
-    Config, Engine, FileKind,
+    Config, Engine, FileKind, Program,
     md5::md5,
     messages::Level,
     session::{Session, SessionOptions},
@@ -54,6 +56,59 @@ pub(crate) struct Job {
     /// Answer when the pages are there, and write the file of the whole document then.
     /// See [`finish_writing`].
     pub pages_first: bool,
+}
+
+impl Job {
+    #[cfg(not(feature = "xelatex"))]
+    fn program(&self) -> Program {
+        Program::PdfTex
+    }
+
+    #[cfg(feature = "xelatex")]
+    fn program(&self) -> Program {
+        if let Some(source) = self.sources.get(&self.toplevel) {
+            return header_program(source);
+        }
+        // Exports without navigation hints have only the captured files.
+        if let Some(path) = inner_path(self.toplevel.as_str())
+            && let Ok(source) = fs::read(self.root.join(path))
+        {
+            return header_program(&String::from_utf8_lossy(&source));
+        }
+        Program::PdfTex
+    }
+}
+
+/// Only the first program directive in the opening comments counts. Its
+/// value selects a built-in profile and is never used as a command line.
+#[cfg(feature = "xelatex")]
+fn header_program(source: &str) -> Program {
+    for line in source.trim_start_matches('\u{feff}').lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let Some(comment) = line.strip_prefix('%') else {
+            break;
+        };
+        let Some((key, value)) = comment.split_once('=') else {
+            continue;
+        };
+        let mut key = key.split_ascii_whitespace();
+        if key.next().is_some_and(|s| s.eq_ignore_ascii_case("!tex"))
+            && key
+                .next()
+                .is_some_and(|s| s.eq_ignore_ascii_case("program"))
+            && key.next().is_none()
+        {
+            let value = value.trim();
+            if value.eq_ignore_ascii_case("xelatex") || value.eq_ignore_ascii_case("xetex") {
+                return Program::XeTex;
+            }
+            break;
+        }
+    }
+    Program::PdfTex
 }
 
 #[derive(Debug, Default)]
@@ -215,23 +270,41 @@ fn run_job(
     job: &Job,
 ) -> Result<Option<Build>> {
     let mut clock = Clock::new();
-    if slot.is_none() {
-        let texmf = Arc::new(Texmf::discover());
+    let program = job.program();
+    if slot
+        .as_ref()
+        .is_none_or(|worker| worker.session.engine().config.program != program)
+    {
+        // A switch invalidates every snapshot, auxiliary file and page.
+        *slot = None;
+        let texmf = Texmf::discover();
+        #[cfg(feature = "xelatex")]
+        let texmf = if program == Program::XeTex {
+            texmf.with_system_fonts()
+        } else {
+            texmf
+        };
+        let texmf = Arc::new(texmf);
         if texmf.is_empty() {
             bail!("no TeX tree found; install TeX Live or set TEXMFROOTS");
         }
-        let format = format_file(&texmf)?;
         let root = ProjectRoot::new(job.root.as_std_path());
-        let host = NativeHost::with_root(root.clone(), texmf).with_stop(stop.clone());
-        let first_line = toplevel.as_str();
-        let session = Session::new(
-            config(),
-            Some(&format),
-            Box::new(host),
-            first_line,
-            SessionOptions::default(),
-        )
-        .map_err(anyhow::Error::msg)?;
+        let session = latex_session(&texmf, program, cache_dir().as_deref(), |format| {
+            let host = NativeHost::with_root(root.clone(), texmf.clone()).with_stop(stop.clone());
+            let session = Session::new(
+                config(program),
+                Some(format),
+                Box::new(host),
+                toplevel.as_str(),
+                SessionOptions::default(),
+            )
+            .map_err(anyhow::Error::msg)?;
+            // Loaded formats carry their own program, overriding the config.
+            if session.engine().config.program != program {
+                bail!("the LaTeX format belongs to another engine");
+            }
+            Ok(session)
+        })?;
         *slot = Some(Worker {
             session,
             root,
@@ -245,9 +318,10 @@ fn run_job(
     worker.build(job, clock)
 }
 
-fn config() -> Config {
+fn config(program: Program) -> Config {
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     Config {
+        program,
         epoch_seconds: now.map_or(0, |time| time.as_secs() as i64),
         // Messages are shown in an editor and not on an old terminal.
         max_print_line: 100_000,
@@ -441,13 +515,17 @@ impl Worker {
         let engine = self.session.engine_mut();
         let all: Vec<usize> = (0..engine.pdf.pages.len()).collect();
         let digests = engine.page_digests(&all);
+        let prefix = match engine.config.program {
+            Program::PdfTex => "engine",
+            Program::XeTex => "engine-xelatex",
+        };
         let mut occurrences = HashMap::<&str, usize>::new();
         let ids: Vec<String> = digests
             .iter()
             .map(|digest| {
                 let occurrence = occurrences.entry(digest).or_default();
                 *occurrence += 1;
-                format!("engine-{digest}-{}", *occurrence - 1)
+                format!("{prefix}-{digest}-{}", *occurrence - 1)
             })
             .collect();
         let relative = |id: &str| Utf8PathBuf::from(format!("rev-{}/pages/{id}.pdf", job.rev));
@@ -624,35 +702,50 @@ fn run_program(
     Ok(())
 }
 
-/// The LaTeX format, made by the engine itself. It is kept in the user's cache and
-/// made again when one of the files that went into it changes.
-fn format_file(texmf: &Arc<Texmf>) -> Result<Vec<u8>> {
-    let cache = cache_dir();
-    let name = format!("pdflatex-{}", Engine::format_key());
-    if let Some(cache) = &cache
-        && let Ok(format) = fs::read(cache.join(format!("{name}.fmt")))
+/// Load the format for this program, rebuilding it when its inputs change
+/// or the engine can no longer read the cached snapshot.
+fn latex_session(
+    texmf: &Arc<Texmf>,
+    program: Program,
+    cache: Option<&Utf8Path>,
+    open: impl Fn(&[u8]) -> Result<Session>,
+) -> Result<Session> {
+    let profile = match program {
+        Program::PdfTex => "pdflatex",
+        Program::XeTex => "xelatex",
+    };
+    let ini = format!("{profile}.ini");
+    let name = format!("{profile}-{}", Engine::format_key());
+    if let Some(cache) = cache
+        && let Some(path) = texmf.find(&ini, FileKind::Tex)
         && let Ok(inputs) = fs::read_to_string(cache.join(format!("{name}.inputs")))
+        && inputs.lines().any(|line| {
+            line.split_once(' ')
+                .is_some_and(|(_, input)| std::path::Path::new(input) == path)
+        })
         && inputs.lines().all(|line| match line.split_once(' ') {
             Some((stamp, path)) => stamp == file_stamp(path),
             None => false,
         })
+        && let Ok(format) = fs::read(cache.join(format!("{name}.fmt")))
+        && let Ok(session) = open(&format)
     {
-        return Ok(format);
+        return Ok(session);
     }
     let directory = tempfile::tempdir()?;
     let host = NativeHost::new(directory.path(), texmf.clone());
     let config = Config {
         ini: true,
-        ..config()
+        ..config(program)
     };
     let mut engine = Engine::initex(config, Some(Box::new(host)));
-    engine.run("pdflatex.ini");
-    let format = engine.outputs.get("pdflatex.fmt").cloned();
+    engine.run(&ini);
+    let format = engine.outputs.get(&format!("{profile}.fmt")).cloned();
     let Some(format) = format else {
         let error = engine.errors.first().map(|error| error.message.as_str());
         bail!(
-            "failed to make the LaTeX format: {}",
-            error.unwrap_or("pdflatex.ini did not make one")
+            "failed to make the LaTeX format with {ini}: {}",
+            error.unwrap_or("no format file was produced")
         );
     };
     if let Some(cache) = cache {
@@ -666,14 +759,15 @@ fn format_file(texmf: &Arc<Texmf>) -> Result<Vec<u8>> {
             }
         }
         // Without a cache the next start takes longer, and that is all.
-        let stored = fs::create_dir_all(&cache)
+        let stored = fs::create_dir_all(cache)
             .and_then(|()| replace_file(&cache.join(format!("{name}.fmt")), &format))
             .and_then(|()| replace_file(&cache.join(format!("{name}.inputs")), inputs.as_bytes()));
         if let Err(error) = stored {
             tracing::warn!(%error, %cache, "the LaTeX format was not stored");
         }
     }
-    Ok(format.to_vec())
+    drop(engine);
+    open(&format)
 }
 
 fn cache_dir() -> Option<Utf8PathBuf> {
@@ -698,14 +792,57 @@ fn file_stamp(path: &str) -> String {
 
 /// Two daemons may write the same file at the same time.
 fn replace_file(path: &Utf8Path, data: &[u8]) -> std::io::Result<()> {
-    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
-    fs::write(&temporary, data)?;
-    fs::rename(&temporary, path)
+    use std::io::Write;
+    let mut temporary =
+        tempfile::NamedTempFile::new_in(path.parent().unwrap_or(Utf8Path::new(".")))?;
+    temporary.write_all(data)?;
+    temporary.persist(path)?;
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_captured_main_header_can_select_xetex() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut job = Job {
+            root: Utf8Path::from_path(directory.path()).unwrap().to_owned(),
+            toplevel: "main.tex".into(),
+            rev: 1,
+            build_root: "build".into(),
+            sources: BTreeMap::new(),
+            pages_first: false,
+        };
+        let xe = if cfg!(feature = "xelatex") {
+            Program::XeTex
+        } else {
+            Program::PdfTex
+        };
+        fs::write(job.root.join(&job.toplevel), "% !TEX program = xelatex\n").unwrap();
+        assert_eq!(job.program(), xe);
+        job.sources
+            .insert("part.tex".into(), "% !TEX program = xetex".into());
+        for header in [
+            "",
+            "% !TEX program = pdflatex\n% !TEX program = xelatex",
+            "% !TEX program = xelatex --shell-escape",
+            "% !TEX program = /bin/xelatex",
+            "% !TEX program = xetex; echo hello",
+            "% !TEX root = xelatex",
+            "% Example: !TEX program = xetex",
+            "\\input{part}\n% !TEX program = xetex",
+        ] {
+            job.sources.insert(job.toplevel.clone(), header.into());
+            assert_eq!(job.program(), Program::PdfTex, "{header}");
+        }
+        job.sources.insert(
+            job.toplevel.clone(),
+            "\u{feff}% Title\r\n\r\n  %!TeX Program= XeTeX\r\n".into(),
+        );
+        assert_eq!(job.program(), xe);
+    }
 
     /// True if the test can use the LaTeX of this machine.
     fn has_latex() -> bool {
@@ -799,6 +936,59 @@ See section \ref{first}.
 ";
     const DATABASE: &str = "@book{knuth, author={Donald Knuth}, title={The TeXbook}, \
         publisher={Addison-Wesley}, year=1984}\n";
+
+    #[cfg(feature = "xelatex")]
+    #[tokio::test]
+    async fn switching_programs_replaces_the_session_and_reuses_only_its_pages() {
+        let texmf = Texmf::discover();
+        if !has_latex()
+            || texmf.find("xelatex.ini", FileKind::Tex).is_none()
+            || texmf
+                .find("lmroman10-regular.otf", FileKind::TrueType)
+                .is_none()
+        {
+            eprintln!("skipped: XeLaTeX and Latin Modern are required");
+            return;
+        }
+        let mut project = Project::new();
+        let document = r"\documentclass{article}
+\begin{document}
+\ifdefined\XeTeXversion Café\else Classic\fi
+\newpage Second page.
+\end{document}
+";
+        let first = project.build(&[("main.tex", document)]).await.unwrap();
+        assert!(project.text(&first, 0).contains("Classic"));
+        let source = format!("% !TEX program = xelatex\n{document}");
+        let xe = project.build(&[("main.tex", &source)]).await.unwrap();
+        assert_eq!(xe.diagnostics, []);
+        assert_eq!(
+            (xe.external_processes, xe.resumed_pages, xe.reused_pages),
+            (0, 0, 0)
+        );
+        assert_eq!(xe.pages.len(), 2);
+        assert_ne!(xe.pages[0].page_id, first.pages[0].page_id);
+        let preview = project.text(&xe, 0);
+        assert!(preview.contains("Café"), "{preview}");
+        finish_writing(&xe.pdf_path).await;
+        let whole = lopdf::Document::load(&xe.pdf_path).unwrap();
+        assert_eq!(whole.get_pages().len(), 2);
+        assert!(whole.extract_text(&[1]).unwrap().contains("Café"));
+
+        let edited = source
+            .replace("xelatex", "xetex")
+            .replace("Second", "Changed");
+        let changed = project.build(&[("main.tex", &edited)]).await.unwrap();
+        assert_eq!(changed.reused_pages, 1);
+        assert_eq!(changed.pages[0].page_id, xe.pages[0].page_id);
+        assert!(project.text(&changed, 1).contains("Changed"));
+
+        let last = project.build(&[("main.tex", document)]).await.unwrap();
+        assert_eq!((last.resumed_pages, last.reused_pages), (0, 0));
+        assert_eq!(first.pages[0].page_id, last.pages[0].page_id);
+        assert!(project.text(&last, 0).contains("Classic"));
+        finish_writing(&last.pdf_path).await;
+    }
 
     #[tokio::test]
     async fn index_entries_follow_the_page_of_their_write() {
