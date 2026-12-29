@@ -397,10 +397,10 @@ impl Session {
     /// Does what BibTeX would do after a run. True if the document has read another
     /// result.
     fn make_bibliographies(&mut self) -> bool {
-        let job = self.engine.job_name_text();
         let Some(host) = self.engine.host.0.as_mut() else {
             return false;
         };
+        let asked: Vec<&str> = self.engine.reads.iter().map(|read| &*read.name).collect();
         let written: Vec<&str> = self.engine.outputs.keys().map(String::as_str).collect();
         let files = &self.written;
         let mut is_own = |name: &str, host: &mut dyn Host| {
@@ -413,7 +413,7 @@ impl Session {
             found
         };
         let bibliographies = &mut self.bibliographies;
-        let changes = bibliographies.update(&job, &written, host.as_mut(), &mut is_own);
+        let changes = bibliographies.update(&asked, &written, host.as_mut(), &mut is_own);
         let mut changed = false;
         for (name, data) in changes {
             let mut written = self.written.lock().unwrap_or_else(PoisonError::into_inner);

@@ -40,16 +40,17 @@ fn result_name(aux: &str) -> String {
 }
 
 impl Bibliographies {
-    /// `written` are the names of the files that the last run has written, `host` has
-    /// these files and all others, and `is_own` tells if the document came with a file.
+    /// `asked` and `written` are the names of the files that the last run has looked for
+    /// and written, `host` has these files and all others, and `is_own` tells if the
+    /// document came with a file.
     pub fn update(
         &mut self,
-        job: &str,
+        asked: &[&str],
         written: &[&str],
         host: &mut dyn Host,
         is_own: &mut dyn FnMut(&str, &mut dyn Host) -> bool,
     ) -> Vec<Change> {
-        let names = tex_bibtex::aux_files(&format!("{job}.aux"), written, &mut reader(host));
+        let names = tex_bibtex::aux_files(asked, written, &mut reader(host));
         let mut changes = Vec::new();
         self.made.retain(|name, _| {
             let stays = names.contains(name);
