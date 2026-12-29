@@ -306,3 +306,34 @@ See \ref{sec:intro} and \ref{fig:one}.
         ["*1* *Intro*", "See 1 and 1.", "Figure 1: A caption."]
     );
 }
+
+#[tokio::test]
+async fn repeated_bibliography_keys_keep_the_printed_numbers() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = Utf8PathBuf::from_path_buf(temp.path().to_owned()).unwrap();
+    let pages = compile_pages(
+        &root,
+        1,
+        r"\documentclass{article}
+\begin{document}
+See \cite{first} and \cite{last}.
+\begin{thebibliography}{9}
+\bibitem{first} First entry.
+\bibitem{twice} Second entry.
+\bibitem{twice} Third entry.
+\bibitem{last} Last entry.
+\end{thebibliography}
+\end{document}",
+    )
+    .await;
+    assert_eq!(
+        visible_lines(&pages),
+        [
+            "See [1] and [4].",
+            "[1] First entry.",
+            "[2] Second entry.",
+            "[3] Third entry.",
+            "[4] Last entry.",
+        ]
+    );
+}

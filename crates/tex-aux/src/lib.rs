@@ -1823,9 +1823,11 @@ fn derive_semantic_aux_with_entries(
             records.push_bibliography_entry(entry);
         }
     }
+    let external_entry_count = records.bibliography.len();
     for entry in executed_entries {
-        let mut known = records.bibliography.iter();
-        if !known.any(|known| known.key == entry.key) {
+        // The printed list also numbers an entry that repeats an earlier key.
+        let mut external = records.bibliography[..external_entry_count].iter();
+        if !external.any(|external| external.key == entry.key) {
             records.push_bibliography_entry(entry);
         }
     }

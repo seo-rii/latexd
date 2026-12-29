@@ -1104,11 +1104,19 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                         .bibliography_items
                         .as_ref()
                         .map(|(items, _)| (items.len() + 1).to_string());
+                    // The aux view knows only the first entry of a repeated key.
+                    let repeated_key = self
+                        .bibliography_items
+                        .as_ref()
+                        .is_some_and(|(items, _)| items.iter().any(|item| item.key == event.key));
                     let item = BibliographyItemIr {
                         key: event.key.clone(),
-                        label: self
-                            .aux
-                            .citation_label(&event.key, CitationStyleHint::Numeric)
+                        label: (!repeated_key)
+                            .then(|| {
+                                self.aux
+                                    .citation_label(&event.key, CitationStyleHint::Numeric)
+                            })
+                            .flatten()
                             .map(|label| label.text)
                             .or_else(|| event.label_hint.clone())
                             .or(sequential_label),
