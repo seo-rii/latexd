@@ -51,8 +51,8 @@ produce the result, a finished file supplied by the project is visible again.
 - Support complex quoted arguments, combined input files and custom output
   names in package commands. A package may still print its rerun reminder.
 - Check `-i` with standard input, other locales and speed on large indexes.
-- Close the [remaining differences](#known-differences) in random files.
-  The target is no differences in 5,000 trials.
+- Keep reference failures separate from differences. See [known differences](#known-differences)
+  for the cases where a single reference output cannot serve as a stable oracle.
 
 ## Design decisions
 
@@ -126,10 +126,13 @@ produce the result, a finished file supplied by the project is visible again.
   with `-g` numbers come last. All bytes from 128, spaces and control characters are "everything else".
 - Word order compares lower-case bytes; equal texts compare as they are, so `A` stands before `a`.
 - Letter order skips one space on each side before each comparison, not all of them. Tabs count.
-- `-g`: `"a "o "u "A "O "U` are the letter and `e`, `"s` is `ss`; this holds for the key, not for the
-  printed text. If the replaced keys are the same, the larger bytes come first (`"a` behind `ae`).
-  Otherwise small letters stand before capital ones, and at the first difference that is a blank
-  against a small letter (`-gl`) the pages decide.
+- German order expands umlauts in the sort key and keeps the original spelling for
+  display unless an explicit display field is supplied. In `-gl` order a space
+  against a lower-case letter can keep the left entry first in either direction.
+- In the C locale both `-L` and `-T` compare bytes. Only `-T` separates headings
+  for initials of opposite case.
+- A short top-level key with a trailing blank can follow its child in letter
+  order. When this happens the writer emits an empty subitem.
 - Entries with the same texts compare by page, then by encapsulator if neither is a range, else by
   their line.
 
@@ -140,7 +143,11 @@ produce the result, a finished file supplied by the project is visible again.
 - With `-r` only ranges of the document: `1( 1) 2` is `1, 2`, and `1b 2b` is `\b{1}, \b{2}`.
 - `1( 2b 4)`: `\b{2}, 1--4` and a warning. The page also makes the range longer: `1( 3b` is
   `\b{3}, 1--3`. An extra `|(` does not: `1( 2(` is `1`.
-- A second plain entry with the same page and encapsulator as the entry before is ignored.
+- Duplicate entries are marked when compared during sorting. A range marker
+  can separate the pair in the resulting list. Equal entries that were never
+  compared can both survive.
+- Single-letter Roman page numbers use the preceding page context across files.
+  A composite page takes its type from the first field.
 - `1 1b`: both, "Conflicting entries". `1b 1)`: "Conflicting entries", then "Unmatched range closing".
 - `i( 3)`: "are of different types"; `1-1( 2-1)` and `1-1( 1-1-1)`: "cross chap/sec breaks". The range
   goes on at the new page: `i( 2 3)` is `i, 2--3` with one warning. Only the first part decides about
@@ -164,30 +171,25 @@ produce the result, a finished file supplied by the project is visible again.
 
 ## Known differences
 
-Each was seen with random files; the seeds are those of `--fuzz`.
-
-- `-p any` with `[12] [ 13]` gives 13 in MakeIndex and 14 here, although `[ 8]` alone gives 9 there.
-  TeX does not write such spaces.
-- Numbers above 2147483647, as keys or pages, have another order (seeds 125, 135, 146).
-- Entries with the same value but another text, `01` and `4294967297`, can appear with the other text
-  (seed 110).
-- After a page number with more than ten parts (see "Design decisions"; no longer in the random files).
-- MakeIndex skips one more line than this crate after an unknown key before an empty line: with
-  `x`, an empty line and `quote '+'`, the quote stays `"` (seed 1155).
-- A last line that ends inside the keyword counts as accepted. With no other entry MakeIndex says
-  `No valid index entries collected.` and ends with status 1; here the index is empty with status 0
-  (seed 309).
+- The implementation deliberately bounds composite page numbers to ten parts.
+- In the 5,000-case run, 17 MakeIndex invocations did not finish normally.
+  The comparison still fails incomplete runs and never records their partial files.
+- In one independent rerun, seed 278 had a different range. On 32 repeats of
+  that input, MakeIndex 2.17 printed `\bf{8--5}` 31 times and `\bf{8}` once.
+  The Rust writer produced the first form 32 times. The comparison still
+  requires equality and does not retry a mismatch.
 
 ## Checks
 
 | Check | Result |
 | --- | --- |
-| `cargo test -p tex-index` | 13 tests pass, including 11 case tests |
+| `cargo test -p tex-index` | 37 tests pass |
 | `TEX_INDEX_FUZZ=0,20000 cargo test -p tex-index` | no panic |
 | `cargo clippy -p tex-index --all-targets`, `cargo fmt --check` | no warnings from this crate |
 | Recorded cases with `compare_tex_index.py` | 9 of 9 the same |
 | `compare_tex_index.py --styles` | All 205 trials in a TeX Live 2023 installation and all 235 in a TeX Live 2025 installation agree, including all five option sets for `tikzpingus/indexstyle.ist` |
-| `compare_tex_index.py --fuzz 5000` | On TeX Live 2023, 4,886 agreed at `835a7afe`, 75 differed in `.ind` and 22 only in `.ilg`. The remaining 17 MakeIndex runs crashed or timed out. They fail the check separately from differences and never replace reference files |
+| `compare_tex_index.py --fuzz 5000` | At `835a7afe`, 4,886 agreed, 75 differed in `.ind` and 22 only in `.ilg`. After `0816c2ef`, all 4,983 completed cases matched the saved reference outputs. The 17 incomplete references are excluded from this count. |
+| `compare_tex_index.py --seeds crates/tex-index/tests/regression-seeds.txt` | All 97 previous differences matched in a fresh TeX Live 2023 comparison. The file lists only seeds from completed comparisons. |
 | Order of two random keys, 20,000 pairs for each of ten sets of options | no difference |
 | 300 random page lists with styles | no difference |
 

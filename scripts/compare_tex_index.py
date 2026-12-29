@@ -4,6 +4,7 @@
     compare_tex_index.py [--record] CASE.idx ...
     compare_tex_index.py --styles [STYLE.ist ...]
     compare_tex_index.py --fuzz COUNT [--seed N]
+    compare_tex_index.py --seeds FILE
 
 Both programs run on copies of the same files. The .ind files must have the same bytes,
 the .ilg files too apart from the line with the version, and the exit status must be the
@@ -16,7 +17,8 @@ CASE.ilg. The test `tests/cases.rs` reads these files, so it needs no TeX instal
 
 `--styles` runs all styles of the TeX installation, or the given ones, on entries that
 this script makes. `--fuzz` makes entries, styles and options with many mistakes. The
-same seed makes the same files.
+same seed makes the same files. `--seeds` replays a whitespace-separated list
+of seed numbers, comparing both programs afresh for each one.
 """
 
 from __future__ import annotations
@@ -393,14 +395,27 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("files", nargs="*", type=Path)
     parser.add_argument("--record", action="store_true", help="write the expected results")
-    parser.add_argument("--styles", action="store_true", help="run styles, by default all")
-    parser.add_argument("--fuzz", type=int, metavar="COUNT", help="run random files")
-    parser.add_argument("--seed", type=int, default=0, help="number of the first random case")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--seeds", type=Path, help="replay specific random cases")
+    mode.add_argument("--styles", action="store_true", help="run styles, by default all")
+    mode.add_argument("--fuzz", type=int, metavar="COUNT", help="run random files")
+    parser.add_argument("--seed", type=int, help="number of the first random case")
     parser.add_argument("--binary", type=Path, help="the example program indexrun")
     parser.add_argument("--keep", type=Path, help="copy the files of cases that differ")
     parser.add_argument("--lines", type=int, default=40, help="lines to show for each case")
     parser.add_argument("--jobs", type=int, default=3)
     args = parser.parse_args()
+    if args.seeds is not None:
+        if args.files or args.record or args.seed is not None:
+            parser.error("--seeds cannot be combined with case paths, --seed or --record")
+        try:
+            seeds = [int(s) for s in args.seeds.read_text(encoding="ascii").split()]
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+        if not seeds or len(seeds) != len(set(seeds)):
+            parser.error("expected a nonempty list of unique seeds")
+    if args.seed is None:
+        args.seed = 0
     set_limits()
     if args.binary is None:
         subprocess.run(
@@ -413,6 +428,8 @@ def main() -> int:
     args.binary = args.binary.resolve()
     if args.styles:
         cases = style_cases([path.resolve() for path in args.files])
+    elif args.seeds is not None:
+        cases = [fuzz_case(seed) for seed in seeds]
     elif args.fuzz:
         cases = [fuzz_case(seed) for seed in range(args.seed, args.seed + args.fuzz)]
     else:
@@ -426,7 +443,7 @@ def main() -> int:
             crashed += stopped
             failed += bool(problems)
             empty += not problems and size == 0
-            if problems or not (args.fuzz or args.styles):
+            if problems or not (args.fuzz or args.styles or args.seeds):
                 result = "incomplete" if stopped else "differs" if problems else "same   "
                 print(f"{result} {case.name} ({size} bytes)")
             for line in problems[: args.lines]:

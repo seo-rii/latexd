@@ -55,3 +55,37 @@ class CompareIndexTests(unittest.TestCase):
                 self.assertIn(f"{matches} of 1 cases give the same result", output.getvalue())
                 self.assertNotIn("empty .ind", output.getvalue())
                 self.assertEqual("incomplete" in output.getvalue(), results[0].status is None)
+
+    def test_replay_reads_specific_seeds_and_keeps_differences(self):
+        ok = check.Result(0, b"text", b"log")
+        changed = check.Result(0, b"changed", b"log")
+        with tempfile.TemporaryDirectory() as root:
+            seeds = Path(root, "seeds.txt")
+            seeds.write_text("110 64\n278\n", encoding="ascii")
+            with (
+                patch.object(check, "set_limits"),
+                patch.object(check, "fuzz_case", wraps=check.fuzz_case) as generated,
+                patch.object(check, "run", side_effect=[ok, ok, ok, changed, ok, ok]),
+                patch("sys.argv", ["compare", "--binary", "indexrun", "--seeds", str(seeds), "--jobs", "1"]),
+                redirect_stdout(io.StringIO()) as output,
+            ):
+                self.assertEqual(check.main(), 1)
+                self.assertEqual([call.args[0] for call in generated.call_args_list], [110, 64, 278])
+                self.assertIn("differs fuzz 64", output.getvalue())
+                self.assertIn("2 of 3 cases give the same result", output.getvalue())
+
+    def test_replay_rejects_invalid_or_duplicated_seeds(self):
+        from contextlib import redirect_stderr
+
+        with tempfile.TemporaryDirectory() as root:
+            seeds = Path(root, "seeds.txt")
+            for data in ["", "42 42", "1 typo"]:
+                seeds.write_text(data, encoding="ascii")
+                with (
+                    self.subTest(data=data),
+                    patch("sys.argv", ["compare", "--seeds", str(seeds)]),
+                    redirect_stderr(io.StringIO()),
+                    self.assertRaises(SystemExit) as error,
+                ):
+                    check.main()
+                self.assertEqual(error.exception.code, 2)
