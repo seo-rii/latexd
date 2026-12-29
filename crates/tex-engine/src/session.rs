@@ -635,7 +635,8 @@ mod tests {
                 let mut ops = page.ops.clone();
                 let mut places = Vec::new();
                 for op in &mut ops {
-                    if let crate::pdf::page::PageOp::Rule { origin, .. } = op {
+                    use crate::pdf::page::PageOp;
+                    if let PageOp::Rule { origin, .. } | PageOp::Object { origin, .. } = op {
                         let place = engine.origins.resolve(std::mem::take(origin));
                         places.push(place.map(|(file, at)| (file.path.clone(), at)));
                     }
@@ -1044,6 +1045,45 @@ mod tests {
             let mut clean = super::tests::session(&host);
             clean.run(&mut |_| {});
             assert_same(&session, &clean, "brace");
+        });
+    }
+
+    #[test]
+    fn kept_pages_take_the_new_gamma_of_an_image() {
+        with_stack(|| {
+            let host = Shared::default();
+            host.set("part.tex", "");
+            let mut picture = std::io::Cursor::new(Vec::new());
+            image::GrayImage::new(2, 2)
+                .write_to(&mut picture, image::ImageFormat::Png)
+                .unwrap();
+            let picture = picture.into_inner().into();
+            host.files.lock().unwrap().insert("a.png".into(), picture);
+            let text = |gamma: u32| {
+                let shipped = format!(
+                    "\\label{{a}}\n\n{{\\pdfgamma={gamma}\n\\pdfimageapplygamma=1 \\pdfximage{{a.png}}\
+                     \\shipout\\hbox{{\\pdfrefximage\\pdflastximage}}}}\n\n"
+                );
+                document(&[40; 30]).replacen("\\label{a}\n\n", &shipped, 1)
+            };
+            host.set("main.tex", &text(1000));
+            let mut session = session(&host);
+            session.run(&mut |_| {});
+            host.set("main.tex", &text(2200));
+            let outcome = session.run(&mut |_| {});
+            assert!(outcome.passes[0].kept_pages > 3, "{outcome:?}");
+            let mut clean = super::tests::session(&host);
+            clean.run(&mut |_| {});
+            assert_same(&session, &clean, "gamma");
+            let gamma = |session: &Session| {
+                let mut objects = session.engine().pdf.objects.iter();
+                objects.find_map(|object| match object {
+                    crate::pdfstate::Object::Image(image) => Some(image.gamma),
+                    _ => None,
+                })
+            };
+            assert_eq!(gamma(&session), Some(Some((2200, 2200))));
+            assert_eq!(gamma(&session), gamma(&clean));
         });
     }
 

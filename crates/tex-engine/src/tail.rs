@@ -765,7 +765,7 @@ impl<'a> Pair<'a> {
                     let size = (x.name, x.width, x.height, x.depth, x.color_space);
                     let other = (y.name, y.width, y.height, y.depth, y.color_space);
                     check(size == other, "image")?;
-                    if x.attr != y.attr || x.info != y.info {
+                    if (&x.attr, x.gamma, &x.info) != (&y.attr, y.gamma, &y.info) {
                         changed.push(index);
                     }
                 }
