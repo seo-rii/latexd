@@ -293,6 +293,9 @@ impl Engine {
     fn begin_box_out(&mut self) -> i32 {
         self.ship.cur_s += 1;
         if self.pdf.shipping {
+            if self.pdf.special.link.is_some() {
+                self.link_enters_box();
+            }
             return 0;
         }
         if self.ship.cur_s > 0 {
@@ -307,6 +310,9 @@ impl Engine {
     // The common end of 619 and 629.
     fn end_box_out(&mut self, save_loc: i32) -> R {
         if self.pdf.shipping {
+            if self.pdf.special.link.is_some() {
+                self.link_leaves_box();
+            }
             self.ship.cur_s -= 1;
             return Ok(());
         }

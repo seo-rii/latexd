@@ -6,6 +6,7 @@ use std::sync::Arc;
 use crate::chunked::Chunked;
 use crate::pdf::image::ImageInfo;
 use crate::pdf::page::{Bytes, DestId, DestKind, LiteralMode, Page, PageRect};
+use crate::special::SpecialState;
 use crate::state::Ptr;
 
 /// What a link or an outline entry does.
@@ -99,6 +100,17 @@ pub enum Object {
     Page(i32),
     /// The dictionary of the engine font with this number.
     Font(i32),
+    /// What the file itself needs, for `\special`.
+    Part(FilePart),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FilePart {
+    Catalog,
+    /// The root of the page tree.
+    Pages,
+    Names,
+    Info,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -121,6 +133,11 @@ pub struct Form {
     pub width: i32,
     pub height: i32,
     pub depth: i32,
+    /// The reference point from the lower left corner (`\special`).
+    pub origin: (i32, i32),
+    /// Pages give the place of the reference point and not that of the lower left
+    /// corner, because the form was used before its definition.
+    pub placed_by_origin: bool,
     pub contents: Option<Arc<Page>>,
 }
 
@@ -144,6 +161,9 @@ pub struct Outline {
     pub action: Arc<Action>,
     pub count: i32,
     pub title: Bytes,
+    /// The depth in the tree, for `\special`. Then the sign of `count` tells whether the
+    /// entry is open, and entries can follow on any level.
+    pub level: Option<i32>,
 }
 
 /// A stack of graphics states (`\pdfcolorstackinit`).
@@ -279,6 +299,7 @@ pub struct PdfState {
     pub random: crate::random::Random,
     /// Name of the font that `\pdfspacefont` chose, empty for the usual one.
     pub space_font: Bytes,
+    pub special: SpecialState,
 }
 
 impl Default for PdfState {
@@ -340,6 +361,7 @@ impl Default for PdfState {
             match_ranges: Vec::new(),
             random: crate::random::Random::default(),
             space_font: Arc::from([]),
+            special: SpecialState::default(),
         }
     }
 }

@@ -652,6 +652,7 @@ impl<'a> Pair<'a> {
             match_ranges: _,
             random: _,
             space_font: _,
+            special: _,
         } = a;
         // A DVI file contains the addresses of its earlier parts.
         check(*fixed_output == Some(true), "output is not PDF")?;
@@ -697,6 +698,7 @@ impl<'a> Pair<'a> {
             match_ranges,
             random,
             space_font,
+            special,
         );
         check(same_arc(dests, &b.dests), "destinations")?;
         check(same_arc(referenced, &b.referenced), "used PDF objects")?;

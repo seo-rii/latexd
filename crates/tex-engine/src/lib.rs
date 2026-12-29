@@ -79,6 +79,7 @@ mod scan;
 pub mod session;
 pub mod ship;
 pub mod sourcemap;
+pub mod special;
 mod strings;
 mod tail;
 mod tailfont;

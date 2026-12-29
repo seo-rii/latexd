@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use super::output::{Document, destination_views};
-use super::page::{DestId, Page, PageOp};
+use super::page::{DestId, DestKind, Page, PageOp};
 use crate::md5::{hex, md5};
 use crate::pdfstate::{Action, Object, Spec, Target};
 
@@ -196,6 +196,11 @@ impl<'a> PageDigests<'a> {
         }
         out.number(page.dests.len() as i32);
         for dest in &page.dests {
+            if let DestKind::Object(object) = dest.kind {
+                out.plain(format!("{:?}", dest.id).as_bytes());
+                out.object(object);
+                continue;
+            }
             out.plain(format!("{:?} {:?} {:?}", dest.id, dest.kind, dest.rect).as_bytes());
         }
         out.number(page.objects.len() as i32);
@@ -207,6 +212,13 @@ impl<'a> PageDigests<'a> {
         }
         out.optional_code(page.attr.as_deref());
         out.optional_code(page.resources.as_deref());
+        // The mark before each one tells which it is.
+        for (mark, more) in [(b'f', &page.more_fonts), (b'x', &page.more_objects)] {
+            if let Some(more) = more {
+                out.data.push(mark);
+                out.code(more);
+            }
+        }
     }
 
     fn font(&self, out: &mut Description, font: i32) {
@@ -260,6 +272,9 @@ impl<'a> PageDigests<'a> {
                 out.numbers([form.width, form.height, form.depth]);
                 out.optional_code(form.attr.as_deref());
                 out.optional_code(form.resources.as_deref());
+                if form.placed_by_origin {
+                    out.numbers([form.origin.0, form.origin.1]);
+                }
                 if let Some(contents) = form.contents.clone() {
                     self.page(out, &contents, None);
                 }
@@ -291,7 +306,9 @@ impl<'a> PageDigests<'a> {
                 let font = *font;
                 self.font(out, font);
             }
-            Some(Object::Outline(_) | Object::Reserved) | None => out.data.push(b'N'),
+            Some(Object::Outline(_) | Object::Reserved | Object::Part(_)) | None => {
+                out.data.push(b'N');
+            }
         }
     }
 }

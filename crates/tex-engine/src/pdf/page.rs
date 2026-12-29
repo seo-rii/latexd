@@ -104,7 +104,9 @@ pub enum DestId {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DestKind {
-    Xyz { zoom: Option<i32> },
+    Xyz {
+        zoom: Option<i32>,
+    },
     FitBh,
     FitBv,
     FitB,
@@ -112,6 +114,8 @@ pub enum DestKind {
     FitV,
     FitR,
     Fit,
+    /// The array in the object with this number.
+    Object(i32),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -139,9 +143,37 @@ pub struct Page {
     /// `\pdfpageattr` and `\pdfpageresources`.
     pub attr: Option<Bytes>,
     pub resources: Option<Bytes>,
+    /// Entries of `/Font` and `/XObject` in the resources that `\special` adds to those
+    /// of the contents.
+    pub more_fonts: Option<Bytes>,
+    pub more_objects: Option<Bytes>,
+    /// The object of the resources if the document refers to it.
+    pub resources_object: Option<i32>,
 }
 
 impl Page {
+    /// Moves all contents.
+    pub fn shift(&mut self, right: i32, down: i32) {
+        for op in &mut self.ops {
+            let (h, v) = match op {
+                PageOp::Chars { v, .. } => (None, v),
+                PageOp::Rule { h, v, .. }
+                | PageOp::Literal { h, v, .. }
+                | PageOp::Save { h, v }
+                | PageOp::Restore { h, v }
+                | PageOp::SetMatrix { h, v, .. }
+                | PageOp::Object { h, v, .. } => (Some(h), v),
+            };
+            *v = v.wrapping_add(down);
+            if let Some(h) = h {
+                *h = h.wrapping_add(right);
+            }
+        }
+        for char in &mut self.chars {
+            char.h = char.h.wrapping_add(right);
+        }
+    }
+
     /// Adds a character and joins it with the previous ones if possible.
     pub fn push_char(&mut self, font: i32, code: u8, h: i32, v: i32, origin: u32) {
         let at = self.chars.len() as u32;

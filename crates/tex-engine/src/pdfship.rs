@@ -12,7 +12,9 @@ use crate::micro::per_mille;
 use crate::pdf::fontmap::FontMap;
 use crate::pdf::identity::PageDigests;
 use crate::pdf::image::{GroupKind, ImageInfo, ImageKind};
-use crate::pdf::output::{Document, EngineFont, OutputParams, write_pdf, write_single_pages};
+use crate::pdf::output::{
+    Document, EngineFont, OutputParams, SP_PER_BP, write_pdf, write_single_pages,
+};
 use crate::pdf::page::{
     Bytes, DestId, DestKind, LiteralMode, Page, PageOp, PageRect, PlacedAnnotation, PlacedDest,
 };
@@ -20,7 +22,7 @@ use crate::pdfstate::*;
 use crate::state::*;
 
 /// 1 inch, the origin of DVI pages.
-const DVI_ORIGIN: Scaled = 4_736_286;
+pub(crate) const DVI_ORIGIN: Scaled = 4_736_286;
 
 /// Length of a `\special` in the message that it is ignored.
 const SHOWN_SPECIAL: usize = 65;
@@ -36,8 +38,16 @@ pub(crate) struct OuterBox {
 }
 
 impl Engine {
+    pub(crate) fn is_xetex(&self) -> bool {
+        self.config.program == Program::XeTex
+    }
+
     /// `\pdfoutput` at the first page decides for the whole job.
     pub(crate) fn output_is_pdf(&mut self) -> R<bool> {
+        if self.is_xetex() {
+            let wanted = !self.config.xdv;
+            return Ok(*self.pdf.fixed_output.get_or_insert(wanted));
+        }
         let wanted = self.config.extended && self.pdf_output() > 0;
         let fixed = *self.pdf.fixed_output.get_or_insert(wanted);
         if fixed != wanted {
@@ -107,7 +117,11 @@ impl Engine {
             let name = self.name_of_file.clone();
             self.output_file_name = self.new_string(&name);
         }
-        let place = self.page_geometry(p);
+        let place = if self.is_xetex() {
+            self.page_place_in_specials()
+        } else {
+            self.page_geometry(p)
+        };
         let attr = self.token_register_bytes(PDF_PAGE_ATTR_LOC);
         let resources = self.token_register_bytes(PDF_PAGE_RESOURCES_LOC);
         self.pdf.page = Page {
@@ -140,11 +154,19 @@ impl Engine {
         self.pdf.matrix = IDENTITY;
         self.pdf.saved_matrices.clear();
         self.pdf.shipping = true;
+        if self.is_xetex() {
+            self.begin_special_page();
+        }
         let result = self.page_out(p);
         self.pdf.shipping = false;
         result?;
+        if self.is_xetex() {
+            self.end_special_page();
+        }
         let mut page = std::mem::take(&mut self.pdf.page);
-        page.group = self.write_used(&page);
+        if !self.is_xetex() {
+            page.group = self.write_used(&page);
+        }
         self.ship.total_pages += 1;
         self.ship.cur_s = -1;
         let number = self.ship.total_pages;
@@ -460,7 +482,7 @@ impl Engine {
     }
 
     /// The smallest rectangle around `rect` after `\pdfsetmatrix`.
-    fn transformed(&self, rect: PageRect) -> PageRect {
+    pub(crate) fn transformed(&self, rect: PageRect) -> PageRect {
         let m = self.pdf.matrix;
         if m == IDENTITY {
             return rect;
@@ -502,10 +524,29 @@ impl Engine {
         let &[a, b, c, d] = &numbers[..] else {
             return false;
         };
+        self.concat_matrix([a, b, c, d, 0.0, 0.0]);
+        true
+    }
+
+    /// Where a point is after `\pdfsetmatrix`.
+    pub(crate) fn transformed_point(&self, h: Scaled, v: Scaled) -> (Scaled, Scaled) {
+        let corner = PageRect {
+            left: h,
+            top: v,
+            right: h,
+            bottom: v,
+        };
+        let point = self.transformed(corner);
+        (point.left, point.top)
+    }
+
+    /// Applies a matrix in PDF units whose origin is the current point.
+    pub(crate) fn concat_matrix(&mut self, matrix: Matrix) {
+        let [a, b, c, d, right, up] = matrix;
         let (b, c) = (-b, -c);
         let (x, y) = (f64::from(self.ship.cur_h), f64::from(self.ship.cur_v));
-        let e = x - a * x - c * y;
-        let f = y - b * x - d * y;
+        let e = x - a * x - c * y + right * SP_PER_BP;
+        let f = y - b * x - d * y - up * SP_PER_BP;
         let m = self.pdf.matrix;
         self.pdf.matrix = [
             m[0] * a + m[2] * b,
@@ -515,7 +556,6 @@ impl Engine {
             m[0] * e + m[2] * f + m[4],
             m[1] * e + m[3] * f + m[5],
         ];
-        true
     }
 
     /// The part of `out_what` for the nodes of `pdfext.rs`, except images and forms.
@@ -674,6 +714,9 @@ impl Engine {
     /// `\special` in a PDF page.
     pub(crate) fn special_in_page(&mut self, p: Ptr) {
         let data = self.token_bytes(self.write_tokens(p));
+        if self.is_xetex() {
+            return self.execute_special(&data, self.origin(p));
+        }
         let starts_with = |text: &[u8], prefix: &[u8]| {
             text.len() >= prefix.len() && text[..prefix.len()].eq_ignore_ascii_case(prefix)
         };
@@ -814,6 +857,9 @@ impl Engine {
     }
 
     fn output_params(&mut self) -> OutputParams {
+        if self.is_xetex() {
+            return self.output_params_of_specials();
+        }
         let byte = |value: i32, or: u8| u8::try_from(value).unwrap_or(or);
         let pages_attr = self.token_register_bytes(PDF_PAGES_ATTR_LOC);
         OutputParams {
@@ -839,6 +885,7 @@ impl Engine {
             omit_info: self.int_par(PDF_OMIT_INFO_DICT_CODE) > 0,
             creation_date: (self.int_par(PDF_INFO_OMIT_DATE_CODE) <= 0)
                 .then(|| pdf_date(self.config.epoch_seconds)),
+            follow_references: false,
         }
     }
 
@@ -871,8 +918,10 @@ impl Engine {
             self.print_nl("No pages of output.");
             return;
         }
-        // The job ends here in any case, so a fatal error does not matter.
-        let _ = self.check_pdf_version();
+        if !self.is_xetex() {
+            // The job ends here in any case, so a fatal error does not matter.
+            let _ = self.check_pdf_version();
+        }
         let length = if self.config.defer_pdf {
             0
         } else {
@@ -885,6 +934,9 @@ impl Engine {
         self.print_s(" page");
         if self.ship.total_pages != 1 {
             self.print_char(i32::from(b's'));
+        }
+        if self.is_xetex() {
+            return self.print_s(").");
         }
         self.print_s(", ");
         self.print_int(length as i32);

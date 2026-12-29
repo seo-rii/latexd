@@ -421,6 +421,7 @@ impl Engine {
                     action,
                     count,
                     title,
+                    level: None,
                 })));
                 self.pdf.outlines.push(object);
             }
@@ -611,6 +612,8 @@ impl Engine {
             width: self.width(list),
             height: self.height(list),
             depth: self.depth(list),
+            origin: (0, 0),
+            placed_by_origin: false,
             contents: None,
         };
         self.pdf.last_xform = self.pdf.new_object(Object::Form(Arc::new(form)));
@@ -697,7 +700,7 @@ impl Engine {
         Ok(())
     }
 
-    fn image_info(
+    pub(crate) fn image_info(
         &mut self,
         name: &str,
         page: i32,
@@ -913,7 +916,7 @@ impl Engine {
                     DestKind::FitH => ("fith", None),
                     DestKind::FitV => ("fitv", None),
                     DestKind::FitR => ("fitr", None),
-                    DestKind::Fit => ("fit", None),
+                    DestKind::Fit | DestKind::Object(_) => ("fit", None),
                 };
                 self.print_s(word);
                 if let Some(zoom) = zoom {

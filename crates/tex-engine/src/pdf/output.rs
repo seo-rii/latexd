@@ -13,7 +13,7 @@ use super::type1::subset_tag;
 use super::writer::{PdfWriter, number};
 use crate::host::Host;
 use crate::md5::{hex, md5};
-use crate::pdfstate::{Action, Object, PdfState, Spec, Target};
+use crate::pdfstate::{Action, Object, Outline, PdfState, Spec, Target};
 
 /// Scaled points in one PDF unit.
 pub const SP_PER_BP: f64 = 65536.0 * 72.27 / 72.0;
@@ -49,6 +49,8 @@ pub struct OutputParams {
     pub omit_info: bool,
     /// `D:YYYYMMDDhhmmssZ`
     pub creation_date: Option<String>,
+    /// Write all objects that something refers to; pdfTeX wants to be told.
+    pub follow_references: bool,
 }
 
 /// Everything that goes into the file.
@@ -224,6 +226,8 @@ fn view(dest: &PlacedDest, page_height: i32) -> String {
         DestKind::FitV => format!("/FitV {left}"),
         DestKind::FitBv => format!("/FitBV {left}"),
         DestKind::FitR => format!("/FitR {}", rectangle(dest.rect, page_height)),
+        // Only the whole file has the object.
+        DestKind::Object(_) => "/Fit".into(),
     }
 }
 
@@ -243,6 +247,20 @@ fn text(bytes: &[u8]) -> String {
     bytes.iter().map(|&byte| char::from(byte)).collect()
 }
 
+/// The numbers in references such as `12 0 R`.
+fn references(code: &[u8]) -> impl Iterator<Item = i32> {
+    let ends = code.windows(4).enumerate();
+    ends.filter(|(_, window)| window == b" 0 R")
+        .filter_map(|(end, _)| {
+            let digits = code[..end].iter().rev();
+            let count = digits.take_while(|byte| byte.is_ascii_digit()).count();
+            std::str::from_utf8(&code[end - count..end])
+                .ok()?
+                .parse()
+                .ok()
+        })
+}
+
 fn bytes_of(text: &str) -> Vec<u8> {
     text.chars()
         .map(|ch| u8::try_from(u32::from(ch)).unwrap_or(b'?'))
@@ -260,7 +278,7 @@ pub(super) fn string(bytes: &[u8]) -> String {
     }
 }
 
-fn references(objects: &[usize]) -> String {
+fn object_list(objects: &[usize]) -> String {
     let objects: Vec<String> = objects
         .iter()
         .map(|object| format!("{object} 0 R"))
@@ -280,8 +298,15 @@ fn has_key(dictionary: &[u8], key: &str) -> bool {
         })
 }
 
-fn bp(value: i32) -> f64 {
+pub(crate) fn bp(value: i32) -> f64 {
     f64::from(value) / SP_PER_BP
+}
+
+/// The nearest TeX dimension, within the largest ones.
+pub(crate) fn sp(value: f64) -> i32 {
+    (value * SP_PER_BP)
+        .round()
+        .clamp(-1_073_741_823.0, 1_073_741_823.0) as i32
 }
 
 /// Builds one content stream.
@@ -507,13 +532,13 @@ impl<'a> Output<'a> {
                 None => self.writer.reserve(),
             })
             .collect();
-        let mut nodes: Vec<(usize, usize)> = page_objects
-            .chunks(TREE_WIDTH)
-            .map(|chunk| (self.writer.reserve(), chunk.len()))
+        let leaves = page_objects.len().div_ceil(TREE_WIDTH).max(1);
+        let mut nodes: Vec<(usize, usize)> = (0..leaves)
+            .map(|index| {
+                let count = page_objects.len() - index * TREE_WIDTH;
+                (self.tree_node(leaves), count.min(TREE_WIDTH))
+            })
             .collect();
-        if nodes.is_empty() {
-            nodes.push((self.writer.reserve(), 0));
-        }
 
         self.places.pages = page_objects.iter().copied().map(Some).collect();
         for (page, &object) in pages.iter().zip(&page_objects) {
@@ -525,6 +550,7 @@ impl<'a> Output<'a> {
         let mut wanted: Vec<i32> = state.referenced.iter().copied().collect();
         wanted.extend(pages.iter().flat_map(|page| page.objects.iter().copied()));
         self.queue.extend(wanted);
+        self.follow_document();
         while let Some(object) = self.queue.pop() {
             self.write_object(object);
         }
@@ -541,11 +567,12 @@ impl<'a> Output<'a> {
 
         let mut kids = page_objects;
         while nodes.len() > 1 {
+            let above = nodes.len().div_ceil(TREE_WIDTH);
             let parents: Vec<(usize, usize)> = nodes
                 .chunks(TREE_WIDTH)
                 .map(|chunk| {
                     let count = chunk.iter().map(|node| node.1).sum();
-                    (self.writer.reserve(), count)
+                    (self.tree_node(above), count)
                 })
                 .collect();
             for (index, (&(node, count), kids)) in
@@ -584,7 +611,7 @@ impl<'a> Output<'a> {
             Some(&object) => object as usize,
             None => self.writer.reserve(),
         };
-        let tree = self.writer.reserve();
+        let tree = self.file_part("pages");
         self.places.pages = vec![None; index];
         self.places.pages.push(Some(object));
         self.write_dests(&page, object);
@@ -606,7 +633,7 @@ impl<'a> Output<'a> {
             let _ = writeln!(catalog, "/Names {names} 0 R");
         }
         catalog.push_str(">>");
-        let catalog = self.writer.add(catalog);
+        let catalog = self.write_file_part("catalog", catalog);
         let trailer = format!("/Root {catalog} 0 R");
         (self.writer.finish(&trailer), self.set)
     }
@@ -616,9 +643,66 @@ impl<'a> Output<'a> {
             node,
             bytes_of(&format!(
                 "<<\n/Type /Pages\n{more}\n/Count {count}\n/Kids [{}]\n>>",
-                references(kids)
+                object_list(kids)
             )),
         );
+    }
+
+    /// An object for one of `count` nodes of the page tree at the same height.
+    fn tree_node(&mut self, count: usize) -> usize {
+        if count == 1 {
+            self.file_part("pages")
+        } else {
+            self.writer.reserve()
+        }
+    }
+
+    /// The object for a part of the file, which `\special` can refer to.
+    fn file_part(&mut self, name: &str) -> usize {
+        let state = self.document.state;
+        match state.special.names.get(name.as_bytes()) {
+            Some(named) if matches!(state.object(named.object), Some(Object::Part(_))) => {
+                named.object as usize
+            }
+            _ => self.writer.reserve(),
+        }
+    }
+
+    fn write_file_part(&mut self, name: &str, body: impl Into<Vec<u8>>) -> usize {
+        let object = self.file_part(name);
+        self.writer.set(object, body);
+        object
+    }
+
+    /// Queues the objects that some PDF code refers to.
+    fn follow(&mut self, code: &[u8]) {
+        if !self.document.params.follow_references {
+            return;
+        }
+        let state = self.document.state;
+        self.queue.extend(references(code).filter(|&number| {
+            matches!(
+                state.object(number),
+                Some(Object::Raw(_) | Object::Form(_) | Object::Image(_))
+            )
+        }));
+    }
+
+    /// Queues what does not belong to a page.
+    fn follow_document(&mut self) {
+        let state = self.document.state;
+        for code in [&state.catalog, &state.info, &state.names, &state.trailer] {
+            self.follow(code);
+        }
+        self.follow(&self.document.params.pages_attr);
+        for &number in state.outlines.iter() {
+            if let Some(Object::Outline(outline)) = state.object(number) {
+                self.follow(outline.attr.as_deref().unwrap_or_default());
+                if let Action::User(data) = &*outline.action {
+                    self.follow(data);
+                }
+            }
+        }
     }
 
     /// The number of the font dictionary for a real font.
@@ -756,6 +840,11 @@ impl<'a> Output<'a> {
                             image.info.placement(x, y, bp(*width), bp(*height)),
                         ),
                         Some(Object::Form(form)) => {
+                            let (x, y) = if form.placed_by_origin {
+                                (x - bp(form.origin.0), y - bp(form.origin.1))
+                            } else {
+                                (x, y)
+                            };
                             (format!("Fm{}", form.name), [1.0, 0.0, 0.0, 1.0, x, y])
                         }
                         _ => continue,
@@ -806,22 +895,36 @@ impl<'a> Output<'a> {
         }
     }
 
-    fn resources(&mut self, used: &Used, extra: Option<&[u8]>) -> String {
+    /// The resources of `page`, which can be the contents of a form.
+    fn resources(&mut self, used: &Used, extra: Option<&[u8]>, page: &Page) -> String {
         let mut out = String::from("<<\n");
-        if let Some(extra) = extra {
+        for extra in extra.iter().chain(&page.resources.as_deref()) {
+            self.follow(extra);
             out.push_str(&text(extra));
             out.push('\n');
         }
-        if !used.fonts.is_empty() {
+        let more_fonts = page.more_fonts.as_deref();
+        let more_objects = page.more_objects.as_deref();
+        if !used.fonts.is_empty() || more_fonts.is_some() {
             out.push_str("/Font <<");
+            if let Some(more) = more_fonts {
+                self.follow(more);
+                out.push(' ');
+                out.push_str(&text(more));
+            }
             for &font in &used.fonts {
                 let object = self.font_dictionary(font);
                 let _ = write!(out, " /F{} {object} 0 R", self.uses[font].number);
             }
             out.push_str(" >>\n");
         }
-        if !used.objects.is_empty() {
+        if !used.objects.is_empty() || more_objects.is_some() {
             out.push_str("/XObject <<");
+            if let Some(more) = more_objects {
+                self.follow(more);
+                out.push(' ');
+                out.push_str(&text(more));
+            }
             for &object in &used.objects {
                 let name = match self.document.state.object(object) {
                     Some(Object::Image(image)) => format!("Im{}", image.name),
@@ -874,13 +977,24 @@ impl<'a> Output<'a> {
         number(bp(value), self.document.params.decimal_digits)
     }
 
+    fn write_resources(&mut self, page: &Page, resources: Vec<u8>) -> usize {
+        match page.resources_object {
+            Some(object) => {
+                self.writer.set(object as usize, resources);
+                object as usize
+            }
+            None => self.writer.add(resources),
+        }
+    }
+
     fn write_page(&mut self, page: &Page, object: usize, tree: usize) {
         let mut used = Used::default();
         let data = self.content(page, &mut used);
         let contents = self.writer.add_stream("", data);
-        let resources = self.resources(&used, page.resources.as_deref());
-        let resources = self.writer.add(bytes_of(&resources));
+        let resources = bytes_of(&self.resources(&used, None, page));
+        let resources = self.write_resources(page, resources);
         let attr = page.attr.as_deref().unwrap_or_default();
+        self.follow(attr);
         let mut dictionary =
             format!("<<\n/Type /Page\n/Contents {contents} 0 R\n/Resources {resources} 0 R\n");
         if !has_key(attr, "/MediaBox") {
@@ -925,6 +1039,7 @@ impl<'a> Output<'a> {
                     }
                     _ => continue,
                 };
+                self.follow(&bytes_of(&body));
                 let rect = rectangle(annotation.rect, page.height);
                 let object = match annotation.object {
                     0 => self.writer.reserve(),
@@ -1032,7 +1147,13 @@ impl<'a> Output<'a> {
             if self.places.dests.contains_key(&dest.id) {
                 continue;
             }
-            let array = format!("[{object} 0 R {}]", view(dest, page.height));
+            let array = match dest.kind {
+                DestKind::Object(array) => {
+                    self.queue.push(array);
+                    format!("{array} 0 R")
+                }
+                _ => format!("[{object} 0 R {}]", view(dest, page.height)),
+            };
             let number = self.writer.add(match &dest.id {
                 DestId::Name(_) => format!("<< /D {array} >>"),
                 DestId::Number(_) => array,
@@ -1050,13 +1171,18 @@ impl<'a> Output<'a> {
         match state.object(number) {
             Some(Object::Raw(raw)) => match &raw.stream {
                 Some(attr) => {
+                    self.follow(attr);
                     self.writer
                         .set_stream(target, attr.to_vec(), raw.data.to_vec());
                 }
-                None => self.writer.set(target, raw.data.to_vec()),
+                None => {
+                    self.follow(&raw.data);
+                    self.writer.set(target, raw.data.to_vec());
+                }
             },
             Some(Object::Image(image)) => {
                 let attr = image.attr.as_deref().map(text).unwrap_or_default();
+                self.follow(image.attr.as_deref().unwrap_or_default());
                 let done = image.info.embed(
                     &mut self.writer,
                     target,
@@ -1081,8 +1207,9 @@ impl<'a> Output<'a> {
                 };
                 let mut used = Used::default();
                 let data = self.content(&contents, &mut used);
-                let resources = self.resources(&used, form.resources.as_deref());
-                let resources = self.writer.add(bytes_of(&resources));
+                let resources = self.resources(&used, form.resources.as_deref(), &contents);
+                let resources = self.write_resources(&contents, bytes_of(&resources));
+                self.follow(form.attr.as_deref().unwrap_or_default());
                 let dictionary = format!(
                     "/Type /XObject\n/Subtype /Form\n{}\n/BBox [0 0 {} {}]\n/FormType 1\n\
                      /Matrix [1 0 0 1 0 0]\n/Resources {resources} 0 R",
@@ -1356,16 +1483,33 @@ impl<'a> Output<'a> {
         (self.writer.add(bytes_of(&dictionary)), name)
     }
 
+    /// Adds empty entries if the level of `next` is more than one below the last one.
+    fn fill_outline_levels(&mut self, entries: &mut Vec<(usize, Arc<Outline>)>, next: &Outline) {
+        let last = entries.last().and_then(|(_, outline)| outline.level);
+        let (Some(last), Some(next)) = (last, next.level) else {
+            return;
+        };
+        for level in (last + 1..next).take(100) {
+            let outline = Outline {
+                attr: Some(b"/C [1 0 0] /F 1"[..].into()),
+                action: Arc::new(Action::User(Arc::default())),
+                count: -1,
+                title: b"(<No Title>)"[..].into(),
+                level: Some(level),
+            };
+            entries.push((self.writer.reserve(), Arc::new(outline)));
+        }
+    }
+
     fn write_outlines(&mut self) -> Option<usize> {
         let state = self.document.state;
-        let entries: Vec<_> = state
-            .outlines
-            .iter()
-            .filter_map(|&number| match state.object(number) {
-                Some(Object::Outline(outline)) => Some((number as usize, outline.clone())),
-                _ => None,
-            })
-            .collect();
+        let mut entries: Vec<(usize, Arc<Outline>)> = Vec::new();
+        for &number in state.outlines.iter() {
+            if let Some(Object::Outline(outline)) = state.object(number) {
+                self.fill_outline_levels(&mut entries, outline);
+                entries.push((number as usize, outline.clone()));
+            }
+        }
         if entries.is_empty() {
             return None;
         }
@@ -1375,6 +1519,17 @@ impl<'a> Output<'a> {
         let mut parents = vec![entries.len(); entries.len()];
         let mut open: Vec<(usize, i32)> = Vec::new();
         for (index, (_, outline)) in entries.iter().enumerate() {
+            if let Some(level) = outline.level {
+                while open.last().is_some_and(|&(_, above)| above >= level) {
+                    open.pop();
+                }
+                if let Some(&(parent, _)) = open.last() {
+                    parents[index] = parent;
+                }
+                children[parents[index]].push(index);
+                open.push((index, level));
+                continue;
+            }
             while open.last().is_some_and(|&(_, left)| left == 0) {
                 open.pop();
             }
@@ -1405,10 +1560,13 @@ impl<'a> Output<'a> {
                 .unwrap_or(0);
             let parent = entries.get(parents[index]).map_or(root, |entry| entry.0);
             let action = self.action(&outline.action);
-            let action = self.writer.add(bytes_of(&action));
             let title = self.writer.add(bytes_of(&string(&outline.title)));
-            let mut body =
-                format!("<<\n/Title {title} 0 R\n/A {action} 0 R\n/Parent {parent} 0 R\n");
+            let mut body = format!("<<\n/Title {title} 0 R\n");
+            if outline.level.is_none() || !action.is_empty() {
+                let action = self.writer.add(bytes_of(&action));
+                let _ = writeln!(body, "/A {action} 0 R");
+            }
+            let _ = writeln!(body, "/Parent {parent} 0 R");
             if place > 0 {
                 let _ = writeln!(body, "/Prev {} 0 R", entries[siblings[place - 1]].0);
             }
@@ -1478,7 +1636,7 @@ impl<'a> Output<'a> {
                     let (first, last) = (chunk[0].1.clone(), chunk[chunk.len() - 1].2.clone());
                     let node = self.writer.add(bytes_of(&format!(
                         "<<\n/Limits [{first} {last}]\n/Kids [{}]\n>>",
-                        references(&kids)
+                        object_list(&kids)
                     )));
                     (node, first, last)
                 });
@@ -1489,7 +1647,7 @@ impl<'a> Output<'a> {
         }
         dictionary.push_str(&text(extra));
         dictionary.push_str("\n>>");
-        Some(self.writer.add(bytes_of(&dictionary)))
+        Some(self.write_file_part("names", bytes_of(&dictionary)))
     }
 
     /// Writes catalog and information dictionary; returns the trailer entries.
@@ -1508,7 +1666,7 @@ impl<'a> Output<'a> {
         }
         catalog.push_str(&text(&state.catalog));
         catalog.push_str("\n>>");
-        let catalog = self.writer.add(bytes_of(&catalog));
+        let catalog = self.write_file_part("catalog", bytes_of(&catalog));
         let mut trailer = format!("/Root {catalog} 0 R");
         if !self.document.params.omit_info {
             let mut info = format!("<<\n{}\n", text(&state.info));
@@ -1529,7 +1687,7 @@ impl<'a> Output<'a> {
                 }
             }
             info.push_str(">>");
-            let info = self.writer.add(bytes_of(&info));
+            let info = self.write_file_part("docinfo", bytes_of(&info));
             let _ = write!(trailer, "\n/Info {info} 0 R");
         }
         let id = match &state.trailer_id {
@@ -1537,7 +1695,11 @@ impl<'a> Output<'a> {
             None => md5(format!("{:?}{}", state.info, self.places.pages.len()).as_bytes()),
         };
         let id = hex(&id);
-        let _ = write!(trailer, "\n/ID [<{id}> <{id}>]\n{}", text(&state.trailer));
+        let id = match &state.special.file_id {
+            Some(ids) => text(ids),
+            None => format!("[<{id}> <{id}>]"),
+        };
+        let _ = write!(trailer, "\n/ID {id}\n{}", text(&state.trailer));
         trailer
     }
 }

@@ -360,6 +360,8 @@ pub enum Program {
 pub struct Config {
     /// A format belongs to one program.
     pub program: Program,
+    /// Write an XDV file instead of a PDF file (XeTeX).
+    pub xdv: bool,
     /// Build a format (`INITEX`).
     pub ini: bool,
     /// Provide the e-TeX and pdfTeX primitives from the start.
@@ -398,6 +400,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             program: Program::default(),
+            xdv: false,
             ini: false,
             extended: true,
             job_name: None,
