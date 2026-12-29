@@ -41,9 +41,16 @@ impl Group {
         if !text.iter().all(u8::is_ascii_digit) {
             return Self::Mixed;
         }
-        Self::Number(text.iter().fold(0, |value: i32, digit| {
+        // Numeric keys use signed 32-bit group codes. Two overflowing
+        // values coincide with the codes for mixed keys and letters.
+        let value = text.iter().fold(0, |value: i32, digit| {
             value.wrapping_mul(10).wrapping_add(i32::from(digit - b'0'))
-        }))
+        });
+        match value {
+            -1 => Self::Mixed,
+            -2 => Self::Letter,
+            _ => Self::Number(value),
+        }
     }
 
     fn rank(self, rules: Rules) -> u8 {
@@ -51,6 +58,8 @@ impl Group {
             Self::None => 0,
             Self::Symbol => 1,
             Self::Mixed => 2,
+            // Negative codes sort as text, even under German ordering.
+            Self::Number(n) if n < 0 => 4,
             Self::Number(_) if rules.german => 5,
             Self::Number(_) => 3,
             Self::Letter => 4,
@@ -129,7 +138,7 @@ impl Rules {
         let groups = [a, b].map(Group::of);
         let ranks = groups.map(|group| group.rank(self));
         match groups {
-            [Group::Number(a), Group::Number(b)] => a.wrapping_sub(b).cmp(&0),
+            [Group::Number(a), Group::Number(b)] if a >= 0 && b >= 0 => a.cmp(&b),
             _ if ranks[0] != ranks[1] => ranks[0].cmp(&ranks[1]),
             [Group::Symbol | Group::Mixed, _] => a.cmp(b),
             _ if self.bytes => a.cmp(b),

@@ -325,3 +325,28 @@ fn a_newline_between_consecutive_pages_is_not_a_reported_line() {
     assert!(lossy(&output.ind).contains("x, 1,\n2"));
     assert!(lossy(&output.ilg).contains("done (5 lines written, 0 warnings)"));
 }
+
+#[test]
+fn a_malformed_roman_number_still_changes_the_kind_of_the_next_letter() {
+    let result = synthetic(
+        &[],
+        b"\\indexentry{x}{1}\n\\indexentry{x}{xz}\n\\indexentry{x}{d}\n",
+        b"",
+    );
+    assert_eq!((result.accepted, result.rejected), (2, 1));
+    assert!(lossy(&result.ind).contains("\\item x, d, 1"));
+}
+
+#[test]
+fn overflowing_number_keys_sort_as_text_even_in_german_order() {
+    let entries = b"\\indexentry{2147483648}{1}\n\\indexentry{A}{2}\n\\indexentry{3}{3}\n\\indexentry{ b}{4}\n";
+    let style = b"quote '+'\npreamble \"\"\npostamble \"\"\nitem_0 \"/\"\ngroup_skip \";\"\n";
+    assert_eq!(
+        synthetic(&[], entries, style).ind,
+        b"/3, 3;/ b, 4/2147483648, 1;/A, 2"
+    );
+    assert_eq!(
+        synthetic(&["-g"], entries, style).ind,
+        b"/ b, 4;/2147483648, 1;/A, 2;/3, 3"
+    );
+}

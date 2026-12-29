@@ -181,16 +181,15 @@ impl<'a> Reader<'a> {
                 ];
                 return Err(text.concat());
             };
+            // A malformed numeral still sets the kind used to disambiguate
+            // the next one-letter page in this position.
+            self.last[part] = Some(kind);
             let (value, length) = match kind {
-                Arabic => {
-                    self.last[part] = Some(kind);
-                    self.number(rest)?
-                }
+                Arabic => self.number(rest)?,
                 RomanLower | RomanUpper => self.roman(rest)?,
                 AlphaLower => (i32::from(rest[0] - b'a'), 1),
                 AlphaUpper => (i32::from(rest[0] - b'A'), 1),
             };
-            self.last[part] = Some(kind);
             let offset = self.precedence.offsets[kind as usize];
             page.parts.push(value.wrapping_add(offset));
             page.kinds.push(kind);

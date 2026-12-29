@@ -187,8 +187,9 @@ impl<'a> Writer<'a> {
         if let Some(last) = last {
             let (before, letter_before) = start(last);
             let is_same = match (before, group) {
-                (Group::Letter, Group::Letter) => letter_before.eq_ignore_ascii_case(&letter),
+                (_, Group::Letter) => letter_before.eq_ignore_ascii_case(&letter),
                 (Group::Number(_), Group::Number(_)) => true,
+                (Group::Letter, Group::Number(n)) if n < 0 => !self.options.german,
                 (Group::Symbol | Group::Mixed, Group::Symbol | Group::Mixed) => true,
                 _ => before == group,
             };
