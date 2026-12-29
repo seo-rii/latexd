@@ -191,11 +191,12 @@ impl Document {
             let count = seen.entry(digest).or_default();
             let id = format!("{digest}-{count}");
             *count += 1;
+            let [width, height] = page.size_bp();
             infos.push(PageInfo {
                 new: !self.pages.contains_key(&id),
                 id,
-                width: points(page.width),
-                height: points(page.height),
+                width,
+                height,
             });
         }
         let ids = infos.iter().map(|page| page.id.clone());
@@ -413,6 +414,33 @@ mod tests {
             assert!(document.page_files(&[first.pages[2].id.clone()]).is_err());
             let whole = document.pdf().unwrap();
             assert!(whole.starts_with(b"%PDF-") && whole.len() > files[0].len());
+        });
+    }
+
+    #[test]
+    fn magnification_changes_the_preview_id_size_and_click_targets() {
+        with_stack(|| {
+            let project = Project::default();
+            let mut document = document(&project, &Fonts::default());
+            let mut build = |mag| {
+                let text = format!("\\mag={mag} \\page{{one}}\\end\n");
+                project.set("main.tex", text.into()).unwrap();
+                let mut report = document.build();
+                assert!(report.settled);
+                let info = report.pages.pop().unwrap();
+                let map = document.source_map(&info.id).unwrap();
+                (info, map.runs[0])
+            };
+            let (normal, a) = build(1000);
+            let (large, b) = build(2000);
+            assert!(large.new);
+            assert_ne!(large.id, normal.id);
+            assert_eq!(large.width, 2.0 * normal.width);
+            assert_eq!(large.height, 2.0 * normal.height);
+            assert_eq!((a.0, a.1, a.2), (b.0, b.1, b.2));
+            for (before, after) in [(a.3, b.3), (a.4, b.4), (a.5, b.5), (a.6, b.6)] {
+                assert!((after - before * 2.0).abs() < 0.11);
+            }
         });
     }
 

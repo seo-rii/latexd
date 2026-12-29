@@ -206,16 +206,19 @@ pub(crate) fn destination_views(state: &PdfState) -> BTreeMap<DestId, (usize, St
         for dest in &page.dests {
             views
                 .entry(dest.id.clone())
-                .or_insert_with(|| (index, view(dest, page.height)));
+                .or_insert_with(|| (index, view(dest, page)));
         }
     }
     views
 }
 
 /// The view of a destination, without the page.
-fn view(dest: &PlacedDest, page_height: i32) -> String {
-    let left = number(bp(dest.rect.left), 3);
-    let top = number(bp(page_height - dest.rect.top), 3);
+fn view(dest: &PlacedDest, page: &Page) -> String {
+    let left = number(page.magnified_bp(dest.rect.left), 3);
+    let top = number(
+        page.magnified_bp(page.height.wrapping_sub(dest.rect.top)),
+        3,
+    );
     match dest.kind {
         DestKind::Xyz { zoom } => {
             let zoom = zoom.map_or("null".into(), |zoom| number(f64::from(zoom) / 1000.0, 3));
@@ -227,20 +230,20 @@ fn view(dest: &PlacedDest, page_height: i32) -> String {
         DestKind::FitBh => format!("/FitBH {top}"),
         DestKind::FitV => format!("/FitV {left}"),
         DestKind::FitBv => format!("/FitBV {left}"),
-        DestKind::FitR => format!("/FitR {}", rectangle(dest.rect, page_height)),
+        DestKind::FitR => format!("/FitR {}", rectangle(dest.rect, page)),
         // Only the whole file has the object.
         DestKind::Object(_) => "/Fit".into(),
     }
 }
 
-fn rectangle(rect: PageRect, height: i32) -> String {
+fn rectangle(rect: PageRect, page: &Page) -> String {
     [
         rect.left,
-        height - rect.bottom,
+        page.height.wrapping_sub(rect.bottom),
         rect.right,
-        height - rect.top,
+        page.height.wrapping_sub(rect.top),
     ]
-    .map(|value| number(bp(value), 3))
+    .map(|value| number(page.magnified_bp(value), 3))
     .join(" ")
 }
 
@@ -775,6 +778,10 @@ impl<'a> Output<'a> {
             saved: Vec::new(),
             text: None,
         };
+        if let Some(mag) = page.mag {
+            let scale = number(f64::from(mag) / 1000.0, 3);
+            let _ = writeln!(content.out, "{scale} 0 0 {scale} 0 0 cm");
+        }
         let mut drawn = Vec::new();
         for op in &page.ops {
             match op {
@@ -1000,12 +1007,10 @@ impl<'a> Output<'a> {
         let mut dictionary =
             format!("<<\n/Type /Page\n/Contents {contents} 0 R\n/Resources {resources} 0 R\n");
         if !has_key(attr, "/MediaBox") {
-            let _ = writeln!(
-                dictionary,
-                "/MediaBox [0 0 {} {}]",
-                self.dimension(page.width),
-                self.dimension(page.height)
-            );
+            let [width, height] = page
+                .size_bp()
+                .map(|v| number(v, self.document.params.decimal_digits));
+            let _ = writeln!(dictionary, "/MediaBox [0 0 {width} {height}]");
         }
         if !attr.is_empty() {
             dictionary.push_str(&text(attr));
@@ -1042,7 +1047,7 @@ impl<'a> Output<'a> {
                     _ => continue,
                 };
                 self.follow(&bytes_of(&body));
-                let rect = rectangle(annotation.rect, page.height);
+                let rect = rectangle(annotation.rect, page);
                 let object = match annotation.object {
                     0 => self.writer.reserve(),
                     object => object as usize,
@@ -1154,7 +1159,7 @@ impl<'a> Output<'a> {
                     self.queue.push(array);
                     format!("{array} 0 R")
                 }
-                _ => format!("[{object} 0 R {}]", view(dest, page.height)),
+                _ => format!("[{object} 0 R {}]", view(dest, page)),
             };
             let number = self.writer.add(match &dest.id {
                 DestId::Name(_) => format!("<< /D {array} >>"),

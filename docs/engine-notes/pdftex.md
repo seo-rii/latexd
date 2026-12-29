@@ -4,11 +4,16 @@ What the engine still lacks compared with pdfTeX 1.40.25, and the rules for it. 
 from published manuals and black-box runs of the installed program, never from its sources.
 
 The PDF writer produces the same object structure as pdfTeX, and a tool compares PDF files object
-by object. **Threads, snapping, `\mag`, interword spaces, the clock, and the file names and
+by object. **Threads, snapping, interword spaces, the clock, and the file names and
 statistics in the transcript have no code yet.** Their rules are below.
 
 ## Done
 
+* Magnification: pdfTeX checks `\mag` at shipout. The page records a non-unit
+  magnification for its content matrix, sheet size, annotation rectangles and
+  destinations. Forms stay in their own coordinates. The preview and its source
+  positions use the physical size. The digest distinguishes magnified pages and
+  preserves the existing keys at `\mag=1000`.
 * Writer (`src/pdf/output.rs`): page tree and name tree with 6 entries per node; outline titles
   and actions, `/Widths`, encodings, form resources and palettes are objects of their own;
   `/ProcSet` lists only what is used; `/F<n>` numbers of the engine fonts; `/Widths` with one
@@ -35,7 +40,7 @@ statistics in the transcript have no code yet.** Their rules are below.
    `pdf_*` programs with `--record --pdf`, compare with `same_line`. The test host must then offer
    `crates/tex-fonts/assets/classic/type1` and a small `pdftex.map`. New modes (threads, spaces,
    `\mag`) should be recorded this way.
-2. **`\mag`** (smallest and most visible defect; positions are wrong today).
+2. Extend the magnification comparison to bitmap fonts and images.
 3. **transcript**: map, encoding and font file names, statistics block.
 4. **threads.** Parsing, nodes and `\showbox` exist (`pdf_nodes.tex`); shipping does not.
 5. **snapping.** Same: nodes exist, shipping ignores them.
@@ -69,10 +74,6 @@ statistics in the transcript have no code yet.** Their rules are below.
   knows by its own font objects. Not imitated: it needs the map and the font while including and
   changes nothing visible.
 * Planned, not written:
-  * `\mag`: field `Page.mag` (1000 for forms), set after `prepare_mag` in `ship_page`; the writer
-    emits the `cm` and scales MediaBox, `/Rect` and destinations. It must go into the digest, and
-    `latexd/src/engine_backend.rs`, `tex-engine-wasi/src/document.rs` and `source_runs` in
-    `sourcemap.rs` must use magnified page sizes.
   * Clock: `Config` gets a deterministic clock that advances by a fixed step at each look (so that
     loops which wait end), optionally replaced by a method of `Host`. Counters live in `PdfState`;
     the tail comparison accepts different counters only if the tail did not read the clock.
@@ -252,6 +253,7 @@ can only be compared as base names.
 
 | Check | Result |
 | --- | --- |
+| `scripts/compare_tex_engine.py --pdf --objects` for `pdf_mag` | pdfTeX 1.40.28, both pages and all compared objects match at `\mag=1250`. Checked explicit and computed page sizes, a form, links, XYZ and FitR destinations, and saved coordinates |
 | `scripts/compare_tex_engine.py --pdf --objects` for `pdf_nodes`, `pdf_objects` | equal in every object |
 | the same for `pdf_images` | without `--objects` equal; with it 90 lines differ, see above |
 | 9 kinds of PNG files, 1 to 16 bits | every object equal |

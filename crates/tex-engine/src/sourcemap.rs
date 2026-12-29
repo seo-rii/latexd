@@ -75,6 +75,16 @@ impl Engine {
             self.add_to_run(&mut runs, &mut open, rect, origin, v, wanted);
         }
         runs.extend(open.map(|(run, _)| run));
+        if page.mag.is_some() {
+            // Merge adjacent characters before rounding to the physical page.
+            for run in &mut runs {
+                let rect = &mut run.rect;
+                rect.left = page.magnify(rect.left) as i32;
+                rect.top = page.magnify(rect.top) as i32;
+                rect.right = page.magnify(rect.right) as i32;
+                rect.bottom = page.magnify(rect.bottom) as i32;
+            }
+        }
         runs
     }
 

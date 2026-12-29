@@ -130,6 +130,9 @@ pub struct PlacedDest {
 pub struct Page {
     pub width: i32,
     pub height: i32,
+    /// Non-unit pdfTeX magnification, in thousandths. Forms and pages whose
+    /// contents are already transformed by the XDV driver leave this unset.
+    pub mag: Option<i32>,
     /// `\count0` to `\count9` when the page was shipped.
     pub counts: [i32; 10],
     pub ops: Vec<PageOp>,
@@ -152,6 +155,25 @@ pub struct Page {
 }
 
 impl Page {
+    /// Geometry outside the content stream is rounded in scaled points
+    /// before conversion to PDF units. The result can exceed a TeX dimension.
+    pub(crate) fn magnify(&self, value: i32) -> f64 {
+        let value = f64::from(value);
+        match self.mag {
+            Some(mag) => (value * f64::from(mag) / 1000.0).round(),
+            None => value,
+        }
+    }
+
+    pub(crate) fn magnified_bp(&self, value: i32) -> f64 {
+        self.magnify(value) / super::output::SP_PER_BP
+    }
+
+    /// Physical page size in PDF points, also used by the preview.
+    pub fn size_bp(&self) -> [f64; 2] {
+        [self.width, self.height].map(|value| self.magnified_bp(value))
+    }
+
     /// Moves all contents.
     pub fn shift(&mut self, right: i32, down: i32) {
         for op in &mut self.ops {

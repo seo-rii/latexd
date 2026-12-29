@@ -471,7 +471,7 @@ impl Worker {
         self.files.clear();
         for (index, (id, digest)) in ids.into_iter().zip(digests).enumerate() {
             let page = engine.pdf.pages.get(index).context("a page is missing")?;
-            let size = [page.width, page.height].map(|size| f64::from(size) / SP_PER_PT);
+            let size = page.size_bp();
             let path = relative(&id);
             build.artifacts.push(PagePreviewArtifact {
                 page_id: id.clone(),

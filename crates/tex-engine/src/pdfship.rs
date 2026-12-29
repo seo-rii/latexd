@@ -118,16 +118,19 @@ impl Engine {
             let name = self.name_of_file.clone();
             self.output_file_name = self.new_string(&name);
         }
-        let place = if self.follows_dvipdfmx() {
-            self.page_place_in_specials()
+        let (place, mag) = if self.follows_dvipdfmx() {
+            (self.page_place_in_specials(), None)
         } else {
-            self.page_geometry(p)
+            self.prepare_mag()?;
+            let mag = self.mag();
+            (self.page_geometry(p), (mag != 1000).then_some(mag))
         };
         let attr = self.token_register_bytes(PDF_PAGE_ATTR_LOC);
         let resources = self.token_register_bytes(PDF_PAGE_RESOURCES_LOC);
         self.pdf.page = Page {
             width: place.width,
             height: place.height,
+            mag,
             counts: std::array::from_fn(|k| self.count(k as i32)),
             attr,
             resources,
@@ -972,6 +975,49 @@ pub(crate) fn pdf_date(epoch_seconds: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn magnification_scales_the_sheet_and_links_once() {
+        let mut engine = Engine::initex(Config::default(), None);
+        let input = include_str!("../tests/programs/pdf_mag.tex")
+            .lines()
+            .filter(|line| !line.starts_with('%'))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let status = engine.run(&input);
+        assert_eq!(
+            status,
+            SPOTLESS,
+            "{}",
+            String::from_utf8_lossy(&engine.log_file)
+        );
+        let pdf = String::from_utf8_lossy(&engine.outputs["texput.pdf"]);
+        assert!(pdf.contains("/MediaBox [0 0 250 125]"), "{pdf}");
+        assert!(pdf.contains("/MediaBox [0 0 32.5 43.75]"));
+        assert_eq!(pdf.matches("1.25 0 0 1.25 0 0 cm").count(), 2);
+        assert!(pdf.contains("/BBox [0 0 6 5]"));
+        assert!(pdf.contains("/Rect [12.5 100 20 106.25]"));
+        assert!(pdf.contains("/FitR 12.5 100 20 106.25"));
+        assert!(pdf.contains("/XYZ 12.5 101.25 1.5"));
+        assert!((f64::from(engine.pdf.last_x_pos) / SP_PER_BP - 10.0).abs() < 0.001);
+        assert!((f64::from(engine.pdf.last_y_pos) / SP_PER_BP - 81.0).abs() < 0.001);
+        // A page in the preview links to the physical position in the full PDF.
+        let files = engine.single_page_files(&[1], "paper.pdf");
+        let file = String::from_utf8_lossy(&files[0]);
+        assert!(file.contains("/D [0 /XYZ 12.5 101.25 1.5]"), "{file}");
+    }
+
+    #[test]
+    fn pdf_magnification_is_fixed_at_shipout() {
+        let mut engine = Engine::initex(Config::default(), None);
+        engine.run(r"\catcode123=1 \catcode125=2 \pdfoutput=1 \mag=750 \shipout\hbox{} \mag=2000 \shipout\hbox{} \end");
+        assert!(String::from_utf8_lossy(&engine.log_file).contains("Incompatible magnification"));
+        assert_eq!(engine.pdf.pages.len(), 2);
+        assert!(engine.pdf.pages.iter().all(|page| page.mag == Some(750)));
+        let page = engine.pdf.pages.get(0).unwrap();
+        assert_eq!(page.magnify(-2), -2.0);
+        assert_eq!(page.magnify(2), 2.0);
+    }
 
     #[test]
     fn dates() {

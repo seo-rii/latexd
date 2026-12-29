@@ -118,7 +118,13 @@ impl<'a> PageDigests<'a> {
     }
 
     fn page(&mut self, out: &mut Description, page: &Page, index: Option<usize>) {
-        out.numbers([page.width, page.height, page.ops.len() as i32]);
+        out.numbers([page.width, page.height]);
+        // A negative value here cannot be the operation count. Preserve the
+        // existing digest of every page at normal magnification.
+        if let Some(mag) = page.mag {
+            out.number(-mag);
+        }
+        out.number(page.ops.len() as i32);
         for op in &page.ops {
             match op {
                 PageOp::Chars {

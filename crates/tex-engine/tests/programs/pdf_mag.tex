@@ -1,0 +1,13 @@
+% Physical pages, links and destinations scale. A form and saved positions do not.
+\catcode123=1 \catcode125=2 \pdfoutput=1 \mag=1250
+\pdfcompresslevel=0 \pdfobjcompresslevel=0 \pdfdecimaldigits=3
+\pdfhorigin=10bp \pdfvorigin=15bp \pdfpagewidth=200bp \pdfpageheight=100bp
+\pdfdestmargin=0pt \pdflinkmargin=0pt
+\setbox0=\hbox{\vrule width 6bp height 4bp depth 1bp}\pdfxform0
+\shipout\hbox{\pdfsavepos\pdfdest name{top} xyz zoom 1500
+\pdfdest name{area} fitr width 6bp height 4bp depth 1bp
+\pdfstartlink goto name{top}\pdfrefxform\pdflastxform\pdfendlink}
+\message{position: \the\pdflastxpos, \the\pdflastypos}
+\pdfpagewidth=0pt \pdfpageheight=0pt
+\shipout\hbox{\pdfstartlink goto name{top}\pdfrefxform\pdflastxform\pdfendlink}
+\end
