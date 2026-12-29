@@ -30,10 +30,27 @@ class CiWorkflowTests(unittest.TestCase):
         workflows = re.findall(r"uses: seo-rii/latexd-tests/[^@\s]+@(\S+)", self.push)
         revisions = re.findall(r"^ +suite_ref: (\S+)", self.push, re.MULTILINE)
 
-        self.assertEqual(len(checkout), 1)
+        self.assertEqual(len(checkout), 2)
         self.assertRegex(checkout[0], r"^[0-9a-f]{40}$")
-        self.assertEqual(workflows, checkout * 3)
+        self.assertEqual(checkout[1], checkout[0])
+        self.assertEqual(workflows, [checkout[0]] * 3)
         self.assertEqual(revisions, workflows)
+
+    def test_luatex_checks_use_their_own_profile_and_pinned_harness(self) -> None:
+        job = re.search(r"(?ms)^  luatex:\n.*?(?=^  [\w-]+:|\Z)", self.push)
+        self.assertIsNotNone(job)
+        steps = job[0]
+        self.assertNotIn("--features luatex", self.push[:job.start()] + self.push[job.end():])
+        self.assertIn("repository: seo-rii/latexd-tests", steps)
+        self.assertIn("path: luatex-suite", steps)
+        self.assertIn("texlive-luatex", steps)
+        self.assertIn("poppler-utils", steps)
+        self.assertIn("kpsewhich cmr10.tfm", steps)
+        self.assertIn("kpsewhich cmr10.pfb", steps)
+        self.assertIn("cargo test --locked -p tex-engine --features luatex --test luatex", steps)
+        build = "cargo build --locked -p tex-engine --features luatex --example texrun"
+        check = "python3 luatex-suite/scripts/run_luatex_checks.py --texrun target/debug/examples/texrun"
+        self.assertLess(steps.index(build), steps.index(check))
 
     def test_xetex_program_and_opentype_math_coverage(self) -> None:
         commands = re.sub(r" *\\\n +", " ", self.push)
