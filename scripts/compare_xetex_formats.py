@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Build both XeTeX formats, reload each in a new process and compare XDV bytes.
+
+Requires TeX Live with xetex.ini, xelatex.ini and a built texrun example.
+The LaTeX document selects OT1 before the class so it exercises TFM fonts.
+"""
+
+import argparse
+import hashlib
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+EPOCH = "1000000000"
+LETTERS = r'\message{letters=\the\lccode"0410,\the\catcode"AC00}'
+DOCUMENTS = {
+    "xetex": rf"""\font\body=cmr10 \body
+{LETTERS}
+A page with text and $x+y=2$. \vfill\eject
+Second page with \hbox{{TFM type}}. \bye
+""",
+    "xelatex": rf"""\RequirePackage[OT1]{{fontenc}}
+\documentclass{{article}}
+\begin{{document}}
+{LETTERS}
+A page with text and $x+y=2$. \newpage Second page with \mbox{{TFM type}}.
+\end{{document}}
+""",
+}
+
+
+def run(directory: Path, command: list[str]) -> None:
+    env = dict(os.environ, FORCE_SOURCE_DATE="1", SOURCE_DATE_EPOCH=EPOCH, TZ="UTC",
+               MKTEXTFM="0", MKTEXFMT="0", MKTEXPK="0")
+    process = subprocess.run(command, cwd=directory, env=env, timeout=180,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if process.returncode:
+        log = directory / Path(command[-1]).with_suffix(".log")
+        data = log.read_bytes() if log.exists() else process.stdout
+        raise RuntimeError(f"{command[0]} failed on {command[-1]}\n"
+                           + data[-1200:].decode(errors="replace"))
+
+
+def typeset(directory: Path, name: str, binary: Path | None) -> bytes:
+    directory.mkdir()
+    (directory / "test.tex").write_text(DOCUMENTS[name], encoding="utf-8")
+    form = f"{name}.fmt"
+    if binary:
+        base = [str(binary), "--epoch", EPOCH]
+        init = [*base, "--ini", "--program", "xetex", "--job", name]
+        restore = [*base, "--xdv", "--fmt", form]
+    else:
+        base = ["xetex", "-no-shell-escape", "-no-pdf", "-interaction=nonstopmode"]
+        init = [*base, "-ini", "-etex", f"-jobname={name}"]
+        restore = [*base, f"-fmt=./{form}"]
+    run(directory, [*init, f"{name}.ini"])
+    if not (directory / form).stat().st_size:
+        raise RuntimeError(f"empty {form}")
+    run(directory, [*restore, "test.tex"])
+    log = (directory / "test.log").read_bytes()
+    if b"letters=1072,11" not in log or b"2 pages" not in log:
+        raise RuntimeError(f"{name} did not restore the Unicode codes or make two pages")
+    data = (directory / "test.xdv").read_bytes()
+    if not data.startswith(b"\xf7\x07"):
+        raise RuntimeError(f"missing XDV preamble for {name}")
+    return data
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, default=Path("target/debug/examples/texrun"))
+    binary = parser.parse_args().binary.resolve()
+    for name in DOCUMENTS:
+        with tempfile.TemporaryDirectory() as root:
+            reference = typeset(Path(root) / "reference", name, None)
+            result = typeset(Path(root) / "engine", name, binary)
+            if reference != result:
+                raise SystemExit(f"{name} XDV differs ({len(reference)} and {len(result)} bytes)")
+            print(f"{name}: same XDV, {len(result)} bytes, SHA-256 {hashlib.sha256(result).hexdigest()}")
+
+
+if __name__ == "__main__":
+    main()

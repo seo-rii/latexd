@@ -5,8 +5,8 @@ describes the state of the XeTeX profile below the level of fonts: characters, t
 tables, input, messages, primitives and the page file. The reference is
 `xetex -no-pdf -ini -etex` of TeX Live 2023 (XeTeX 0.999995).
 
-The profile reads, stores and prints Unicode text and sets text in TFM fonts. It is not
-complete: it cannot build the plain or the LaTeX format yet.
+The profile reads, stores and prints Unicode text and sets text in TFM fonts.
+It builds and reloads the installed plain and LaTeX formats.
 
 ## What works
 
@@ -28,19 +28,42 @@ complete: it cannot build the plain or the LaTeX format yet.
 - **Page file**: XDV with identification byte 7, the comment `XeTeX output` and the
   special `pdf:pagesize` on every page. In the recorded programs it has the same bytes as
   the file of xetex.
-- **Hyphenation** with patterns and exceptions for characters up to 255.
-- **Formats** store the program and the codes above 255 as runs.
+- **Hyphenation** keeps the 256 byte codes and ranks the other letters of the
+  patterns in sorted order. A letter outside this alphabet stops a match. Exception
+  keys use the original lowercase codes. Each language can save its lowercase
+  mapping with `\savinghyphcodes`, including sparse runs above 255.
+- **Formats** store these tables and the codes above 255. The 8-bit format has
+  no extra alphabet and retains its pattern limit. Both profiles allocate the
+  construction hash table in proportion to the number of nodes.
+- `\Ucharcat` expands to a token of the requested category. `\Umathcode` and
+  `\Umathcodenum` and their XeTeX aliases support the extended math code, including
+  the active marker. Defining these lets the kernel load Unicode data.
+- A session test replaces a Korean control sequence with one of a different UTF-8
+  length and compares pages and source positions with a clean run.
 - `texrun --program xetex --ini` and `compare_tex_engine.py --program xetex [--record]`;
   the test `transcripts_and_xdv_files_equal_those_of_xetex` runs the programs in
   `tests/programs/xetex`.
 
+## Checking the installed formats
+
+    cargo build -p tex-engine --example texrun
+    python3 scripts/compare_xetex_formats.py
+
+The script builds plain and LaTeX with each engine, starts a fresh process with
+each saved format and checks the Cyrillic lowercase and Hangul category codes.
+Both two-page XDV files matched the local reference byte for byte with TeX Live
+2023 and again with TeX Live 2025 including 51 additional language definitions.
+The LaTeX fixture requests OT1 before loading the class. It tests TFM paragraphs
+and math. It does not exercise the default OpenType setup.
+The seven INITEX programs match XeTeX 0.999995, including the error transcripts
+for character categories and math codes.
+
 ## What is missing, most important first
 
-1. **`\Ucharcat` and the rest of the primitives.** Undefined at present:
-   - `\Ucharcat`;
+1. **Remaining primitives.** Undefined at present:
    - mathematics: `\Umathchar`, `\Umathcharnum`, `\Umathcharnumdef`, `\Umathchardef`,
-     `\Umathcode`, `\Umathcodenum`, `\Udelcode`, `\Udelcodenum`, `\Udelimiter`,
-     `\Uradical`, `\Umathaccent` and their eleven `\XeTeX...` synonyms;
+     `\Udelcode`, `\Udelcodenum`, `\Udelimiter`,
+     `\Uradical`, `\Umathaccent` and their nine `\XeTeX...` synonyms;
    - `\XeTeXinterchartoks`; `\XeTeXlinebreaklocale`;
    - questions to fonts: `\XeTeXfonttype`, `\XeTeXcountglyphs`, `\XeTeXcharglyph`,
      `\XeTeXglyphindex`, `\XeTeXglyphname`, `\XeTeXglyphbounds`, `\XeTeXfirstfontchar`,
@@ -53,33 +76,22 @@ complete: it cannot build the plain or the LaTeX format yet.
      `\XeTeXOTcountfeatures`, `\XeTeXOTscripttag`, `\XeTeXOTlanguagetag`,
      `\XeTeXOTfeaturetag`;
    - pictures: `\XeTeXpicfile`, `\XeTeXpdffile`, `\XeTeXpdfpagecount`.
-2. **Hyphenation above 255.** The pattern tables have 256 characters. A character whose
-   `\lccode` is above 255 counts as a nonletter, so the UTF-8 patterns give the error
-   "Nonletter". This is what stops `xetex.ini` (100 errors, no format).
-3. **The LaTeX format.** `xelatex.ini` stops after 100 errors in expl3
-   (`\c__codepoint_nfd__tl already defined`). A name without its character suggests the
-   missing `\Ucharcat`, but the cause was not examined.
-4. **Mathematics.** Formulas use the 8-bit code paths with 16 families. A character
-   above 255 in a formula gives wrong errors (undefined family or undefined active
-   character) instead of "Missing character". `\the\mathcode` of such a character gives
-   its number instead of the error "Extended mathchar used as mathchar".
-5. **Parameters without effect.** These can be set and read, but nothing uses them:
+2. **Mathematics.** Noads can retain a plane and extended family, but fonts
+   are still limited to 16 families with TFM metrics. OpenType MATH layout is pending.
+3. **Parameters without effect.** These can be set and read, but nothing uses them:
    `\XeTeXlinebreakpenalty`, `\XeTeXlinebreakskip`, `\XeTeXuseglyphmetrics`,
    `\XeTeXinterchartokenstate`, `\XeTeXdashbreakstate`, `\XeTeXtracingfonts`,
    `\XeTeXinterwordspaceshaping`, `\XeTeXgenerateactualtext`,
    `\XeTeXhyphenatablelength`, `\XeTeXupwardsmode`, `\suppressfontnotfounderror`.
    `\XeTeXcharclass` is stored, but inserts no tokens.
-6. **Native fonts.** `\font` knows TFM files only. There is no separate place yet for
+4. **Native fonts.** `\font` knows TFM files only. There is no separate place yet for
    `"[file]"` and names of system fonts.
-7. **Snapshots and sessions.** The comparison of two states includes the codes above
-   255, the default encoding and the encoding of open files, and lines that were converted
-   keep their source positions. No test edits a UTF-8 document yet.
-8. **Speed of the pdfTeX profile**: 3 % more instructions than before the change of the
+5. **Speed of the pdfTeX profile**: 3 % more instructions than before the change of the
    tokens; the goal was 2 %. See below.
-9. **Small differences**: two surrogates in a row (`^^^^d800^^^^dc00`) are printed as
+6. **Small differences**: two surrogates in a row (`^^^^d800^^^^dc00`) are printed as
    two characters; xetex prints the character U+10000. Characters above 0xFFFF do not fit
    into character nodes; that has no effect with TFM fonts, which lack them.
-10. The 8-bit programs in `tests/programs` have not been run through xetex.
+7. The 8-bit programs in `tests/programs` have not been run through xetex.
 
 ## Design decisions
 
@@ -110,14 +122,15 @@ complete: it cannot build the plain or the LaTeX format yet.
 - **Format files** have version 4 and store the program; `format_key` covers both lists
   of primitives. `Engine::from_format` takes the program from the file.
 
-### Planned, not built
+### Mathematics and planned extensions
 
-- Mathematics: 256 families (family tables of 3 x 256 fonts); the code tables hold the
+- The code tables hold the
   number of `\Umathcodenum` (`family << 24 | class << 21 | character`); a noad field keeps
   the low 16 bits of the character in `b1` and `family | plane << 8` in `b0`; `\Umathcode`
-  and `\Umathcodenum` are `def_code` with the table base plus 2 and plus 1.
-- `\XeTeXinterchartoks`: a sparse table by pairs of classes.
-- Native words: whatsit nodes with an index into a table of shared words.
+  and `\Umathcodenum` have separate assignment and lookup semantics.
+- Planned extensions include 3 x 256 family fonts, a sparse table by pairs of
+  classes for `\XeTeXinterchartoks`, and native words stored as whatsit nodes
+  with an index into a table of shared words.
 
 ## Facts measured with xetex
 
@@ -197,7 +210,7 @@ All were found by running small programs with `xetex -no-pdf -ini -etex`.
   if `\pdfpagewidth` and `\pdfpageheight` are both set. The numbers do not depend on
   `\mag`. The last identification byte is 7 as well.
 
-## Checks
+## Earlier checks before the format tests
 
 Passed, on the last state:
 
