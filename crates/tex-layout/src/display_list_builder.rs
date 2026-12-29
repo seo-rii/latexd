@@ -1,10 +1,11 @@
 use tex_render_model::{
-    BibliographyBlock, Destination, DocumentIr, DrawOp, FloatKind, FloatPlacement,
-    FontFamilyRequest, FontRequest, FontRole, FontSeries, FontShape, FootnoteId,
-    GraphicAssetDensityUnit, ImageCrop, ImageRotation, ImageScale, ImageTrim, ImageViewport,
-    InlineNode, IrBlock, LayoutAlignment, LinkAnnotation, ListKind, MathNode, PageBreakKind,
-    PageDisplayList, Point, PositionedImage, PositionedTextRun, ProvenanceSpan, Rect,
-    SourceProvenance, SourceSpan, TableColumnAlignment, TableRow, TableRuleSpan,
+    BibliographyBlock, Destination, DocumentIr, DrawOp, FloatBlock, FloatKind, FloatPlacement,
+    FontFamilyRequest, FontRequest, FontRole, FontSeries, FontShape, FootnoteAnchor, FootnoteId,
+    FootnoteIr, GraphicAssetDensityUnit, ImageCrop, ImageRotation, ImageScale, ImageTrim,
+    ImageViewport, InlineNode, IrBlock, LayoutAlignment, LayoutContainerBlock, LinkAnnotation,
+    ListKind, MathNode, PageBreakKind, PageDisplayList, ParagraphBlock, Point, PositionedImage,
+    PositionedTextRun, ProvenanceSpan, Rect, SourceProvenance, SourceSpan, TableColumnAlignment,
+    TableRow, TableRuleSpan,
 };
 
 use crate::font_metrics::{approximate_text_clusters, text_advance_pt};
@@ -956,6 +957,45 @@ enum LogicalItem {
     PageBreak(PageBreakKind),
     Container(LogicalContainer),
     ContainerRow(Vec<LogicalContainer>),
+}
+
+/// Puts the footnotes of a container, which has no page foot, below its blocks.
+fn with_notes(mut blocks: Vec<IrBlock>, footnotes: &[FootnoteIr]) -> Vec<IrBlock> {
+    let mut anchors = Vec::new();
+    for block in &mut blocks {
+        let content: Vec<&InlineNode> = match block {
+            IrBlock::Paragraph(block) => block.content.iter().collect(),
+            IrBlock::Environment(block) => block.content.iter().collect(),
+            IrBlock::List(block) => block.items.iter().flat_map(|item| &item.content).collect(),
+            IrBlock::LayoutContainer(LayoutContainerBlock { children, .. })
+            | IrBlock::Float(FloatBlock { children, .. }) => {
+                *children = with_notes(std::mem::take(children), footnotes);
+                continue;
+            }
+            _ => continue,
+        };
+        anchors.extend(content.into_iter().filter_map(|node| match node {
+            InlineNode::FootnoteAnchor(anchor) => Some(anchor.note_id),
+            _ => None,
+        }));
+    }
+    for note in footnotes
+        .iter()
+        .filter(|note| anchors.contains(&note.note_id))
+    {
+        let mut content = vec![InlineNode::FootnoteAnchor(FootnoteAnchor {
+            note_id: note.note_id,
+            marker: note.marker.clone(),
+            draw_reference: true,
+            source: note.source.clone(),
+        })];
+        content.extend(note.content.iter().cloned());
+        blocks.push(IrBlock::Paragraph(ParagraphBlock {
+            content,
+            source: note.source.clone(),
+        }));
+    }
+    blocks
 }
 
 fn build_logical_container(
@@ -2044,7 +2084,7 @@ fn layout_column_run(
                     declared_height_pt,
                     block.alignment,
                     block.inner_alignment,
-                    block.children.clone(),
+                    with_notes(block.children.clone(), &document_ir.footnotes),
                     block.source.clone(),
                     &options,
                     document_ir.layout.as_ref(),
@@ -2091,7 +2131,7 @@ fn layout_column_run(
                     None,
                     Some(LayoutAlignment::Top),
                     Some(LayoutAlignment::Top),
-                    children,
+                    with_notes(children, &document_ir.footnotes),
                     block.source.clone(),
                     &options,
                     document_ir.layout.as_ref(),
@@ -10022,6 +10062,79 @@ mod tests {
         assert!(marker.origin.y < 10.0);
         assert!(note.origin.y > 70.0);
         assert!(pages[0].ops.iter().any(|op| matches!(op, DrawOp::Rule(_))));
+    }
+
+    #[test]
+    fn notes_of_floats_and_containers_render_inside_them() {
+        let source = SourceProvenance::file("main.tex", 0, 40);
+        let anchored = |text: &str, note_id: u64| {
+            IrBlock::Paragraph(ParagraphBlock {
+                content: vec![
+                    InlineNode::Text {
+                        text: text.to_string(),
+                        source: source.clone(),
+                    },
+                    InlineNode::FootnoteAnchor(FootnoteAnchor {
+                        note_id,
+                        marker: note_id.to_string(),
+                        draw_reference: true,
+                        source: source.clone(),
+                    }),
+                ],
+                source: source.clone(),
+            })
+        };
+        let container = IrBlock::LayoutContainer(LayoutContainerBlock {
+            name: "minipage".to_string(),
+            width_spec: "\\linewidth".to_string(),
+            alignment: None,
+            height_spec: None,
+            inner_alignment: None,
+            children: vec![anchored("Inner", 1)],
+            source: source.clone(),
+        });
+        let mut document = DocumentIr::new(vec![
+            IrBlock::Float(FloatBlock {
+                kind: FloatKind::Table,
+                placement: FloatPlacement::Here,
+                full_width: false,
+                children: vec![container, anchored("Outer", 2)],
+                caption: None,
+                caption_source: None,
+                source: source.clone(),
+            }),
+            anchored("Text", 3),
+        ]);
+        document.footnotes = (1..=3)
+            .map(|note_id| FootnoteIr {
+                note_id,
+                marker: note_id.to_string(),
+                command: FootnoteCommandKind::Footnote,
+                content: vec![InlineNode::Text {
+                    text: format!("Note {note_id}."),
+                    source: source.clone(),
+                }],
+                source: source.clone(),
+            })
+            .collect();
+        let pages = build_page_display_lists(&document, PageDisplayListOptions::default());
+        let mut texts = pages
+            .iter()
+            .enumerate()
+            .flat_map(|(page, list)| list.ops.iter().map(move |op| (page, op)))
+            .filter_map(|(page, op)| match op {
+                DrawOp::TextRun(run) if run.text.contains(' ') || run.text.len() > 3 => {
+                    Some((page, run.origin.y, run.text.as_str()))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        texts.sort_by(|left, right| left.0.cmp(&right.0).then(left.1.total_cmp(&right.1)));
+
+        assert_eq!(
+            texts.iter().map(|(_, _, text)| *text).collect::<Vec<_>>(),
+            ["Inner", "Note 1.", "Outer", "Note 2.", "Text", "Note 3."]
+        );
     }
 
     #[test]

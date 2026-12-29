@@ -364,6 +364,30 @@ See Table \ref{tab}.
 }
 
 #[tokio::test]
+async fn preview_keeps_a_note_whose_mark_is_in_a_float() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = Utf8PathBuf::from_path_buf(temp.path().to_owned()).unwrap();
+    let pages = compile_pages(
+        &root,
+        1,
+        r"\documentclass{article}
+\begin{document}
+\section{Results\footnote{Not final.}}
+\begin{table}
+\begin{tabular}{l}cell\footnotemark\end{tabular}
+\caption{Values.}
+\end{table}
+\footnotetext{Taken from the data.}
+\end{document}",
+    )
+    .await;
+    let lines = visible_lines(&pages);
+    for expected in ["*1* *Results*", "1Not final.", "2Taken from the data."] {
+        assert!(lines.iter().any(|line| line == expected), "{lines:#?}");
+    }
+}
+
+#[tokio::test]
 async fn percent_signs_cut_no_caption_heading_or_entry() {
     let temp = tempfile::tempdir().unwrap();
     let root = Utf8PathBuf::from_path_buf(temp.path().to_owned()).unwrap();
