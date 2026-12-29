@@ -144,8 +144,9 @@ unresolved citations, supply a finished `.bbl` as the diagnostic requests.
 
 ### Limits
 
-- Xindy styles are unsupported. For `imakeidx`, use one named index per command
-  and simple space-separated options. Shell commands remain disabled.
+- Xindy styles are unsupported. An `imakeidx` command on one line can combine
+  several generated `.idx` files. Quote a whole argument if it contains spaces
+  and use `-o` for a relative `.ind` name. Shell commands remain disabled.
 - Links of `hyperref` work in the downloaded PDF. The preview neither draws their frames nor
   follows them.
 - The editor does not move the preview to the text at the cursor.

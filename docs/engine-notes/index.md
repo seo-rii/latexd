@@ -34,9 +34,17 @@ When TeX has read a different version of a result, the session makes another pas
 | `NAME.IN` from `\@newglossary{TYPE}{LOG}{OUT}{IN}` in `NAME.aux` | `\@istfilename` selects the style and `\@glsorder{letter}` enables `-l` | `NAME.OUT` |
 
 The engine recognizes options such as `-s other.ist` from an `imakeidx` reminder
-or a refused `\write18` in the transcript. It accepts a single named `.idx` input
-and simple arguments separated by spaces. No shell command runs. The input
-determines the output name. Xindy styles (`.xdy`) produce a diagnostic.
+or a refused `\write18` in the transcript. A single line may name multiple
+`.idx` files written in this pass. Single or double quotes may enclose a whole
+argument, including spaces. For example, `makeindex -o "all terms.ind" a.idx b.idx`
+combines two indexes. The generated file follows the first input unless the
+request specifies a relative `.ind` output. A relative `.ilg` transcript name
+is also accepted. No shell command runs.
+
+The adapter rejects missing or duplicate inputs, conflicting output paths,
+standard input and shell syntax. Changing an input, its position or its
+assignment to a combined output invalidates the result. Xindy styles (`.xdy`)
+produce a diagnostic.
 
 An unchanged request keeps the last result when all inputs read by the tool still
 agree. These include a missing style and the TeX transcript for page numbering
@@ -48,9 +56,9 @@ produce the result, a finished file supplied by the project is visible again.
 
 ## Remaining work
 
-- Support complex quoted arguments, combined input files and custom output
-  names in package commands. A package may still print its rerun reminder.
-- Check `-i` with standard input, other locales and speed on large indexes.
+- Handle reminders that span lines. A package may still print its rerun reminder.
+  Escapes and shell substitutions are outside the supported literal arguments.
+- Compare other locales and measure more large indexes with real styles.
 - Keep reference failures separate from differences. See [known differences](#known-differences)
   for the cases where a single reference output cannot serve as a stable oracle.
 
@@ -176,8 +184,16 @@ produce the result, a finished file supplied by the project is visible again.
   The comparison still fails incomplete runs and never records their partial files.
 - In one independent rerun, seed 278 had a different range. On 32 repeats of
   that input, MakeIndex 2.17 printed `\bf{8--5}` 31 times and `\bf{8}` once.
-  The Rust writer produced the first form 32 times. The comparison still
-  requires equality and does not retry a mismatch.
+  The Rust writer produced the first form 32 times.
+- In another independent rerun, seed 4354 differed. In a separate series
+  of 512 runs, MakeIndex wrote `\see{x}{a1}` and 20 warnings 509 times,
+  and `\see{x}{a1--m}` and 18 warnings three times. The Rust writer produced
+  the first form in all 512 runs.
+- Each of those two fresh comparisons matched 4,982 of the 4,983 completed
+  inputs. The comparator always requires equality and does not retry a mismatch.
+- With a named transcript, `indexrun` prints elapsed time on the terminal.
+  MakeIndex echoes progress and diagnostics there. Compare the saved `.ilg`
+  after discarding the program banner.
 
 ## Checks
 
@@ -190,6 +206,7 @@ produce the result, a finished file supplied by the project is visible again.
 | `compare_tex_index.py --styles` | All 205 trials in a TeX Live 2023 installation and all 235 in a TeX Live 2025 installation agree, including all five option sets for `tikzpingus/indexstyle.ist` |
 | `compare_tex_index.py --fuzz 5000` | At `835a7afe`, 4,886 agreed, 75 differed in `.ind` and 22 only in `.ilg`. After `0816c2ef`, all 4,983 completed cases matched the saved reference outputs. The 17 incomplete references are excluded from this count. |
 | `compare_tex_index.py --seeds crates/tex-index/tests/regression-seeds.txt` | All 97 previous differences matched in a fresh TeX Live 2023 comparison. The file lists only seeds from completed comparisons. |
+| Standard input with `indexrun` | Eight checks in the C locale, including `-i` with named files, empty input and a 100,000-entry index, matched the exit status, index and transcript after banner removal. |
 | Order of two random keys, 20,000 pairs for each of ten sets of options | no difference |
 | 300 random page lists with styles | no difference |
 
