@@ -317,8 +317,12 @@ impl Engine {
                     (self.stretch(glue), self.stretch_order(glue)),
                     (self.shrink(glue), self.shrink_order(glue)),
                 ];
-                let spec = Spec::SnapY(self.width(glue), parts);
+                let width = self.width(glue);
                 self.delete_glue_ref(glue);
+                if width < 0 {
+                    return self.pdf_error("ext1", "negative snap glue");
+                }
+                let spec = Spec::SnapY(width, parts);
                 self.append_pdf_node(code, no_size, spec, origin);
             }
             PDF_SNAP_Y_COMP_NODE => {

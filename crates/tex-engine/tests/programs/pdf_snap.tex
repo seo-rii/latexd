@@ -1,0 +1,24 @@
+% Strict glue limits, ties, signed compensation, and a reference shared across pages.
+\catcode123=1 \catcode125=2 \pdfoutput=1
+\pdfminorversion=5 \pdfcompresslevel=0 \pdfobjcompresslevel=0 \pdfdecimaldigits=3
+\pdfhorigin=0pt \pdfvorigin=0pt \pdfpagewidth=100pt \pdfpageheight=100pt
+\shipout\vbox{\kern3pt\pdfsnapy10pt plus7pt minus3pt\pdfsavepos
+\hrule height2pt width5pt\pdfsnapy10pt plus1fil minus1fil\hrule height1pt width4pt}
+\message{strict=\the\pdflastypos}
+\shipout\vbox{\pdfsnapycomp500 \pdfsavepos\kern3sp\pdfsnapy10sp plus1fil minus1fil}
+\message{half up=\the\pdflastypos}
+\shipout\vbox{\pdfsnapycomp500 \pdfsavepos\kern5sp\pdfsnapy10sp plus1fil minus1fil}
+\message{half down=\the\pdflastypos}
+\shipout\vbox{\kern1pt\pdfsnapycomp500 \kern1pt\pdfsnapycomp500 \pdfsavepos
+\kern2pt\pdfsnapy10pt plus1fil minus1fil\hrule height1pt width6pt}
+\message{twice=\the\pdflastypos}
+\shipout\vbox to18pt{\kern1pt\pdfsnapycomp500 \pdfsavepos\vskip3pt plus1fil
+\hrule height1pt width1pt\pdfsnapy10pt plus1fil minus1fil\kern1pt}
+\message{stretched=\the\pdflastypos}
+\pdfvorigin=3pt
+\shipout\hbox{\pdfsnapy10pt plus1fil minus1fil\pdfsnaprefpoint\pdfsavepos}
+\message{horizontal=\the\pdflastypos}
+\pdfvorigin=1pt
+\shipout\vbox{\pdfsnapy10pt plus1fil minus1fil\pdfsavepos\hrule height3pt width7pt}
+\message{before reference=\the\pdflastypos}
+\end

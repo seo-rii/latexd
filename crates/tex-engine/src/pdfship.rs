@@ -567,6 +567,91 @@ impl Engine {
         ];
     }
 
+    /// Shares a lookahead among successive compensations in the same vertical
+    /// list. A compensation moves both the cursor and the predicted position
+    /// of the next grid node. Recompute the shift there at each compensation.
+    pub(crate) fn snap_vertical(
+        &mut self,
+        p: Ptr,
+        this_box: Ptr,
+        cur_glue: f64,
+        cur_g: Scaled,
+        ahead: &mut Option<(Ptr, Scaled)>,
+    ) {
+        let shift = match self.pdf.specs.get(self.spec_index(p)) {
+            Some(Spec::SnapY(..)) => {
+                *ahead = None;
+                self.snap_shift(p, self.ship.cur_v)
+            }
+            Some(Spec::SnapYComp(ratio)) => {
+                let (node, position) = ahead
+                    .get_or_insert_with(|| self.next_snap(self.link(p), this_box, cur_glue, cur_g));
+                if *node == NULL {
+                    return;
+                }
+                let shift = per_mille(self.snap_shift(*node, *position), *ratio);
+                *position = position.wrapping_add(shift);
+                shift
+            }
+            _ => return,
+        };
+        self.ship.cur_v = self.ship.cur_v.wrapping_add(shift);
+    }
+
+    /// Predict the vertical position with the same glue rounding as vlist_out.
+    /// Contents of nested boxes and later compensations are not evaluated.
+    fn next_snap(
+        &self,
+        mut p: Ptr,
+        this_box: Ptr,
+        mut cur_glue: f64,
+        mut cur_g: Scaled,
+    ) -> (Ptr, Scaled) {
+        let mut v = self.ship.cur_v;
+        while p != NULL && !self.is_char_node(p) {
+            let advance = match self.type_(p) {
+                WHATSIT_NODE if self.subtype(p) == PDF_SNAP_Y_NODE => return (p, v),
+                WHATSIT_NODE if self.is_sized_whatsit(p) => {
+                    self.height(p).wrapping_add(self.depth(p))
+                }
+                HLIST_NODE | VLIST_NODE | RULE_NODE => self.height(p).wrapping_add(self.depth(p)),
+                KERN_NODE => self.width(p),
+                GLUE_NODE => {
+                    let g = self.glue_ptr(p);
+                    let amount = self.width(g).wrapping_sub(cur_g);
+                    self.advance_glue(this_box, g, &mut cur_glue, &mut cur_g);
+                    amount.wrapping_add(cur_g)
+                }
+                _ => 0,
+            };
+            v = v.wrapping_add(advance);
+            p = self.link(p);
+        }
+        (NULL, v)
+    }
+
+    fn snap_shift(&self, p: Ptr, v: Scaled) -> Scaled {
+        let Some(Spec::SnapY(width, [stretch, shrink])) = self.pdf.specs.get(self.spec_index(p))
+        else {
+            return 0;
+        };
+        if *width <= 0 {
+            return 0;
+        }
+        // Truncate toward zero, including before the reference point.
+        let up = v.wrapping_sub(self.pdf.snap_ref_v) % width;
+        let down = width.wrapping_sub(up);
+        let near_top = shrink.1 != NORMAL || up < shrink.0;
+        let near_bottom = stretch.1 != NORMAL || down < stretch.0;
+        if near_top && (!near_bottom || up < down) {
+            -up
+        } else if near_bottom {
+            down
+        } else {
+            0
+        }
+    }
+
     /// A thread with running depth continues in the next vertical box of the
     /// same level, even if other articles had beads in between.
     pub(crate) fn continue_thread(&mut self, outer: OuterBox) {
@@ -621,6 +706,10 @@ impl Engine {
         }
         let (h, v) = (self.ship.cur_h, self.ship.cur_v);
         match subtype {
+            PDF_SNAP_REF_POINT_NODE => {
+                self.pdf.snap_ref_v = v;
+                return Ok(());
+            }
             PDF_THREAD_NODE | PDF_START_THREAD_NODE | PDF_END_THREAD_NODE => {
                 if self.pdf.thread == ThreadState::Form {
                     return self.pdf_error("ext4", "threads cannot be inside an XForm");
@@ -1147,6 +1236,22 @@ pub(crate) fn pdf_date(epoch_seconds: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn snapping_handles_an_empty_grid_and_a_missing_target() {
+        let mut engine = Engine::initex(Config::default(), None);
+        let input = concat!(
+            r"\catcode123=1 \catcode125=2 \pdfoutput=1 \pdfpageheight=100pt \pdfvorigin=0pt ",
+            r"\shipout\vbox{\kern3pt\pdfsnapy0pt plus1fil minus1fil\pdfsnapycomp500 \pdfsavepos}\end"
+        );
+        assert_eq!(engine.run(input), SPOTLESS);
+        assert_eq!(engine.pdf.last_y_pos, 97 * 65536);
+        let mut bad = Engine::initex(Config::default(), None);
+        let status =
+            bad.run(r"\catcode123=1 \catcode125=2 \pdfoutput=1 \setbox0=\vbox{\pdfsnapy-1pt}\end");
+        assert_ne!(status, SPOTLESS);
+        assert!(String::from_utf8_lossy(&bad.term_out).contains("negative snap glue"));
+    }
 
     #[test]
     fn article_beads_end_at_the_page_and_change_the_preview() {

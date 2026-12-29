@@ -4,11 +4,15 @@ What the engine still lacks compared with pdfTeX 1.40.25, and the rules for it. 
 from published manuals and black-box runs of the installed program, never from its sources.
 
 The PDF writer produces the same object structure as pdfTeX, and a tool compares PDF files object
-by object. **Snapping, interword spaces, the clock and file names in the
+by object. **Interword spaces, the clock and file names in the
 transcript have no code yet.** Their rules are below.
 
 ## Done
 
+* Grid snapping: `\pdfsnaprefpoint` survives page boundaries. Vertical boxes honor
+  `\pdfsnapy` and `\pdfsnapycomp` at shipout. Consecutive compensations share one
+  lookahead and account for the glue set in the enclosing box. A zero-width grid is
+  ignored. The engine checks the reference point when reusing an unchanged tail.
 * Article threads: `\pdfthread`, `\pdfstartthread`, `\pdfendthread`, thread actions and
   missing targets. The page and its preview digest carry the beads. Each PDF closes
   its own circular lists. A running article ends at the page boundary.
@@ -53,6 +57,7 @@ python3 scripts/compare_tex_engine.py --record-pdf \
     crates/tex-engine/tests/programs/pdf_objects.tex \
     crates/tex-engine/tests/programs/pdf_threads.tex \
     crates/tex-engine/tests/programs/pdf_missing_threads.tex \
+    crates/tex-engine/tests/programs/pdf_snap.tex \
     crates/tex-engine/tests/programs/pdf/pdf_font.tex
 cargo test -p tex-engine --test programs
 ```
@@ -60,19 +65,18 @@ cargo test -p tex-engine --test programs
 ## Missing, in order of priority
 
 1. **transcript**: map, encoding and font file names.
-2. **snapping.** Nodes exist, shipping ignores them.
-3. **interword spaces.** Same.
-4. **clock.** `\pdfelapsedtime` is 0 (`pdfconv.rs`, `pdf_quantity`), `\pdfresettimer`
+2. **interword spaces.** Nodes exist, shipping ignores them.
+3. **clock.** `\pdfelapsedtime` is 0 (`pdfconv.rs`, `pdf_quantity`), `\pdfresettimer`
    does nothing (`ext.rs`, `RESET_TIMER_CODE`).
-5. Record a program with all names of primitives.
-6. Not looked at yet: `\pdfcolorstack` page modes, `\pdfrefximage` and `\pdfannot` in
+4. Record a program with all names of primitives.
+5. Not looked at yet: `\pdfcolorstack` page modes, `\pdfrefximage` and `\pdfannot` in
    leaders, `\pdfmatch` flags, `\pdfescape*`, `\pdfgentounicode` with ligatures,
    `\pdfomitinfodict`, `\pdfinfoomitdate`, `\pdfmajorversion`, compression of imported objects,
    `\pdfpxdimen`, `\letterspacefont`, `\pdfcopyfont`, autoexpand, `\pdfadjustinterwordglue`,
    `\pdfprependkern`, `\knbscode` etc., `\pdfuniqueresname`, `\pdfxformname`, `\pdfximagebbox`,
    `\pdfpagesattr`, `\pdfpkmode`. Transcript programs for some of them exist already
    (`ls crates/tex-engine/tests/programs`); the PDF side was never compared.
-7. Small known differences, see "Open differences found on the way".
+6. Small known differences, see "Open differences found on the way".
 
 ## Design decisions
 
@@ -147,10 +151,14 @@ Probe: page with text, rule, image, link, destination, form, `\mag=2000`.
   down < stretch (strict; an infinite order always allows). Take up if it is allowed and (down is
   not allowed or up < down), else down if allowed, else nothing. cur_v moves.
 * Natural width 0pt makes pdfTeX crash (SIGFPE): the engine should just not snap.
-* Negative glue: `pdfTeX error (ext1): negative snap glue.`
+* Negative natural width: `pdfTeX error (ext1): negative snap glue.` The error
+  occurs while scanning the node. Negative stretch and shrink are accepted.
+* In a horizontal box the reference point is set but the grid and compensation
+  nodes have no effect on the position.
 * `\pdfsnapycomp r` looks ahead in the same vlist to the next `\pdfsnapy`, computes the shift that
   it would make (distances with the glue as set; later comps are not considered) and moves cur_v by
-  r/1000 of it. Rounding is not checked yet; use `\pdfsavepos`.
+  r/1000 of it. `\pdfsavepos` confirms that ties round away from zero, in either
+  direction. The position of the next grid includes earlier compensations.
 
 ### spaces
 

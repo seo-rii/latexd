@@ -80,8 +80,7 @@ pub enum Spec {
         attr: Option<Bytes>,
         id: DestId,
     },
-    /// The glue of `\pdfsnapy`: width, and stretch and shrink with their orders. Lines
-    /// are not moved to the grid.
+    /// The glue of `\pdfsnapy`: width, and stretch and shrink with their orders.
     SnapY(i32, [(i32, i32); 2]),
     SnapYComp(i32),
 }
@@ -274,6 +273,8 @@ pub struct PdfState {
     pub numbers_links: bool,
     pub last_x_pos: i32,
     pub last_y_pos: i32,
+    /// The last `\pdfsnaprefpoint`, measured down from the top. It survives shipout.
+    pub snap_ref_v: i32,
     pub retval: i32,
 
     /// The value of `\pdfoutput` at the first page, which then holds for all.
@@ -349,6 +350,7 @@ impl Default for PdfState {
             numbers_links: false,
             last_x_pos: 0,
             last_y_pos: 0,
+            snap_ref_v: 0,
             retval: 0,
             fixed_output: None,
             file_setup: None,

@@ -1,0 +1,32 @@
+PDF 1.5 trailer << /Info @1 /Root @2 >>
+@1 = << /CreationDate (D:20010909014640Z) /Creator (TeX) /ModDate (D:20010909014640Z) /Trapped /False >>
+@2 = << /Pages @3 /Type /Catalog >>
+@3 = << /Count 7 /Kids [@4 @5] /Type /Pages >>
+@4 = << /Count 6 /Kids [@6 @7 @8 @9 @10 @11] /Parent @3 /Type /Pages >>
+@5 = << /Count 1 /Kids [@12] /Parent @3 /Type /Pages >>
+@6 = << /Contents @13 /MediaBox [0 0 99.626 99.626] /Parent @4 /Resources @14 /Type /Page >>
+@7 = << /Contents @15 /MediaBox [0 0 99.626 99.626] /Parent @4 /Resources @16 /Type /Page >>
+@8 = << /Contents @17 /MediaBox [0 0 99.626 99.626] /Parent @4 /Resources @18 /Type /Page >>
+@9 = << /Contents @19 /MediaBox [0 0 99.626 99.626] /Parent @4 /Resources @20 /Type /Page >>
+@10 = << /Contents @21 /MediaBox [0 0 99.626 99.626] /Parent @4 /Resources @22 /Type /Page >>
+@11 = << /Contents @23 /MediaBox [0 0 99.626 99.626] /Parent @4 /Resources @24 /Type /Page >>
+@12 = << /Contents @25 /MediaBox [0 0 99.626 99.626] /Parent @5 /Resources @26 /Type /Page >>
+@13 = << >>
+  rule at 0 94.645 size 4.981 1.993
+  rule at 0 88.668 size 3.985 0.996
+@14 = << /ProcSet [/PDF] >>
+@15 = << >>
+@16 = << /ProcSet [/PDF] >>
+@17 = << >>
+@18 = << /ProcSet [/PDF] >>
+@19 = << >>
+  rule at 0 98.63 size 5.978 0.996
+@20 = << /ProcSet [/PDF] >>
+@21 = << >>
+  rule at 0 81.196 size 0.996 0.996
+@22 = << /ProcSet [/PDF] >>
+@23 = << >>
+@24 = << /ProcSet [/PDF] >>
+@25 = << >>
+  rule at 0 93.649 size 6.974 2.989
+@26 = << /ProcSet [/PDF] >>

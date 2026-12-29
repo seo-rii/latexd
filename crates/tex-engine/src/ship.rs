@@ -2,6 +2,7 @@
 //! optimization, and the output of boxes, rules and leaders.
 
 use crate::constants::*;
+use crate::extcodes::{PDF_SNAP_Y_COMP_NODE, PDF_SNAP_Y_NODE};
 use crate::pdfext::is_pdf_node;
 use crate::pdfship::OuterBox;
 use crate::state::*;
@@ -604,6 +605,7 @@ impl Engine {
     pub fn vlist_out(&mut self) -> R {
         let mut cur_g = 0;
         let mut cur_glue = 0.0;
+        let mut next_snap = None;
         let this_box = self.temp_ptr;
         let mut p = self.list_ptr(this_box);
         let save_loc = self.begin_box_out();
@@ -645,6 +647,12 @@ impl Engine {
                 RULE_NODE => {
                     let rule_ht = self.height(p).wrapping_add(self.depth(p));
                     self.vlist_rule(p, this_box, rule_ht);
+                }
+                WHATSIT_NODE
+                    if self.pdf.shipping
+                        && matches!(self.subtype(p), PDF_SNAP_Y_NODE | PDF_SNAP_Y_COMP_NODE) =>
+                {
+                    self.snap_vertical(p, this_box, cur_glue, cur_g, &mut next_snap);
                 }
                 // 1366
                 WHATSIT_NODE => {
