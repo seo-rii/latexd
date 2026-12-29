@@ -952,3 +952,28 @@ fn lua_package_helpers_are_deterministic_and_local_to_one_job() {
         assert!(log(&e).contains("[finished]"));
     }
 }
+
+#[test]
+fn load_rebinds_an_environment_without_running_the_parsed_chunk() {
+    let e = run(r#"
+\directlua{
+    local env={base=6,word="ok"}
+    local src="answer=base*7 return answer,word:upper(),..."
+    local f=assert(load(src))
+    local image=string.dump(f,true)
+    assert(not load(image,nil,"t"))
+    assert(not load(image.."x",nil,"b"))
+    assert(not pcall(string.dump,math.floor))
+    local g=assert(load(image,"example","b",env))
+    assert(not env.answer)
+    local n,s,more=g("extra")
+    assert(n==42 and env.answer==42 and s=="OK" and more=="extra")
+    assert(not answer)
+    local h=assert(load("return tostring,base",nil,nil,env))
+    local hidden,v=h()
+    assert(hidden==nil and v==6)
+    assert(not load("end touched=true",nil,nil,env) and not touched)
+}
+\message{[scoped]}\end"#);
+    assert!(log(&e).contains("[scoped]"));
+}

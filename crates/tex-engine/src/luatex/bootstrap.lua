@@ -352,13 +352,36 @@ local functions = {}
 -- Retain the input to load, never interpreter-private closure state.
 local chunks,compile,save_slot=_chunks,_compile,_save_slot
 _chunks,_compile,_save_slot=false,false,false
-local sources={}
+local sources,images,handles={},{},{}
+local next_image=0
+-- Only the current job can resolve an image. Keep the original text,
+-- never deserialize a VM function or a native Lua bytecode stream.
+function string.dump(f,...)
+    assert(sources[f],"expected a text chunk created by load")
+    if not handles[f] then
+        next_image=next_image+1
+        local key=string.char(27).."LD"..next_image
+        images[key]=sources[f]
+        handles[f]=key
+    end
+    return handles[f]
+end
 local function load_text(text,...)
     local name,mode,env=...
-    if mode~=nil and mode~="t" and mode~="bt" then return nil,"expected text mode" end
-    if env~=nil and env~=_G then return nil,"expected the job environment" end
-    local f,err=compile(text)
+    if type(text)~="string" then return nil,"expected Lua source" end
+    local image=images[text]
+    if mode~=nil and mode~="bt" and mode~=(image and "b" or "t") then
+        return nil,"incompatible Lua chunk mode"
+    end
+    if env~=nil and type(env)~="table" then return nil,"expected a table environment" end
+    local scoped=env~=nil and env~=_G
+    text=image or text
+    local f,err=compile(text,scoped)
     if not f then return nil,err end
+    if scoped then
+        local inner=f()
+        f=function(...) return inner(env,...) end
+    end
     sources[f]=text
     return f
 end

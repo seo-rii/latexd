@@ -138,6 +138,7 @@ impl Vm {
             ctx.set_global("_chunks", chunks).expect("static key");
             let compile = Callback::from_fn(&ctx, |ctx, mut exec, mut stack| {
                 let text = stack.get(0);
+                let environment = matches!(stack.get(1), Value::Boolean(true));
                 stack.clear();
                 let result = match text {
                     Value::String(src)
@@ -146,7 +147,8 @@ impl Vm {
                             && std::str::from_utf8(src.as_bytes()).is_ok() =>
                     {
                         exec.fuel().consume(src.as_bytes().len() as i32);
-                        super::methods::load(ctx, "load", src.as_bytes()).map_err(|e| e.to_string())
+                        super::methods::compile(ctx, "load", src.as_bytes(), environment)
+                            .map_err(|e| e.to_string())
                     }
                     _ => Err("expected Lua source text up to 4 MiB".into()),
                 };

@@ -72,7 +72,20 @@ pub(super) fn load<'gc>(
     name: &str,
     bytes: &[u8],
 ) -> Result<Closure<'gc>, PrototypeError> {
-    if !bytes.iter().any(|c| b":+-*/%^".contains(c))
+    compile(ctx, name, bytes, false)
+}
+
+/// With a caller-supplied environment, return a factory for a function
+/// whose first parameter is _ENV. The helpers retain the job libraries
+/// even in an environment with no global functions.
+pub(super) fn compile<'gc>(
+    ctx: Context<'gc>,
+    name: &str,
+    bytes: &[u8],
+    environment: bool,
+) -> Result<Closure<'gc>, PrototypeError> {
+    if !environment
+        && !bytes.iter().any(|c| b":+-*/%^".contains(c))
         && !bytes.windows(8).any(|word| word == b"function")
     {
         return Closure::load(ctx, Some(name), bytes);
@@ -88,6 +101,23 @@ pub(super) fn load<'gc>(
         line: LineNumber(0),
     };
     methods.block(&mut chunk.block)?;
+    if environment {
+        // Nest the *parsed* block. Interpolating source in a Lua wrapper can
+        // change its lexical boundaries and run code during compilation.
+        let mut factory = parse_chunk(&b"return function(_ENV, ...) end"[..], &mut names)?;
+        let value = &mut factory
+            .block
+            .return_statement
+            .as_mut()
+            .unwrap()
+            .inner
+            .returns[0];
+        let HeadExpression::Simple(SimpleExpression::Function(function)) = &mut *value.head else {
+            unreachable!()
+        };
+        function.body = chunk.block;
+        chunk = factory;
+    }
     for (used, source, name) in [
         (methods.used, RECEIVER, methods.helper),
         (methods.arithmetic_used, ARITHMETIC, methods.arithmetic),
