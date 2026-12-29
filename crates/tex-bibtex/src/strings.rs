@@ -136,13 +136,10 @@ pub fn substring(text: &[u8], start: i32, length: i32) -> &[u8] {
     }
 }
 
-pub fn add_period(text: &[u8]) -> Vec<u8> {
-    let mut result = text.to_vec();
+/// True if `add.period$` adds one.
+pub fn needs_period(text: &[u8]) -> bool {
     let last = text.iter().rev().find(|&&byte| byte != b'}');
-    if !text.is_empty() && !last.is_some_and(|byte| b".?!".contains(byte)) {
-        result.push(b'.');
-    }
-    result
+    !text.is_empty() && !last.is_some_and(|byte| b".?!".contains(byte))
 }
 
 /// The letters of the control sequences that stand for characters themselves.

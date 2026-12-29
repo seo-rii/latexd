@@ -9,6 +9,7 @@ pub struct Text(Rc<Counted>);
 
 struct Counted {
     bytes: Vec<u8>,
+    from_file: bool,
     live: Rc<Cell<usize>>,
 }
 
@@ -16,6 +17,12 @@ impl Text {
     /// True for the same string in memory, not only an equal one.
     pub fn is_same(&self, other: &Text) -> bool {
         Rc::ptr_eq(&self.0, &other.0)
+    }
+
+    /// True for fields of a database and strings in a style, unlike those that functions
+    /// make.
+    pub fn is_from_file(&self) -> bool {
+        self.0.from_file
     }
 
     pub fn is_shared(&self) -> bool {
@@ -29,17 +36,21 @@ impl Text {
             Some(counted) => {
                 let before = counted.cost();
                 counted.bytes.extend_from_slice(more);
+                counted.from_file = false;
                 let live = counted.live.get() - before + counted.cost();
                 counted.live.set(live);
                 self
             }
-            None => Text::new([&self, more].concat(), &self.0.live),
+            None => Text::new([&self, more].concat(), false, &self.0.live),
         }
     }
 
-    fn new(bytes: Vec<u8>, live: &Rc<Cell<usize>>) -> Text {
-        let live = live.clone();
-        let counted = Counted { bytes, live };
+    fn new(bytes: Vec<u8>, from_file: bool, live: &Rc<Cell<usize>>) -> Text {
+        let counted = Counted {
+            bytes,
+            from_file,
+            live: live.clone(),
+        };
         counted.live.set(counted.live.get() + counted.cost());
         Text(Rc::new(counted))
     }
@@ -75,7 +86,11 @@ impl Heap {
     pub fn text(&self, bytes: impl Into<Vec<u8>>) -> Text {
         let mut bytes = bytes.into();
         bytes.shrink_to_fit();
-        Text::new(bytes, &self.live)
+        Text::new(bytes, false, &self.live)
+    }
+
+    pub fn text_from_file(&self, bytes: &[u8]) -> Text {
+        Text::new(bytes.to_vec(), true, &self.live)
     }
 
     pub fn live(&self) -> usize {

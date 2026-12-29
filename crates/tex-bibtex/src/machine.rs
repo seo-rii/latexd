@@ -276,6 +276,11 @@ impl Run<'_, '_> {
         self.stack.push(Value::String(text));
     }
 
+    fn push_text_or_empty(&mut self, text: Option<Text>) {
+        let text = text.unwrap_or_else(|| self.machine.heap.text(&b""[..]));
+        self.stack.push(Value::String(text));
+    }
+
     fn push_integer(&mut self, value: impl TryInto<i32>) {
         let value = value.try_into().unwrap_or(i32::MAX);
         self.stack.push(Value::Integer(value));
@@ -394,7 +399,10 @@ impl Run<'_, '_> {
             Builtin::Assign => {
                 self.assign();
             }
-            Builtin::AddPeriod => self.change_text(strings::add_period),
+            Builtin::AddPeriod => {
+                let text = self.add_period();
+                self.push_text_or_empty(text);
+            }
             Builtin::CallType => self.call_type(),
             Builtin::ChangeCase => {
                 let text = self.change_case();
@@ -442,7 +450,7 @@ impl Run<'_, '_> {
             Builtin::Stack => self.print_stack(),
             Builtin::Substring => {
                 let text = self.substring();
-                self.push_text(text.unwrap_or_default());
+                self.push_text_or_empty(text);
             }
             Builtin::Swap => {
                 let values: [Value; 2] = self.pop_many();
@@ -519,6 +527,8 @@ impl Run<'_, '_> {
         let [right, left] = self.pop_many();
         let text = match (self.text(&right), left) {
             (None, _) => None,
+            (Some(right), Value::String(left)) if left.is_empty() => Some(right),
+            (Some(right), Value::String(left)) if right.is_empty() => Some(left),
             (Some(right), Value::String(left)) => {
                 self.too_large = !self.has_memory(left.len() + right.len());
                 let copied = if left.is_shared() { left.len() } else { 0 };
@@ -530,8 +540,7 @@ impl Run<'_, '_> {
                 None
             }
         };
-        let text = text.unwrap_or_else(|| self.machine.heap.text(&b""[..]));
-        self.stack.push(Value::String(text));
+        self.push_text_or_empty(text);
     }
 
     fn assign(&mut self) -> Option<()> {
@@ -558,7 +567,10 @@ impl Run<'_, '_> {
             }
             Kind::GlobalString(index) => {
                 let text = self.text(&value)?;
-                self.machine.strings[index] = self.shortened(text, MAX_GLOBAL_STRING, "global");
+                self.machine.strings[index] = match text.is_from_file() {
+                    true => text,
+                    false => self.shortened(text, MAX_GLOBAL_STRING, "global"),
+                };
             }
             ref kind => {
                 let kind = kind.describe();
@@ -583,6 +595,14 @@ impl Run<'_, '_> {
     fn change_text(&mut self, change: fn(&[u8]) -> Vec<u8>) {
         let text = self.pop_text();
         self.push_text(text.map_or(Vec::new(), |text| change(&text)));
+    }
+
+    fn add_period(&mut self) -> Option<Text> {
+        let text = self.pop_text()?;
+        match strings::needs_period(&text) {
+            true => Some(self.machine.heap.text([&text[..], b"."].concat())),
+            false => Some(text),
+        }
     }
 
     /// `measure` also returns how often the braces do not match.
@@ -707,12 +727,17 @@ impl Run<'_, '_> {
         names
     }
 
-    fn substring(&mut self) -> Option<Vec<u8>> {
+    fn substring(&mut self) -> Option<Text> {
         let [length, start, text] = self.pop_many();
         let length = self.integer(&length)?;
         let start = self.integer(&start)?;
         let text = self.text(&text)?;
-        Some(strings::substring(&text, start, length).to_vec())
+        let part = strings::substring(&text, start, length);
+        if part.len() == text.len() {
+            return Some(text);
+        }
+        self.charge_copy(part.len());
+        Some(self.machine.heap.text(part))
     }
 
     fn text_prefix(&mut self) -> Option<Vec<u8>> {

@@ -636,8 +636,6 @@ Known differences:
   `ENTRY`, BibTeX works with tables that it has not filled and often crashes; here there
   are no entries then.
 - BibTeX writes the number -2147483648 with wrong characters.
-- A style can keep fields of more than 200000 bytes in a global string, which are cut
-  here.
 
 ## 테스트 전략
 

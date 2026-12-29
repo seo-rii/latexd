@@ -196,7 +196,7 @@ impl Reader<'_> {
             ];
             self.report.warning(&text.concat(), source.place());
         } else {
-            let value = self.heap.text(chars::trim(&value));
+            let value = self.heap.text_from_file(chars::trim(&value));
             self.collector.set_field(entry, field, value);
         }
         Ok(())

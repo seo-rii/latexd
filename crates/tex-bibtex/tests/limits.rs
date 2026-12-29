@@ -271,3 +271,18 @@ fn texts_that_are_too_long_for_the_output() {
         assert!(output.bbl.len() + output.blg.len() < LIMITS.output + 1000);
     }
 }
+
+#[test]
+fn global_strings_hold_long_fields_but_not_long_results() {
+    let style = "ENTRY {title} {} {}\nSTRINGS {s}\nFUNCTION {show}\n\
+        {'s := s text.length$ int.to.str$ write$ newline$}\n\
+        FUNCTION {book} {title show title \"\" * show title \"x\" * show}\n\
+        READ\nITERATE {call.type$}\n";
+    let output = run_default(
+        style,
+        &format!("@book{{a, title = {{{}}}}}\n", "x".repeat(250_000)),
+    );
+    // As in BibTeX, which has a place of this size for results.
+    assert_eq!(output.bbl, b"250000\n250000\n200000\n");
+    assert_eq!(output.worst, Some(Severity::Warning));
+}

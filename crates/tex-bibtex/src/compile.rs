@@ -143,7 +143,7 @@ impl Compiler<'_> {
             return None;
         }
         self.source.at += 1;
-        Some(self.heap.text(&self.source.line[text]))
+        Some(self.heap.text_from_file(&self.source.line[text]))
     }
 
     fn function_name(&mut self) -> Option<usize> {
