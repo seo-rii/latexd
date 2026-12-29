@@ -59,7 +59,9 @@ impl Engine {
         let mut fetched = false;
         loop {
             if !fetched {
-                if self.stop_requested {
+                // The output routine finishes first. It has parts of the page in local
+                // registers, which makes states differ that go on in the same way.
+                if self.stop_requested && !self.output_active {
                     return Ok(());
                 }
                 self.poll()?;
@@ -99,7 +101,10 @@ impl Engine {
             match next {
                 Next::BigSwitch => fetched = false,
                 Next::Reswitch => fetched = true,
-                Next::Exit => return Ok(()),
+                Next::Exit => {
+                    self.stop_requested = false;
+                    return Ok(());
+                }
             }
         }
     }

@@ -627,7 +627,8 @@ pub struct Engine {
     pub disc_ptr: [Ptr; 3],
 
     // --- main control (1032 to 1345) ---
-    /// `main_control` returns before it fetches the next command.
+    /// `main_control` returns before it fetches the next command, but not in the output
+    /// routine.
     pub stop_requested: bool,
     /// Counts the calls of `Engine::poll`, which asks the host now and then.
     pub poll_count: u32,
