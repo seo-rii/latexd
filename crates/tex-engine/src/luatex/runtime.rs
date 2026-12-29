@@ -85,6 +85,7 @@ struct Vm {
 impl Vm {
     fn new() -> Result<Self> {
         let mut lua = Lua::core();
+        super::library::install(&mut lua);
         let buffer = Rc::new(RefCell::new(Buffer::default()));
         let out = buffer.clone();
         let changes = buffer.clone();

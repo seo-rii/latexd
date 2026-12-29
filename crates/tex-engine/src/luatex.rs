@@ -2,6 +2,7 @@
 pub(crate) mod attributes;
 pub(crate) mod catcodes;
 mod inputs;
+mod library;
 mod methods;
 mod modules;
 mod runtime;
