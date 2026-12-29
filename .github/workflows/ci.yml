@@ -78,10 +78,10 @@ jobs:
       - name: Enforce production event-origin policy
         run: cargo clippy --quiet --workspace --lib --bins --no-deps -- -A warnings -D clippy::disallowed_methods
 
-      - name: Install Computer Modern test fonts, pdfLaTeX and Ghostscript
+      - name: Install Computer Modern test fonts, pdfLaTeX, XeTeX and Ghostscript
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y texlive-fonts-recommended texlive-latex-base ghostscript
+          sudo apt-get install -y texlive-fonts-recommended texlive-latex-base texlive-xetex ghostscript
           test -n "$(kpsewhich cmr10.tfm)"
           test -n "$(kpsewhich cmr7.tfm)"
           test -n "$(kpsewhich cmr10.pfb)"
@@ -165,6 +165,12 @@ jobs:
 
       - name: Run Rust test suite
         run: cargo test -q
+
+      - name: Check XeTeX formats and OpenType font support
+        run: |
+          cargo build --locked -p tex-engine --example texrun
+          python3 scripts/compare_xetex_formats.py
+          cargo test --locked -q -p tex-engine --features opentype --test opentype
 
       - name: Verify native pdfLaTeX page adapter
         run: >-
@@ -275,7 +281,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: seo-rii/latexd-tests
-          ref: 791cfdc57f8083efd02745b8d86fb9fc7cb3d406
+          ref: b787c10c8c3cb8ce135ac8b7b227a54c8bd10918
           path: browser-suite
           persist-credentials: false
 
@@ -313,10 +319,10 @@ jobs:
 
   component-diff:
     name: External component PDF diff
-    uses: seo-rii/latexd-tests/.github/workflows/_component-diff.yml@791cfdc57f8083efd02745b8d86fb9fc7cb3d406
+    uses: seo-rii/latexd-tests/.github/workflows/_component-diff.yml@b787c10c8c3cb8ce135ac8b7b227a54c8bd10918
     with:
       latexd_ref: ${{ github.sha }}
-      suite_ref: 791cfdc57f8083efd02745b8d86fb9fc7cb3d406
+      suite_ref: b787c10c8c3cb8ce135ac8b7b227a54c8bd10918
       tier: smoke
     permissions:
       contents: read
@@ -324,10 +330,10 @@ jobs:
   licensed-corpus:
     name: External licensed corpus
     if: github.event_name == 'push'
-    uses: seo-rii/latexd-tests/.github/workflows/_test-latexd.yml@791cfdc57f8083efd02745b8d86fb9fc7cb3d406
+    uses: seo-rii/latexd-tests/.github/workflows/_test-latexd.yml@b787c10c8c3cb8ce135ac8b7b227a54c8bd10918
     with:
       latexd_ref: ${{ github.sha }}
-      suite_ref: 791cfdc57f8083efd02745b8d86fb9fc7cb3d406
+      suite_ref: b787c10c8c3cb8ce135ac8b7b227a54c8bd10918
       tier: smoke
     permissions:
       contents: read
@@ -335,10 +341,10 @@ jobs:
   renderer-benchmark:
     name: External renderer benchmark
     if: github.event_name == 'push'
-    uses: seo-rii/latexd-tests/.github/workflows/_benchmark-latexd.yml@791cfdc57f8083efd02745b8d86fb9fc7cb3d406
+    uses: seo-rii/latexd-tests/.github/workflows/_benchmark-latexd.yml@b787c10c8c3cb8ce135ac8b7b227a54c8bd10918
     with:
       latexd_ref: ${{ github.sha }}
-      suite_ref: 791cfdc57f8083efd02745b8d86fb9fc7cb3d406
+      suite_ref: b787c10c8c3cb8ce135ac8b7b227a54c8bd10918
       iterations: 3
     permissions:
       contents: read
