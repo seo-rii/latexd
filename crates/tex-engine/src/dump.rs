@@ -21,8 +21,14 @@ use crate::strings::EMPTY_STRING;
 
 const MAGIC: &[u8; 8] = b"texfmt\r\n";
 
-/// Must grow with every change of the layout below.
+/// Only the Unicode layout gained a packed pattern alphabet. Preserve
+/// existing byte formats, including the version in their cache keys.
 const VERSION: i32 = 4;
+const XETEX_VERSION: i32 = 5;
+
+fn format_version(unicode: bool) -> i32 {
+    if unicode { XETEX_VERSION } else { VERSION }
+}
 
 /// 1307: constants that both engines must have in common.
 const LAYOUT: [i32; 18] = [
@@ -450,7 +456,7 @@ impl Engine {
     fn encode_format(&self) -> Vec<u8> {
         let mut file = Writer::default();
         file.bytes.extend_from_slice(MAGIC);
-        file.int(VERSION);
+        file.int(format_version(self.unicode));
         // 1307
         file.ints(&LAYOUT);
         file.flag(self.unicode);
@@ -899,7 +905,8 @@ fn load_format(
     if file.raw(MAGIC.len())? != MAGIC {
         return Err("this is not a format file");
     }
-    if file.int()? != VERSION {
+    let version = file.int()?;
+    if !matches!(version, VERSION | XETEX_VERSION) {
         return Err(FOREIGN);
     }
     if checksum(content) != u64::from_le_bytes(*sum) {
@@ -908,7 +915,11 @@ fn load_format(
     if file.ints()? != LAYOUT {
         return Err(FOREIGN);
     }
-    let program = match file.flag()? {
+    let unicode = file.flag()?;
+    if version != format_version(unicode) {
+        return Err(FOREIGN);
+    }
+    let program = match unicode {
         false => Program::PdfTex,
         true => Program::XeTex,
     };
@@ -1221,6 +1232,38 @@ mod tests {
         assert_eq!(decode_font(&mut r, 300).as_ref(), Ok(&font));
         assert!(r.bytes.is_empty());
         assert_eq!(decode_font(&mut reader(&file), 299), Err(DAMAGED));
+    }
+
+    #[test]
+    fn check_the_pattern_layout_before_reading_either_profile() {
+        for program in [Program::PdfTex, Program::XeTex] {
+            let mut engine = Engine::initex(
+                Config {
+                    program,
+                    ..Config::default()
+                },
+                None,
+            );
+            engine.run(r"\dump");
+            let mut bytes = engine
+                .outputs
+                .values()
+                .find(|b| b.starts_with(MAGIC))
+                .unwrap()
+                .to_vec();
+            let unicode = program == Program::XeTex;
+            assert_eq!(bytes[MAGIC.len()], (format_version(unicode) * 2) as u8);
+            assert!(Engine::from_format(Config::default(), None, &bytes).is_ok());
+            // A valid checksum with the other layout's header still has to fail.
+            bytes[MAGIC.len()] = (format_version(!unicode) * 2) as u8;
+            let n = bytes.len() - 8;
+            let sum = checksum(&bytes[..n]);
+            bytes[n..].copy_from_slice(&sum.to_le_bytes());
+            let error = Engine::from_format(Config::default(), None, &bytes)
+                .err()
+                .unwrap();
+            assert!(error.contains("another version"));
+        }
     }
 
     #[test]
