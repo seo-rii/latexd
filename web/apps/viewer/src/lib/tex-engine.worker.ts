@@ -26,7 +26,8 @@ const worker = new TexEngineWorker({
   },
   async draw(pdf, width) {
     const { drawPdfPage } = await import("./pdf-page.worker-lib");
-    return drawPdfPage(pdf, width);
+    const { bitmap, text } = await drawPdfPage(pdf, () => width);
+    return { bitmap, text };
   },
   post: (message, transfer) => scope.postMessage(message, transfer),
   now: () => performance.now(),

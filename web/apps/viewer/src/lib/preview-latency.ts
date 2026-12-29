@@ -192,7 +192,8 @@ export class PreviewLatency {
 
 // The browser exposes paint opportunities, not physical display timestamps.
 // Require a changed page in the clipped viewport, decoded and still visible
-// across two animation frames. PDF plug-ins expose no reliable page readiness.
+// across two animation frames. PDF plug-ins expose no reliable page readiness, but the
+// viewer marks the pages that it has drawn itself.
 export async function waitForPreviewPaint(
   root: ParentNode, mode: Mode, changed: Set<string>, signal: AbortSignal
 ) {
@@ -220,7 +221,9 @@ export async function waitForPreviewPaint(
   const candidates = [];
   for (const page of viewport.querySelectorAll<HTMLElement>("[data-page-id]")) {
     if (!changed.has(page.dataset.pageId!) || page.dataset.pageRendered === "false") continue;
-    const target = page.querySelector(mode === "wasi" ? ":scope > svg, :scope > canvas" : ".page-image[src]");
+    const target = page.querySelector(mode === "wasi"
+      ? ":scope > svg, :scope > canvas"
+      : ".page-image[src], .page-canvas[data-drawn]");
     if (!target || !visible(target)) continue;
     candidates.push(painted(target));
   }

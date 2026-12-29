@@ -54,7 +54,7 @@
   let previewPanel: HTMLElement;
   const latency = new PreviewLatency(async (mode, changed, signal) => {
     await tick();
-    await enginePreview?.drawn();
+    await (mode === "daemon" ? viewerController : enginePreview)?.drawn();
     return !signal.aborted && waitForPreviewPaint(previewPanel, mode, changed, signal);
   });
   let previewState = $state({
@@ -483,7 +483,8 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       }
       if (event.state.lastAppliedRev !== previousRev && activeFile) {
         lastEditorSyncKey = "";
-        queuePreviewSyncFromEditor();
+        // After a change by another program the preview stays where the reader is.
+        if (editorNode === document.activeElement) queuePreviewSyncFromEditor();
       }
       return;
     }

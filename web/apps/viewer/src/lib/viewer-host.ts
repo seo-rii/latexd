@@ -11,6 +11,7 @@ import {
   createLatexdViewerTransport,
   type LatexdViewerTransportOptions
 } from "./latexd-client";
+import { createPdfPageClient } from "./pdf-page-client";
 import {
   createLatexdViewerRealtime,
   type LatexdViewerRealtime
@@ -66,7 +67,9 @@ export function mountLatexdViewerHost(
   let state = null as any;
   let pendingSourceHashRequest = parseSourceHashRequest(viewerWindow.location.hash);
 
+  const pdfPages = createPdfPageClient(viewerWindow.location.href);
   const viewer = mountViewer(root, {
+    drawPage: pdfPages.draw,
     ...viewerOptions,
     window: viewerWindow,
     closeSocketOnDestroy: false,
@@ -163,6 +166,7 @@ export function mountLatexdViewerHost(
         }
       }
       viewer.destroy();
+      pdfPages.destroy();
       if (!realtime) {
         ownedRealtime.destroy();
       }

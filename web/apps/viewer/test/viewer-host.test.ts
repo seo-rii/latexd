@@ -54,6 +54,22 @@ async function withViewerBrowserHarness(optionsOrRun, maybeRun) {
       return children[children.length - 1] ?? null;
     }
 
+    before(...nodes) {
+      for (const node of nodes) {
+        const parent = node.parentNode;
+        if (parent) {
+          parent.children = parent.children.filter((child) => child !== node);
+        }
+        node.parentNode = this.parentNode;
+      }
+      const siblings = this.parentNode.children;
+      siblings.splice(siblings.indexOf(this), 0, ...nodes);
+    }
+
+    getContext() {
+      return { transferFromImageBitmap: (bitmap) => { this.picture = bitmap; } };
+    }
+
     replaceChildren(...children) {
       this.children = [];
       this.appendChild(...children);
@@ -2838,5 +2854,79 @@ test("viewer hover source returns resolved hover detail payload", async () => {
     assert.equal(resolvedEvents.length, 1);
     assert.equal(resolvedEvents[0].item?.pageId, "page-a");
     assert.equal(resolvedEvents[0].sourceHash, "#src=main.tex&line=2&column=4");
+  });
+});
+
+test("pages without SVG are drawn, and an edited page keeps its picture until then", async () => {
+  const drawn = [];
+  const artifacts = (rev, ids) => ids.map((id) => ({
+    page_id: id, pdf_url: `/artifacts/rev/${rev}/pages/${id}.pdf`, svg_url: null
+  }));
+  await withViewerBrowserHarness({
+    driveAnimationFrames: true,
+    stateResponse: { page_ids: ["page-a", "page-b"], page_artifacts: artifacts(15, ["page-a", "page-b"]) },
+    hostOptions: {
+      drawPage: (url, scale) => new Promise((resolve, reject) => {
+        drawn.push({ url, scale, resolve, reject });
+      })
+    }
+  }, async ({ sockets, elements, flush, viewer }) => {
+    const cards = () => elements.get("preview-stack").children;
+    const canvas = (index) => cards()[index].querySelector(".page-canvas");
+    await flush();
+    assert.deepEqual(drawn.map(({ url }) => url), [
+      "/artifacts/rev/15/pages/page-a.pdf", "/artifacts/rev/15/pages/page-b.pdf"
+    ]);
+    for (const request of drawn) {
+      request.resolve({ bitmap: { width: 816, height: 1056 }, text: request.url, width: 816, height: 1056 });
+    }
+    await viewer.drawn();
+    await flush();
+    const [first, second] = [canvas(0), canvas(1)];
+    assert.equal(first.dataset.drawn, "true");
+    assert.equal(cards()[0].querySelector(".page-frame").hidden, true);
+    assert.equal(cards()[0].querySelector(".page-stage").style.width, "816px");
+    assert.equal(cards()[0].querySelector(".page-text").textContent, drawn[0].url);
+
+    sockets[0].readyState = 1;
+    sockets[0].dispatchEvent(new MessageEvent("message", {
+      data: JSON.stringify({
+        type: "full_pdf_ready", rev: 16, pdf_url: "/artifacts/rev/16/main.pdf",
+        page_ids: ["page-a", "page-c"], page_artifacts: artifacts(16, ["page-a", "page-c"])
+      })
+    }));
+    await flush();
+    // The unchanged page is not drawn again.
+    assert.deepEqual(drawn.slice(2).map(({ url }) => url), ["/artifacts/rev/16/pages/page-c.pdf"]);
+    assert.equal(canvas(0), first);
+    assert.equal(canvas(1), second);
+    assert.equal(second.picture.width, 816);
+    assert.equal(second.dataset.drawn, undefined);
+    assert.equal(cards()[1].querySelector(".page-stage").style.width, "816px");
+    for (const _ of [1, 2]) {
+      drawn.at(-1).reject(new Error("HTTP 500"));
+      await flush();
+      await flush();
+    }
+    assert.equal(drawn.length, 4);
+    assert.equal(cards()[1].querySelector(".page-stage").hidden, true);
+    assert.match(cards()[1].querySelector(".page-frame").src, /page-c\.pdf/);
+  });
+});
+
+test("a jump to a source that is visible already does not scroll", async () => {
+  await withViewerBrowserHarness({ driveAnimationFrames: true }, async ({ elements, flush, window }) => {
+    await flush();
+    const scrolled = [];
+    const frame = elements.get("frame");
+    frame.scrollTo = ({ top }) => { scrolled.push(top); };
+    await window.latexdJumpToSource({ file: "main.tex", line: 2, column: 4 });
+    await flush();
+    assert.deepEqual(scrolled, []);
+    // The source ends 220 pixels below the upper edge of the page.
+    frame.getBoundingClientRect = () => ({ top: 0, bottom: 200, height: 200, left: 0, right: 612, width: 612 });
+    await window.latexdJumpToSource({ file: "main.tex", line: 2, column: 4 });
+    await flush();
+    assert.equal(scrolled.length, 1);
   });
 });

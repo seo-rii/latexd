@@ -1,4 +1,7 @@
+import { PageDrawings, type DrawPage } from "./page-drawings";
 import { VIEWER_STYLE, VIEWER_TEMPLATE } from "./template";
+
+export type { DrawPage, PageDrawing } from "./page-drawings";
 
 export type SourceJumpRequest = {
   file: string;
@@ -55,6 +58,8 @@ export interface ViewerMountOptions {
   document?: Document;
   onEvent?: (event: ViewerEvent) => void;
   closeSocketOnDestroy?: boolean;
+  /** Draws pages without an SVG file. Without it they are shown by the browser. */
+  drawPage?: DrawPage;
   transport: ViewerTransport;
 }
 
@@ -1191,6 +1196,36 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
     }
   }
   let renderedPageIds = [];
+  const drawings = options.drawPage && new PageDrawings(options.drawPage, (pageId, size) => {
+    if (destroyed || !pageNodes.has(pageId)) {
+      return;
+    }
+    const known = pageMetrics.get(pageId);
+    if (!size || size.width !== known?.width || size.height !== known?.height) {
+      if (size) {
+        pageMetrics.set(pageId, size);
+      }
+      render(true);
+    }
+  });
+  const isDrawn = (page) => !page.svgUrl && !!page.pdfUrl && !!drawings?.canDraw(page.pageId);
+  const refreshDrawing = (page, node, stageRect, frameRect) => {
+    const canvas = node.querySelector(".page-canvas");
+    const distance = Math.max(stageRect.top - frameRect.bottom, frameRect.top - stageRect.bottom);
+    if (distance > 4 * frameRect.height) {
+      drawings.release(page.pageId, canvas);
+    } else if (distance < frameRect.height) {
+      drawings.request({
+        pageId: page.pageId,
+        // The daemon keeps the files of the last applied revision for this viewer, and
+        // unchanged pages still have the address that they came with.
+        pdfUrl: page.pdfUrl.replace(/\/rev\/\d+\//, `/rev/${state.lastAppliedRev}/`),
+        canvas,
+        text: node.querySelector(".page-text"),
+        scale: state.zoom * (viewerWindow.devicePixelRatio || 1)
+      });
+    }
+  };
   const scrollPageIntoFrame = (pageId) => {
     const pageNode = pageNodes.get(pageId);
     if (!pageNode) {
@@ -1214,6 +1249,22 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
     elements.frame.scrollTop = Math.max(0, targetTop);
   };
 
+  // The reader's place stays as it is when the source is visible already.
+  const scrollSourceIntoFrame = (pageId, item) => {
+    const stage = pageNodes.get(pageId)?.querySelector(".page-stage");
+    const rect = stage?.getBoundingClientRect();
+    const frameRect = elements.frame.getBoundingClientRect();
+    if (item?.pageHeightPx > 0 && rect?.height > 0 && frameRect.height > 0) {
+      const y = (px) => rect.top + (px / item.pageHeightPx) * rect.height;
+      const top = y(Math.min(item.topPx, item.bottomPx));
+      const bottom = y(Math.max(item.topPx, item.bottomPx));
+      if (top >= frameRect.top && bottom <= frameRect.bottom) {
+        return;
+      }
+    }
+    scrollPageIntoFrame(pageId);
+  };
+
   const queueTileRefresh = () => {
     if (destroyed || tileRefreshHandle !== 0) {
       return;
@@ -1227,15 +1278,15 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
       const zoomBucket = zoomBucketForZoom(state.zoom);
       const visiblePages = [];
       for (const page of state.pages) {
-        if (!page.svgUrl) {
-          continue;
-        }
         const node = pageNodes.get(page.pageId);
         const stage = node?.querySelector(".page-stage");
         if (!stage || stage.hidden) {
           continue;
         }
         const stageRect = stage.getBoundingClientRect();
+        if (isDrawn(page)) {
+          refreshDrawing(page, node, stageRect, frameRect);
+        }
         const left = Math.max(0, Math.round(frameRect.left - stageRect.left));
         const top = Math.max(0, Math.round(frameRect.top - stageRect.top));
         const right = Math.min(Math.round(stageRect.width), Math.round(frameRect.right - stageRect.left));
@@ -1244,6 +1295,9 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
           continue;
         }
         visiblePages.push(page.pageId);
+        if (!page.svgUrl) {
+          continue;
+        }
         const startTileX = Math.floor(left / TILE_SIZE);
         const endTileX = Math.floor((right - 1) / TILE_SIZE);
         const startTileY = Math.floor(top / TILE_SIZE);
@@ -1351,6 +1405,7 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
     const anchorOffset = previousActiveRect?.height > 0
       ? previousActiveRect.top - elements.frame.getBoundingClientRect().top
       : null;
+    const previousPageIds = renderedPageIds;
     renderedPageIds = state.pageIds.slice();
     elements.revision.textContent = String(state.currentRev);
     elements.pageLabel.textContent = state.pageIds.length > 0
@@ -1563,11 +1618,34 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
       const stage = node.querySelector(".page-stage");
       const image = node.querySelector(".page-image");
       const tiles = node.querySelector(".page-tiles");
+      const drawn = isDrawn(page);
+      let canvas = node.querySelector(".page-canvas");
+      if (drawn && !canvas) {
+        // An edited page keeps the old picture and size until the new one is there.
+        const replacedId = previousPageIds[index];
+        const replaced = state.pageIds.includes(replacedId) ? null : pageNodes.get(replacedId);
+        canvas = replaced?.querySelector(".page-canvas");
+        if (canvas) {
+          delete canvas.dataset.drawn;
+          if (pageMetrics.has(replacedId)) {
+            pageMetrics.set(page.pageId, pageMetrics.get(replacedId));
+          }
+        } else {
+          canvas = viewerDocument.createElement("canvas");
+          canvas.className = "page-canvas";
+          canvas.width = canvas.height = 0;
+          canvas.setAttribute("aria-hidden", "true");
+        }
+        const text = viewerDocument.createElement("p");
+        text.className = "page-text";
+        tiles.before(canvas, text);
+      }
       const selectedMarker = node.querySelector(".page-sync-marker--selected");
       const hoverMarker = node.querySelector(".page-sync-marker--hover");
       const frame = node.querySelector(".page-frame");
-      if (page.svgUrl) {
-        if (image.dataset.src !== page.svgUrl) {
+      image.hidden = drawn;
+      if (page.svgUrl || drawn) {
+        if (!drawn && image.dataset.src !== page.svgUrl) {
           image.dataset.src = page.svgUrl;
           image.src = page.svgUrl;
         }
@@ -1640,6 +1718,7 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
       if (!state.pages.some((page) => page.pageId === pageId)) {
         pageNodes.delete(pageId);
         pageMetrics.delete(pageId);
+        drawings?.forget(pageId);
         tileRequestKeys.delete(pageId);
         tileRequestSerials.delete(pageId);
         syncInteractionSerials.delete(`hover:${pageId}`);
@@ -1904,7 +1983,7 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
           type: eventType,
           detail: resolvedDetail
         });
-        scrollPageIntoFrame(jump.page_id);
+        scrollSourceIntoFrame(jump.page_id, resolvedDetail.item);
         return resolvedDetail;
       })
       .catch((error) => {
@@ -2023,7 +2102,7 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
             page_index: response.page_index ?? Math.max(0, state.pageIds.indexOf(response.page_id)),
             item: resolvedDetail.item
           });
-          scrollPageIntoFrame(response.page_id);
+          scrollSourceIntoFrame(response.page_id, resolvedDetail.item);
         }
         return resolvedDetail;
       })
@@ -2284,6 +2363,8 @@ export function mountViewer(root: HTMLElement, options: ViewerMountOptions) {
     previewSelectedSource: emitPreviewSourceRequest,
     jumpToSource: resolveSourceJump,
     hoverSource: hoverSourceJump,
+    /** Resolves when no page is being drawn any more. */
+    drawn: () => drawings?.settled() ?? Promise.resolve(),
     getState() {
       return state;
     },
