@@ -445,6 +445,7 @@ impl Vm {
             },
         );
         execute(&mut lua, "bootstrap", include_str!("bootstrap.lua"))?;
+        execute(&mut lua, "node queries", include_str!("nodetypes.lua"))?;
         execute(&mut lua, "cache", include_str!("cache.lua"))?;
         super::compression::install(&mut lua);
         execute(&mut lua, "bit32", include_str!("bit32.lua"))?;

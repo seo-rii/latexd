@@ -236,8 +236,6 @@ end
 local names = {[12]="glue",[13]="kern",[14]="penalty",[29]="glyph"}
 local ids = {glue=12,kern=13,penalty=14,glyph=29}
 node = {}
-function node.id(name) return ids[name] end
-function node.type(id) return names[id] end
 function node.new(kind,subtype)
     local id = ids[kind] or kind
     assert(names[id],"unsupported node type")
@@ -303,9 +301,6 @@ function node.write(head)
 end
 
 -- Direct operations use the same checked Lua-owned node representation.
-function node.subtype(name)
-    return ({late_lua=8,user_defined=9})[name]
-end
 node.direct={
     new=node.new, copy=node.copy, free=node.free, write=node.write,
     getid=function(n) return n.id end,

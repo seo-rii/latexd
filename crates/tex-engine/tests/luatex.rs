@@ -151,6 +151,42 @@ local s=node.new("glue") s.width=131072 s.stretch=65536 node.write(s)
 }
 
 #[test]
+fn node_queries_and_direct_iterators_keep_list_identity() {
+    let e = run(r#"\directlua{
+local d=node.direct
+local kinds=node.types()
+assert(kinds[0]=="hlist" and node.id("disc")==7 and node.type(29)=="glyph")
+kinds[0]=false
+assert(node.types()[0]=="hlist" and node.whatsits()[node.subtype("pdf_literal")]=="pdf_literal")
+assert(node.subtypes("glyph")[2]=="ligature" and node.subtypes(1)[1]=="line")
+assert(node.values("dir")[1]=="TRT" and node.values("glue")[2]=="fil")
+assert(not pcall(d.new,"disc"))
+local a,b,c=d.new("glyph"),node.new("kern"),d.new(29,1)
+d.setchar(a,65) d.setfont(a,2) d.setchar(c,66)
+d.setnext(a,b) d.setprev(b,a) d.setnext(b,c) d.setprev(c,b)
+assert(d.todirect(d.tonode(c))==c and node.tail(a)==c and d.getprev(b)==a)
+node.setproperty(b,{tag=7})
+assert(d.get_properties_table()[b].tag==7 and node.getproperty(b)==d.getproperty(b))
+local total=0
+for n,id,sub in d.traverse(a) do
+  assert(id==d.getid(n) and sub==d.getsubtype(n))
+  total=total+1
+end
+assert(total==3)
+for n,sub in d.traverse_id(13,a) do assert(n==b and sub==0) total=total+1 end
+for n,char,font in d.traverse_char(a) do
+  assert(char==d.getchar(n) and font==d.getfont(n))
+  total=total+1
+end
+assert(total==6)
+node.flush_list(a)
+assert(not d.getproperty(b) and not d.is_direct(c))
+texio.write_nl("iterators passed")
+}\end"#);
+    assert!(log(&e).contains("iterators passed"));
+}
+
+#[test]
 fn callbacks_observe_page_and_job_boundaries() {
     let e = run(r#"\outputmode=1 \pagewidth=100pt \pageheight=100pt
 \directlua{
