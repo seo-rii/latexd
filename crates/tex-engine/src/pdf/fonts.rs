@@ -16,6 +16,12 @@ pub struct TfmWidths {
     /// In scaled points.
     pub design_size: i32,
     pub widths: Vec<i32>,
+    pub heights: Vec<i32>,
+    pub depths: Vec<i32>,
+    /// Interword space, how much it can shrink, and the height of an x.
+    pub space: i32,
+    pub space_shrink: i32,
+    pub x_height: i32,
 }
 
 impl TfmWidths {
@@ -30,16 +36,35 @@ impl TfmWidths {
         let design_size = i32::from_be_bytes(data.get(28..32)?.try_into().ok()?) >> 4;
         let count = (last + 1).checked_sub(first)?;
         let table = info + 4 * count;
-        let mut widths = vec![0; 256];
+        let word = |at: usize| Some(i32::from_be_bytes(data.get(at..at + 4)?.try_into().ok()?));
+        let mut metrics = Self::empty(design_size);
+        let [heights, depths] = [half(4)?, half(4)? + half(5)?].map(|words| table + 4 * words);
         for index in 0..count.min(256usize.saturating_sub(first)) {
-            let width = usize::from(*data.get(info + 4 * index)?);
-            let at = table + 4 * width;
-            widths[first + index] = i32::from_be_bytes(data.get(at..at + 4)?.try_into().ok()?);
+            let char = info + 4 * index;
+            let place = usize::from(*data.get(char + 1)?);
+            metrics.widths[first + index] = word(table + 4 * usize::from(*data.get(char)?))?;
+            metrics.heights[first + index] = word(heights + 4 * (place / 16))?;
+            metrics.depths[first + index] = word(depths + 4 * (place % 16))?;
         }
-        Some(Self {
+        let lengths: usize = (4..11).map(half).sum::<Option<usize>>()?;
+        let param = |number: usize| match half(11) {
+            Some(params) if number <= params => word(table + 4 * (lengths + number - 1)),
+            _ => None,
+        };
+        metrics.space = param(2).unwrap_or(0);
+        metrics.space_shrink = param(4).unwrap_or(0);
+        metrics.x_height = param(5).unwrap_or(0);
+        Some(metrics)
+    }
+
+    fn empty(design_size: i32) -> Self {
+        Self {
             design_size,
-            widths,
-        })
+            widths: vec![0; 256],
+            heights: vec![0; 256],
+            depths: vec![0; 256],
+            ..Self::default()
+        }
     }
 }
 
@@ -160,10 +185,7 @@ impl<'a> FontSet<'a> {
         let widths = self
             .read(&format!("{tfm}.tfm"), FileKind::Tfm)
             .and_then(|data| TfmWidths::parse(&data))
-            .unwrap_or_else(|| TfmWidths {
-                design_size: 0,
-                widths: vec![0; 256],
-            });
+            .unwrap_or_else(|| TfmWidths::empty(0));
         let number = self.fonts.len();
         self.fonts.push(RealFont {
             tfm: tfm.to_owned(),

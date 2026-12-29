@@ -822,6 +822,11 @@ impl Engine {
                 resolution => resolution.clamp(72, 8000),
             },
             to_unicode: self.int_par(PDF_GEN_TOUNICODE_CODE) > 0,
+            char_sets: self.int_par(PDF_OMIT_CHARSET_CODE) <= 0,
+            proc_sets: match self.int_par(PDF_OMIT_PROCSET_CODE) {
+                0 => self.int_par(PDF_MAJOR_VERSION_CODE) < 2,
+                omit => omit < 0,
+            },
             pages_attr: pages_attr.map(|bytes| bytes.to_vec()).unwrap_or_default(),
             omit_info: self.int_par(PDF_OMIT_INFO_DICT_CODE) > 0,
             creation_date: (self.int_par(PDF_INFO_OMIT_DATE_CODE) <= 0)

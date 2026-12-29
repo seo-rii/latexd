@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use super::cache::PdfCache;
 use super::fontmap::FontMap;
-use super::fonts::{BitmapFont, Drawn, FontProgram, FontSet, Glyph};
+use super::fonts::{BitmapFont, Drawn, FontProgram, FontSet, Glyph, TfmWidths};
 use super::page::{DestId, DestKind, LiteralMode, Page, PageOp, PageRect, PlacedDest};
 use super::type1::subset_tag;
 use super::writer::{PdfWriter, number};
@@ -29,7 +29,7 @@ pub struct EngineFont {
 }
 
 /// Values of the parameters that matter at the end of the job.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct OutputParams {
     pub compress_level: u32,
     pub object_streams: bool,
@@ -38,6 +38,10 @@ pub struct OutputParams {
     /// Pixels per inch in bitmap fonts.
     pub bitmap_resolution: i32,
     pub to_unicode: bool,
+    /// `/CharSet` in font descriptors.
+    pub char_sets: bool,
+    /// `/ProcSet` in resources.
+    pub proc_sets: bool,
     pub pages_attr: Vec<u8>,
     pub omit_info: bool,
     /// `D:YYYYMMDDhhmmssZ`
@@ -60,10 +64,13 @@ pub struct PdfOutput {
 /// A font dictionary: one for each TFM name.
 struct FontUse {
     name: String,
+    /// Number in the resource name `/F...`.
+    number: i32,
     program: Arc<FontProgram>,
     codes: BTreeSet<u8>,
     /// Printed `/Widths` entries, in thousandths of the font size.
     widths: Vec<f64>,
+    metrics: Arc<TfmWidths>,
     /// Engine fonts with this name.
     engine: BTreeSet<i32>,
 }
@@ -99,6 +106,9 @@ struct Used {
     fonts: BTreeSet<usize>,
     objects: BTreeSet<i32>,
 }
+
+/// Children of a node in the trees of pages and names.
+const TREE_WIDTH: usize = 6;
 
 pub fn write_pdf<'a>(
     document: &'a Document<'a>,
@@ -241,6 +251,14 @@ fn string(bytes: &[u8]) -> String {
     }
 }
 
+fn references(objects: &[usize]) -> String {
+    let objects: Vec<String> = objects
+        .iter()
+        .map(|object| format!("{object} 0 R"))
+        .collect();
+    objects.join(" ")
+}
+
 fn has_key(dictionary: &[u8], key: &str) -> bool {
     dictionary
         .windows(key.len())
@@ -284,6 +302,7 @@ struct TextState {
 /// What `Content` must know about a font.
 struct TextFont {
     index: usize,
+    number: i32,
     size: f64,
     /// Horizontal scale and slant.
     matrix: (f64, f64),
@@ -362,7 +381,7 @@ impl Content {
                 let _ = writeln!(
                     self.out,
                     "/F{} {} Tf",
-                    font.index + 1,
+                    font.number,
                     number(font.size, self.digits.max(4))
                 );
             }
@@ -479,14 +498,20 @@ impl<'a> Output<'a> {
                 None => self.writer.reserve(),
             })
             .collect();
-        let tree = self.writer.reserve();
+        let mut nodes: Vec<(usize, usize)> = page_objects
+            .chunks(TREE_WIDTH)
+            .map(|chunk| (self.writer.reserve(), chunk.len()))
+            .collect();
+        if nodes.is_empty() {
+            nodes.push((self.writer.reserve(), 0));
+        }
 
         self.places.pages = page_objects.iter().copied().map(Some).collect();
         for (page, &object) in pages.iter().zip(&page_objects) {
             self.write_dests(page, object);
         }
-        for (page, &object) in pages.iter().zip(&page_objects) {
-            self.write_page(page, object, tree);
+        for (index, (page, &object)) in pages.iter().zip(&page_objects).enumerate() {
+            self.write_page(page, object, nodes[index / TREE_WIDTH].0);
         }
         let mut wanted: Vec<i32> = state.referenced.iter().copied().collect();
         wanted.extend(pages.iter().flat_map(|page| page.objects.iter().copied()));
@@ -505,19 +530,27 @@ impl<'a> Output<'a> {
         }
         self.write_fonts();
 
-        let kids: Vec<String> = page_objects
-            .iter()
-            .map(|object| format!("{object} 0 R"))
-            .collect();
-        self.writer.set(
-            tree,
-            bytes_of(&format!(
-                "<<\n/Type /Pages\n{}\n/Count {}\n/Kids [{}]\n>>",
-                text(&self.document.params.pages_attr),
-                pages.len(),
-                kids.join(" ")
-            )),
-        );
+        let mut kids = page_objects;
+        while nodes.len() > 1 {
+            let parents: Vec<(usize, usize)> = nodes
+                .chunks(TREE_WIDTH)
+                .map(|chunk| {
+                    let count = chunk.iter().map(|node| node.1).sum();
+                    (self.writer.reserve(), count)
+                })
+                .collect();
+            for (index, (&(node, count), kids)) in
+                nodes.iter().zip(kids.chunks(TREE_WIDTH)).enumerate()
+            {
+                let parent = parents[index / TREE_WIDTH].0;
+                self.write_page_node(node, count, kids, &format!("/Parent {parent} 0 R"));
+            }
+            kids = nodes.iter().map(|node| node.0).collect();
+            nodes = parents;
+        }
+        let (tree, count) = nodes[0];
+        let attr = text(&self.document.params.pages_attr);
+        self.write_page_node(tree, count, &kids, &attr);
         let trailer = self.write_catalog(tree);
         for tfm in &self.set.missing {
             self.warnings
@@ -569,6 +602,16 @@ impl<'a> Output<'a> {
         (self.writer.finish(&trailer), self.set)
     }
 
+    fn write_page_node(&mut self, node: usize, count: usize, kids: &[usize], more: &str) {
+        self.writer.set(
+            node,
+            bytes_of(&format!(
+                "<<\n/Type /Pages\n{more}\n/Count {count}\n/Kids [{}]\n>>",
+                references(kids)
+            )),
+        );
+    }
+
     /// The number of the font dictionary for a real font.
     fn font_use(&mut self, real: usize, engine: i32) -> Option<usize> {
         let font = &self.set.fonts[real];
@@ -582,19 +625,22 @@ impl<'a> Output<'a> {
             Some(&index) => index,
             None => {
                 let extend = program.entry.extend;
+                let number = self.font_number(engine, &font.tfm);
                 let widths = font
                     .widths
                     .widths
                     .iter()
                     .map(|&width| {
                         let width = f64::from(width) / 1_048_576.0 * 1000.0 / extend;
-                        (width * 100.0).round() / 100.0
+                        (width * 10.0).round() / 10.0
                     })
                     .collect();
                 self.uses.push(FontUse {
                     name: name.clone(),
+                    number,
                     program,
                     codes: BTreeSet::new(),
+                    metrics: font.widths.clone(),
                     widths,
                     engine: BTreeSet::new(),
                 });
@@ -604,6 +650,25 @@ impl<'a> Output<'a> {
         };
         self.uses[index].engine.insert(engine);
         Some(index)
+    }
+
+    /// The number of a font in resource names. Fonts with the same metrics share one;
+    /// `\pdffontname` may have fixed it. Fonts behind virtual ones come after all others.
+    fn font_number(&self, engine: i32, tfm: &str) -> i32 {
+        let is_known = |font: i32| {
+            let known = self.document.fonts.get(font as usize);
+            known.is_some_and(|font| font.tfm == tfm)
+        };
+        let mut fixed = self.document.state.font_objects.keys().copied();
+        if let Some(font) = fixed.find(|&font| is_known(font)) {
+            font
+        } else if is_known(engine) {
+            engine
+        } else {
+            let last = self.document.fonts.len() as i32 - 1;
+            let used = self.uses.iter().map(|font| font.number);
+            used.fold(last, i32::max) + 1
+        }
     }
 
     fn content(&mut self, page: &Page, used: &mut Used) -> Vec<u8> {
@@ -706,6 +771,7 @@ impl<'a> Output<'a> {
                 let entry = &self.uses[index].program.entry;
                 let font = TextFont {
                     index,
+                    number: self.uses[index].number,
                     size: bp(real.size),
                     matrix: (
                         entry.extend * (1.0 + f64::from(real.expand) / 1000.0),
@@ -741,7 +807,7 @@ impl<'a> Output<'a> {
             out.push_str("/Font <<");
             for &font in &used.fonts {
                 let object = self.font_dictionary(font);
-                let _ = write!(out, " /F{} {object} 0 R", font + 1);
+                let _ = write!(out, " /F{} {object} 0 R", self.uses[font].number);
             }
             out.push_str(" >>\n");
         }
@@ -758,7 +824,22 @@ impl<'a> Output<'a> {
             }
             out.push_str(" >>\n");
         }
-        out.push_str("/ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]\n>>");
+        if self.document.params.proc_sets {
+            let images = used.objects.iter().filter_map(|&object| {
+                match self.document.state.object(object) {
+                    Some(Object::Image(image)) => Some(image.info.color_procedures()),
+                    _ => None,
+                }
+            });
+            let images: BTreeSet<&str> = images.flatten().copied().collect();
+            let text = (!used.fonts.is_empty()).then_some("/Text");
+            out.push_str("/ProcSet [ /PDF");
+            for name in text.into_iter().chain(images) {
+                let _ = write!(out, " {name}");
+            }
+            out.push_str(" ]\n");
+        }
+        out.push_str(">>");
         out
     }
 
@@ -779,6 +860,11 @@ impl<'a> Output<'a> {
         object
     }
 
+    /// A dimension in PDF units with `\pdfdecimaldigits`.
+    fn dimension(&self, value: i32) -> String {
+        number(bp(value), self.document.params.decimal_digits)
+    }
+
     fn write_page(&mut self, page: &Page, object: usize, tree: usize) {
         let mut used = Used::default();
         let data = self.content(page, &mut used);
@@ -792,8 +878,8 @@ impl<'a> Output<'a> {
             let _ = writeln!(
                 dictionary,
                 "/MediaBox [0 0 {} {}]",
-                number(bp(page.width), 4),
-                number(bp(page.height), 4)
+                self.dimension(page.width),
+                self.dimension(page.height)
             );
         }
         if !attr.is_empty() {
@@ -980,12 +1066,13 @@ impl<'a> Output<'a> {
                 let mut used = Used::default();
                 let data = self.content(&contents, &mut used);
                 let resources = self.resources(&used, form.resources.as_deref());
+                let resources = self.writer.add(bytes_of(&resources));
                 let dictionary = format!(
                     "/Type /XObject\n/Subtype /Form\n{}\n/BBox [0 0 {} {}]\n/FormType 1\n\
-                     /Matrix [1 0 0 1 0 0]\n/Resources {resources}",
+                     /Matrix [1 0 0 1 0 0]\n/Resources {resources} 0 R",
                     form.attr.as_deref().map(text).unwrap_or_default(),
-                    number_4(form.width),
-                    number_4(form.height + form.depth),
+                    self.dimension(form.width),
+                    self.dimension(form.height.wrapping_add(form.depth)),
                 );
                 self.writer.set_stream(target, bytes_of(&dictionary), data);
                 self.queue.extend(contents.objects.iter().copied());
@@ -995,16 +1082,39 @@ impl<'a> Output<'a> {
     }
 
     fn write_fonts(&mut self) {
-        // Fonts that share a file also share the subset.
+        // Fonts with the same font file share the subset, and those with the same
+        // encoding file share the dictionary with the names that they use.
         let mut glyphs: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut encodings: BTreeMap<String, (usize, BTreeMap<u8, String>)> = BTreeMap::new();
         for font in &self.uses {
-            let file = font.program.entry.font_file.clone().unwrap_or_default();
-            let names = glyphs.entry(file).or_default();
-            names.extend(
-                font.codes
-                    .iter()
-                    .filter_map(|&code| font.program.encoding[usize::from(code)].clone()),
-            );
+            let (entry, encoding) = (&font.program.entry, &font.program.encoding);
+            let names = font.codes.iter();
+            let names =
+                names.filter_map(|&code| Some((code, encoding[usize::from(code)].clone()?)));
+            let names: Vec<_> = names.collect();
+            if let Some(file) = &entry.encoding_file {
+                let (_, codes) = encodings
+                    .entry(file.clone())
+                    .or_insert_with(|| (self.writer.reserve(), BTreeMap::new()));
+                codes.extend(font.codes.iter().map(|&code| (code, ".notdef".to_owned())));
+                codes.extend(names.iter().cloned());
+            }
+            let file = entry.font_file.clone().unwrap_or_default();
+            let shared = glyphs.entry(file).or_default();
+            shared.extend(names.into_iter().map(|(_, name)| name));
+        }
+        for (object, codes) in encodings.values() {
+            let mut differences = String::new();
+            let mut previous = None;
+            for (&code, name) in codes {
+                if previous.is_none_or(|previous: u8| previous.checked_add(1) != Some(code)) {
+                    let _ = write!(differences, " {code}");
+                }
+                let _ = write!(differences, "/{name}");
+                previous = Some(code);
+            }
+            let dictionary = format!("<<\n/Type /Encoding\n/Differences [{differences} ]\n>>");
+            self.writer.set(*object, bytes_of(&dictionary));
         }
         let mut descriptors: HashMap<String, (usize, String)> = HashMap::new();
         for index in 0..self.uses.len() {
@@ -1020,7 +1130,8 @@ impl<'a> Output<'a> {
             let (descriptor, base_font) = match descriptors.get(&file) {
                 Some(done) => done.clone(),
                 None => {
-                    let done = self.write_descriptor(&program, &glyphs[&file]);
+                    let metrics = font.metrics.clone();
+                    let done = self.write_descriptor(&program, &glyphs[&file], &metrics);
                     descriptors.insert(file, done.clone());
                     done
                 }
@@ -1029,8 +1140,9 @@ impl<'a> Output<'a> {
             let first = font.codes.first().copied().unwrap_or(0);
             let last = font.codes.last().copied().unwrap_or(0);
             let widths: Vec<String> = (first..=last)
-                .map(|code| number(font.widths[usize::from(code)], 2))
+                .map(|code| number(font.widths[usize::from(code)], 1))
                 .collect();
+            let widths = self.writer.add(format!("[{}]", widths.join(" ")));
             let subtype = if program.type1.is_some() {
                 "Type1"
             } else {
@@ -1040,24 +1152,9 @@ impl<'a> Output<'a> {
                 "<<\n/Type /Font\n/Subtype /{subtype}\n/BaseFont /{base_font}\n\
                  /FontDescriptor {descriptor} 0 R\n/FirstChar {first}\n/LastChar {last}\n"
             );
-            let _ = writeln!(dictionary, "/Widths [{}]", widths.join(" "));
-            if program.entry.encoding_file.is_some() {
-                let mut differences = String::new();
-                let mut previous = None;
-                for &code in &font.codes {
-                    if previous.is_none_or(|previous: u8| previous.checked_add(1) != Some(code)) {
-                        let _ = write!(differences, " {code}");
-                    }
-                    let name = program.encoding[usize::from(code)]
-                        .as_deref()
-                        .unwrap_or(".notdef");
-                    let _ = write!(differences, "/{name}");
-                    previous = Some(code);
-                }
-                let _ = writeln!(
-                    dictionary,
-                    "/Encoding << /Type /Encoding /Differences [{differences} ] >>"
-                );
+            let _ = writeln!(dictionary, "/Widths {widths} 0 R");
+            if let Some(file) = &program.entry.encoding_file {
+                let _ = writeln!(dictionary, "/Encoding {} 0 R", encodings[file].0);
             }
             let state = self.document.state;
             let attrs = self.font_attrs(index);
@@ -1171,6 +1268,7 @@ impl<'a> Output<'a> {
         &mut self,
         program: &FontProgram,
         glyphs: &BTreeSet<String>,
+        metrics: &TfmWidths,
     ) -> (usize, String) {
         let fallback = program
             .entry
@@ -1200,30 +1298,26 @@ impl<'a> Output<'a> {
                 } else {
                     format!("{tag}+{}", font.font_name)
                 };
-                let height = |glyph: &str| {
-                    font.outline(glyph).map(|outline| {
-                        outline
-                            .ops
-                            .iter()
-                            .filter_map(|op| match op {
-                                super::type1::PathOp::Move(_, y)
-                                | super::type1::PathOp::Line(_, y) => Some(*y),
-                                super::type1::PathOp::Curve(p) => Some(p[5]),
-                                super::type1::PathOp::Close => None,
-                            })
-                            .fold(0.0, f64::max)
-                    })
-                };
-                let metrics = format!(
-                    "/FontBBox [{}]\n/ItalicAngle {}\n/Ascent {ascent}\n/Descent {}\n\
-                     /CapHeight {}\n/StemV {}",
+                let thousandths = |value: f64| (value * 1000.0).round() as i32;
+                let size = |fraction: i32| thousandths(f64::from(fraction) / 1_048_576.0);
+                let mut metrics = format!(
+                    "/FontBBox [{}]\n/ItalicAngle {}\n/Ascent {}\n/Descent {}\n\
+                     /CapHeight {}\n/XHeight {}\n/StemV {}",
                     font.font_bbox.map(|value| number(value, 0)).join(" "),
-                    number(font.italic_angle, 2),
-                    number(font.font_bbox[1], 0),
-                    number(height("H").unwrap_or(font.font_bbox[3]), 0),
-                    number(font.stem_v().unwrap_or(80.0), 0),
-                    ascent = number(height("h").unwrap_or(font.font_bbox[3]), 0),
+                    number(font.italic_angle.trunc(), 0),
+                    size(metrics.heights[usize::from(b'h')]),
+                    -size(metrics.depths[usize::from(b'y')]),
+                    size(metrics.heights[usize::from(b'H')]),
+                    size(metrics.x_height),
+                    number(font.stem_v().unwrap_or(0.0), 0),
                 );
+                if self.document.params.char_sets && !program.entry.full {
+                    metrics.push_str("\n/CharSet (");
+                    for glyph in glyphs.iter().filter(|&glyph| glyph != ".notdef") {
+                        let _ = write!(metrics, "/{glyph}");
+                    }
+                    metrics.push(')');
+                }
                 (name, "FontFile", file, metrics)
             }
             (None, Some(data)) => {
@@ -1295,10 +1389,10 @@ impl<'a> Output<'a> {
                 .unwrap_or(0);
             let parent = entries.get(parents[index]).map_or(root, |entry| entry.0);
             let action = self.action(&outline.action);
-            let mut body = format!(
-                "<<\n/Title {}\n/A {action}\n/Parent {parent} 0 R\n",
-                string(&outline.title)
-            );
+            let action = self.writer.add(bytes_of(&action));
+            let title = self.writer.add(bytes_of(&string(&outline.title)));
+            let mut body =
+                format!("<<\n/Title {title} 0 R\n/A {action} 0 R\n/Parent {parent} 0 R\n");
             if place > 0 {
                 let _ = writeln!(body, "/Prev {} 0 R", entries[siblings[place - 1]].0);
             }
@@ -1348,21 +1442,33 @@ impl<'a> Output<'a> {
         }
         let mut dictionary = String::from("<<\n");
         if !names.is_empty() {
-            let mut kids = Vec::new();
-            for chunk in names.chunks(64) {
+            // Object, first and last name of each node.
+            let mut nodes = Vec::new();
+            for chunk in names.chunks(TREE_WIDTH) {
                 let entries: Vec<String> = chunk
                     .iter()
                     .map(|(name, object)| format!("{} {object} 0 R", string(name)))
                     .collect();
+                let (first, last) = (string(chunk[0].0), string(chunk[chunk.len() - 1].0));
                 let leaf = self.writer.add(bytes_of(&format!(
-                    "<<\n/Limits [{} {}]\n/Names [{}]\n>>",
-                    string(chunk[0].0),
-                    string(chunk[chunk.len() - 1].0),
+                    "<<\n/Limits [{first} {last}]\n/Names [{}]\n>>",
                     entries.join(" ")
                 )));
-                kids.push(format!("{leaf} 0 R"));
+                nodes.push((leaf, first, last));
             }
-            let root = self.writer.add(format!("<< /Kids [{}] >>", kids.join(" ")));
+            while nodes.len() > 1 {
+                let parents = nodes.chunks(TREE_WIDTH).map(|chunk| {
+                    let kids: Vec<usize> = chunk.iter().map(|node| node.0).collect();
+                    let (first, last) = (chunk[0].1.clone(), chunk[chunk.len() - 1].2.clone());
+                    let node = self.writer.add(bytes_of(&format!(
+                        "<<\n/Limits [{first} {last}]\n/Kids [{}]\n>>",
+                        references(&kids)
+                    )));
+                    (node, first, last)
+                });
+                nodes = parents.collect();
+            }
+            let root = nodes[0].0;
             let _ = writeln!(dictionary, "/Dests {root} 0 R");
         }
         dictionary.push_str(&text(extra));
@@ -1396,6 +1502,9 @@ impl<'a> Output<'a> {
             if !has_key(&state.info, "/Creator") {
                 info.push_str("/Creator (TeX)\n");
             }
+            if !has_key(&state.info, "/Trapped") {
+                info.push_str("/Trapped /False\n");
+            }
             if let Some(date) = &self.document.params.creation_date {
                 for key in ["/CreationDate", "/ModDate"] {
                     if !has_key(&state.info, key) {
@@ -1415,10 +1524,6 @@ impl<'a> Output<'a> {
         let _ = write!(trailer, "\n/ID [<{id}> <{id}>]\n{}", text(&state.trailer));
         trailer
     }
-}
-
-fn number_4(value: i32) -> String {
-    number(bp(value), 4)
 }
 
 /// Unicode text for a glyph name: a listed name, `uniXXXX` or `uXXXX`, with
@@ -1595,6 +1700,7 @@ mod tests {
                 pages_attr: Vec::new(),
                 omit_info: false,
                 creation_date: None,
+                ..OutputParams::default()
             },
         };
         let mut host = Files;
@@ -1668,6 +1774,7 @@ mod tests {
                 pages_attr: Vec::new(),
                 omit_info: false,
                 creation_date: None,
+                ..OutputParams::default()
             },
         };
         let map = FontMap::new(b"cmr10 CMR10 <cmr10.pfb");
@@ -1737,6 +1844,7 @@ mod tests {
                 pages_attr: Vec::new(),
                 omit_info: false,
                 creation_date: None,
+                ..OutputParams::default()
             },
         };
         let output = write_pdf(
@@ -1751,9 +1859,9 @@ mod tests {
         let glyph = "750 0 24.09 0 96.36 48.18 d1\n72.27 0 0 48.18 24.09 0 cm\n\
                      BI /W 3 /H 2 /IM true /D [1 0] ID \u{a0}\u{40}\nEI";
         assert!(file.contains(glyph), "{file}");
-        assert!(file.contains("/Widths [750 708.34]"), "{file}");
+        assert!(file.contains("/Widths [750 708.3]"), "{file}");
         assert!(file.contains("/Differences [ 65/a65 66/a66 ]"), "{file}");
-        assert!(file.contains("708.34 0 0 0 0 0 d1"), "{file}");
+        assert!(file.contains("708.3 0 0 0 0 0 d1"), "{file}");
     }
 
     #[test]
@@ -1859,6 +1967,7 @@ mod tests {
                 pages_attr: Vec::new(),
                 omit_info: false,
                 creation_date: None,
+                ..OutputParams::default()
             },
         };
         let mut host = Files;
@@ -1894,6 +2003,33 @@ mod tests {
         assert_eq!(action.get(b"S").unwrap().as_name().unwrap(), b"GoToR");
         let dest = action.get(b"D").unwrap().as_array().unwrap();
         assert_eq!(dest[0].as_i64().unwrap(), 1);
+    }
+
+    #[test]
+    fn a_node_of_the_page_tree_has_at_most_six_children() {
+        let mut state = PdfState::default();
+        for _ in 0..40 {
+            state.pages.push(Arc::default());
+        }
+        let document = Document {
+            state: &state,
+            fonts: &[],
+            params: OutputParams {
+                version: (1, 5),
+                ..OutputParams::default()
+            },
+        };
+        let output = write_pdf(&document, FontMap::new(b""), PdfCache::default(), None);
+        let file = lopdf::Document::load_mem(&output.data).unwrap();
+        assert_eq!(file.get_pages().len(), 40);
+        let kids = file.objects.values().filter_map(|object| {
+            let node = object.as_dict().ok()?;
+            Some(node.get(b"Kids").ok()?.as_array().ok()?.len())
+        });
+        let mut kids: Vec<usize> = kids.collect();
+        kids.sort_unstable();
+        // Seven leaves, two nodes above them and the root.
+        assert_eq!(kids, [1, 2, 4, 6, 6, 6, 6, 6, 6, 6]);
     }
 
     #[test]

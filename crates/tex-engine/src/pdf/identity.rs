@@ -363,6 +363,7 @@ mod tests {
                 pages_attr: Vec::new(),
                 omit_info: false,
                 creation_date: None,
+                ..OutputParams::default()
             },
         };
         PageDigests::new(&document).digest(state.pages.len() - 1)

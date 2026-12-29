@@ -575,6 +575,19 @@ impl ImageInfo {
 
     /// Entries of the resources of an included page that are no dictionaries, with
     /// the names of their types.
+    /// The procedure sets that the samples need, as in `/ProcSet`.
+    pub fn color_procedures(&self) -> &'static [&'static str] {
+        let gray = match self.kind {
+            ImageKind::Png => match self.data.get(25) {
+                Some(3) => return &["/ImageC", "/ImageI"],
+                color => matches!(color, Some(0 | 4)),
+            },
+            ImageKind::Jpeg => jpeg_header(&self.data).is_some_and(|header| header.components == 1),
+            ImageKind::Pdf => return &[],
+        };
+        if gray { &["/ImageB"] } else { &["/ImageC"] }
+    }
+
     pub fn odd_resources(&self) -> Vec<(String, &'static str)> {
         let entries = self.document.as_ref().and_then(|document| {
             let id = *document.get_pages().get(&(self.page as u32))?;
