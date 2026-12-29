@@ -108,25 +108,12 @@ pub struct Page {
 }
 
 impl Page {
-    /// True if a range can go from this page to `end`: only their last parts can
-    /// differ.
-    pub fn is_in_range_with(&self, end: &Self) -> bool {
-        let start = |page: &Self| page.parts.split_last().map(|(_, start)| start.to_vec());
-        self.parts.len() == end.parts.len() && start(self) == start(end)
-    }
-
-    /// True if `next` is the page after this one: only the last part differs, by one.
-    pub fn is_before(&self, next: &Self) -> bool {
-        let (Some((last, start)), Some((next_last, next_start))) =
-            (self.parts.split_last(), next.parts.split_last())
-        else {
-            return false;
-        };
-        // Only the first field determines the page type. The remaining fields
-        // use their numeric values, including any overlap between kinds.
-        self.kinds.first() == next.kinds.first()
-            && start == next_start
-            && last.wrapping_add(1) == *next_last
+    /// Distance within the same chapter and section. The caller checks the
+    /// type of the first field separately, even when the values overlap.
+    pub fn distance_to(&self, next: &Self) -> Option<i32> {
+        let (last, start) = self.parts.split_last()?;
+        let (next_last, next_start) = next.parts.split_last()?;
+        (start == next_start).then(|| next_last.wrapping_sub(*last))
     }
 }
 

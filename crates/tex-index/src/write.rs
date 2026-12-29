@@ -118,7 +118,7 @@ impl<'a> Writer<'a> {
                     self.add(last, entry);
                 }
                 _ => {
-                    self.finish_item();
+                    self.finish_item(last);
                     self.start_item(last, entry);
                     self.is_repeated = false;
                     self.first(entry);
@@ -127,7 +127,7 @@ impl<'a> Writer<'a> {
             dots.step(self.report);
             last = Some(entry);
         }
-        self.finish_item();
+        self.finish_item(None);
         self.put(&style.postamble);
         let summary = format!(
             "done ({} lines written, {} warning{}).\n",
@@ -187,6 +187,7 @@ impl<'a> Writer<'a> {
         if let Some(last) = last {
             let (before, letter_before) = start(last);
             let is_same = match (before, group) {
+                (_, Group::Letter) if self.options.case_sensitive_groups => letter_before == letter,
                 (_, Group::Letter) => letter_before.eq_ignore_ascii_case(&letter),
                 (Group::Number(_), Group::Number(_)) => true,
                 (Group::Letter, Group::Number(n)) if n < 0 => !self.options.german,
@@ -269,12 +270,12 @@ impl<'a> Writer<'a> {
             return;
         }
         let is_other_kind = previous.page.kinds.first() != entry.page.kinds.first();
-        if is_other_kind || !run.last.page.is_in_range_with(&entry.page) {
+        if is_other_kind || run.last.page.distance_to(&entry.page).is_none() {
             let reason: &[u8] = match is_other_kind {
                 true => b"are of different types",
                 false => b"cross chap/sec breaks",
             };
-            self.finish_run();
+            self.finish_run(Some(previous));
             let start = b"Illegal range formation: starting & ending pages ";
             self.warn(entry, &[&start[..], reason, b".\n"].concat());
             self.start_run(entry);
@@ -293,12 +294,15 @@ impl<'a> Writer<'a> {
                 self.warn(entry, &[&start[..], &entry.encap, b".\n"].concat());
             }
         } else if is_other {
-            self.put_pages(&Run {
-                first: entry,
-                last: entry,
-                encap: &entry.encap,
-                is_explicit: false,
-            });
+            self.put_pages(
+                &Run {
+                    first: entry,
+                    last: entry,
+                    encap: &entry.encap,
+                    is_explicit: false,
+                },
+                None,
+            );
             let start = b"Inconsistent page encapsulator ";
             self.warn(
                 entry,
@@ -311,17 +315,18 @@ impl<'a> Writer<'a> {
         let Some(run) = &mut self.run else {
             return self.first(entry);
         };
-        let is_same_page = run.last.page.kinds.first() == entry.page.kinds.first()
-            && run.last.page.parts == entry.page.parts;
+        let same_type = run.last.page.kinds.first() == entry.page.kinds.first();
+        let distance = run.last.page.distance_to(&entry.page);
+        let is_same_page = same_type && distance == Some(0);
         let is_same_encap = run.encap == entry.encap;
-        let is_next = run.last.page.is_before(&entry.page) && !self.options.no_ranges;
+        let is_next = same_type && distance == Some(1) && !self.options.no_ranges;
         if is_same_encap && (is_same_page || is_next) {
             run.last = entry;
             if entry.range == Range::Open {
                 self.open = Some(entry);
             }
         } else {
-            self.finish_run();
+            self.finish_run(None);
             if is_same_page {
                 self.warn(
                     entry,
@@ -335,13 +340,13 @@ impl<'a> Writer<'a> {
         }
     }
 
-    fn finish_run(&mut self) {
+    fn finish_run(&mut self, previous: Option<&Entry>) {
         if let Some(run) = self.run.take() {
-            self.put_pages(&run);
+            self.put_pages(&run, previous);
         }
     }
 
-    fn finish_item(&mut self) {
+    fn finish_item(&mut self, previous: Option<&Entry>) {
         if let Some(entry) = self.open.take() {
             let text = [
                 b"Unmatched range opening operator ",
@@ -350,14 +355,14 @@ impl<'a> Writer<'a> {
             ];
             self.warn(entry, &text.concat());
         }
-        self.finish_run();
+        self.finish_run(previous);
         if self.has_pages {
             self.put_quietly(&self.style.delim_t);
             self.has_pages = false;
         }
     }
 
-    fn put_pages(&mut self, run: &Run<'_>) {
+    fn put_pages(&mut self, run: &Run<'_>, previous: Option<&Entry>) {
         let style = self.style;
         let entry = run.first;
         let level = (0..LEVELS)
@@ -373,17 +378,24 @@ impl<'a> Writer<'a> {
         let (first, last) = (&run.first.page, &run.last.page);
         let mut text = first.text.clone();
         if first.parts != last.parts {
-            let distance = match (first.parts.last(), last.parts.last()) {
-                (Some(first), Some(last)) => last.wrapping_sub(*first),
-                _ => 0,
-            };
-            let suffix = match distance {
-                1 => &style.suffix_2p,
-                2 if !style.suffix_3p.is_empty() => &style.suffix_3p,
+            // An extra range opener is ignored as a page. When another entry
+            // ends the run, its predecessor still decides whether the run is
+            // long enough for a range. At EOF use the last accepted page.
+            let end = previous.map_or(last, |entry| &entry.page);
+            let is_range = run.is_explicit
+                || match first.distance_to(end) {
+                    Some(1) => !style.suffix_2p.is_empty(),
+                    Some(2..) => true,
+                    _ => false,
+                };
+            // Suffixes always count the accepted pages.
+            let suffix = match first.distance_to(last) {
+                Some(1) => &style.suffix_2p,
+                Some(2) if !style.suffix_3p.is_empty() => &style.suffix_3p,
                 _ => &style.suffix_mp,
             };
-            if suffix.is_empty() {
-                let delimiter = match run.is_explicit || distance != 1 {
+            if !is_range || suffix.is_empty() {
+                let delimiter = match is_range {
                     true => &style.delim_r,
                     false => &style.delim_n,
                 };

@@ -27,6 +27,8 @@ pub struct Options {
     pub no_ranges: bool,
     /// `-L` and `-T`: the order of a locale. Here it is always the order of the bytes.
     pub locale: bool,
+    /// `-T`: upper and lower case initials start separate groups.
+    pub case_sensitive_groups: bool,
     /// `-p`
     pub start_page: Option<StartPage>,
     /// `-s`
@@ -71,7 +73,10 @@ impl Command {
                     'l' => options.letters = true,
                     'q' => command.quiet = true,
                     'r' => options.no_ranges = true,
-                    'L' | 'T' => options.locale = true,
+                    'L' | 'T' => {
+                        options.locale = true;
+                        options.case_sensitive_groups |= letter == 'T';
+                    }
                     's' | 'o' | 't' | 'p' => {
                         let what = match letter {
                             's' => "-s <stylefile>",
