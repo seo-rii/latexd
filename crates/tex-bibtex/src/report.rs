@@ -26,6 +26,8 @@ pub struct Message {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stop {
     Steps(u64),
+    /// More nested calls than this.
+    Calls(usize),
     Memory(usize),
     Output(usize),
 }
@@ -33,6 +35,8 @@ pub enum Stop {
 pub struct Report {
     log: Vec<u8>,
     messages: Vec<Message>,
+    /// Bytes of `messages`.
+    messages_size: usize,
     warnings: usize,
     errors: usize,
     limit: usize,
@@ -57,6 +61,7 @@ impl Report {
         let mut report = Self {
             log: Vec::new(),
             messages: Vec::new(),
+            messages_size: 0,
             warnings: 0,
             errors: 0,
             limit,
@@ -78,7 +83,7 @@ impl Report {
 
     /// The messages must not grow without end.
     pub fn check_size(&self) -> Result<(), Stop> {
-        if self.log.len() > self.limit {
+        if self.log.len().saturating_add(self.messages_size) > self.limit {
             return Err(Stop::Output(self.limit));
         }
         Ok(())
@@ -95,12 +100,15 @@ impl Report {
             } => (Some(file), Some(real_number)),
             Place::File(file) => (Some(file), None),
         };
-        self.messages.push(Message {
+        let message = Message {
             severity,
             text: String::from_utf8_lossy(chars::trim(text)).into_owned(),
             file: file.map(|name| String::from_utf8_lossy(name).into_owned()),
             line,
-        });
+        };
+        let texts = message.text.len() + message.file.as_ref().map_or(0, String::len);
+        self.messages_size += size_of::<Message>() + texts;
+        self.messages.push(message);
         match severity {
             Severity::Warning => self.warnings += 1,
             _ => self.errors += 1,
@@ -183,6 +191,7 @@ impl Report {
         if let Err(stop) = &result {
             let text = match stop {
                 Stop::Steps(limit) => format!("The style did not end after {limit} steps"),
+                Stop::Calls(limit) => format!("Functions call each other {limit} times"),
                 Stop::Memory(limit) => format!("The strings need more than {limit} bytes"),
                 Stop::Output(limit) => format!("The output is longer than {limit} bytes"),
             };

@@ -21,7 +21,15 @@ fn run_files(style: &str, database: &str) -> Output {
         limits: LIMITS,
         ..Options::default()
     };
-    run("job", &options, &mut |_, kind| {
+    run_with(&options, style, database)
+}
+
+fn run_default(style: &str, database: &str) -> Output {
+    run_with(&Options::default(), style, database)
+}
+
+fn run_with(options: &Options, style: &str, database: &str) -> Output {
+    run("job", options, &mut |_, kind| {
         let text = match kind {
             FileKind::Aux => "\\citation{*}\n\\bibstyle{s}\n\\bibdata{d}\n",
             FileKind::Bst => style,
@@ -36,11 +44,15 @@ fn assert_stopped(code: &str, message: &str) {
 }
 
 fn assert_fatal(output: &Output, code: &str, message: &str) {
+    assert_fatal_message(output, code, message);
+    assert!(output.bbl.len() + output.blg.len() < 2 * LIMITS.output + 1000);
+}
+
+fn assert_fatal_message(output: &Output, code: &str, message: &str) {
     let last = output.messages.last().expect("there should be a message");
     assert_eq!(last.severity, Severity::Fatal, "{code}");
     assert!(last.text.contains(message), "{code}: {}", last.text);
     assert_eq!(output.status(), 3);
-    assert!(output.bbl.len() + output.blg.len() < 2 * LIMITS.output + 1000);
 }
 
 #[test]
@@ -59,11 +71,11 @@ fn endless_loops() {
 fn a_type_that_calls_itself() {
     assert_stopped(
         "FUNCTION {book} { call.type$ } READ ITERATE {book}",
-        "did not end",
+        "call each other 10000 times",
     );
     assert_stopped(
         "FUNCTION {book} { call.type$ \"after\" write$ } READ ITERATE {book}",
-        "did not end",
+        "call each other 10000 times",
     );
 }
 
@@ -111,14 +123,7 @@ fn the_default_limits_are_enough_for_long_lists() {
         .collect();
     let style = "ENTRY {title} {} {}\nFUNCTION {book} {title \"t\" change.case$ write$ newline$}\n\
         READ\nITERATE {call.type$}\n";
-    let output = run("job", &Options::default(), &mut |_, kind| {
-        let text = match kind {
-            FileKind::Aux => "\\citation{*}\n\\bibstyle{s}\n\\bibdata{d}\n",
-            FileKind::Bst => style,
-            FileKind::Bib => &entries,
-        };
-        Some(Arc::from(text.as_bytes()))
-    });
+    let output = run_default(style, &entries);
     assert_eq!(output.worst, None);
     assert_eq!(
         output.bbl.iter().filter(|&&byte| byte == b'\n').count(),
@@ -200,4 +205,50 @@ fn many_fields_and_entries() {
         .collect();
     let output = run_files(&style, &database);
     assert_fatal(&output, "large tables", "need more than 1000000 bytes");
+}
+
+#[test]
+fn the_default_limits_are_enough_for_large_collaborations() {
+    let people: String = (0..3000)
+        .map(|index| format!("Person{index}, A. B.\n and "))
+        .collect();
+    let database: String = (0..10)
+        .map(|index| format!("@article{{k{index}, author = {{{people}others}}}}\n"))
+        .collect();
+    // As the usual styles do it: once for the list, once to sort.
+    let style = "ENTRY {author} {} {}\nINTEGERS {i n}\nSTRINGS {s t}\n\
+        FUNCTION {names} {'s := s num.names$ 'n := #1 'i := \"\"\n\
+          {i n > {#0} {#1} if$}\n\
+          {s i \"{vv~}{ll}{, jj}{, f.}\" format.name$ 't := t \"others\" =\n\
+             {\" et al.\" *} {\", \" * t *} if$ i #1 + 'i :=}\n\
+          while$}\n\
+        FUNCTION {article} {author names write$ newline$}\n\
+        FUNCTION {presort} {author names purify$ \"l\" change.case$\n\
+          #1 entry.max$ substring$ 'sort.key$ :=}\n\
+        READ\nITERATE {presort}\nSORT\nITERATE {call.type$}\n";
+    let output = run_default(style, &database);
+    assert_eq!(output.worst, None);
+    assert!(output.bbl.ends_with(b" et al.\n"));
+}
+
+#[test]
+fn long_texts_with_many_line_breaks() {
+    let output = run_default(
+        "ENTRY {} {} {}\nINTEGERS {i}\nREAD\n\
+         FUNCTION {x} {\"many words \" {i #20 <} {duplicate$ * i #1 + 'i :=} while$ write$}\n\
+         EXECUTE {x}\n",
+        "",
+    );
+    assert_ne!(output.status(), 3);
+    assert_eq!(output.bbl.len(), 11_833_882);
+}
+
+#[test]
+fn many_short_messages() {
+    let output = run_default(
+        "ENTRY {} {} {}\nFUNCTION {x} { {#1} {\"\" warning$} while$ }\nREAD\nEXECUTE {x}\n",
+        "",
+    );
+    assert_fatal_message(&output, "messages", "The output is longer than");
+    assert!(output.messages.len() < 1_000_000);
 }

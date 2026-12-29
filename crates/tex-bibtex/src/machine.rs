@@ -48,6 +48,8 @@ pub struct Machine<'a> {
     after_colon: bool,
     /// See [`names::format_name`].
     separators: Vec<u8>,
+    /// The list that `format.name$` worked on, and where it was.
+    last_list: Option<(Text, names::Search)>,
     output: Output<'a>,
     entries: Vec<Entry>,
     /// The entries in the order of `SORT`.
@@ -68,6 +70,7 @@ impl<'a> Machine<'a> {
             steps: 0,
             after_colon: false,
             separators: Vec::new(),
+            last_list: None,
             output: Output::new(bbl),
             entries: Vec::new(),
             order: Vec::new(),
@@ -194,8 +197,11 @@ impl Run<'_, '_> {
 
     fn check_limits(&self) -> Result<(), Stop> {
         let limits = &self.machine.limits;
-        if self.machine.steps > limits.steps || self.frames.len() > MAX_FRAMES {
+        if self.machine.steps > limits.steps {
             return Err(Stop::Steps(limits.steps));
+        }
+        if self.frames.len() > MAX_FRAMES {
+            return Err(Stop::Calls(MAX_FRAMES));
         }
         let stack = self.stack.len() * size_of::<Value>();
         if self.machine.heap.live() + stack > limits.memory {
@@ -207,9 +213,17 @@ impl Run<'_, '_> {
         self.report.check_size()
     }
 
-    /// Work with a text takes time.
+    /// Looking at all characters of a text takes time.
     fn charge(&mut self, length: usize) {
-        self.machine.steps = self.machine.steps.saturating_add(length as u64 / 16);
+        self.add_steps(length as u64 / 16);
+    }
+
+    fn charge_copy(&mut self, length: usize) {
+        self.add_steps(length as u64 / 128);
+    }
+
+    fn add_steps(&mut self, count: u64) {
+        self.machine.steps = self.machine.steps.saturating_add(count);
     }
 
     /// Adds the entry and the place to a message.
@@ -249,7 +263,7 @@ impl Run<'_, '_> {
 
     fn push_text(&mut self, text: impl Into<Box<[u8]>>) {
         let text = self.machine.heap.text(text);
-        self.charge(text.len());
+        self.charge_copy(text.len());
         self.stack.push(Value::String(text));
     }
 
@@ -260,9 +274,6 @@ impl Run<'_, '_> {
 
     fn pop(&mut self) -> Value {
         if let Some(value) = self.stack.pop() {
-            if let Value::String(text) = &value {
-                self.machine.steps += text.len() as u64 / 16;
-            }
             return value;
         }
         self.error(b"You can't pop an empty literal stack");
@@ -334,7 +345,9 @@ impl Run<'_, '_> {
 
     fn pop_text(&mut self) -> Option<Text> {
         let value = self.pop();
-        self.text(&value)
+        let text = self.text(&value)?;
+        self.charge(text.len());
+        Some(text)
     }
 
     fn call(&mut self, function: usize) {
@@ -471,7 +484,10 @@ impl Run<'_, '_> {
         let [right, left] = self.pop_many();
         let equal = match (&left, &right) {
             (Value::Integer(left), Value::Integer(right)) => left == right,
-            (Value::String(left), Value::String(right)) => left[..] == right[..],
+            (Value::String(left), Value::String(right)) => {
+                self.charge_copy(left.len().min(right.len()));
+                left[..] == right[..]
+            }
             _ if std::mem::discriminant(&left) == std::mem::discriminant(&right) => {
                 self.mismatch(&right, "an integer or a string");
                 false
@@ -579,6 +595,7 @@ impl Run<'_, '_> {
         let [case, text] = self.pop_many();
         let case = self.text(&case)?;
         let text = self.text(&text)?;
+        self.charge(text.len());
         let kind = match &case[..] {
             b"t" | b"T" => Case::Title,
             b"l" | b"L" => Case::Lower,
@@ -617,7 +634,10 @@ impl Run<'_, '_> {
     fn is_empty(&mut self) {
         let value = self.pop();
         let empty = match &value {
-            Value::String(text) => chars::trim_end(text).is_empty(),
+            Value::String(text) => {
+                self.charge(text.len());
+                chars::trim_end(text).is_empty()
+            }
             Value::Missing(_) => true,
             _ => {
                 self.mismatch(&value, "a string or missing field");
@@ -643,15 +663,26 @@ impl Run<'_, '_> {
         let format = self.text(&format)?;
         let number = self.integer(&number)?;
         let list = self.text(&list)?;
-        self.charge(list.len() * format.len());
+        let names = self.find_name(&list, number);
+        self.add_steps((names.name_length() as u64 + 1) * (format.len() as u64 + 1) / 16);
         if self.check_limits().is_err() {
             return None;
         }
         let mut separators = std::mem::take(&mut self.machine.separators);
         let report = &mut |severity, text: &[&[u8]]| self.note(severity, &text.concat());
-        let text = names::format_name(&list, number, &format, &mut separators, report);
+        let text = names::format_name(&list, number, &names, &format, &mut separators, report);
         self.machine.separators = separators;
         Some(text)
+    }
+
+    fn find_name(&mut self, list: &Text, number: i32) -> names::Search {
+        let last = self.machine.last_list.take();
+        let last = last.filter(|(last, _)| last.is_same(list));
+        let mut names = last.map_or_else(names::Search::default, |(_, names)| names);
+        let length = names.go_to(number, list);
+        self.charge(length);
+        self.machine.last_list = Some((list.clone(), names.clone()));
+        names
     }
 
     fn substring(&mut self) -> Option<Vec<u8>> {
@@ -666,6 +697,7 @@ impl Run<'_, '_> {
         let [count, text] = self.pop_many();
         let count = self.integer(&count)?;
         let text = self.text(&text)?;
+        self.charge(text.len());
         Some(strings::text_prefix(&text, count))
     }
 

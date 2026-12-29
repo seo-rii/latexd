@@ -12,6 +12,13 @@ struct Counted {
     live: Rc<Cell<usize>>,
 }
 
+impl Text {
+    /// True for the same string in memory, not only an equal one.
+    pub fn is_same(&self, other: &Text) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
 impl Deref for Text {
     type Target = [u8];
 

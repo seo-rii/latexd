@@ -1,5 +1,7 @@
 //! Lines of the `.bbl` file.
 
+use std::ops::Range;
+
 use crate::chars;
 
 /// Longer lines are broken.
@@ -31,37 +33,41 @@ impl<'a> Output<'a> {
 
     pub fn write(&mut self, text: &[u8]) {
         self.line.extend_from_slice(text);
-        while self.line.len() > WIDTH {
-            let Some((end, rest)) = self.place_to_break() else {
-                return;
-            };
-            self.finish_line(end);
-            self.line.splice(..rest, *b"  ");
+        let mut start = 0;
+        while self.line.len() - start > WIDTH
+            && let Some((end, rest)) = place_to_break(&self.line[start..])
+        {
+            self.finish_line(start..start + end);
+            // The two spaces go over the end of the line before, which is longer.
+            start += rest - 2;
+            self.line[start..start + 2].copy_from_slice(b"  ");
         }
+        self.line.drain(..start);
     }
 
-    /// The end of the first line and the start of the rest.
-    fn place_to_break(&self) -> Option<(usize, usize)> {
-        let is_white = |&at: &usize| chars::is_white(self.line[at]);
-        if let Some(at) = (SHORTEST..=WIDTH).rev().find(is_white) {
-            return Some((at, at + 1));
-        }
-        let end = (WIDTH + 1..self.line.len()).find(is_white)?;
-        let rest = (end..self.line.len()).find(|at| !is_white(at));
-        Some((end, rest.unwrap_or(self.line.len())))
-    }
-
-    fn finish_line(&mut self, end: usize) {
-        let text = chars::trim_end(&self.line[..end]);
+    fn finish_line(&mut self, line: Range<usize>) {
+        let is_empty = line.is_empty();
+        let text = chars::trim_end(&self.line[line]);
         // A line of nothing but spaces disappears.
-        if end == 0 || !text.is_empty() {
+        if is_empty || !text.is_empty() {
             self.file.extend_from_slice(text);
             self.file.push(b'\n');
         }
     }
 
     pub fn new_line(&mut self) {
-        self.finish_line(self.line.len());
+        self.finish_line(0..self.line.len());
         self.line.clear();
     }
+}
+
+/// The end of the first line and the start of the rest.
+fn place_to_break(line: &[u8]) -> Option<(usize, usize)> {
+    let is_white = |&at: &usize| chars::is_white(line[at]);
+    if let Some(at) = (SHORTEST..=WIDTH).rev().find(is_white) {
+        return Some((at, at + 1));
+    }
+    let end = (WIDTH + 1..line.len()).find(is_white)?;
+    let rest = (end..line.len()).find(|at| !is_white(at));
+    Some((end, rest.unwrap_or(line.len())))
 }

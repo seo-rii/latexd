@@ -18,49 +18,61 @@ pub fn report_unbalanced(text: &[u8], report: &mut Report<'_>) {
     report(Severity::Warning, &[b"\"", text, end]);
 }
 
-/// Finds the names in a list one after the other.
-struct NameList<'a> {
-    text: &'a [u8],
+/// True if ` and ` begins here. Its last space can begin the next one.
+fn is_and(text: &[u8]) -> bool {
+    let white = |byte: &u8| chars::is_white(*byte);
+    matches!(text, [first, word @ .., last]
+    if white(first) && word.len() >= 3 && {
+        let after = word.get(3).unwrap_or(last);
+        word[..3].eq_ignore_ascii_case(b"and") && white(after)
+    })
+}
+
+/// Finds the names in a list one after the other. It can go on later, so that a style
+/// that formats all names of a long list does not begin each time at the start.
+#[derive(Clone, Default)]
+pub struct Search {
+    /// The last name that was found, and its number.
+    name: Range<usize>,
+    number: i32,
+    /// How far the list has been read.
     at: usize,
     depth: usize,
     stray: usize,
 }
 
-impl<'a> NameList<'a> {
-    fn new(text: &'a [u8]) -> Self {
-        Self {
-            text,
-            at: 0,
-            depth: 0,
-            stray: 0,
+impl Search {
+    /// Goes to a name, or to the last one if there are not so many. Returns the number
+    /// of bytes that this took.
+    pub fn go_to(&mut self, number: i32, list: &[u8]) -> usize {
+        if self.number > number {
+            *self = Self::default();
         }
+        let start = self.at;
+        while self.number < number
+            && let Some(name) = self.next(list)
+        {
+            self.name = name;
+            self.number += 1;
+        }
+        self.at - start
     }
 
-    /// True if ` and ` begins here. Its last space can begin the next one.
-    fn is_and(&self) -> bool {
-        let white = |byte: &u8| chars::is_white(*byte);
-        matches!(&self.text[self.at..], [first, word @ .., last]
-        if white(first) && word.len() >= 3 && {
-            let after = word.get(3).unwrap_or(last);
-            word[..3].eq_ignore_ascii_case(b"and") && white(after)
-        })
+    pub fn name_length(&self) -> usize {
+        self.name.len()
     }
 
     fn unbalanced(&self) -> usize {
         self.stray + usize::from(self.depth > 0)
     }
-}
 
-impl Iterator for NameList<'_> {
-    type Item = Range<usize>;
-
-    fn next(&mut self) -> Option<Range<usize>> {
+    fn next(&mut self, text: &[u8]) -> Option<Range<usize>> {
         let start = self.at;
-        if start >= self.text.len() {
+        if start >= text.len() {
             return None;
         }
-        while let Some(&byte) = self.text.get(self.at) {
-            if self.depth == 0 && self.is_and() {
+        while let Some(&byte) = text.get(self.at) {
+            if self.depth == 0 && is_and(&text[self.at..]) {
                 let end = self.at;
                 self.at += 4;
                 return Some(start..end);
@@ -79,9 +91,9 @@ impl Iterator for NameList<'_> {
 
 /// The number of names, and how often the braces do not match.
 pub fn count_names(list: &[u8]) -> (i32, usize) {
-    let mut names = NameList::new(list);
-    let count = names.by_ref().count();
-    (i32::try_from(count).unwrap_or(i32::MAX), names.unbalanced())
+    let mut names = Search::default();
+    names.go_to(i32::MAX, list);
+    (names.number, names.unbalanced())
 }
 
 /// A word of a name, and what separates it from the word before.
@@ -272,36 +284,29 @@ impl Name {
     }
 }
 
-/// Formats name `number` of a list. Returns what there is even if there are problems.
-/// `separators` is for the next call.
+/// Formats name `number` of a list, which `names` has looked for. Returns what there is
+/// even if there are problems. `separators` is for the next call.
 pub fn format_name(
     list: &[u8],
     number: i32,
+    names: &Search,
     format: &[u8],
     separators: &mut Vec<u8>,
     report: &mut Report<'_>,
 ) -> Vec<u8> {
-    let mut names = NameList::new(list);
-    let mut range = 0..0;
-    let mut found = 0;
-    while found < number
-        && let Some(next) = names.next()
-    {
-        found += 1;
-        range = next;
-    }
     for _ in 0..names.unbalanced() {
         report_unbalanced(list, report);
     }
-    if found < number {
+    if names.number < number {
         let start = match number {
             1 => "There is no name in \"".to_owned(),
             _ => format!("There aren't {number} names in \""),
         };
         report(Severity::Error, &[start.as_bytes(), list, b"\""]);
     }
+    let name = &list[names.name.clone()];
     let (words, commas, mut depth) =
-        split_words(&list[range], names.depth, separators, number, list, report);
+        split_words(name, names.depth, separators, number, list, report);
     let name = Name::new(words, &commas);
     let mut result = Vec::new();
     let mut rest = format;
