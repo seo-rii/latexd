@@ -17,8 +17,102 @@ const DIRECT: i32 = 200;
 const ESCAPE: i32 = 201;
 const REVISION: i32 = 202;
 const FUNCTION: i32 = 203;
+const PDF_VARIABLE: i32 = 204;
 pub(crate) const VERSION_CODE: i32 = 200;
-pub(crate) const CONVERSIONS: &[i32] = &[DIRECT, ESCAPE, REVISION, FUNCTION];
+pub(crate) const CONVERSIONS: &[i32] = &[DIRECT, ESCAPE, REVISION, FUNCTION, PDF_VARIABLE];
+
+// Expansion must leave an assignable token behind, including in an edef.
+// Reserve names outside the normal command vocabulary for these registers.
+const VARIABLES: &[Primitive] = &[
+    (
+        "pdfvariable horigin",
+        ASSIGN_DIMEN,
+        DIMEN_BASE + PDF_H_ORIGIN_CODE,
+    ),
+    (
+        "pdfvariable vorigin",
+        ASSIGN_DIMEN,
+        DIMEN_BASE + PDF_V_ORIGIN_CODE,
+    ),
+    (
+        "pdfvariable linkmargin",
+        ASSIGN_DIMEN,
+        DIMEN_BASE + PDF_LINK_MARGIN_CODE,
+    ),
+    (
+        "pdfvariable destmargin",
+        ASSIGN_DIMEN,
+        DIMEN_BASE + PDF_DEST_MARGIN_CODE,
+    ),
+    (
+        "pdfvariable threadmargin",
+        ASSIGN_DIMEN,
+        DIMEN_BASE + PDF_THREAD_MARGIN_CODE,
+    ),
+    (
+        "pdfvariable compresslevel",
+        ASSIGN_INT,
+        INT_BASE + PDF_COMPRESS_LEVEL_CODE,
+    ),
+    (
+        "pdfvariable objcompresslevel",
+        ASSIGN_INT,
+        INT_BASE + PDF_OBJCOMPRESSLEVEL_CODE,
+    ),
+    (
+        "pdfvariable majorversion",
+        ASSIGN_INT,
+        INT_BASE + PDF_MAJOR_VERSION_CODE,
+    ),
+    (
+        "pdfvariable minorversion",
+        ASSIGN_INT,
+        INT_BASE + PDF_MINOR_VERSION_CODE,
+    ),
+    (
+        "pdfvariable decimaldigits",
+        ASSIGN_INT,
+        INT_BASE + PDF_DECIMAL_DIGITS_CODE,
+    ),
+    (
+        "pdfvariable imageresolution",
+        ASSIGN_INT,
+        INT_BASE + PDF_IMAGE_RESOLUTION_CODE,
+    ),
+    (
+        "pdfvariable pkresolution",
+        ASSIGN_INT,
+        INT_BASE + PDF_PK_RESOLUTION_CODE,
+    ),
+    (
+        "pdfvariable inclusionerrorlevel",
+        ASSIGN_INT,
+        INT_BASE + PDF_INCLUSION_ERRORLEVEL_CODE,
+    ),
+    (
+        "pdfvariable uniqueresname",
+        ASSIGN_INT,
+        INT_BASE + PDF_UNIQUE_RESNAME_CODE,
+    ),
+    (
+        "pdfvariable inclusioncopyfonts",
+        ASSIGN_INT,
+        INT_BASE + PDF_INCLUSION_COPY_FONTS_CODE,
+    ),
+    (
+        "pdfvariable gentounicode",
+        ASSIGN_INT,
+        INT_BASE + PDF_GEN_TOUNICODE_CODE,
+    ),
+    ("pdfvariable pageattr", ASSIGN_TOKS, PDF_PAGE_ATTR_LOC),
+    ("pdfvariable pagesattr", ASSIGN_TOKS, PDF_PAGES_ATTR_LOC),
+    (
+        "pdfvariable pageresources",
+        ASSIGN_TOKS,
+        PDF_PAGE_RESOURCES_LOC,
+    ),
+    ("pdfvariable pkmode", ASSIGN_TOKS, PDF_PK_MODE_LOC),
+];
 
 pub(crate) fn primitives() -> &'static [Primitive] {
     static TABLE: OnceLock<Vec<Primitive>> = OnceLock::new();
@@ -37,6 +131,7 @@ pub(crate) fn primitives() -> &'static [Primitive] {
         p.extend([
             ("directlua", CONVERT, DIRECT),
             ("luafunction", CONVERT, FUNCTION),
+            ("pdfvariable", CONVERT, PDF_VARIABLE),
             ("luaescapestring", CONVERT, ESCAPE),
             ("luatexrevision", CONVERT, REVISION),
             ("luatexversion", LAST_ITEM, VERSION_CODE),
@@ -48,6 +143,7 @@ pub(crate) fn primitives() -> &'static [Primitive] {
                 DIMEN_BASE + PDF_PAGE_HEIGHT_CODE,
             ),
         ]);
+        p.extend_from_slice(VARIABLES);
         p
     })
 }
@@ -55,6 +151,19 @@ pub(crate) fn primitives() -> &'static [Primitive] {
 impl Engine {
     pub(crate) fn lua_convert(&mut self, c: i32) -> R {
         let org = self.cur_org;
+        if c == PDF_VARIABLE {
+            for &(name, _, _) in VARIABLES {
+                if self.scan_keyword(&name["pdfvariable ".len()..])? {
+                    let cs = self.lua_control_sequence(name.as_bytes());
+                    self.cur_org = org;
+                    self.cur_tok = CS_TOKEN_FLAG + cs;
+                    return self.back_input();
+                }
+            }
+            self.print_err("Unknown PDF variable");
+            self.help(&["This LuaTeX profile does not implement that PDF variable."]);
+            return self.error();
+        }
         if c == FUNCTION {
             self.scan_int()?;
             let slot = self.cur_val;

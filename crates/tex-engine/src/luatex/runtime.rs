@@ -83,7 +83,11 @@ impl Vm {
         let aliases = buffer.clone();
         lua.enter(|ctx| {
             let names = Table::new(&ctx);
-            for (i, &(name, _, _)) in super::primitives().iter().enumerate() {
+            for (i, &(name, _, _)) in super::primitives()
+                .iter()
+                .filter(|(name, _, _)| !name.contains(' '))
+                .enumerate()
+            {
                 names
                     .set(ctx, (i + 1) as i32, ctx.intern(name.as_bytes()))
                     .expect("numeric key");

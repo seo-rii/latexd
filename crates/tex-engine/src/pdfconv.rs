@@ -65,6 +65,14 @@ impl Engine {
         }
         #[cfg(feature = "luatex")]
         if self.config.program == crate::state::Program::LuaTex {
+            for code in [
+                PDF_COMPRESS_LEVEL_CODE,
+                PDF_DECIMAL_DIGITS_CODE,
+                PDF_MINOR_VERSION_CODE,
+                PDF_IMAGE_RESOLUTION_CODE,
+            ] {
+                self.set_int_par(code, 0);
+            }
             self.set_equiv(DIMEN_BASE + PDF_H_ORIGIN_CODE, 0);
             self.set_equiv(DIMEN_BASE + PDF_V_ORIGIN_CODE, 0);
         }

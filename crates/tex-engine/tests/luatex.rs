@@ -211,3 +211,23 @@ fn primitive_aliases_use_the_lua_profile_and_leave_definitions_alone() {
         "{s}"
     );
 }
+
+#[test]
+fn pdf_variables_remain_assignable_after_expansion() {
+    let e = run(r#"
+\edef\leftedge{\pdfvariable horigin}
+\message{[defaults=\the\leftedge,\the\pdfvariable majorversion.\the\pdfvariable minorversion,\the\pdfvariable compresslevel]}
+\leftedge=10pt
+{\pdfvariable horigin=6pt \message{[in=\the\leftedge]}}
+\pdfvariable pageattr={rotate}
+\message{[out=\the\pdfvariable horigin,\the\pdfvariable pageattr]}
+\end"#);
+    let s = log(&e);
+    for expected in [
+        "[defaults=0.0pt,1.0,0]",
+        "[in=6.0pt]",
+        "[out=10.0pt,rotate]",
+    ] {
+        assert!(s.contains(expected), "{s}");
+    }
+}
