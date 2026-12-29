@@ -68,7 +68,10 @@ def normalized(log: bytes) -> list[str]:
         elif result and result[-1] is None:
             if line.startswith("write$ -- "):
                 result.pop()
-        elif not line.startswith(("This is BibTeX, ", "Capacity: ", "Reallocated ")):
+        elif not (
+            line.startswith(("This is BibTeX, ", "Capacity: ", "Reallocated "))
+            or re.fullmatch(r"Field filled up at \d+, reallocating\.", line)
+        ):
             result.append(line)
     return [line for line in result if line is not None]
 
