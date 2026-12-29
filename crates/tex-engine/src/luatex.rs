@@ -3,6 +3,7 @@ pub(crate) mod attributes;
 mod boxes;
 pub(crate) mod catcodes;
 mod data;
+mod font;
 mod inputs;
 mod library;
 mod methods;

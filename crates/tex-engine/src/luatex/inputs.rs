@@ -33,6 +33,9 @@ pub(super) enum Query {
     ScanToken(bool),
     Register(i32),
     Box(i32),
+    Font(i32),
+    Glyph(i32, i32),
+    CharacterCodes(i32),
     ScanKeyword(String),
 }
 
@@ -41,6 +44,9 @@ pub(super) enum Reply {
     File(Option<Source>),
     Token(Token),
     Box(Option<super::boxes::BoxInfo>),
+    Font(Option<Arc<super::font::FontInfo>>),
+    Glyph(Option<super::font::Glyph>),
+    CharacterCodes(Arc<[i32]>),
     Names(Arc<[String]>),
     Code(Option<i32>),
     Text(Arc<[u8]>),
@@ -54,6 +60,9 @@ impl Reply {
         match self {
             Self::File(data) => data.as_ref().map_or(0, |bytes| bytes.len()),
             Self::Text(text) => text.len(),
+            Self::Font(Some(font)) => font.size(),
+            Self::Glyph(Some(glyph)) => glyph.size(),
+            Self::CharacterCodes(codes) => std::mem::size_of_val(&**codes),
             Self::Names(names) => {
                 std::mem::size_of_val(&**names) + names.iter().map(String::len).sum::<usize>()
             }
@@ -172,6 +181,9 @@ impl Engine {
             Query::CatCode(table, ch) => Reply::Code(self.lua_cat_code(*table, *ch)),
             Query::Token(name) => Reply::Token(self.lua_token(name)),
             Query::Box(n) => Reply::Box(self.lua_box(*n)),
+            Query::Font(id) => Reply::Font(self.lua_font(*id)?.map(Arc::new)),
+            Query::Glyph(id, code) => Reply::Glyph(self.lua_glyph(*id, *code)),
+            Query::CharacterCodes(id) => Reply::CharacterCodes(self.lua_character_codes(*id)?),
             Query::Resume(_) => return Err("no suspended TeX scan".into()),
             Query::ScanString
             | Query::ScanInteger
@@ -232,6 +244,7 @@ impl Engine {
             ASSIGN_MU_GLUE if v >= MU_SKIP_BASE => reg("assign_mu_glue", 92, MU_SKIP_BASE, 136643),
             CHAR_GIVEN => simple("char_given", 82, v),
             MATH_GIVEN => simple("math_given", 83, v),
+            SET_FONT => simple("set_font", 109, v),
             CALL..=LONG_OUTER_CALL => Token::new(
                 match cmd {
                     CALL => "call",
@@ -293,7 +306,7 @@ impl super::modules::Loader {
         use piccolo::{Callback, CallbackReturn, Table, Value};
         let loader = self.clone();
         lua.enter(|ctx| {
-            let query = Callback::from_fn(&ctx, move |ctx, _, mut stack| {
+            let query = Callback::from_fn(&ctx, move |ctx, mut exec, mut stack| {
                 let request = match (stack.get(0), stack.get(1)) {
                     (Value::String(name), _) if name.as_bytes().len() <= 4096 => {
                         Some(Query::Token(name.to_str_lossy().into_owned()))
@@ -302,6 +315,18 @@ impl super::modules::Loader {
                         Some(Query::CatCode(t as i32, ch as i32))
                     }
                     (Value::Integer(-7), Value::Nil) => Some(Query::Resume(nested(false).into())),
+                    (Value::Integer(-8), Value::Integer(id)) => {
+                        i32::try_from(id).ok().map(Query::Font)
+                    }
+                    (Value::Integer(-9), Value::Integer(id)) => match stack.get(2) {
+                        Value::Integer(c @ 0..=1114111) => {
+                            i32::try_from(id).ok().map(|f| Query::Glyph(f, c as i32))
+                        }
+                        _ => None,
+                    },
+                    (Value::Integer(-10), Value::Integer(id)) => {
+                        i32::try_from(id).ok().map(Query::CharacterCodes)
+                    }
                     (Value::Integer(-6), Value::Integer(n @ 0..=32767)) => {
                         Some(Query::Box(n as i32))
                     }
@@ -347,6 +372,21 @@ impl super::modules::Loader {
                     }
                     match loader.lookup(q) {
                         Ok(Reply::Box(Some(b))) => stack.push_back(Value::Table(b.table(ctx)?)),
+                        Ok(Reply::Font(Some(font))) => {
+                            exec.fuel().consume(font.size() as i32);
+                            stack.push_back(Value::Table(font.table(ctx)?));
+                        }
+                        Ok(Reply::Glyph(Some(glyph))) => {
+                            stack.push_back(Value::Table(glyph.table(ctx)?))
+                        }
+                        Ok(Reply::CharacterCodes(codes)) => {
+                            exec.fuel().consume(codes.len() as i32);
+                            let list = Table::new(&ctx);
+                            for (i, &code) in codes.iter().enumerate() {
+                                list.set(ctx, (i + 1) as i32, code)?;
+                            }
+                            stack.push_back(Value::Table(list));
+                        }
                         Ok(Reply::Invoke(slot)) => {
                             nested(true);
                             stack.push_back(Value::Nil);

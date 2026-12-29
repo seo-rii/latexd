@@ -134,6 +134,56 @@ end
 tex.count,tex.getcount,tex.setcount = registers(0,2147483647)
 tex.dimen,tex.getdimen,tex.setdimen = registers(32768,1073741823)
 font = {current=function() return _font end}
+function font.max() return _fontmax end
+function font.id(name)
+    assert(type(name)=="string","expected font csname string")
+    local t=_changes[name] or query(name)
+    if t and t.cmdname=="set_font" then return t.index end
+    return -1
+end
+local function font_info(id)
+    id=assert(tonumber(id),"expected a font number")
+    if id<1 or id>_fontmax then return nil end
+    id=integer(id,1,_fontmax)
+    return query(-8,id),id
+end
+function font.getparameters(id)
+    local f=font_info(id)
+    return f and f.parameters
+end
+function font.getfont(id)
+    local f,n=font_info(id)
+    if not f then return nil end
+    -- All returned values belong to Lua. Glyphs of a loaded font are
+    -- immutable in TeX, so a saved table can fetch them on demand.
+    f.characters=setmetatable({},{
+        __index=function(t,c)
+            if type(c)~="number" or c<0 or c>1114111 or c~=math.floor(c) then return nil end
+            local glyph=query(-9,n,math.floor(c))
+            if glyph then rawset(t,c,glyph) end
+            return glyph
+        end,
+        __pairs=function(t)
+            local codes=query(-10,n)
+            local i=0
+            return function()
+                i=i+1
+                local c=codes[i]
+                if c then return c,t[c] end
+            end
+        end
+    })
+    return f
+end
+font.getcopy=font.getfont
+font.fonts=setmetatable({},{__index=function(_,id) return font.getfont(id) end})
+function font.each()
+    local i=0
+    return function()
+        i=i+1
+        if i<=_fontmax then return i,font.getfont(i) end
+    end
+end
 
 -- Node tables are Lua-owned until written. Only validated fields cross into
 -- the engine. No Lua object can point at a freed TeX allocation.

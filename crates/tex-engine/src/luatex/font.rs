@@ -1,0 +1,274 @@
+//! Read-only font snapshots. Query glyphs individually so inspecting a font's
+//! parameters does not populate a Lua table for every Unicode character.
+use super::runtime::Result;
+use crate::Engine;
+use piccolo::{Context, Error, Table};
+use std::sync::Arc;
+
+pub(super) struct FontInfo {
+    name: String,
+    size: i32,
+    design: i32,
+    used: bool,
+    checksum: u32,
+    parameters: Box<[i32]>,
+    #[cfg(feature = "opentype")]
+    native: Option<NativeInfo>,
+}
+
+#[cfg(feature = "opentype")]
+struct NativeInfo {
+    filename: Arc<str>,
+    postscript: Option<String>,
+    subfont: u32,
+    units: u16,
+    format: &'static str,
+    vertical: bool,
+}
+
+#[derive(Clone)]
+pub(super) struct Glyph {
+    width: i32,
+    height: i32,
+    depth: i32,
+    italic: i32,
+    #[cfg(feature = "opentype")]
+    native: Option<(char, u16, Option<String>)>,
+}
+
+// Bound each response before building Lua tables. The dialog also charges
+// the retained bytes against the job's cumulative input budget.
+const MAX_ENTRIES: usize = 65536;
+
+impl Engine {
+    pub(super) fn lua_font(&self, id: i32) -> Result<Option<FontInfo>> {
+        if !(1..=self.font_ptr).contains(&id) {
+            return Ok(None);
+        }
+        let font = self.fnt(id);
+        if font.params as usize > MAX_ENTRIES {
+            return Err("Lua font parameter limit exceeded".into());
+        }
+        let check = font.check;
+        let checksum = u32::from_be_bytes([
+            check.b0() as u8,
+            check.b1() as u8,
+            check.b2() as u8,
+            check.b3() as u8,
+        ]);
+        #[cfg(feature = "opentype")]
+        let native = font.native.as_ref().and_then(|instance| {
+            let face = instance.face();
+            let parsed = ttf_parser::Face::parse(face.data(), face.index()).ok()?;
+            let postscript = parsed
+                .names()
+                .into_iter()
+                .filter(|record| record.name_id == ttf_parser::name_id::POST_SCRIPT_NAME)
+                .find_map(|record| record.to_string());
+            Some(NativeInfo {
+                filename: instance.path.clone(),
+                postscript,
+                subfont: face.index() + 1,
+                units: parsed.units_per_em(),
+                format: if parsed.tables().glyf.is_some() {
+                    "truetype"
+                } else {
+                    "opentype"
+                },
+                vertical: instance.options().vertical,
+            })
+        });
+        Ok(Some(FontInfo {
+            name: self.str_text(font.name).trim_matches('"').to_owned(),
+            size: font.size,
+            design: font.dsize,
+            used: font.used,
+            checksum,
+            parameters: (1..=font.params).map(|n| self.font_param(n, id)).collect(),
+            #[cfg(feature = "opentype")]
+            native,
+        }))
+    }
+
+    pub(super) fn lua_glyph(&self, id: i32, code: i32) -> Option<Glyph> {
+        if !(1..=self.font_ptr).contains(&id) {
+            return None;
+        }
+        #[cfg(feature = "opentype")]
+        if let Some(font) = &self.fnt(id).native {
+            let ch = char::from_u32(code as u32)?;
+            let index = font.glyph_of(ch);
+            if index == 0 {
+                return None;
+            }
+            let metrics = font.character(ch);
+            return Some(Glyph {
+                width: metrics.width,
+                height: metrics.height,
+                depth: metrics.depth,
+                italic: metrics.italic_correction,
+                native: Some((ch, index, font.face().glyph_name(index))),
+            });
+        }
+        if !self.font_has_char(id, code) {
+            return None;
+        }
+        let info = self.char_info(id, code);
+        let hd = self.height_depth(info);
+        Some(Glyph {
+            width: self.char_width(id, info),
+            height: self.char_height(id, hd),
+            depth: self.char_depth(id, hd),
+            italic: self.char_italic(id, info),
+            #[cfg(feature = "opentype")]
+            native: None,
+        })
+    }
+
+    pub(super) fn lua_character_codes(&self, id: i32) -> Result<Arc<[i32]>> {
+        if !(1..=self.font_ptr).contains(&id) {
+            return Ok(Arc::from([]));
+        }
+        let font = self.fnt(id);
+        #[cfg(feature = "opentype")]
+        if let Some(native) = &font.native {
+            let face = native.face();
+            let parsed = ttf_parser::Face::parse(face.data(), face.index())
+                .map_err(|_| "unreadable native font")?;
+            let mut codes = std::collections::BTreeSet::new();
+            if let Some(cmap) = parsed.tables().cmap {
+                for subtable in cmap.subtables {
+                    if subtable.is_unicode() {
+                        subtable.codepoints(|code| {
+                            if codes.len() <= MAX_ENTRIES
+                                && let Some(c) = char::from_u32(code)
+                                && parsed.glyph_index(c).is_some_and(|g| g.0 != 0)
+                            {
+                                codes.insert(code as i32);
+                            }
+                        });
+                        if codes.len() > MAX_ENTRIES {
+                            return Err("Lua font character limit exceeded".into());
+                        }
+                    }
+                }
+            }
+            return Ok(codes.into_iter().collect());
+        }
+        Ok((font.bc..=font.ec)
+            .filter(|&c| self.font_has_char(id, c))
+            .collect())
+    }
+}
+
+impl FontInfo {
+    pub(super) fn size(&self) -> usize {
+        let size = std::mem::size_of_val(self)
+            + self.name.len()
+            + std::mem::size_of_val(&*self.parameters);
+        #[cfg(feature = "opentype")]
+        if let Some(native) = &self.native {
+            return size
+                + native.filename.len()
+                + native.postscript.as_ref().map_or(0, String::len);
+        }
+        size
+    }
+
+    pub(super) fn table<'gc>(
+        &self,
+        ctx: Context<'gc>,
+    ) -> std::result::Result<Table<'gc>, Error<'gc>> {
+        const NAMES: [&str; 7] = [
+            "slant",
+            "space",
+            "space_stretch",
+            "space_shrink",
+            "x_height",
+            "quad",
+            "extra_space",
+        ];
+        let t = Table::new(&ctx);
+        t.set(ctx, "name", ctx.intern(self.name.as_bytes()))?;
+        t.set(ctx, "size", self.size)?;
+        t.set(ctx, "designsize", self.design)?;
+        t.set(ctx, "type", "real")?;
+        let parameters = Table::new(&ctx);
+        for (i, &value) in self.parameters.iter().enumerate() {
+            if let Some(&name) = NAMES.get(i) {
+                parameters.set(ctx, name, value)?;
+            } else {
+                parameters.set(ctx, (i + 1) as i32, value)?;
+            }
+        }
+        t.set(ctx, "parameters", parameters)?;
+        #[cfg(feature = "opentype")]
+        if let Some(native) = &self.native {
+            t.set(ctx, "filename", ctx.intern(native.filename.as_bytes()))?;
+            if let Some(ps) = &native.postscript {
+                for field in ["fontname", "fullname", "psname"] {
+                    t.set(ctx, field, ctx.intern(ps.as_bytes()))?;
+                }
+            }
+            t.set(ctx, "format", native.format)?;
+            t.set(ctx, "subfont", i64::from(native.subfont))?;
+            t.set(ctx, "units_per_em", i32::from(native.units))?;
+            t.set(ctx, "units", i32::from(native.units))?;
+            t.set(ctx, "encodingbytes", 2)?;
+            t.set(ctx, "tounicode", 1)?;
+            t.set(ctx, "embedding", "subset")?;
+            let mode = if native.vertical {
+                "vertical"
+            } else {
+                "horizontal"
+            };
+            t.set(ctx, "writingmode", mode)?;
+            t.set(ctx, "identity", mode)?;
+            return Ok(t);
+        }
+        t.set(ctx, "format", "unknown")?;
+        t.set(ctx, "used", self.used)?;
+        t.set(ctx, "checksum", i64::from(self.checksum))?;
+        t.set(ctx, "units_per_em", 0)?;
+        Ok(t)
+    }
+}
+
+impl Glyph {
+    pub(super) fn size(&self) -> usize {
+        #[cfg(feature = "opentype")]
+        if let Some((_, _, Some(name))) = &self.native {
+            return name.len();
+        }
+        0
+    }
+
+    pub(super) fn table<'gc>(
+        &self,
+        ctx: Context<'gc>,
+    ) -> std::result::Result<Table<'gc>, Error<'gc>> {
+        let t = Table::new(&ctx);
+        t.set(ctx, "width", self.width)?;
+        t.set(ctx, "height", self.height)?;
+        t.set(ctx, "depth", self.depth)?;
+        if self.italic != 0 {
+            t.set(ctx, "italic", self.italic)?;
+        }
+        #[cfg(feature = "opentype")]
+        if let Some((ch, index, name)) = &self.native {
+            t.set(ctx, "index", i32::from(*index))?;
+            t.set(ctx, "unicode", *ch as i32)?;
+            let units = &mut [0; 2];
+            let unicode = ch
+                .encode_utf16(units)
+                .iter()
+                .map(|unit| format!("{unit:04X}"))
+                .collect::<String>();
+            t.set(ctx, "tounicode", ctx.intern(unicode.as_bytes()))?;
+            if let Some(name) = name {
+                t.set(ctx, "name", ctx.intern(name.as_bytes()))?;
+            }
+        }
+        Ok(t)
+    }
+}
