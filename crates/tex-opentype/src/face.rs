@@ -349,7 +349,7 @@ impl ttf::OutlineBuilder for CffBounds {
     fn close(&mut self) {}
 }
 
-fn bounds(face: &ttf::Face<'_>, glyph: GlyphId) -> Option<ttf::Rect> {
+pub(crate) fn bounds(face: &ttf::Face<'_>, glyph: GlyphId) -> Option<ttf::Rect> {
     if face.tables().cff.is_none() && face.tables().cff2.is_none() {
         return face.glyph_bounding_box(glyph);
     }

@@ -686,6 +686,8 @@ impl Engine {
             self.free_node(z, BOX_NODE_SIZE);
         }
         let mut x;
+        #[cfg(feature = "opentype")]
+        let kern;
         if self.math_type(self.supscr(q)) == EMPTY {
             // 757
             x = self.clean_box(self.subscr(q), sub_style(self.cur_style))?;
@@ -701,6 +703,10 @@ impl Engine {
                 shift_down = clr;
             }
             self.set_shift_amount(x, shift_down);
+            #[cfg(feature = "opentype")]
+            {
+                kern = self.native_script_kern(p, x, false, shift_down);
+            }
         } else {
             // 758
             x = self.clean_box(self.supscr(q), sup_style(self.cur_style))?;
@@ -724,6 +730,10 @@ impl Engine {
             }
             if self.math_type(self.subscr(q)) == EMPTY {
                 self.set_shift_amount(x, -shift_up);
+                #[cfg(feature = "opentype")]
+                {
+                    kern = self.native_script_kern(p, x, true, shift_up);
+                }
             } else {
                 // 759
                 let y = self.clean_box(self.subscr(q), sub_style(self.cur_style))?;
@@ -747,6 +757,13 @@ impl Engine {
                         shift_down -= clr;
                     }
                 }
+                // In a pair the subscript sets the horizontal kern.
+                // Keep the superscript aligned to its italic correction.
+                #[cfg(feature = "opentype")]
+                let delta = {
+                    kern = self.native_script_kern(p, y, false, shift_down);
+                    delta.saturating_sub(kern)
+                };
                 self.set_shift_amount(x, delta);
                 let p = self.new_kern((shift_up - self.depth(x)) - (self.height(y) - shift_down));
                 self.set_link(x, p);
@@ -754,6 +771,12 @@ impl Engine {
                 x = self.vpack(x, 0, ADDITIONAL)?;
                 self.set_shift_amount(x, shift_down);
             }
+        }
+        #[cfg(feature = "opentype")]
+        if kern != 0 {
+            let node = self.new_kern(kern);
+            self.set_link(node, x);
+            x = node;
         }
         let mut p = self.new_hlist(q);
         if p == NULL {

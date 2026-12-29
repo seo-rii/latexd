@@ -174,7 +174,18 @@ baseline. The optional `fixed` keyword disables sizing in either position.
 The MATH table gives separate clearances for superscripts, subscripts
 and pairs of scripts.
 
-Corner kern application, device and variable adjustments remain open.
+For a native base glyph and a script starting with a math glyph, XeTeX
+compares the facing corner kerns at two heights. For a superscript those
+heights are the top of the base and the bottom of the script. For a
+subscript they are the bottom of the base and the top of the script.
+The engine adds the two kerns at each height and uses the greater sum.
+It converts the vertical shift to whole design units of the base and
+scales the script kern by the ratio of font sizes. In a pair the subscript
+determines the kern before the two scripts. The superscript stays at the
+base glyph's italic correction. A box or rule in place of either glyph
+receives no corner kern.
+
+Device and variable adjustments remain open.
 
 ## 2. Checks
 
@@ -190,6 +201,10 @@ Corner kern application, device and variable adjustments remain open.
   font matched the TeX Live 2023 XDV byte for byte. The 68 upper accent
   pages in Latin Modern Math had no sample differing by more than 64
   gray levels from xdvipdfmx at 120 dpi.
+- In XITS Math and STIX Two Math, 45 pages per font with scripts at
+  7 pt on 10 pt bases matched the TeX Live 2023 XDV byte for byte.
+  The synthetic `math_assembly` cases also check the positions of both
+  scripts in a pair when one of them crosses a kern threshold.
 - A separate embedding sweep of 2,288 faces embedded 2,283.
   Five were rejected by font permissions. Raster comparisons covered
   92 cases. The six-page native word fixture also passed against xdvipdfmx.

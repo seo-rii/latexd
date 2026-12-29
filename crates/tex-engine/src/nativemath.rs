@@ -71,6 +71,40 @@ impl NativeFont {
 }
 
 impl Engine {
+    fn math_glyph_at(&self, p: Ptr) -> Option<(&NativeFont, u16)> {
+        if p == NULL {
+            return None;
+        }
+        let word = self.native_word(p)?;
+        if !word.is_math || word.glyphs.len() != 1 {
+            return None;
+        }
+        Some((self.fnt(word.font).native.as_deref()?, word.glyphs[0].id))
+    }
+
+    pub(crate) fn native_script_kern(
+        &self,
+        base: Ptr,
+        script: Ptr,
+        superscript: bool,
+        shift: Scaled,
+    ) -> Scaled {
+        let Some((font, id)) = self.math_glyph_at(base) else {
+            return 0;
+        };
+        if self.type_(script) != HLIST_NODE {
+            return 0;
+        }
+        let mut p = self.list_ptr(script);
+        while p != NULL && !self.is_char_node(p) && matches!(self.type_(p), KERN_NODE | GLUE_NODE) {
+            p = self.link(p);
+        }
+        let Some((other, glyph)) = self.math_glyph_at(p) else {
+            return 0;
+        };
+        font.math_script_kern(id, other, glyph, superscript, shift)
+    }
+
     pub(crate) fn math_constants(&self, f: i32) -> Option<tex_opentype::MathConstants> {
         self.fnt(f).native.as_ref()?.math()?.constants()
     }
@@ -106,15 +140,9 @@ impl Engine {
         let bottom = self.subtype(q) & BOTTOM_ACCENT != 0;
         let p = self.list_ptr(nucleus);
         let base = (!bottom && p != NULL && self.link(p) == NULL)
-            .then(|| self.native_word(p))
+            .then(|| self.math_glyph_at(p))
             .flatten()
-            .filter(|word| word.is_math && word.glyphs.len() == 1)
-            .and_then(|word| {
-                self.fnt(word.font)
-                    .native
-                    .as_ref()?
-                    .math_accent(word.glyphs[0].id)
-            })
+            .and_then(|(font, id)| font.math_accent(id))
             .unwrap_or_else(|| self.half(width));
         if self.subtype(q) & FIXED_ACCENT == 0
             && let Some(table) = font.math()

@@ -47,6 +47,36 @@ fn assembly_font(axis: MathAxis, extender: u16, end_connector: u16, middle: bool
     build_font(3, 10, Some(table))
 }
 
+/// The x has italic correction plus right kerns. The A has left kerns.
+/// The f has none. Each corner switches between two values at one height.
+fn script_font() -> Arc<[u8]> {
+    let mut table = words(&[1, 0, 10, 224, 0, 70, 50, 1300, 2000]);
+    for index in 14..=64 {
+        let value = match index {
+            18 => 220,
+            19 => 350,
+            21 | 26 => 340,
+            22 => 300,
+            23 => 100,
+            25 => 150,
+            _ => 0,
+        };
+        table.extend(words(&[value, 0]));
+    }
+    table.extend(words(&[60, 8, 0, 0, 22]));
+    table.extend(words(&[8, 1, 105, 0, 1, 1, 4])); // italic correction
+    table.extend(words(&[20, 2, 0, 28, 0, 42, 56, 0, 70, 0, 1, 2, 2, 4]));
+    for (height, low, high) in [
+        (500, 90, 30),   // A, top left
+        (100, 15, 90),   // A, bottom left
+        (450, -120, 50), // x, top right
+        (200, -75, 35),  // x, bottom right
+    ] {
+        table.extend(words(&[1, height, 0, low as u16, 0, high, 0]));
+    }
+    build_font(3, 10, Some(table))
+}
+
 fn run(font: Arc<[u8]>, cases: &str, xdv: bool) -> Box<Engine> {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
@@ -102,6 +132,58 @@ fn ids(engine: &Engine) -> Vec<u16> {
             id
         })
         .collect()
+}
+
+const SCRIPTS: &str = r#"\catcode94=7 \catcode95=8
+\font\S="[test.ttf]:script=math" at 7pt
+\scriptfont0=\S \scriptfont2=\S \scriptfont3=\S
+\def\x{\Umathchar 0 0 120 }\def\A{\Umathchar 0 0 65 }\def\f{\Umathchar 0 0 102 }
+\test{\x^\A}\test{\x_\A}\test{\x^\A_\A}
+\test{\x^\f}\test{\x_\f}\test{\x^\f_\f}
+\test{\f^\A}\test{\x^{\f\A}}\test{\x^{\hbox{\vrule width4pt height6pt}}}"#;
+
+#[test]
+fn facing_corners_use_the_larger_sum_at_the_two_ink_edges() {
+    let engine = run(script_font(), SCRIPTS, true);
+    // XeTeX 0.999995. For the lone subscript A the sums are -75 + 63
+    // and 35 + 21. The second wins. With both scripts, the subscript
+    // moves down across a correction height, making the first sum win.
+    assert_eq!(
+        &*engine.outputs["sizes.dat"],
+        b"791675,553582,0\n\
+        685506,294912,144179\n\
+        717619,553582,206242\n\
+        566887,543948,0\n\
+        488244,294912,144179\n\
+        534119,543948,196608\n\
+        559022,553582,0\n\
+        888013,553582,0\n\
+        658637,616038,0\n"
+    );
+}
+
+#[test]
+fn paired_scripts_keep_the_superscript_at_the_italic_correction() {
+    let engine = run(script_font(), SCRIPTS, false);
+    for (page, subscript) in [(2, 319817), (5, 278529)] {
+        let glyphs: Vec<_> = engine
+            .pdf
+            .pages
+            .get(page)
+            .unwrap()
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                PageOp::Native(g) => Some(g.h),
+                _ => None,
+            })
+            .collect();
+        let [base, sup, sub] = glyphs[..] else {
+            panic!("expected three math glyphs")
+        };
+        assert_eq!(sup - base, 396493); // width 5 pt plus italic correction 1.05 pt
+        assert_eq!(sub - base, subscript);
+    }
 }
 
 const CASES: &str = r"\pair{5}\pair{6}\pair{6.5}\pair{10.7}\pair{19}

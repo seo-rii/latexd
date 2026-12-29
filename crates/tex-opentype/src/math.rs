@@ -48,6 +48,58 @@ impl Instance {
         let advance = self.face.parsed().glyph_hor_advance(GlyphId(id))?;
         Some(self.scale.y(i64::from(advance / 2)))
     }
+
+    /// Horizontal kern between a base and the first glyph of its script.
+    /// The shift is the distance up or down in scaled points. Evaluate
+    /// the facing corners at both ink edges, taking the greater sum.
+    pub fn math_script_kern(
+        &self,
+        id: u16,
+        script: &Instance,
+        script_id: u16,
+        superscript: bool,
+        shift: i32,
+    ) -> i32 {
+        use MathCorner::*;
+        let (Some(base), Some(mark)) = (self.face.math(), script.face.math()) else {
+            return 0;
+        };
+        let has_kerns = |m: &Math<'_>| {
+            m.table
+                .glyph_info
+                .and_then(|info| info.kern_infos)
+                .is_some()
+        };
+        if (!has_kerns(&base) && !has_kerns(&mark)) || self.size <= 0 || script.size <= 0 {
+            return 0;
+        }
+        let face = self.face.parsed();
+        let (Some(b), Some(s)) = (
+            crate::face::bounds(&face, GlyphId(id)),
+            crate::face::bounds(&script.face.parsed(), GlyphId(script_id)),
+        ) else {
+            return 0;
+        };
+        // XeTeX quantizes the shift in base design units. The ratio of
+        // type sizes converts heights and kerns between the two tables.
+        let ratio = script.size as f32 / self.size as f32;
+        let offset = (shift as f32 * f32::from(face.units_per_em()) / self.size as f32).trunc();
+        let (right, left, base_edge, script_edge, rise) = if superscript {
+            (TopRight, BottomLeft, b.y_max, s.y_min, offset)
+        } else {
+            (BottomRight, TopLeft, b.y_min, s.y_max, -offset)
+        };
+        let sum = |y: f32, script_y: f32| {
+            let a = base.kern(id, right, y as i32).unwrap_or(0);
+            let b = mark.kern(script_id, left, script_y as i32).unwrap_or(0);
+            a as f32 + ratio * b as f32
+        };
+        let base_edge = f32::from(base_edge);
+        let script_edge = f32::from(script_edge);
+        let at_base = sum(base_edge, (base_edge - rise) / ratio);
+        let at_script = sum(rise + script_edge * ratio, script_edge);
+        self.scale.y(at_base.max(at_script) as i64)
+    }
 }
 
 /// A borrowed view of a font's MATH table. All lengths in a query use
