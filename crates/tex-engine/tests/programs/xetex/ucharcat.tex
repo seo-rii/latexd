@@ -1,0 +1,11 @@
+% Generate individual tokens without changing the ambient category table.
+\catcode123=1 \catcode125=2 \catcode35=6
+\def\test#1{\expandafter\show\Ucharcat 65 #1 }
+\test0\test1\test2\test3\test4\test5\test6\test7\test8\test9
+\test{10}\test{11}\test{12}\test{13}\test{14}\test{15}\test{16}\test{-1}
+\catcode"4E2D=13 \def中{active}
+\catcode"4E2D=12
+\edef\result{\Ucharcat"4E2D 13 \Ucharcat"1F600 12 }
+\show\result
+\expandafter\show\Ucharcat"AC00 11
+\end

@@ -19,6 +19,7 @@ pub const XETEX_REVISION_CODE: i32 = 100;
 /// The characters of `\XeTeXrevision`.
 pub const XETEX_REVISION: &str = ".999995";
 pub const UCHAR_CODE: i32 = 105;
+pub const UCHARCAT_CODE: i32 = 106;
 
 /// `extension`
 pub const INPUT_ENCODING_CODE: i32 = 103;
@@ -70,6 +71,7 @@ const XETEX_PRIMITIVES: &[Primitive] = &[
     ("XeTeXversion", LAST_ITEM, XETEX_VERSION_CODE),
     ("XeTeXrevision", CONVERT, XETEX_REVISION_CODE),
     ("Uchar", CONVERT, UCHAR_CODE),
+    ("Ucharcat", CONVERT, UCHARCAT_CODE),
     ("XeTeXinputencoding", EXTENSION, INPUT_ENCODING_CODE),
     ("XeTeXdefaultencoding", EXTENSION, DEFAULT_ENCODING_CODE),
     ("XeTeXcharclass", DEF_CODE, CLASS_BASE),

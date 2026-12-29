@@ -1,0 +1,131 @@
+(./ucharcat.tex
+! Invalid code (0), should be in the ranges 1..4, 6..8, 10..13.
+\test #1->\expandafter \show \Ucharcat 65 #1
+l.4 \test0
+          \test1\test2\test3\test4\test5\test6\test7\test8\test9
+I'm going to use 12 instead of that illegal code value.
+> the character A.
+<inserted text> A
+...
+l.4 \test0
+          \test1\test2\test3\test4\test5\test6\test7\test8\test9
+> begin-group character A.
+<inserted text> A
+...
+l.4 \test0\test1
+                \test2\test3\test4\test5\test6\test7\test8\test9
+> end-group character A.
+<inserted text> A
+...
+l.4 \test0\test1\test2
+                      \test3\test4\test5\test6\test7\test8\test9
+> math shift character A.
+<inserted text> A
+...
+l.4 \test0\test1\test2\test3
+                            \test4\test5\test6\test7\test8\test9
+> alignment tab character A.
+<inserted text> A
+...
+l.4 \test0\test1\test2\test3\test4
+                                  \test5\test6\test7\test8\test9
+! Invalid code (5), should be in the ranges 1..4, 6..8, 10..13.
+\test #1->\expandafter \show \Ucharcat 65 #1
+l.4 \test0\test1\test2\test3\test4\test5
+                                        \test6\test7\test8\test9
+I'm going to use 12 instead of that illegal code value.
+> the character A.
+<inserted text> A
+...
+l.4 \test0\test1\test2\test3\test4\test5
+                                        \test6\test7\test8\test9
+> macro parameter character A.
+<inserted text> AA
+...
+l.4 \test0\test1\test2\test3\test4\test5\test6
+                                              \test7\test8\test9
+> superscript character A.
+<inserted text> A
+...
+l.4 ...0\test1\test2\test3\test4\test5\test6\test7
+                                                  \test8\test9
+> subscript character A.
+<inserted text> A
+...
+l.4 ...1\test2\test3\test4\test5\test6\test7\test8
+                                                  \test9
+! Invalid code (9), should be in the ranges 1..4, 6..8, 10..13.
+\test #1->\expandafter \show \Ucharcat 65 #1
+l.4 ...2\test3\test4\test5\test6\test7\test8\test9
+I'm going to use 12 instead of that illegal code value.
+> the character A.
+<inserted text> A
+...
+l.4 ...2\test3\test4\test5\test6\test7\test8\test9
+> blank space A.
+<inserted text> A
+...
+l.5 \test{10}
+             \test{11}\test{12}\test{13}\test{14}\test{15}\test{16}\test{-1}
+> the letter A.
+<inserted text> A
+...
+l.5 \test{10}\test{11}
+                      \test{12}\test{13}\test{14}\test{15}\test{16}\test{-1}
+> the character A.
+<inserted text> A
+...
+l.5 \test{10}\test{11}\test{12}
+                               \test{13}\test{14}\test{15}\test{16}\test{-1}
+> A=undefined.
+<inserted text> A
+...
+l.5 \test{10}\test{11}\test{12}\test{13}
+                                        \test{14}\test{15}\test{16}\test{-1}
+! Invalid code (14), should be in the ranges 1..4, 6..8, 10..13.
+\test #1->\expandafter \show \Ucharcat 65 #1
+l.5 \test{10}\test{11}\test{12}\test{13}\test{14}
+                                                 \test{15}\test{16}\test{-1}
+I'm going to use 12 instead of that illegal code value.
+> the character A.
+<inserted text> A
+...
+l.5 \test{10}\test{11}\test{12}\test{13}\test{14}
+                                                 \test{15}\test{16}\test{-1}
+! Invalid code (15), should be in the ranges 1..4, 6..8, 10..13.
+\test #1->\expandafter \show \Ucharcat 65 #1
+l.5 ...est{11}\test{12}\test{13}\test{14}\test{15}
+                                                  \test{16}\test{-1}
+I'm going to use 12 instead of that illegal code value.
+> the character A.
+<inserted text> A
+...
+l.5 ...est{11}\test{12}\test{13}\test{14}\test{15}
+                                                  \test{16}\test{-1}
+! Invalid code (16), should be in the ranges 1..4, 6..8, 10..13.
+\test #1->\expandafter \show \Ucharcat 65 #1
+l.5 ...est{12}\test{13}\test{14}\test{15}\test{16}
+                                                  \test{-1}
+I'm going to use 12 instead of that illegal code value.
+> the character A.
+<inserted text> A
+...
+l.5 ...est{12}\test{13}\test{14}\test{15}\test{16}
+                                                  \test{-1}
+! Invalid code (-1), should be in the ranges 1..4, 6..8, 10..13.
+\test #1->\expandafter \show \Ucharcat 65 #1
+l.5 ...est{13}\test{14}\test{15}\test{16}\test{-1}
+I'm going to use 12 instead of that illegal code value.
+> the character A.
+<inserted text> A
+...
+l.5 ...est{13}\test{14}\test{15}\test{16}\test{-1}
+> \result=macro:
+->active😀.
+l.9 \show\result
+> the letter 가.
+<inserted text> 가
+l.10 \expandafter\show\Ucharcat"AC00 11
+ )
+No pages of output.
+MD5 of the DVI file: none

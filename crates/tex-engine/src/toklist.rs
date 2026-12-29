@@ -95,6 +95,28 @@ impl Engine {
         if c == EXPANDED_CODE {
             return self.insert_expanded_text();
         }
+        if c == UCHARCAT_CODE {
+            // Unlike a string conversion, the result is one token whose
+            // category does not depend on the current category table.
+            self.scan_char_num()?;
+            let ch = self.cur_val;
+            self.scan_int()?;
+            let token = match self.cur_val {
+                ACTIVE_CHAR => CS_TOKEN_FLAG + self.active_control_sequence(ch),
+                cat @ (1..=4 | 6..=8 | 10..=12) => (cat << CHAR_BITS) + ch,
+                _ => {
+                    self.print_err("Invalid code (");
+                    self.print_int(self.cur_val);
+                    self.print_s("), should be in the ranges 1..4, 6..8, 10..13");
+                    self.help(&["I'm going to use 12 instead of that illegal code value."]);
+                    self.error()?;
+                    OTHER_TOKEN + ch
+                }
+            };
+            let p = self.store_token_after(TEMP_HEAD, token, org);
+            self.set_link(GARBAGE, p);
+            return self.ins_list(p);
+        }
         // 471
         match c {
             NUMBER_CODE | ROMAN_NUMERAL_CODE => {
