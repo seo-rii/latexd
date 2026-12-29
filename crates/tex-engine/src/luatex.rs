@@ -1,6 +1,7 @@
 //! Expandable primitives in the optional LuaTeX profile.
 pub(crate) mod attributes;
 pub(crate) mod catcodes;
+mod data;
 mod inputs;
 mod library;
 mod methods;
@@ -302,6 +303,7 @@ impl Engine {
             cat_table: self.equiv(catcodes::SELECT),
             ini: self.config.ini,
             line: self.line,
+            epoch: self.config.epoch_seconds,
             callback,
             job: self.job_name_text().into(),
         };

@@ -114,7 +114,7 @@ pub(crate) const DIMEN_PAR_NAMES: [&str; 21] = [
 
 /// Year, month and day of a day number counted from 1970-01-01 (Gregorian
 /// calendar, valid for negative numbers as well).
-fn civil_date(days: i64) -> (i32, i32, i32) {
+pub(crate) fn civil_date(days: i64) -> (i32, i32, i32) {
     // Count from 0000-03-01, so that a leap day ends its year.
     let shifted = days + 719_468;
     let era = shifted.div_euclid(146_097);

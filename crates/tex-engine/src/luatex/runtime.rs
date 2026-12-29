@@ -40,6 +40,7 @@ pub(super) struct Call {
     pub cat_table: i32,
     pub ini: bool,
     pub line: i32,
+    pub epoch: i64,
     pub callback: bool,
 }
 
@@ -88,6 +89,7 @@ impl Vm {
     fn new() -> Result<Self> {
         let mut lua = Lua::core();
         super::library::install(&mut lua);
+        super::data::install(&mut lua);
         let buffer = Rc::new(RefCell::new(Buffer::default()));
         let out = buffer.clone();
         let changes = buffer.clone();
@@ -284,6 +286,7 @@ impl Vm {
                 .expect("static key");
             ctx.set_global("_ini", call.ini).expect("static key");
             ctx.set_global("_line", call.line).expect("static key");
+            ctx.set_global("_epoch", call.epoch).expect("static key");
             ctx.set_global("_fontmax", call.font_max)
                 .expect("static key");
             let registers = Table::new(&ctx);
@@ -499,6 +502,7 @@ mod tests {
             cat_table: 0,
             ini: true,
             line: 1,
+            epoch: 1000000000,
             callback: false,
         }
     }

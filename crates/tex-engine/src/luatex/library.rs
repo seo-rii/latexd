@@ -220,38 +220,295 @@ pub(super) fn install(lua: &mut Lua) {
                 }),
             )
             .expect("static key");
+
+        for (name, find) in [("match", false), ("find", true)] {
+            let search = Callback::from_fn(&ctx, move |ctx, mut exec, mut stack| {
+                let text = bytes(ctx, stack.get(0))?;
+                let pat = bytes(ctx, stack.get(1))?;
+                let from = index(ctx, stack.get(2), 1)?;
+                let plain = find && stack.get(3).to_bool();
+                let offset = if from < 0 {
+                    (text.len() as i64 + from).max(0)
+                } else {
+                    (from - 1).max(0)
+                } as usize;
+                stack.clear();
+                let mut pattern =
+                    Pattern::compile(&text, &pat, plain, exec.fuel()).map_err(|e| error(ctx, e))?;
+                if let Some(hit) = pattern.search(offset) {
+                    if find {
+                        stack.push_back(Value::Integer(hit.start as i64 + 1));
+                        stack.push_back(Value::Integer(hit.end as i64));
+                    } else if pattern.captures.is_empty() {
+                        stack.push_back(Value::String(ctx.intern(&text[hit])));
+                    }
+                    for capture in &pattern.captures {
+                        let value = match pattern.capture(capture) {
+                            Capture::Position(i) => Value::Integer(i as i64),
+                            Capture::Text(s) => Value::String(ctx.intern(s)),
+                        };
+                        stack.push_back(value);
+                    }
+                } else {
+                    stack.push_back(Value::Nil);
+                }
+                Ok(CallbackReturn::Return)
+            });
+            string.set(ctx, name, search).expect("static key");
+        }
     });
 }
 
-// A fixed-width subset of Lua patterns. Unsupported pattern operations error
-// instead of silently replacing the wrong text in a TeX source file.
-enum Atom {
-    Any,
-    Byte(u8),
-    Class(u8),
+type Parsed<T> = Result<T, &'static str>;
+
+// Byte sets make a class test independent of the size of the bracket expression.
+#[derive(Clone, Copy, Default)]
+struct Set([u64; 4]);
+
+impl Set {
+    fn contains(&self, b: u8) -> bool {
+        self.0[usize::from(b / 64)] & (1u64 << (b % 64)) != 0
+    }
+
+    fn insert(&mut self, b: u8) {
+        self.0[usize::from(b / 64)] |= 1u64 << (b % 64);
+    }
+
+    fn escape(&mut self, c: u8) {
+        if !b"acdglpsuwxz".contains(&c.to_ascii_lowercase()) {
+            self.insert(c);
+            return;
+        }
+        for b in 0..=255u8 {
+            let member = match c.to_ascii_lowercase() {
+                b'a' => b.is_ascii_alphabetic(),
+                b'c' => b.is_ascii_control(),
+                b'd' => b.is_ascii_digit(),
+                b'g' => b.is_ascii_graphic(),
+                b'l' => b.is_ascii_lowercase(),
+                b'p' => b.is_ascii_punctuation(),
+                b's' => b.is_ascii_whitespace() || b == 11,
+                b'u' => b.is_ascii_uppercase(),
+                b'w' => b.is_ascii_alphanumeric(),
+                b'x' => b.is_ascii_hexdigit(),
+                b'z' => b == 0,
+                _ => unreachable!(),
+            };
+            if member != c.is_ascii_uppercase() {
+                self.insert(b);
+            }
+        }
+    }
+
+    fn bracket(input: &mut &[u8]) -> Parsed<Self> {
+        let mut set = Self::default();
+        let inverse = input.first() == Some(&b'^');
+        if inverse {
+            *input = &input[1..];
+        }
+        let mut first = true;
+        loop {
+            let (&c, rest) = input.split_first().ok_or("unfinished Lua character set")?;
+            *input = rest;
+            if c == b']' && !first {
+                break;
+            }
+            first = false;
+            match (c, *input) {
+                (b'%', [escaped, tail @ ..]) => {
+                    set.escape(*escaped);
+                    *input = tail;
+                }
+                (_, [b'-', last, tail @ ..]) if *last != b']' => {
+                    for byte in c..=*last {
+                        set.insert(byte);
+                    }
+                    *input = tail;
+                }
+                _ => set.insert(c),
+            }
+        }
+        if inverse {
+            set.0 = set.0.map(|word| !word);
+        }
+        Ok(set)
+    }
 }
-impl Atom {
-    fn matches(&self, b: u8) -> bool {
-        let key = match *self {
-            Self::Any => return true,
-            Self::Byte(c) => return b == c,
-            Self::Class(c) => c,
-        };
-        let hit = match key.to_ascii_lowercase() {
-            b'a' => b.is_ascii_alphabetic(),
-            b'c' => b.is_ascii_control(),
-            b'd' => b.is_ascii_digit(),
-            b'g' => b.is_ascii_graphic(),
-            b'l' => b.is_ascii_lowercase(),
-            b'p' => b.is_ascii_punctuation(),
-            b's' => b.is_ascii_whitespace() || b == 11,
-            b'u' => b.is_ascii_uppercase(),
-            b'w' => b.is_ascii_alphanumeric(),
-            b'x' => b.is_ascii_hexdigit(),
-            b'z' => b == 0,
-            _ => unreachable!(),
-        };
-        hit != key.is_ascii_uppercase()
+
+enum Capture<'a> {
+    Position(usize),
+    Text(&'a [u8]),
+}
+
+struct Pattern<'a> {
+    text: &'a [u8],
+    anchored: bool,
+    // A step consumes one byte or a run of a matching byte class.
+    steps: Vec<(Set, u8)>,
+    captures: Vec<(usize, Option<usize>)>,
+    boundary: Vec<usize>,
+    valid: Vec<bool>,
+}
+
+impl<'a> Pattern<'a> {
+    fn compile(
+        text: &'a [u8],
+        mut input: &[u8],
+        plain: bool,
+        fuel: &mut piccolo::Fuel,
+    ) -> Parsed<Self> {
+        if input.len() > MAX_ITEMS || text.len() > MAX_BYTES {
+            return Err("Lua pattern input limit exceeded");
+        }
+        let anchored = !plain && input.first() == Some(&b'^');
+        if anchored {
+            input = &input[1..];
+        }
+        let mut end = false;
+        let mut captures = Vec::new();
+        let mut open: Vec<usize> = Vec::new();
+        let mut steps = Vec::new();
+        while let Some((&c, rest)) = input.split_first() {
+            input = rest;
+            let mut set = Set::default();
+            if plain {
+                set.insert(c);
+                steps.push((set, 0));
+                continue;
+            }
+            match c {
+                b'(' => {
+                    if captures.len() >= 32 {
+                        return Err("too many Lua captures");
+                    }
+                    if input.first() == Some(&b')') {
+                        input = &input[1..];
+                    } else {
+                        open.push(captures.len());
+                    }
+                    captures.push((steps.len(), None));
+                    continue;
+                }
+                b')' => {
+                    let i = open.pop().ok_or("invalid Lua capture")?;
+                    captures[i].1 = Some(steps.len());
+                    continue;
+                }
+                b'$' if input.is_empty() => {
+                    end = true;
+                    break;
+                }
+                b'.' => set = Set([u64::MAX; 4]),
+                b'[' => set = Set::bracket(&mut input)?,
+                b'%' => {
+                    let (&spec, rest) =
+                        input.split_first().ok_or("unfinished Lua pattern escape")?;
+                    if matches!(spec, b'b' | b'f' | b'0'..=b'9') {
+                        return Err("unsupported Lua pattern escape");
+                    }
+                    set.escape(spec);
+                    input = rest;
+                }
+                _ => set.insert(c),
+            }
+            let repeat = match input {
+                [op @ (b'+' | b'*' | b'?' | b'-'), tail @ ..] => {
+                    input = tail;
+                    if *op == b'+' {
+                        steps.push((set, 0));
+                        b'*'
+                    } else {
+                        *op
+                    }
+                }
+                _ => 0,
+            };
+            steps.push((set, repeat));
+        }
+        if !open.is_empty() {
+            return Err("unfinished Lua capture");
+        }
+
+        // Each cell records whether the suffix of this pattern can match at
+        // this byte. Fill right-to-left so repetition never recurses or retries
+        // the same candidates. Cap the entire table before allocating it.
+        let width = text.len() + 1;
+        let cells = (steps.len() + 1)
+            .checked_mul(width)
+            .filter(|n| *n <= 8 * MAX_BYTES)
+            .ok_or("Lua pattern comparison limit exceeded")?;
+        fuel.consume(cells as i32);
+        let mut valid = vec![false; cells];
+        valid[steps.len() * width..].fill(!end);
+        valid[cells - 1] = true;
+        for (i, (set, repeat)) in steps.iter().enumerate().rev() {
+            let row = i * width;
+            for j in (0..width).rev() {
+                let p = row + j;
+                valid[p] = (*repeat != 0 && valid[p + width])
+                    || (j < text.len()
+                        && set.contains(text[j])
+                        && (valid[p + width + 1]
+                            || (matches!(repeat, b'*' | b'-') && valid[p + 1])));
+            }
+        }
+        Ok(Self {
+            text,
+            anchored,
+            boundary: vec![0; steps.len() + 1],
+            steps,
+            captures,
+            valid,
+        })
+    }
+
+    fn search(&mut self, from: usize) -> Option<std::ops::Range<usize>> {
+        let width = self.text.len() + 1;
+        if from >= width {
+            return None;
+        }
+        let until = if self.anchored { from + 1 } else { width };
+        let start = (from..until).find(|&i| self.valid[i])?;
+        let mut p = start;
+        self.boundary[0] = p;
+        // Select the greedy (or shortest) successful path and remember only
+        // its boundaries. Nested captures share the same table of offsets.
+        for (i, (set, repeat)) in self.steps.iter().enumerate() {
+            let row = i * width;
+            match repeat {
+                b'*' => {
+                    while p < self.text.len()
+                        && set.contains(self.text[p])
+                        && self.valid[row + p + 1]
+                    {
+                        p += 1;
+                    }
+                }
+                b'-' => {
+                    while !self.valid[row + width + p] {
+                        p += 1;
+                    }
+                }
+                b'?' => {
+                    if p < self.text.len()
+                        && set.contains(self.text[p])
+                        && self.valid[row + width + p + 1]
+                    {
+                        p += 1;
+                    }
+                }
+                _ => p += 1,
+            }
+            self.boundary[i + 1] = p;
+        }
+        Some(start..p)
+    }
+
+    fn capture(&self, &(start, end): &(usize, Option<usize>)) -> Capture<'a> {
+        match end {
+            Some(end) => Capture::Text(&self.text[self.boundary[start]..self.boundary[end]]),
+            None => Capture::Position(self.boundary[start] + 1),
+        }
     }
 }
 
@@ -264,82 +521,54 @@ fn substitute<'gc>(
     let pattern = bytes(ctx, stack.get(1))?;
     let replacement = bytes(ctx, stack.get(2))?;
     let limit = index(ctx, stack.get(3), i64::MAX)?;
-    if pattern.len() > MAX_ITEMS || subject.len() > MAX_BYTES {
-        return Err(error(ctx, "Lua pattern input limit exceeded"));
-    }
-    let mut items = Vec::new();
-    let mut anchored = false;
-    let mut end = false;
-    let mut iter = pattern.iter().copied().enumerate();
-    while let Some((i, c)) = iter.next() {
-        match c {
-            b'^' if i == 0 => anchored = true,
-            b'$' if i + 1 == pattern.len() => end = true,
-            b'.' => items.push(Atom::Any),
-            b'%' => {
-                let (_, escaped) = iter
-                    .next()
-                    .ok_or_else(|| error(ctx, "unfinished Lua pattern escape"))?;
-                if b"acdglpsuwxz".contains(&escaped.to_ascii_lowercase()) {
-                    items.push(Atom::Class(escaped));
-                } else if escaped.is_ascii_alphanumeric() {
-                    return Err(error(ctx, "unsupported Lua pattern escape"));
-                } else {
-                    items.push(Atom::Byte(escaped));
-                }
-            }
-            b'[' | b'(' | b')' | b'+' | b'*' | b'?' | b'-' => {
-                return Err(error(
-                    ctx,
-                    "unsupported variable-width Lua pattern or capture",
-                ));
-            }
-            _ => items.push(Atom::Byte(c)),
-        }
-    }
+    let mut pattern =
+        Pattern::compile(&subject, &pattern, false, fuel).map_err(|e| error(ctx, e))?;
     let mut out = Vec::new();
-    let mut offset = 0;
-    let mut count = 0;
-    let mut work = 0;
-    while count < limit && offset + items.len() <= subject.len() {
-        let next = offset + items.len();
-        work += items.len() + 1;
-        if work > 4 * MAX_BYTES {
-            return Err(error(ctx, "Lua pattern comparison limit exceeded"));
+    let (mut cursor, mut offset, mut count) = (0, 0, 0);
+    while count < limit {
+        let Some(hit) = pattern.search(offset) else {
+            break;
+        };
+        // Lua skips an empty match immediately following another match.
+        if hit.is_empty() && count > 0 && hit.start == cursor {
+            offset = cursor + 1;
+            continue;
         }
-        let hit = &subject[offset..next];
-        let matched = (!end || next == subject.len())
-            && items
-                .iter()
-                .zip(hit)
-                .all(|(atom, &byte)| atom.matches(byte));
-        if matched {
-            count += 1;
-            let mut repl = replacement.iter();
-            while let Some(&b) = repl.next() {
-                if b == b'%' {
-                    match repl.next() {
-                        Some(b'0' | b'1') => push(ctx, &mut out, hit)?,
-                        Some(b'%') => push(ctx, &mut out, b"%")?,
-                        _ => return Err(error(ctx, "invalid Lua replacement escape")),
-                    }
-                } else {
-                    push(ctx, &mut out, &[b])?;
-                }
+        push(ctx, &mut out, &subject[cursor..hit.start])?;
+        count += 1;
+        let mut repl = replacement.iter();
+        while let Some(&c) = repl.next() {
+            if c != b'%' {
+                push(ctx, &mut out, &[c])?;
+                continue;
             }
-            offset = next;
+            match repl.next().copied() {
+                Some(b'%') => push(ctx, &mut out, b"%")?,
+                Some(b'0') => push(ctx, &mut out, &subject[hit.clone()])?,
+                Some(b'1') if pattern.captures.is_empty() => {
+                    push(ctx, &mut out, &subject[hit.clone()])?
+                }
+                Some(index @ b'1'..=b'9') => {
+                    let capture = pattern
+                        .captures
+                        .get((index - b'1') as usize)
+                        .ok_or_else(|| error(ctx, "invalid Lua capture index"))?;
+                    match pattern.capture(capture) {
+                        Capture::Position(pos) => push(ctx, &mut out, pos.to_string().as_bytes())?,
+                        Capture::Text(text) => push(ctx, &mut out, text)?,
+                    }
+                }
+                _ => return Err(error(ctx, "invalid Lua replacement escape")),
+            }
         }
-        if anchored || offset == subject.len() {
+        cursor = hit.end;
+        if pattern.anchored {
             break;
         }
-        // Empty patterns match once at each boundary, including after the last byte.
-        if !matched || items.is_empty() {
-            push(ctx, &mut out, &subject[offset..offset + 1])?;
-            offset += 1;
-        }
+        offset = cursor + usize::from(hit.is_empty());
     }
-    push(ctx, &mut out, &subject[offset..])?;
-    fuel.consume((work + out.len()) as i32);
+    push(ctx, &mut out, &subject[cursor..])?;
+    fuel.consume(out.len() as i32);
     stack.replace(ctx, (ctx.intern(&out), count));
     Ok(())
 }
@@ -404,7 +633,68 @@ mod tests {
             assert(empty=="-a-b-" and c==3)
             assert(string.gsub("abc",".","_",0)=="abc")
             assert(not pcall(string.gsub, "x", "x", "%2"))
-            assert(not pcall(string.gsub, "x", "x+", "y"))
+            assert(string.gsub("xx", "x+", "y")=="y")
         "#);
+    }
+
+    #[test]
+    fn timezone_patterns_and_nested_captures() {
+        run(r#"
+            assert(("+0000"):match("^[+-]%d%d%d%d$")=="+0000")
+            assert(("+000"):match("^[+-]%d%d%d%d$")==nil)
+            assert(("x+0000"):match("^[+-]%d%d%d%d$")==nil)
+            assert(("-1234"):match("^[+-]%d%d%d%d$")=="-1234")
+            local sign,h,m=string.match("-1130","^([+-])(%d%d)(%d%d)$")
+            assert(sign=="-" and h=="11" and m=="30")
+            local tag,letter=("abc"):match("((a)bc)")
+            assert(tag=="abc" and letter=="a")
+            assert(("  CH-42\n"):match("^%s*([A-Z]+%-%d+)%s*$")=="CH-42")
+            assert(("X"):match("[^a-z]")=="X")
+        "#);
+    }
+
+    #[test]
+    fn find_returns_one_based_byte_offsets_and_captures() {
+        run(r#"
+            local i,j,k,s=string.find("주ab.45","()([a-z]+)")
+            assert(i==4 and j==5 and k==4 and s=="ab")
+            local a,b=("abc.def"):find(".",2,true)
+            assert(a==4 and b==4)
+            assert(("abcd"):find("^b",2)==2)
+            assert(("abcd"):find("c",-2)==3)
+            assert(("abcd"):find("",6)==nil)
+            local l,r=("abcd"):find("$")
+            assert(l==5 and r==4)
+            assert(("x+y"):find("+",1,true)==2)
+            assert(("x[y"):find("[",1,true)==2)
+            assert(not pcall(string.match,"a","["))
+            assert(not pcall(string.match,"a","("))
+        "#);
+    }
+
+    #[test]
+    fn greedy_and_shortest_repetitions_preserve_capture_boundaries() {
+        run(r#"
+            local a,b=("ab:c:d"):match("^(.-):(.*)$")
+            assert(a=="ab" and b=="c:d")
+            local x,y=("ab:c:d"):match("^(.*):(.*)$")
+            assert(x=="ab:c" and y=="d")
+            assert(("123"):match("^%d+%d$")=="123")
+            assert(("x"):match("^x?x$")=="x")
+            assert(("a_27"):match("^[%a_][%w_]*$")=="a_27")
+            local s,n=("abc"):gsub("a*","[%0]")
+            assert(s=="[a]b[]c[]" and n==3)
+            assert(("file-42"):gsub("(%a+)%-(%d+)","%2_%1")=="42_file")
+            assert(("abc"):gsub("()%a()","[%1,%2]")=="[1,2][2,3][3,4]")
+        "#);
+    }
+
+    #[test]
+    fn excessive_capture_lists_and_comparison_tables_are_rejected() {
+        let mut fuel = piccolo::Fuel::with(1000);
+        let pattern = "()".repeat(33);
+        assert!(super::Pattern::compile(b"x", pattern.as_bytes(), false, &mut fuel).is_err());
+        let wide = vec![b'a'; 4096];
+        assert!(super::Pattern::compile(&wide, &wide, false, &mut fuel).is_err());
     }
 }
