@@ -6,6 +6,8 @@ pub mod fontmap;
 pub mod fonts;
 pub mod identity;
 pub mod image;
+#[cfg(feature = "opentype")]
+pub mod native;
 pub mod output;
 pub mod page;
 pub mod type1;

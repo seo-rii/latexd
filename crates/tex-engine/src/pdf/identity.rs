@@ -20,6 +20,8 @@ pub struct PageDigests<'a> {
     /// Page index and view of each destination.
     dests: BTreeMap<DestId, (usize, String)>,
     images: HashMap<usize, [u8; 16]>,
+    #[cfg(feature = "opentype")]
+    native_faces: HashMap<usize, [u8; 16]>,
 }
 
 /// The description of one page. Each part has a tag or a length before it.
@@ -106,6 +108,8 @@ impl<'a> PageDigests<'a> {
             common: md5(common.as_bytes()),
             dests: destination_views(state),
             images: HashMap::new(),
+            #[cfg(feature = "opentype")]
+            native_faces: HashMap::new(),
         }
     }
 
@@ -132,6 +136,34 @@ impl<'a> PageDigests<'a> {
         out.number(page.ops.len() as i32);
         for op in &page.ops {
             match op {
+                #[cfg(feature = "opentype")]
+                PageOp::Native(run) => {
+                    out.data.push(b'g');
+                    let font = &run.font;
+                    let key = Arc::as_ptr(font) as usize;
+                    let digest = self
+                        .native_faces
+                        .entry(key)
+                        .or_insert_with(|| md5(font.face().data()));
+                    out.plain(digest);
+                    let opts = font.options();
+                    out.numbers([
+                        run.h,
+                        run.v,
+                        font.size(),
+                        font.face().index() as i32,
+                        opts.extend,
+                        opts.slant,
+                        font.embolden(),
+                        i32::from(run.actual_text),
+                    ]);
+                    out.plain(opts.color.as_ref().map_or(&[], |c| c.as_slice()));
+                    out.plain(font.mapped_text(&run.word.text).as_bytes());
+                    out.number(run.word.glyphs.len() as i32);
+                    for g in run.word.glyphs.iter() {
+                        out.numbers([i32::from(g.id), g.x, g.y, g.cluster as i32]);
+                    }
+                }
                 PageOp::Chars {
                     font,
                     v,

@@ -14,7 +14,7 @@ TrueType fonts made for the question, and reads the transcript or the XDV file.
 The library resolves OpenType and TrueType requests, measures glyphs, and shapes one
 directional run at a time. It includes the punctuation substitutions of `tex-text`.
 The optional `opentype` feature in `tex-engine` adds font loading, queries,
-native words and XDV output to the XeTeX profile. Default and WASI builds
+native words, XDV and embedded PDF output to the XeTeX profile. Default and WASI builds
 leave the feature off.
 
 ### Engine
@@ -43,10 +43,17 @@ leave the feature off.
 - Use `--xdv` with `texrun`. Native font definitions carry the resolved path,
   face index, size, color and transforms. `\XeTeXuseglyphmetrics` uses the
   ink of the placed glyphs for height and depth. `\XeTeXgenerateactualtext`
-  includes the mapped text as UTF-16 in XDV. The PDF writer stops if a page
-  contains a native word, pending native font embedding.
-- Run the engine tests with `cargo test -p tex-engine --features opentype --test opentype`.
-  These use a tiny in-memory TrueType font with triangular outlines. To compare
+  includes the mapped text as UTF-16 in XDV.
+- Full PDFs and standalone preview pages embed positioned glyphs in Type 0 fonts.
+  TrueType and CFF subsets share a CID map per face within a document.
+  ToUnicode and ActualText preserve text across ligatures and reordered clusters.
+  Source boxes track UTF-8 input ranges. Embedding restrictions are checked before
+  writing the font. Only standalone static TrueType can be embedded whole when
+  subsetting is forbidden. Unsupported outlines and restricted embedding fail the
+  export, including fallible single-page rendering.
+- Run the engine tests with
+  `cargo test -p tex-engine --features opentype --test opentype --test native_embedding`.
+  These include synthetic TrueType and CFF fonts. To compare
   transcripts and XDV files on a TeX Live installation with Latin Modern, run
 
 ```sh

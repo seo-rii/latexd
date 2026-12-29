@@ -27,6 +27,42 @@ impl Engine {
         let mut open: Option<(SourceRun, i32)> = None;
         for op in &page.ops {
             let (rect, origin, v) = match op {
+                #[cfg(feature = "opentype")]
+                PageOp::Native(run) => {
+                    let ends = run.cluster_ends();
+                    let positions = run
+                        .word
+                        .text
+                        .char_indices()
+                        .map(|(at, _)| at)
+                        .collect::<Vec<_>>();
+                    for glyph in run.word.glyphs.iter() {
+                        let start = glyph.cluster as usize;
+                        let Some(&end) = ends.get(&start) else {
+                            continue;
+                        };
+                        let metrics = run.font.glyph(glyph.id);
+                        let h = run.h.saturating_add(glyph.x);
+                        let v = run.v.saturating_add(glyph.y);
+                        let rect = PageRect {
+                            left: h.saturating_add(metrics.left.min(0)),
+                            top: v.saturating_sub(metrics.height),
+                            right: h
+                                .saturating_add(metrics.width)
+                                .saturating_sub(metrics.right.min(0)),
+                            bottom: v.saturating_add(metrics.depth),
+                        };
+                        // A ligature can map several source characters to one glyph.
+                        let first = positions.partition_point(|&k| k < start);
+                        let last = positions.partition_point(|&k| k < end);
+                        if let Some(origins) = run.word.origins.get(first..last) {
+                            for &origin in origins {
+                                self.add_to_run(&mut runs, &mut open, rect, origin, run.v, wanted);
+                            }
+                        }
+                    }
+                    continue;
+                }
                 PageOp::Chars {
                     font,
                     v,
@@ -100,14 +136,21 @@ impl Engine {
         let Some((file, at)) = self.origins.resolve(origin) else {
             return;
         };
+        let end = at + 1;
+        #[cfg(feature = "opentype")]
+        let end = if self.unicode {
+            self.origins.character_end(&file.path, at)
+        } else {
+            end
+        };
         if let Some((run, line)) = open
             && *line == v
             && run.file == file.path
-            && at + 1 >= run.end
+            && end >= run.end
             && at < run.end + MAX_GAP
             && rect.left >= run.rect.left
         {
-            run.end = run.end.max(at + 1);
+            run.end = run.end.max(end);
             run.rect.top = run.rect.top.min(rect.top);
             run.rect.right = run.rect.right.max(rect.right);
             run.rect.bottom = run.rect.bottom.max(rect.bottom);
@@ -118,7 +161,7 @@ impl Engine {
             let run = SourceRun {
                 file: file.path.clone(),
                 start: at,
-                end: at + 1,
+                end,
                 rect,
             };
             *open = Some((run, v));

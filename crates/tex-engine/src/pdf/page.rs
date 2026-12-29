@@ -30,8 +30,39 @@ pub struct PlacedChar {
     pub origin: u32,
 }
 
+/// Native text remains self-contained across page snapshots. In particular,
+/// a stand-alone page can subset the font without looking up a job-local number.
+#[cfg(feature = "opentype")]
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlacedWord {
+    pub h: i32,
+    pub v: i32,
+    pub font: Arc<crate::state::NativeFont>,
+    pub word: Arc<crate::state::NativeWord>,
+    pub actual_text: bool,
+}
+
+#[cfg(feature = "opentype")]
+impl PlacedWord {
+    /// Exclusive ends of logical clusters, even for runs in visual RTL order.
+    pub fn cluster_ends(&self) -> std::collections::BTreeMap<usize, usize> {
+        let mut starts = self
+            .word
+            .glyphs
+            .iter()
+            .map(|g| g.cluster as usize)
+            .collect::<Vec<_>>();
+        starts.sort_unstable();
+        starts.dedup();
+        starts.push(self.word.text.len());
+        starts.windows(2).map(|pair| (pair[0], pair[1])).collect()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum PageOp {
+    #[cfg(feature = "opentype")]
+    Native(PlacedWord),
     /// `chars[start..end]`, set in one font on one baseline.
     Chars {
         font: i32,
@@ -187,6 +218,8 @@ impl Page {
     pub fn shift(&mut self, right: i32, down: i32) {
         for op in &mut self.ops {
             let (h, v) = match op {
+                #[cfg(feature = "opentype")]
+                PageOp::Native(run) => (Some(&mut run.h), &mut run.v),
                 PageOp::Chars { v, .. } => (None, v),
                 PageOp::Rule { h, v, .. }
                 | PageOp::Literal { h, v, .. }

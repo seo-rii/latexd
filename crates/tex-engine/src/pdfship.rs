@@ -13,7 +13,7 @@ use crate::pdf::fontmap::{FontMap, JobMap};
 use crate::pdf::identity::PageDigests;
 use crate::pdf::image::{GroupKind, ImageInfo, ImageKind};
 use crate::pdf::output::{
-    Document, EngineFont, OutputParams, SP_PER_BP, write_pdf, write_single_pages,
+    Document, EngineFont, OutputParams, SP_PER_BP, try_write_single_pages, write_pdf,
 };
 use crate::pdf::page::{
     Bytes, DestId, DestKind, LiteralMode, Page, PageOp, PageRect, PlacedAnnotation, PlacedBead,
@@ -1035,6 +1035,11 @@ impl Engine {
         let output = write_pdf(&document, map, self.pdf_cache.clone(), host.as_deref_mut());
         self.pdf_cache.end_round();
         self.host.0 = host;
+        #[cfg(feature = "opentype")]
+        if let Some(message) = output.error {
+            let _ = self.fatal_error::<()>(&message);
+            return (0, ObjectCounts::default());
+        }
         let mut warnings = output.warnings.iter().peekable();
         while let Some(warning) = warnings.next_if(|text| !text.starts_with("(thread)")) {
             self.print_pdf_warning(warning);
@@ -1064,7 +1069,7 @@ impl Engine {
             fonts: &fonts,
             params,
         };
-        let files = write_single_pages(
+        let files = try_write_single_pages(
             &document,
             indices,
             whole_file,
@@ -1074,7 +1079,13 @@ impl Engine {
         );
         self.pdf_cache.end_round();
         self.host.0 = host;
-        files
+        match files {
+            Ok(files) => files,
+            Err(message) => {
+                let _ = self.fatal_error::<()>(&message);
+                Vec::new()
+            }
+        }
     }
 
     /// Digests of the pages with these indices; see [`PageDigests`].
@@ -1287,6 +1298,10 @@ impl Engine {
         } else {
             self.write_pdf_with_counts()
         };
+        #[cfg(feature = "opentype")]
+        if !self.config.defer_pdf && length == 0 {
+            return;
+        }
         self.print_nl("Output written on ");
         self.slow_print(self.output_file_name);
         self.print_s(" (");

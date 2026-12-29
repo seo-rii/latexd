@@ -11,16 +11,18 @@ default = ["encodings"]
 # the profile with Unicode characters.
 encodings = ["dep:encoding_rs", "dep:unicode-normalization"]
 # Native font loading and queries for the XeTeX profile.
-opentype = ["dep:tex-opentype"]
+opentype = ["dep:tex-opentype", "dep:subsetter", "dep:ttf-parser"]
 
 [dependencies]
 encoding_rs = { workspace = true, optional = true }
 flate2.workspace = true
 image.workspace = true
 lopdf.workspace = true
+subsetter = { version = "0.2.6", default-features = false, optional = true }
 tex-bibtex = { path = "../tex-bibtex" }
 tex-index = { path = "../tex-index" }
 tex-opentype = { path = "../tex-opentype", optional = true }
+ttf-parser = { version = "0.25.1", default-features = false, optional = true }
 unicode-normalization = { workspace = true, optional = true }
 
 [dev-dependencies]

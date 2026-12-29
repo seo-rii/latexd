@@ -170,7 +170,7 @@ jobs:
         run: |
           cargo build --locked -p tex-engine --example texrun
           python3 scripts/compare_xetex_formats.py
-          cargo test --locked -q -p tex-engine --features opentype --test opentype
+          cargo test --locked -q -p tex-engine --features opentype --test opentype --test native_embedding
 
       - name: Verify native pdfLaTeX page adapter
         run: >-

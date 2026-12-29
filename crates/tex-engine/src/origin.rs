@@ -162,6 +162,33 @@ fn digest(data: &[u8]) -> u64 {
 }
 
 impl OriginTable {
+    /// End of one scalar, in the latest version of a UTF-8 source. A token
+    /// created by a macro may point to the command, so use the input bytes.
+    #[cfg(feature = "opentype")]
+    pub(crate) fn character_end(&self, path: &Arc<str>, at: u32) -> u32 {
+        let Some(data) = self
+            .latest
+            .get(path)
+            .and_then(|f| f.data.get(at as usize..))
+        else {
+            return at.saturating_add(1);
+        };
+        let n = match data.first() {
+            Some(0xc2..=0xdf) => 2,
+            Some(0xe0..=0xef) => 3,
+            Some(0xf0..=0xf4) => 4,
+            _ => 1,
+        };
+        if data
+            .get(..n)
+            .is_some_and(|bytes| std::str::from_utf8(bytes).is_ok())
+        {
+            at.saturating_add(n as u32)
+        } else {
+            at.saturating_add(1)
+        }
+    }
+
     /// Registers an opened file and returns the origin of its first byte. A file
     /// that is opened again gets the same range unless it has changed.
     pub fn open(&mut self, path: &Arc<str>, data: &Arc<[u8]>) -> u32 {

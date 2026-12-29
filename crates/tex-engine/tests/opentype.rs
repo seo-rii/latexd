@@ -25,6 +25,16 @@ fn run_with_output(source: &str, xdv: bool) -> Box<Engine> {
         font::encoded_font_data(3, 0),
     )
     .unwrap();
+    let mut restricted = font::font_data().to_vec();
+    let table = restricted[12..]
+        .as_chunks::<16>()
+        .0
+        .iter()
+        .find(|entry| &entry[..4] == b"OS/2")
+        .unwrap();
+    let offset = u32::from_be_bytes(table[8..12].try_into().unwrap()) as usize;
+    restricted[offset + 8..offset + 10].copy_from_slice(&2u16.to_be_bytes());
+    std::fs::write(root.path().join("restricted.ttf"), restricted).unwrap();
     std::fs::write(root.path().join("bad.ttf"), b"truncated").unwrap();
     let preamble = r"\catcode 123=1 \catcode 125=2 \scrollmode
 \immediate\openout1=answers.txt
@@ -204,9 +214,68 @@ fn mapped_text_in_xdv_uses_the_result_of_the_mapping() {
 }
 
 #[test]
-fn native_pdf_output_stops_instead_of_losing_glyphs() {
-    let engine = run_with_output(r#"\font\F="[triangle.ttf]"\F\shipout\hbox{A}\end"#, false);
-    assert_eq!(engine.history, 3);
-    assert!(String::from_utf8_lossy(&engine.log_file).contains("Native fonts require XDV"));
-    assert!(!engine.outputs.contains_key("query.pdf"));
+fn native_pdf_and_standalone_pages_retain_glyphs_and_source_positions() {
+    let mut engine = run_with_output(
+        r#"
+\font\F="[triangle.ttf]" at 10pt\F
+\shipout\hbox{Af𐀀}
+\shipout\hbox{Af𐀀}
+\XeTeXgenerateactualtext=1
+\shipout\hbox{Af𐀀}
+\end"#,
+        false,
+    );
+    check(&engine, &[]);
+    let pdf = &engine.outputs["query.pdf"];
+    let document = lopdf::Document::load_mem(pdf).unwrap();
+    let pages = document.get_pages();
+    assert_eq!(pages.len(), 3);
+    let mut fonts = vec![];
+    for page in pages.values() {
+        let page_fonts = document.get_page_fonts(*page).unwrap();
+        let font = page_fonts.get(b"N0".as_slice()).unwrap();
+        assert_eq!(font.get(b"Subtype").unwrap().as_name().unwrap(), b"Type0");
+        assert!(font.has(b"ToUnicode"));
+        fonts.push(font.get(b"ToUnicode").unwrap().as_reference().unwrap());
+        let stream = document.get_page_content(*page);
+        let text = String::from_utf8_lossy(&stream);
+        assert_eq!(text.matches(" Tj").count(), 3);
+    }
+    assert!(fonts.iter().all(|&font| font == fonts[0]));
+    let actual = document.get_page_content(pages[&3]);
+    assert!(String::from_utf8_lossy(&actual).contains("/ActualText <FEFF00410066D800DC00>"));
+    let digests = engine.page_digests(&[0, 1, 2]);
+    assert_eq!(digests[0], digests[1]);
+    assert_ne!(digests[0], digests[2]);
+    let runs = engine.source_runs(engine.pdf.pages.get(0).unwrap(), &|path| {
+        path.ends_with("query.tex")
+    });
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].end - runs[0].start, "Af𐀀".len() as u32);
+    let rect = runs[0].rect;
+    assert!(rect.left < rect.right && rect.top < rect.bottom);
+    let files = engine.single_page_files(&[0, 2], "query.pdf");
+    assert_eq!(files.len(), 2);
+    for bytes in files {
+        let file = lopdf::Document::load_mem(&bytes).unwrap();
+        let preview = file.get_pages();
+        assert_eq!(preview.len(), 1);
+        assert!(
+            file.get_page_fonts(preview[&1])
+                .unwrap()
+                .contains_key(b"N0".as_slice())
+        );
+    }
+}
+
+#[test]
+fn embedding_failure_cannot_return_a_partial_page() {
+    let mut e = run_with_output(
+        r#"\font\F="[restricted.ttf]" \F\shipout\hbox{Af}\end"#,
+        false,
+    );
+    assert_eq!(e.history, 3);
+    assert!(!e.outputs.contains_key("query.pdf"));
+    assert!(!String::from_utf8_lossy(&e.log_file).contains("Output written on"));
+    assert!(e.single_page_files(&[0], "query.pdf").is_empty());
 }

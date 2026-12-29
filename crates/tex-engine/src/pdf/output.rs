@@ -1,5 +1,8 @@
 //! Writes typeset pages as a PDF file.
 
+#[cfg(feature = "opentype")]
+mod native;
+
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::sync::Arc;
@@ -65,6 +68,8 @@ pub struct Document<'a> {
 
 #[derive(Debug, Clone, Default)]
 pub struct PdfOutput {
+    #[cfg(feature = "opentype")]
+    pub error: Option<String>,
     pub data: Vec<u8>,
     pub warnings: Vec<String>,
     pub(crate) counts: ObjectCounts,
@@ -89,6 +94,8 @@ struct Output<'a> {
     document: &'a Document<'a>,
     writer: PdfWriter,
     set: FontSet<'a>,
+    #[cfg(feature = "opentype")]
+    native: native::Fonts,
     uses: Vec<FontUse>,
     use_index: HashMap<String, usize>,
     form_done: BTreeSet<i32>,
@@ -132,6 +139,8 @@ struct Bead {
 /// Resources of one content stream.
 #[derive(Default)]
 struct Used {
+    #[cfg(feature = "opentype")]
+    native: BTreeSet<usize>,
     fonts: BTreeSet<usize>,
     objects: BTreeSet<i32>,
 }
@@ -160,6 +169,8 @@ pub fn write_pdf<'a>(
         document,
         writer,
         set,
+        #[cfg(feature = "opentype")]
+        native: native::Fonts::default(),
         uses: Vec::new(),
         use_index: HashMap::new(),
         form_done: BTreeSet::new(),
@@ -182,6 +193,18 @@ pub fn write_single_pages<'a>(
     cache: PdfCache,
     host: Option<&'a mut (dyn Host + Send + 'static)>,
 ) -> Vec<Vec<u8>> {
+    try_write_single_pages(document, indices, whole_file, map, cache, host).unwrap_or_default()
+}
+
+/// Report a failed font embedding before handing any previews to a caller.
+pub fn try_write_single_pages<'a>(
+    document: &'a Document<'a>,
+    indices: &[usize],
+    whole_file: &str,
+    map: FontMap,
+    cache: PdfCache,
+    host: Option<&'a mut (dyn Host + Send + 'static)>,
+) -> Result<Vec<Vec<u8>>, String> {
     let elsewhere = destination_views(document.state);
     let mut set = FontSet::new(host, map, cache.clone());
     set.bitmap_resolution = document.params.bitmap_resolution;
@@ -200,6 +223,8 @@ pub fn write_single_pages<'a>(
             document,
             writer,
             set,
+            #[cfg(feature = "opentype")]
+            native: native::Fonts::default(),
             uses: Vec::new(),
             use_index: HashMap::new(),
             form_done: BTreeSet::new(),
@@ -212,11 +237,11 @@ pub fn write_single_pages<'a>(
                 ..Places::default()
             },
         };
-        let (file, fonts) = output.run_one(index);
+        let (file, fonts) = output.run_one(index)?;
         set = fonts;
         files.push(file);
     }
-    files
+    Ok(files)
 }
 
 /// The page index and the view of each destination of the document.
@@ -589,6 +614,13 @@ impl<'a> Output<'a> {
             }
         }
         self.write_fonts();
+        #[cfg(feature = "opentype")]
+        if let Err(message) = self.native.finish(&mut self.writer) {
+            return PdfOutput {
+                error: Some(message),
+                ..PdfOutput::default()
+            };
+        }
 
         let mut kids = page_objects;
         while nodes.len() > 1 {
@@ -620,6 +652,8 @@ impl<'a> Output<'a> {
         let font_files = self.font_files();
         let (data, counts) = self.writer.finish_with_counts(&trailer);
         PdfOutput {
+            #[cfg(feature = "opentype")]
+            error: None,
             data,
             counts,
             font_files,
@@ -628,10 +662,10 @@ impl<'a> Output<'a> {
     }
 
     /// Writes the page `index` alone and gives the fonts back.
-    fn run_one(mut self, index: usize) -> (Vec<u8>, FontSet<'a>) {
+    fn run_one(mut self, index: usize) -> Result<(Vec<u8>, FontSet<'a>), String> {
         let state = self.document.state;
         let Some(page) = state.pages.get(index).cloned() else {
-            return (Vec::new(), self.set);
+            return Ok((Vec::new(), self.set));
         };
         let number = index as i32 + 1;
         let object = match state.page_objects.get(&number) {
@@ -648,6 +682,8 @@ impl<'a> Output<'a> {
             self.write_object(object);
         }
         self.write_fonts();
+        #[cfg(feature = "opentype")]
+        self.native.finish(&mut self.writer)?;
         let pages_attr = text(&self.document.params.pages_attr);
         self.writer.set(
             tree,
@@ -663,7 +699,7 @@ impl<'a> Output<'a> {
         catalog.push_str(">>");
         let catalog = self.write_file_part("catalog", catalog);
         let trailer = format!("/Root {catalog} 0 R");
-        (self.writer.finish(&trailer), self.set)
+        Ok((self.writer.finish(&trailer), self.set))
     }
 
     fn write_page_node(&mut self, node: usize, count: usize, kids: &[usize], more: &str) {
@@ -808,6 +844,11 @@ impl<'a> Output<'a> {
         let mut drawn = Vec::new();
         for op in &page.ops {
             match op {
+                #[cfg(feature = "opentype")]
+                PageOp::Native(run) => {
+                    self.native
+                        .draw(run, &mut content, &mut self.writer, &mut used.native);
+                }
                 PageOp::Chars {
                     font,
                     v,
@@ -937,19 +978,26 @@ impl<'a> Output<'a> {
         }
         let more_fonts = page.more_fonts.as_deref();
         let more_objects = page.more_objects.as_deref();
-        if !used.fonts.is_empty() || more_fonts.is_some() {
+        let has_fonts = !used.fonts.is_empty();
+        #[cfg(feature = "opentype")]
+        let has_fonts = has_fonts || !used.native.is_empty();
+        if has_fonts || more_fonts.is_some() {
             out.push_str("/Font <<");
             if let Some(more) = more_fonts {
                 self.follow(more);
                 out.push(' ');
                 out.push_str(&text(more));
             }
+            #[cfg(feature = "opentype")]
+            self.native.resources(&mut out, &used.native);
             for &font in &used.fonts {
                 let object = self.font_dictionary(font);
                 let _ = write!(out, " /F{} {object} 0 R", self.uses[font].number);
             }
             out.push_str(" >>\n");
         }
+        #[cfg(feature = "opentype")]
+        self.native.transparency(&mut out, &used.native);
         if !used.objects.is_empty() || more_objects.is_some() {
             out.push_str("/XObject <<");
             if let Some(more) = more_objects {
@@ -976,7 +1024,7 @@ impl<'a> Output<'a> {
                 }
             });
             let images: BTreeSet<&str> = images.flatten().copied().collect();
-            let text = (!used.fonts.is_empty()).then_some("/Text");
+            let text = has_fonts.then_some("/Text");
             out.push_str("/ProcSet [ /PDF");
             for name in text.into_iter().chain(images) {
                 let _ = write!(out, " {name}");
