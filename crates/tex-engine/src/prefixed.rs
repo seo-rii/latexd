@@ -210,9 +210,7 @@ impl Engine {
             DEF_CODE => self.assign_character_code(a)?,
             // 1234
             DEF_FAMILY => {
-                let p = self.cur_chr;
-                self.scan_four_bit_int()?;
-                let p = p + self.cur_val;
+                let p = self.scan_family_place(self.cur_chr)?;
                 self.scan_optional_equals()?;
                 self.scan_font_ident()?;
                 self.define(a, p, DATA, self.cur_val)?;
@@ -459,11 +457,7 @@ impl Engine {
     /// Delimiters use a marker followed by the eight family bits and
     /// the character. A classic pair of small and large glyphs has no marker.
     pub(crate) fn scan_udel_value(&mut self) -> R<i32> {
-        self.scan_bounded_int(
-            255,
-            "Bad math family",
-            "Since I expected to read a number between 0 and 255,",
-        )?;
+        self.scan_family()?;
         let family = self.cur_val;
         self.scan_char_num()?;
         Ok(crate::xetexcodes::EXTENDED_DELIMITER | (family << 21) | self.cur_val)
@@ -480,11 +474,7 @@ impl Engine {
                 "Since I expected to read a number between 0 and 7,",
             )?;
             let class = self.cur_val;
-            self.scan_bounded_int(
-                255,
-                "Bad math family",
-                "Since I expected to read a number between 0 and 255,",
-            )?;
+            self.scan_family()?;
             let family = self.cur_val;
             self.scan_char_num()?;
             family << 24 | class << 21 | self.cur_val

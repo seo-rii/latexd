@@ -450,6 +450,26 @@ impl Engine {
         Ok(())
     }
 
+    pub(crate) fn scan_family(&mut self) -> R {
+        if self.unicode {
+            self.scan_bounded_int(
+                255,
+                "Bad math family",
+                "Since I expected to read a number between 0 and 255,",
+            )
+        } else {
+            self.scan_four_bit_int()
+        }
+    }
+
+    pub(crate) fn scan_family_place(&mut self, base: Ptr) -> R<Ptr> {
+        self.scan_family()?;
+        Ok(crate::charcodes::family_place(
+            base - MATH_FONT_BASE,
+            self.cur_val,
+        ))
+    }
+
     // 433
     pub fn scan_eight_bit_int(&mut self) -> R {
         self.scan_bounded_int(

@@ -1,0 +1,16 @@
+% Supplementary glyphs, accents and delimiters in non-classic families.
+\catcode123=1 \catcode125=2 \catcode35=6 \catcode36=3 \catcode94=7
+\font\M="[latinmodern-math.otf]:script=math" at 10pt
+\font\S="[latinmodern-math.otf]:script=math" at 7pt
+\font\T="[latinmodern-math.otf]:script=math" at 5pt
+\def\set#1{\textfont#1=\M \scriptfont#1=\S \scriptscriptfont#1=\T }
+\set0\set2\set3 \set{16}\set{255}
+\delimiterfactor=1000 \delimitershortfall=0pt
+\Umathchardef\A=0 255 "1D434
+\Umathchardef\B=0 16 "1D435
+\def\test#1{\setbox0=\hbox{$#1$}\immediate\write16{\number\wd0,\number\ht0,\number\dp0}\shipout\box0}
+\test{\A^{\B^\A}}
+\test{\left\Udelimiter4 255 40 \hbox{\vrule width2pt height40pt depth3pt}\right\Udelimiter5 16 41 }
+\test{\Uradical 255 "221A \B}
+\test{\Umathaccent 0 16 "302 {\A\B\A\B}}
+\end

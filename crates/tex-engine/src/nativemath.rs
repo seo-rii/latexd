@@ -169,10 +169,7 @@ impl Engine {
         total: Scaled,
     ) -> Option<(Ptr, Scaled, Scaled)> {
         let family = self.small_fam(d) & 255;
-        if family >= 16 {
-            return None;
-        }
-        let constants = self.math_constants(self.fam_fnt(family + self.cur_size))?;
+        let constants = self.math_constants(self.family_font(family, self.cur_size))?;
         let gap = if self.cur_style < TEXT_STYLE {
             constants.radical_display_style_vertical_gap
         } else {
@@ -284,10 +281,10 @@ impl Engine {
     pub(crate) fn native_delimiter(&mut self, d: Ptr, size: i32, required: Scaled) -> Option<Ptr> {
         let family = self.small_fam(d) & 255;
         let c = char::from_u32((self.small_char(d) | ((self.small_fam(d) >> 8) << 16)) as u32)?;
-        if family >= 16 || (family == 0 && c == '\0') {
+        if family == 0 && c == '\0' {
             return None;
         }
-        let f = self.fam_fnt(family + size);
+        let f = self.family_font(family, size);
         let font = self.fnt(f).native.as_ref()?;
         let mut id = font.glyph_of(c);
         if id == 0 {

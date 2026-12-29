@@ -132,12 +132,7 @@ impl Engine {
     pub fn fetch(&mut self, a: Ptr) -> R {
         let family = self.fam(a) & 255;
         self.cur_c = self.character(a) | ((self.fam(a) >> 8) << 16);
-        // Extended families have no entry in the three classic 16-font tables.
-        self.cur_f = if family < 16 {
-            self.fam_fnt(family + self.cur_size)
-        } else {
-            NULL_FONT
-        };
+        self.cur_f = self.family_font(family, self.cur_size);
         if self.cur_f == NULL_FONT {
             // 723
             self.print_err("");

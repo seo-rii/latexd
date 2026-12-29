@@ -245,6 +245,14 @@ impl Engine {
             self.print_scaled(self.equiv(n));
             self.print_s("pt");
         } else {
+            if n >= crate::charcodes::FAMILY_BASE {
+                let slot = n - crate::charcodes::FAMILY_BASE;
+                self.print_size((slot / 240) * 16);
+                self.print_int(slot % 240 + 16);
+                self.print_equals();
+                self.print_esc_num(self.font_id_text(self.entry(n).equiv));
+                return;
+            }
             if n >= crate::charcodes::INTER_CHAR_BASE {
                 self.print_s("?=?");
                 return;

@@ -195,7 +195,7 @@ impl Engine {
 
     /// `fam_in_range` (1151)
     fn fam_in_range(&self) -> bool {
-        (0..16).contains(&self.cur_fam())
+        (0..if self.unicode { 256 } else { 16 }).contains(&self.cur_fam())
     }
 
     // 1151

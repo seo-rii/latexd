@@ -232,7 +232,7 @@ impl<'a> Pair<'a> {
 
     /// Compares two values of the entry `p`.
     fn value(&self, p: Ptr, x: EqEntry, y: EqEntry) -> bool {
-        if (CUR_FONT_LOC..CAT_CODE_BASE).contains(&p) {
+        if (CUR_FONT_LOC..CAT_CODE_BASE).contains(&p) || p >= crate::charcodes::FAMILY_BASE {
             let font = self.fonts.number(x.equiv);
             return (x.kind, x.level, font) == (y.kind, y.level, y.equiv);
         }
@@ -391,15 +391,15 @@ impl<'a> Pair<'a> {
         let mut codes = self.a.rest.char_codes.differences(&self.b.rest.char_codes);
         check(codes.next().is_none(), "code of a character")?;
         // Equal addresses in separate snapshots can hold different tokens.
-        let left = &self.a.rest.char_codes.transitions;
-        let right = &self.b.rest.char_codes.transitions;
+        let left = &self.a.rest.char_codes.sparse;
+        let right = &self.b.rest.char_codes.sparse;
         check(
             left.len() == right.len()
                 && left
                     .iter()
                     .zip(right.iter())
-                    .all(|(&(p, x), &(q, y))| p == q && self.meaning(x, y)),
-            "inter-character tokens",
+                    .all(|(&(p, x), &(q, y))| p == q && self.value(p, x, y)),
+            "inter-character tokens or math families",
         )?;
         // Names that only one state has seen must have no meaning.
         for (name, &p) in &self.by_name[0] {

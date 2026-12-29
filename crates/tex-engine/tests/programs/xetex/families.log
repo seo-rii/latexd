@@ -1,0 +1,21 @@
+(./families.tex default=\nullfont , classic=\T {into \tracingassigns=1}
+{changing \tracingrestores=0}
+{into \tracingrestores=1}
+{changing \textfont255=\M}
+{into \textfont255=\T}
+{globally changing \scriptfont255=\A}
+{into \scriptfont255=\A}
+ local=\T {restoring \textfont255=\M}
+{changing \tracingassigns=1}
+ outer=\M , small=\B
+[0]
+! Bad math family (256).
+<to be read again>
+                   =
+l.21 \textfont256=
+                  \T
+Since I expected to read a number between 0 and 255,
+I changed this one to zero.
+ )
+Output written on families.xdv (1 page, 376 bytes).
+MD5 of the DVI file: 605c28f41af6f5a89c8a02fa1594d96f

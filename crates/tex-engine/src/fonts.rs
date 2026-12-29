@@ -97,9 +97,8 @@ impl Engine {
         } else if self.cur_cmd == SET_FONT {
             self.cur_chr
         } else if self.cur_cmd == DEF_FAMILY {
-            let m = self.cur_chr;
-            self.scan_four_bit_int()?;
-            self.equiv(m + self.cur_val)
+            let p = self.scan_family_place(self.cur_chr)?;
+            self.entry(p).equiv
         } else {
             self.print_err("Missing font identifier");
             self.help(&[

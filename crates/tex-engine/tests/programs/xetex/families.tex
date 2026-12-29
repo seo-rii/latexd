@@ -1,0 +1,22 @@
+% XeTeX extended families share neither slots nor styles with classic fonts.
+\catcode123=1 \catcode125=2 \catcode36=3 \catcode94=7
+\font\T=cmr10 \font\M=cmmi10 \font\S=cmsy10 \font\E=cmex10
+\font\A=cmr7 \font\B=cmr5
+\textfont0=\T \scriptfont0=\T \scriptscriptfont0=\T
+\textfont1=\M \scriptfont1=\M \scriptscriptfont1=\M
+\textfont2=\S \scriptfont2=\S \scriptscriptfont2=\S
+\textfont3=\E \scriptfont3=\E \scriptscriptfont3=\E
+\textfont16=\T \scriptfont16=\A \scriptscriptfont16=\B
+\textfont255=\M \scriptfont255=\scriptfont16 \scriptscriptfont255=\B
+\message{default=\the\textfont254, classic=\the\scriptfont0}
+\tracingassigns=1 \tracingrestores=1
+{\textfont255=\T \global\scriptfont255=\A
+\message{local=\the\textfont255}}
+\tracingassigns=0 \tracingrestores=0
+\message{outer=\the\textfont255, small=\the\scriptscriptfont255}
+\Umathchardef\U=0 255 65
+\shipout\hbox{$\U^{\U^\U} \Umathchar 0 16 66^\Umathchar 0 16 67
+\fam255 \Umathchar 7 0 68
+\left\Udelimiter 4 16 40 \U\right\Udelimiter 5 16 41 $}
+\textfont256=\T
+\end

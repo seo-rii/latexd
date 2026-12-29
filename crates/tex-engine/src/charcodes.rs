@@ -31,8 +31,8 @@ type Pages = Arc<Vec<Option<Arc<CodePage>>>>;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CharCodes {
     kinds: [Pages; CODE_KINDS],
-    /// Sorted sparse class pairs. Their token lists live in node memory.
-    pub(crate) transitions: Arc<Vec<(Ptr, EqEntry)>>,
+    /// Sorted inter-character token registers followed by extended math fonts.
+    pub(crate) sparse: Arc<Vec<(Ptr, EqEntry)>>,
 }
 
 /// The place of the code of character `c` in the table that starts at `base`.
@@ -62,6 +62,20 @@ pub const BOUNDARY_CLASS: i32 = 4095;
 pub const IGNORED_CLASS: i32 = BOUNDARY_CLASS + 1;
 pub const INTER_CHAR_BASE: Ptr = place(CODE_KINDS, 0);
 pub const INTER_CHAR_END: Ptr = transition_place(IGNORED_CLASS, IGNORED_CLASS);
+
+// The classic tables have 16 entries per style. Place only the remaining
+// 240 per style after the last possible inter-character token register.
+pub const FAMILY_BASE: Ptr = INTER_CHAR_END + 1;
+pub const FAMILY_END: Ptr = FAMILY_BASE + 3 * 240 - 1;
+
+#[inline]
+pub const fn family_place(size: i32, family: i32) -> Ptr {
+    if family < 16 {
+        MATH_FONT_BASE + size + family
+    } else {
+        FAMILY_BASE + (size / 16) * 240 + family - 16
+    }
+}
 
 pub const fn transition_place(left: i32, right: i32) -> Ptr {
     INTER_CHAR_BASE + left * IGNORED_CLASS + right
@@ -126,11 +140,11 @@ impl CharCodes {
     pub fn get(&self, p: Ptr) -> EqEntry {
         if p >= INTER_CHAR_BASE {
             return self
-                .transitions
+                .sparse
                 .binary_search_by_key(&p, |&(k, _)| k)
-                .map(|i| self.transitions[i].1)
+                .map(|i| self.sparse[i].1)
                 .unwrap_or(EqEntry {
-                    kind: UNDEFINED_CS as u16,
+                    kind: if p >= FAMILY_BASE { DATA } else { UNDEFINED_CS } as u16,
                     level: LEVEL_ONE as u16,
                     equiv: NULL,
                 });
@@ -141,15 +155,15 @@ impl CharCodes {
 
     pub fn set(&mut self, p: Ptr, entry: EqEntry) {
         if p >= INTER_CHAR_BASE {
-            let pairs = Arc::make_mut(&mut self.transitions);
-            // Local clears still have to shadow outer lists until unsave.
+            let entries = Arc::make_mut(&mut self.sparse);
+            // Both NULL_FONT and NULL are zero. Keep local clears until unsave.
             let clear = entry.equiv == NULL && i32::from(entry.level) <= LEVEL_ONE;
-            match pairs.binary_search_by_key(&p, |&(k, _)| k) {
+            match entries.binary_search_by_key(&p, |&(k, _)| k) {
                 Ok(i) if clear => {
-                    pairs.remove(i);
+                    entries.remove(i);
                 }
-                Ok(i) => pairs[i].1 = entry,
-                Err(i) if !clear => pairs.insert(i, (p, entry)),
+                Ok(i) => entries[i].1 = entry,
+                Err(i) if !clear => entries.insert(i, (p, entry)),
                 Err(_) => {}
             }
             return;

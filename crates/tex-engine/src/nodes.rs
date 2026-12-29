@@ -1026,6 +1026,12 @@ impl Engine {
     }
 
     #[inline(always)]
+    pub fn family_font(&self, family: i32, size: i32) -> i32 {
+        self.entry(crate::charcodes::family_place(size, family))
+            .equiv
+    }
+
+    #[inline(always)]
     pub fn fam_fnt(&self, n: i32) -> i32 {
         self.equiv(MATH_FONT_BASE + n)
     }

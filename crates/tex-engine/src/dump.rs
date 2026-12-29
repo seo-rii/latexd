@@ -22,10 +22,10 @@ use crate::strings::EMPTY_STRING;
 const MAGIC: &[u8; 8] = b"texfmt\r\n";
 
 /// Only the Unicode layout has a packed pattern alphabet, a native
-/// hyphenation length and sparse inter-character token lists. Preserve
-/// existing byte formats, including the version in their cache keys.
+/// hyphenation length, inter-character tokens and extended math fonts.
+/// Keep the byte layout unchanged. Cache keys cover both versions.
 const VERSION: i32 = 4;
-const XETEX_VERSION: i32 = 7;
+const XETEX_VERSION: i32 = 8;
 
 fn format_version(unicode: bool) -> i32 {
     if unicode { XETEX_VERSION } else { VERSION }
@@ -489,8 +489,8 @@ impl Engine {
             file.int(value);
         }
         if self.unicode {
-            file.int(self.char_codes.transitions.len() as i32);
-            for &(place, entry) in self.char_codes.transitions.iter() {
+            file.int(self.char_codes.sparse.len() as i32);
+            for &(place, entry) in self.char_codes.sparse.iter() {
                 file.int(place);
                 file.int(entry.equiv);
             }
@@ -505,16 +505,20 @@ impl Engine {
             }
         }
         if self.unicode {
-            use crate::charcodes::{INTER_CHAR_BASE, INTER_CHAR_END};
-            let count = file.int_in(0, INTER_CHAR_END - INTER_CHAR_BASE + 1)?;
+            use crate::charcodes::{FAMILY_BASE, FAMILY_END, INTER_CHAR_BASE};
+            let count = file.int_in(0, FAMILY_END - INTER_CHAR_BASE + 1)?;
             let mut min = INTER_CHAR_BASE;
             for _ in 0..count {
-                let place = file.int_in(min, INTER_CHAR_END)?;
-                let equiv = file.int_in(HI_MEM_STAT_MAX + 1, self.mem_end)?;
+                let place = file.int_in(min, FAMILY_END)?;
+                let (kind, equiv) = if place >= FAMILY_BASE {
+                    (DATA, file.int_in(NULL_FONT + 1, FONT_MAX)?)
+                } else {
+                    (CALL, file.int_in(HI_MEM_STAT_MAX + 1, self.mem_end)?)
+                };
                 self.char_codes.set(
                     place,
                     EqEntry {
-                        kind: CALL as u16,
+                        kind: kind as u16,
                         level: LEVEL_ONE as u16,
                         equiv,
                     },
@@ -670,7 +674,10 @@ impl Engine {
     /// in a cache.
     pub fn format_key() -> String {
         let [first, second] = [Program::PdfTex, Program::XeTex].map(primitives_fingerprint);
-        format!("{VERSION}-{:08x}", first ^ second.rotate_left(1))
+        format!(
+            "{VERSION}-{XETEX_VERSION}-{:08x}",
+            first ^ second.rotate_left(1)
+        )
     }
 
     /// 1310
@@ -783,6 +790,16 @@ impl Engine {
             },
         )?;
         self.font_ptr = file.int_in(FONT_BASE, FONT_MAX)?;
+        if self
+            .char_codes
+            .sparse
+            .iter()
+            .rev()
+            .take_while(|(p, _)| *p >= crate::charcodes::FAMILY_BASE)
+            .any(|(_, entry)| entry.equiv > self.font_ptr)
+        {
+            return Err(DAMAGED);
+        }
         let last_string = self.str_ptr - 1;
         let fonts = (NULL_FONT..=self.font_ptr)
             .map(|_| decode_font(file, last_string))

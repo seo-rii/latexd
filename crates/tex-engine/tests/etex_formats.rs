@@ -117,3 +117,32 @@ fn unicode_format_restores_sparse_transition_lists_and_shared_references() {
     assert!(log.contains("[start/ end]"), "{log}");
     assert!(log.contains("[boundary/ high]"), "{log}");
 }
+
+#[test]
+fn unicode_format_restores_extended_families_and_adjacent_token_registers() {
+    let config = Config {
+        program: tex_engine::Program::XeTex,
+        ..Config::default()
+    };
+    let input = r"\catcode123=1 \catcode125=2
+\font\A=cmr10 \font\B=cmr7 \font\C=cmr5
+\XeTeXinterchartoks 4096 4096={high}
+\textfont16=\A \scriptfont255=\B \scriptscriptfont255=\C
+{\textfont16=\nullfont \global\textfont255=\A}
+\dump";
+    let mut ini = Engine::initex(config, Some(Box::new(Files(input))));
+    ini.run("first");
+    let format = &ini.outputs["first.fmt"];
+    let job = r"\message{[\the\XeTeXinterchartoks 4096 4096 / \the\textfont16]}
+\message{[\the\textfont255 / \the\scriptfont255 / \the\scriptscriptfont255]}
+\message{[\the\scriptfont0 / \the\scriptscriptfont16]}
+\end";
+    let mut engine =
+        Engine::from_format(Config::default(), Some(Box::new(Files(job))), format).unwrap();
+    engine.run("second");
+    let log = String::from_utf8_lossy(&engine.log_file);
+    assert_eq!(engine.history, 0, "{log}");
+    assert!(log.contains(r"[high/ \A ]"), "{log}");
+    assert!(log.contains(r"[\A / \B / \C ]"), "{log}");
+    assert!(log.contains(r"[\nullfont / \nullfont ]"), "{log}");
+}

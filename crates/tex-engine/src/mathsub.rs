@@ -260,13 +260,12 @@ impl Engine {
         let mut x = self.small_char(d);
         'found: loop {
             // 707
-            // Classic font tables have 16 families per style. A larger
-            // family or supplementary character cannot index these tables.
-            if z < 16 && (z != 0 || x != MIN_QUARTERWORD) {
-                z = z + s + 16;
+            // A supplementary character cannot index a TFM. Try successively
+            // larger styles without changing the family number.
+            if z < 256 && (z != 0 || x != MIN_QUARTERWORD) {
+                let mut size = s;
                 loop {
-                    z -= 16;
-                    let g = self.fam_fnt(z);
+                    let g = self.family_font(z, size);
                     if g != NULL_FONT {
                         // 708
                         let mut y = x;
@@ -298,9 +297,10 @@ impl Engine {
                             }
                         }
                     }
-                    if z < 16 {
+                    if size == TEXT_SIZE {
                         break;
                     }
+                    size -= SCRIPT_SIZE;
                 }
             }
             if large_attempt {
