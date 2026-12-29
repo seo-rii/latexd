@@ -1,0 +1,6 @@
+mode_setup;
+font_size 10pt#;
+beginchar("A",8pt#,7pt#,2pt#);
+  fill (4,-12)--(62,-12)--(62,52)--(4,52)--cycle;
+endchar;
+end

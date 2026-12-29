@@ -42,6 +42,8 @@ export class TexEngineWorker {
   // Compressed TeX files by digest.
   private readonly texFiles = new Map<string, Uint8Array>();
   private readonly project = new Map<string, Uint8Array>();
+  private fonts: import("./metafont-project.ts").MetafontProject | null = null;
+  private refreshFonts = false;
   private revision = 0;
   // A derived file exists only in the current WASI instance, never in the project.
   private bibliography: string | null = null;
@@ -147,7 +149,7 @@ export class TexEngineWorker {
   private readonly host: TexEngineHost = {
     find: (kind, name) => {
       const place = findTexFile(this.index, kind, name);
-      if (!place) return null;
+      if (!place) return this.fonts?.find(this.index, kind, name) ?? null;
       let data = this.texFiles.get(place.digest);
       if (!data) {
         try {
@@ -167,6 +169,12 @@ export class TexEngineWorker {
 
   private changeProject({ files, removed, fresh }: BuildRequest) {
     this.revision++;
+    if ([...removed, ...Object.keys(files)].some(name => /\.(mf|tfm|\d+(pk|gf))$/i.test(name))) {
+      // Reopen so the host forgets successful lookups as well as misses.
+      this.refreshFonts = true;
+      this.fonts = null;
+      this.entry = null;
+    }
     if (fresh) this.entry = null;
     for (const name of removed) this.project.delete(name);
     for (const [name, data] of Object.entries(files)) this.project.set(name, data);
@@ -198,6 +206,13 @@ export class TexEngineWorker {
   private async open({ entry, epochSeconds }: BuildRequest) {
     await this.initialized;
     await this.loadFirstFiles();
+    if (this.refreshFonts) {
+      if (Array.from(this.project.keys()).some(name => /\.mf$/i.test(name))) {
+        const { MetafontProject } = await import("./metafont-project.ts");
+        this.fonts = new MetafontProject(this.project);
+      }
+      this.refreshFonts = false;
+    }
     if (!this.instance) {
       const instance = await this.services.start(this.module, this.host);
       if (instance.formatKey() !== this.index.format_key) {

@@ -776,7 +776,7 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       const path = relativePath.split("/").slice(relativePath.includes("/") ? 1 : 0).join("/");
       const bytes = new Uint8Array(await file.arrayBuffer());
       nextFiles[path] = bytes;
-      if (/\.(tex|sty|cls|cfg|def|bbl|bib)$/i.test(path)) {
+      if (/\.(tex|sty|cls|cfg|def|bbl|bib|mf)$/i.test(path)) {
         nextTextFiles[path] = decodeBrowserSource(bytes);
       }
     }

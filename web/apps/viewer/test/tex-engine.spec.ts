@@ -178,6 +178,41 @@ test.describe("with real TeX files", () => {
     expect(pdf).toMatch(/BI \/W [1-9]\d* \/H [1-9]\d* \/IM true/);
   });
 
+  test("a project font updates after an edit with unchanged metrics", async ({ page }) => {
+    const folder = path.join(viewerRoot, "test/fixtures/metafont");
+    await openEngine(page);
+    const before = await revision(page);
+    await page.locator('input[type="file"][webkitdirectory]').setInputFiles(folder);
+    await expect.poll(() => revision(page)).toBeGreaterThan(before);
+    const inspect = async (width: number) => {
+      await expect(preview(page)).toContainText("0 diagnostics");
+      await expect(page.locator('[data-page-rendered="true"]')).toHaveCount(1);
+      const downloading = page.waitForEvent("download");
+      await page.getByRole("button", { name: "Download PDF" }).click();
+      const pdf = await readFile(await (await downloading).path(), "latin1");
+      expect(pdf).toContain("/Subtype /Type3");
+      expect(pdf).toContain("BI /W " + width + " /H 64 /IM true");
+      return pages(page).locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
+        const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext("2d")!;
+        copy.drawImage(canvas, 0, 0);
+        const pixels = copy.getImageData(0, 0, canvas.width, canvas.height).data;
+        let ink = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          if (pixels[i] < 128 && pixels[i + 3] > 0) ink++;
+        }
+        return ink;
+      });
+    };
+    const ink = await inspect(58);
+    expect(ink).toBeGreaterThan(0);
+    await page.getByRole("combobox", { name: "LaTeX file" }).selectOption("shape.mf");
+    const source = await readFile(path.join(folder, "shape.mf"), "utf8");
+    await replaceText(page, source.replaceAll("62", "32"));
+    const edited = await inspect(28);
+    expect(edited).toBeGreaterThan(0);
+    expect(edited).toBeLessThan(ink);
+  });
+
   test("a numeric bibliography follows edits in a second resource and drops unsupported entries", async ({ page }) => {
     const index = JSON.parse(await readFile(path.join(texFiles, "index.json"), "utf8"));
     test.skip(!index.files.tex?.["biblatex.sty"], "requires biblatex");
