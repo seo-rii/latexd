@@ -216,7 +216,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: seo-rii/latexd-tests
-          ref: 86dc221b8bd7e7aa1dc3f06442a1964c23b042d8
+          ref: 3924638f5bd6103abb7571bcd70490617e753417
           path: luatex-suite
           persist-credentials: false
 
@@ -233,7 +233,7 @@ jobs:
 
       - name: Test the optional LuaTeX profile
         run: |
-          cargo test --locked -p tex-engine --features luatex --test luatex
+          cargo test --locked -p tex-engine --features luatex --test luatex --test luatex_catcodes --test luatex_attributes
           cargo test --locked -p tex-engine --features luatex --lib luatex
 
       - name: Install LuaTeX, Computer Modern and Poppler
@@ -243,6 +243,11 @@ jobs:
           test -n "$(kpsewhich plain.tex)"
           test -n "$(kpsewhich cmr10.tfm)"
           test -n "$(kpsewhich cmr10.pfb)"
+
+      - name: Compare generated browser bitmaps with gftopk
+        run: |
+          cargo build --locked -p tex-engine-wasi --example pkcheck
+          python3 luatex-suite/scripts/run_pk_checks.py --pkcheck target/debug/examples/pkcheck
 
       - name: Compare INITEX writes, logs and rendered pages with LuaTeX
         run: |
@@ -343,7 +348,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: seo-rii/latexd-tests
-          ref: 86dc221b8bd7e7aa1dc3f06442a1964c23b042d8
+          ref: 3924638f5bd6103abb7571bcd70490617e753417
           path: browser-suite
           persist-credentials: false
 
@@ -381,10 +386,10 @@ jobs:
 
   component-diff:
     name: External component PDF diff
-    uses: seo-rii/latexd-tests/.github/workflows/_component-diff.yml@86dc221b8bd7e7aa1dc3f06442a1964c23b042d8
+    uses: seo-rii/latexd-tests/.github/workflows/_component-diff.yml@3924638f5bd6103abb7571bcd70490617e753417
     with:
       latexd_ref: ${{ github.sha }}
-      suite_ref: 86dc221b8bd7e7aa1dc3f06442a1964c23b042d8
+      suite_ref: 3924638f5bd6103abb7571bcd70490617e753417
       tier: smoke
     permissions:
       contents: read
@@ -392,10 +397,10 @@ jobs:
   licensed-corpus:
     name: External licensed corpus
     if: github.event_name == 'push'
-    uses: seo-rii/latexd-tests/.github/workflows/_test-latexd.yml@86dc221b8bd7e7aa1dc3f06442a1964c23b042d8
+    uses: seo-rii/latexd-tests/.github/workflows/_test-latexd.yml@3924638f5bd6103abb7571bcd70490617e753417
     with:
       latexd_ref: ${{ github.sha }}
-      suite_ref: 86dc221b8bd7e7aa1dc3f06442a1964c23b042d8
+      suite_ref: 3924638f5bd6103abb7571bcd70490617e753417
       tier: smoke
     permissions:
       contents: read
@@ -403,10 +408,10 @@ jobs:
   renderer-benchmark:
     name: External renderer benchmark
     if: github.event_name == 'push'
-    uses: seo-rii/latexd-tests/.github/workflows/_benchmark-latexd.yml@86dc221b8bd7e7aa1dc3f06442a1964c23b042d8
+    uses: seo-rii/latexd-tests/.github/workflows/_benchmark-latexd.yml@3924638f5bd6103abb7571bcd70490617e753417
     with:
       latexd_ref: ${{ github.sha }}
-      suite_ref: 86dc221b8bd7e7aa1dc3f06442a1964c23b042d8
+      suite_ref: 3924638f5bd6103abb7571bcd70490617e753417
       iterations: 3
     permissions:
       contents: read

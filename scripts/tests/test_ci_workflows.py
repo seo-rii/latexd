@@ -51,6 +51,9 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("cargo check --locked --workspace --all-features --all-targets", steps)
         self.assertIn("cargo test --locked -p tex-engine --features luatex --lib luatex", steps)
         self.assertIn("cargo test --locked -p tex-engine --features luatex --test luatex", steps)
+        self.assertIn("--test luatex_catcodes --test luatex_attributes", steps)
+        self.assertIn("cargo build --locked -p tex-engine-wasi --example pkcheck", steps)
+        self.assertIn("python3 luatex-suite/scripts/run_pk_checks.py --pkcheck target/debug/examples/pkcheck", steps)
         build = "cargo build --locked -p tex-engine --features luatex --example texrun"
         check = "python3 luatex-suite/scripts/run_luatex_checks.py --texrun target/debug/examples/texrun --plain --dvi --modules"
         self.assertLess(steps.index(build), steps.index(check))
