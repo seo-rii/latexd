@@ -161,3 +161,18 @@ function _luafunction(slot)
     assert(type(fn)=="function","unregistered Lua function")
     fn(slot)
 end
+
+local extras,enable = _extras,_enable
+_extras,_enable = false,false
+function tex.extraprimitives()
+    local names = {}
+    for i=1,#extras do names[i]=extras[i] end
+    return names
+end
+function tex.enableprimitives(prefix,names)
+    assert(type(prefix)=="string" and type(names)=="table","expected prefix and primitive names")
+    for i=1,#names do
+        assert(type(names[i])=="string","expected a primitive name")
+        enable(prefix,names[i])
+    end
+end

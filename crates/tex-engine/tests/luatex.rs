@@ -195,3 +195,19 @@ fn named_chunks_functions_and_output_streams() {
         "{s} / {term}"
     );
 }
+
+#[test]
+fn primitive_aliases_use_the_lua_profile_and_leave_definitions_alone() {
+    let e = run(r#"
+\def\xxrelax{mine}
+\directlua{tex.enableprimitives("xx",{"directlua","pdfoutput","count","relax"})}
+\message{[\meaning\xxdirectlua,\meaning\xxpdfoutput,\meaning\xxcount,\xxrelax]}
+\xxdirectlua{tex.enableprimitives("alias",tex.extraprimitives())}
+\message{[\aliasdirectlua{tex.sprint(25)}]}
+\end"#);
+    let s = log(&e);
+    assert!(
+        s.contains(r"[\directlua,undefined,\count,mine]") && s.contains("[25]"),
+        "{s}"
+    );
+}

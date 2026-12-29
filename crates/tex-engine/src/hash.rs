@@ -234,6 +234,17 @@ impl Engine {
         }
     }
 
+    /// The control sequence for a name supplied by Lua.
+    #[cfg(feature = "luatex")]
+    pub(crate) fn lua_control_sequence(&mut self, name: &[u8]) -> Ptr {
+        if let [byte] = name {
+            return i32::from(*byte) + SINGLE_BASE;
+        }
+        let h = bucket_of(name);
+        self.find_name(h, name)
+            .unwrap_or_else(|| self.insert_name(h, name))
+    }
+
     /// 264
     pub fn primitive(&mut self, s: &str, c: i32, o: i32) {
         let name = s.as_bytes();

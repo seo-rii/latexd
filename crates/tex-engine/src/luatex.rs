@@ -176,6 +176,12 @@ impl Engine {
         for event in events.iter() {
             match event {
                 Effect::Callback(..) => {}
+                Effect::Primitive(name, cmd, code) => {
+                    let cs = self.lua_control_sequence(name.as_bytes());
+                    if cs != UNDEFINED_CONTROL_SEQUENCE && self.eq_type(cs) == UNDEFINED_CS {
+                        self.geq_define(cs, *cmd, *code);
+                    }
+                }
                 &Effect::Register { key, value, global } => {
                     let address = if key < MAX_REGISTERS {
                         COUNT_BASE + key

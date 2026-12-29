@@ -12,6 +12,7 @@ type Result<T> = std::result::Result<T, String>;
 #[derive(Clone, PartialEq, Eq)]
 pub(super) enum Effect {
     Text(String, bool, bool),
+    Primitive(String, i32, i32),
     Callback(u8, bool),
     Glyph(i32, i32),
     Kern(i32),
@@ -79,7 +80,34 @@ impl Vm {
         let buffer = Rc::new(RefCell::new(Buffer::default()));
         let out = buffer.clone();
         let changes = buffer.clone();
+        let aliases = buffer.clone();
         lua.enter(|ctx| {
+            let names = Table::new(&ctx);
+            for (i, &(name, _, _)) in super::primitives().iter().enumerate() {
+                names
+                    .set(ctx, (i + 1) as i32, ctx.intern(name.as_bytes()))
+                    .expect("numeric key");
+            }
+            ctx.set_global("_extras", names).expect("static key");
+            let enable = Callback::from_fn(&ctx, move |_, _, mut stack| {
+                if let (Value::String(prefix), Value::String(name)) = (stack.get(0), stack.get(1))
+                    && let Some(&(cmd, code)) =
+                        crate::primitives::meanings(crate::Program::LuaTex).get(name.as_bytes())
+                {
+                    let mut dst = aliases.borrow_mut();
+                    dst.bytes += prefix.as_bytes().len() + name.as_bytes().len();
+                    if dst.bytes > 1024 * 1024 || dst.events.len() >= 16384 {
+                        dst.exceeded = true;
+                    } else {
+                        let mut alias = prefix.to_str_lossy().into_owned();
+                        alias.push_str(&name.to_str_lossy());
+                        dst.events.push(Effect::Primitive(alias, cmd, code));
+                    }
+                }
+                stack.clear();
+                Ok(CallbackReturn::Return)
+            });
+            ctx.set_global("_enable", enable).expect("static key");
             let put = Callback::from_fn(&ctx, move |_, _, mut stack| {
                 let mut dst = changes.borrow_mut();
                 let field = |i| match stack.get(i) {
@@ -288,7 +316,7 @@ impl Job {
             + result
                 .iter()
                 .map(|e| match e {
-                    Effect::Text(t, ..) | Effect::Log(t, ..) => t.len(),
+                    Effect::Text(t, ..) | Effect::Log(t, ..) | Effect::Primitive(t, ..) => t.len(),
                     _ => 0,
                 })
                 .sum::<usize>();

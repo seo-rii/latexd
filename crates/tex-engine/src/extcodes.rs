@@ -675,12 +675,15 @@ pub static EXT_PRIMITIVES: &[Primitive] = &[
     ("pdfspacefont", EXTENSION, PDF_SPACE_FONT_CODE),
 ];
 
+/// One lookup table per compiled engine profile.
+pub(crate) const PROGRAM_COUNT: usize = 2 + cfg!(feature = "luatex") as usize;
+
 /// The name of an extension with these codes.
 pub fn extended_name(program: Program, cmd: i32, chr: i32) -> Option<&'static str> {
     use std::collections::HashMap;
     use std::sync::OnceLock;
     type Names = OnceLock<HashMap<(i32, i32), &'static str>>;
-    static NAMES: [Names; 2] = [OnceLock::new(), OnceLock::new()];
+    static NAMES: [Names; PROGRAM_COUNT] = [const { OnceLock::new() }; PROGRAM_COUNT];
     let names = NAMES[program as usize].get_or_init(|| {
         extended_primitives(program)
             .iter()

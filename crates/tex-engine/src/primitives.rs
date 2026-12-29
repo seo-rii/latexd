@@ -703,9 +703,11 @@ fn parameters() -> impl Iterator<Item = Primitive> {
 }
 
 /// Command code and operand of every primitive by name, for `\pdfprimitive`.
-fn meanings(program: Program) -> &'static HashMap<&'static [u8], (i32, i32)> {
-    static MEANINGS: [OnceLock<HashMap<&'static [u8], (i32, i32)>>; 2] =
-        [OnceLock::new(), OnceLock::new()];
+type Meanings = HashMap<&'static [u8], (i32, i32)>;
+
+pub(crate) fn meanings(program: Program) -> &'static Meanings {
+    static MEANINGS: [OnceLock<Meanings>; crate::extcodes::PROGRAM_COUNT] =
+        [const { OnceLock::new() }; crate::extcodes::PROGRAM_COUNT];
     MEANINGS[program as usize].get_or_init(|| {
         parameters()
             .chain(PRIMITIVES)
