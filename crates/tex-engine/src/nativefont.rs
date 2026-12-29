@@ -159,11 +159,15 @@ impl Engine {
         let (path, index, name) = match &request.place {
             FontPlace::File { name, index } => (name.clone(), *index, text.to_owned()),
             place => {
-                let found = self
-                    .host
-                    .0
-                    .as_mut()
-                    .and_then(|h| h.find_font(place, s.max(0)));
+                // A LuaTeX name may identify an exact optical face, e.g.
+                // LMRoman10-Regular at 16pt. Do not reselect a different
+                // design from the family because of the requested scale.
+                let size = match self.config.program {
+                    #[cfg(feature = "luatex")]
+                    Program::LuaTex => 0,
+                    _ => s.max(0),
+                };
+                let found = self.host.0.as_mut().and_then(|h| h.find_font(place, size));
                 let Some(found) = found else {
                     return Ok(None);
                 };
