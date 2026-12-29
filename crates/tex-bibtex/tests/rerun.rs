@@ -38,9 +38,10 @@ impl Project {
         need("job.aux", Some(last), &mut self.read())
     }
 
-    fn aux_files(&self) -> Vec<String> {
+    /// `asked` are the files that TeX has looked for.
+    fn aux_files(&self, asked: &[&str]) -> Vec<String> {
         let written: Vec<&str> = self.0.keys().map(String::as_str).collect();
-        aux_files("job.aux", &written, &mut self.read())
+        aux_files(asked, &written, &mut self.read())
     }
 }
 
@@ -111,7 +112,7 @@ fn included_files_belong_to_the_main_file() {
         ("one.aux", "\\citation{a}\n"),
         ("two.aux", "\\bibstyle{s}\n\\bibdata{d}\n"),
     ]);
-    assert_eq!(project.aux_files(), ["job.aux"]);
+    assert_eq!(project.aux_files(&["one.tex", "./job.bbl"]), ["job.aux"]);
     let last = project.run();
     project.set("one.aux", "\\citation{b}\n");
     assert_eq!(project.need(&last), Need::Run);
@@ -119,22 +120,32 @@ fn included_files_belong_to_the_main_file() {
 
 #[test]
 fn some_packages_write_several_bibliographies() {
-    // As with the package chapterbib.
-    let chapters = Project::new(&[
+    // As with the package chapterbib. The .aux files alone would look the same if both
+    // commands were in one bibliography.
+    let mut chapters = Project::new(&[
         ("job.aux", "\\@input{one.aux}\n\\@input{two.aux}\n"),
         ("one.aux", AUX),
         ("two.aux", AUX),
     ]);
-    assert_eq!(chapters.aux_files(), ["one.aux", "two.aux"]);
+    let asked = ["one.bbl", "two.bbl", "one.bbl"];
+    assert_eq!(chapters.aux_files(&asked), ["one.aux", "two.aux"]);
+    assert_eq!(chapters.aux_files(&["job.bbl"]), ["job.aux"]);
+    chapters.set("two.aux", "\\relax\n");
+    assert_eq!(chapters.aux_files(&asked), ["one.aux"]);
     // As with the package multibib.
     let lists = Project::new(&[("job.aux", AUX), ("extra.aux", AUX)]);
-    assert_eq!(lists.aux_files(), ["job.aux", "extra.aux"]);
+    let asked = ["job.bbl", "extra.bbl"];
+    assert_eq!(lists.aux_files(&asked), ["job.aux", "extra.aux"]);
+    // biblatex does not ask for the lists of its sections before it has the main one.
+    assert_eq!(lists.aux_files(&asked[..1]), ["job.aux", "extra.aux"]);
 }
 
 #[test]
 fn documents_without_a_bibliography_need_nothing() {
     let project = Project::new(&[("job.aux", "\\relax\n\\citation{a}\n")]);
-    assert!(project.aux_files().is_empty());
+    assert!(project.aux_files(&[]).is_empty());
+    // The document reads its own list.
+    assert!(project.aux_files(&["job.bbl", "list.bbl"]).is_empty());
 }
 
 #[test]

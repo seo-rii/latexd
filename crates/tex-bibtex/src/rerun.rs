@@ -16,13 +16,46 @@ pub enum Need {
     Missing(Vec<String>),
 }
 
-/// The names of the `.aux` files that get a `.bbl` file of their own. `job` is the main
-/// file, and `written` are the names of all files that TeX wrote.
+/// The names of the `.aux` files that get a `.bbl` file of their own.
+///
+/// `asked` are the names of the files that TeX has looked for, found or not, and
+/// `written` those that it wrote. Names without the endings `.bbl` and `.aux` do not
+/// matter.
 ///
 /// Most documents have one bibliography, even if `\include` puts its data into another
-/// file. Packages such as `chapterbib`, `multibib` and `bibunits` have several.
-pub fn aux_files(job: &str, written: &[&str], read: &mut Read<'_>) -> Vec<String> {
-    let mut tree: Vec<String> = vec![job.to_owned()];
+/// file. Packages such as `chapterbib`, `multibib` and `bibunits` have several. The
+/// `.aux` files do not tell the difference, but a list can only be used if TeX asks for it.
+pub fn aux_files(asked: &[&str], written: &[&str], read: &mut Read<'_>) -> Vec<String> {
+    let mut result: Vec<String> = Vec::new();
+    let mut included: Vec<String> = Vec::new();
+    for name in asked {
+        let name = name.strip_prefix("./").unwrap_or(name);
+        let Some(base) = name.strip_suffix(".bbl") else {
+            continue;
+        };
+        let aux = format!("{base}.aux");
+        if result.contains(&aux) {
+            continue;
+        }
+        let tree = with_included(&aux, read);
+        if tree.iter().any(|name| has_databases(name, read)) {
+            result.push(aux);
+            included.extend(tree);
+        }
+    }
+    // Lists that TeX does not know yet.
+    for &name in written {
+        let known = included.iter().any(|known| known == name);
+        if name.ends_with(".aux") && !known && has_databases(name, read) {
+            result.push(name.to_owned());
+        }
+    }
+    result
+}
+
+/// An `.aux` file and all that it reads.
+fn with_included(aux: &str, read: &mut Read<'_>) -> Vec<String> {
+    let mut tree = vec![aux.to_owned()];
     let mut at = 0;
     while at < tree.len() {
         let data = read(&tree[at], FileKind::Aux).unwrap_or_default();
@@ -34,20 +67,12 @@ pub fn aux_files(job: &str, written: &[&str], read: &mut Read<'_>) -> Vec<String
         }
         at += 1;
     }
-    let mut has_data = |name: &str| {
-        let data = read(name, FileKind::Aux).unwrap_or_default();
-        arguments(&data, b"\\bibdata").next().is_some()
-    };
-    let mut result: Vec<String> = tree.iter().filter(|name| has_data(name)).cloned().collect();
-    if result.len() == 1 {
-        result = vec![job.to_owned()];
-    }
-    for &name in written {
-        if name.ends_with(".aux") && !tree.iter().any(|known| known == name) && has_data(name) {
-            result.push(name.to_owned());
-        }
-    }
-    result
+    tree
+}
+
+fn has_databases(aux: &str, read: &mut Read<'_>) -> bool {
+    let data = read(aux, FileKind::Aux).unwrap_or_default();
+    arguments(&data, b"\\bibdata").next().is_some()
 }
 
 /// Decides for one of the [`aux_files`]. `last` is what [`crate::run`] gave for it before,
