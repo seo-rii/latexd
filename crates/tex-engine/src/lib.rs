@@ -88,4 +88,4 @@ mod tokshow;
 mod vsplit;
 
 pub use host::{FileKind, Host, HostFile};
-pub use state::{Config, Engine, Halt};
+pub use state::{Config, Engine, Halt, Program};

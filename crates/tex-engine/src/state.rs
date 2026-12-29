@@ -345,9 +345,21 @@ pub struct TrieBuild {
     pub trie_min: Vec<i32>,
 }
 
+/// The program whose primitives and character set the engine has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Program {
+    /// Characters are bytes and fonts come from TFM files.
+    #[default]
+    PdfTex,
+    /// Characters are Unicode code points, and OpenType fonts can be used directly.
+    XeTex,
+}
+
 /// Limits and switches that do not change while a job runs.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Config {
+    /// A format belongs to one program.
+    pub program: Program,
     /// Build a format (`INITEX`).
     pub ini: bool,
     /// Provide the e-TeX and pdfTeX primitives from the start.
@@ -385,6 +397,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
+            program: Program::default(),
             ini: false,
             extended: true,
             job_name: None,
