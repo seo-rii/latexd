@@ -1,0 +1,16 @@
+% Run with the NanumGothic.ttf font via --with-file.
+\catcode123=1 \catcode125=2 \catcode35=6
+\font\T="[NanumGothic.ttf]:script=hang;language=KOR" at 12pt \T
+\tracinglostchars=2
+\XeTeXlinebreaklocale "ko"
+\linepenalty=10 \tolerance=2000 \pretolerance=1000
+\parfillskip=0pt plus1fil \hbadness=10000 \rightskip=0pt plus1fil \baselineskip=18pt
+\def\test#1{\shipout\vbox{\hsize=#1pt
+\noindent 한글과 영문을 함께 표시합니다. 가나다라마바 사아자차카타파하! ABC/DEF. \par
+\noindent 한글문서ABC가나다라(다음쪽)한글문서의줄바꿈과기호를확인합니다.\par}}
+\test{120}
+\XeTeXlinebreakskip=0pt plus 1pt
+\XeTeXlinebreakpenalty=50
+\test{140}
+\test{240}
+\end

@@ -79,10 +79,10 @@ jobs:
       - name: Enforce production event-origin policy
         run: cargo clippy --quiet --workspace --lib --bins --no-deps -- -A warnings -D clippy::disallowed_methods
 
-      - name: Install Computer Modern test fonts, pdfLaTeX, XeTeX and Ghostscript
+      - name: Install Computer Modern, Nanum Gothic, pdfLaTeX, XeTeX and Ghostscript
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y texlive-fonts-recommended texlive-latex-base texlive-xetex ghostscript
+          sudo apt-get install -y texlive-fonts-recommended texlive-latex-base texlive-xetex ghostscript fonts-nanum
           test -n "$(kpsewhich cmr10.tfm)"
           test -n "$(kpsewhich cmr7.tfm)"
           test -n "$(kpsewhich cmr10.pfb)"
@@ -177,6 +177,12 @@ jobs:
             --binary target/debug/examples/texrun \
             crates/tex-engine/tests/programs/xetex/*.tex \
             crates/tex-engine/tests/opentype/*.tex
+          nanum=$(dpkg-query -L fonts-nanum | grep '/NanumGothic\.ttf$')
+          test -s "$nanum"
+          python3 scripts/compare_tex_engine.py --program xetex \
+            --binary target/debug/examples/texrun --with-file "$nanum" \
+            --keep target/korean-xdv crates/tex-engine/tests/opentype/korean/paragraphs.tex
+          test -s target/korean-xdv/paragraphs/engine/paragraphs.xdv
           cargo test --locked -q -p tex-engine --features opentype \
             --test opentype --test math_assembly --test native_embedding --test pictures
           cargo test --locked -q -p latexd --features xelatex --lib engine_backend::tests

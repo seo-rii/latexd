@@ -269,9 +269,9 @@ not comparable with the preceding table.
 | 220 paragraphs | 1,022,054,935 | 1,048,138,774 | 1,001,558,144 | 1,002,281,554 | −1.93% |
 | 2,200 paragraphs, 74 pages | 2,227,829,763 | 2,278,185,449 | 2,231,557,985 | 2,236,012,119 | +0.37% |
 
-With the 256-family and character-transition changes at `7317268d`,
-the three counts were 871,880,440 (−2.19%), 1,006,300,601 (−1.54%) and
-2,251,117,961 (+1.05%) relative to `1a8cff79`. The byte-profile format
+With the family, script and line breaking changes at `c03f6750`,
+the three counts were 872,015,199 (−2.17%), 1,006,329,600 (−1.54%) and
+2,251,291,347 (+1.05%) relative to `1a8cff79`. The byte-profile format
 and both shorter PDFs still matched the optimized baseline byte for byte.
 
 The optimization in 3b63f22d reads short integers in a single checked

@@ -151,6 +151,28 @@ for characters missing from that font. It does not verify CJK glyph
 appearance. All nonempty locale names currently select the same
 default rules. Locale tailoring and dictionary breaks are pending.
 
+### Korean paragraph regression
+
+The separate `opentype/korean/paragraphs.tex` fixture uses Nanum Gothic
+at 12 pt with 120, 140 and 240 pt paragraphs. It sets the line penalties
+and fill glue explicitly. Bare INITEX defaults allowed both programs to
+run past the page edge in the narrow case, so a comparison alone did
+not establish that the entire text was visible.
+
+With `fonts-nanum` 20250212-1 and TeX Live 2023, the three pages matched
+all 3,812 XDV bytes and the extracted text. At 120 dpi, one of 4,182,516
+grayscale samples differed by more than 64 levels. CI checks XDV and
+requires a nonempty result. To repeat the PDF check on Debian or Ubuntu
+with `fonts-nanum`, Poppler and `pypdf`, run
+
+```bash
+cargo build --locked -p tex-engine --features opentype --example texrun
+nanum=$(dpkg-query -L fonts-nanum | grep '/NanumGothic\.ttf$')
+MKTEXTFM=0 python3 scripts/compare_tex_engine.py --program xetex \
+  --binary target/debug/examples/texrun --with-file "$nanum" \
+  --pdf --resolution 120 crates/tex-engine/tests/opentype/korean/paragraphs.tex
+```
+
 ### Mathematical fonts
 
 `Face::math` returns design units and `Instance::math` scaled points.
