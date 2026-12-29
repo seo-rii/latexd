@@ -1,0 +1,10 @@
+level ">"
+foo "x"
+level '>
+level ''
+preamble missing
+line_max 0
+indent_length -4
+page_precedence "rnx"
+quote '\\'
+item_0

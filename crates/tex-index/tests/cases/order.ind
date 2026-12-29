@@ -1,0 +1,55 @@
+\begin{theindex}
+
+  \item !, 1, 5
+  \item x, 2, 5
+  \item *, 4, 7
+  \item +, 3, 6
+  \item @x, 2, 6
+  \item \"o, 3, 7
+  \item _a, 3, 6
+  \item {a
+    \subitem c}, 1, 5
+  \item |, 1, 4
+  \item ~, 4, 7
+  \item 1a, 2, 5
+
+  \indexspace
+
+  \item 1, 1, 5
+  \item 2, 2, 6
+  \item 007, 1, 4
+  \item 10, 3, 7
+
+  \indexspace
+
+  \item a  b, 3, 6
+  \item a b, 1, 4
+  \item a-b, 4, 7
+  \item ab, 2, 5
+  \item ALPHA, 3, 6
+  \item Alpha, 2, 5
+  \item alpha, 1, 4
+
+  \indexspace
+
+  \item beta, 4, 7
+    \subitem \textit{Gamma}, 3, 7
+    \subitem gamma, 1, 5
+      \subsubitem delta, 2, 6
+
+  \indexspace
+
+  \item delta
+    \subitem w, 1, 4
+    \subitem x
+      \subsubitem y, 2, 6
+      \subsubitem z, 3, 7
+
+  \indexspace
+
+  \item item
+    \subitem \emph{sub}
+      \subsubitem subsub, 3, 6
+  \item \texttt{item}, 2, 5
+
+\end{theindex}

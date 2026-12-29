@@ -1698,6 +1698,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "tex-index"
+version = "0.1.0"
+
+[[package]]
 name = "tex-layout"
 version = "0.1.0"
 dependencies = [

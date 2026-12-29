@@ -1,0 +1,8 @@
+[package]
+name = "tex-index"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Indexes and glossaries from .idx and .ist files, without an external program"
+
+[dependencies]

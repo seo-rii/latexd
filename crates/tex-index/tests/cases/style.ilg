@@ -1,0 +1,18 @@
+Scanning style file ./style.ist..................................done (34 attributes redefined, 0 ignored).
+Scanning input file style.idx....done (28 entries accepted, 0 rejected).
+Sorting entries....done (146 comparisons).
+Generating output file style.ind....
+## Warning (input = style.idx, line = 13; output = style.ind, line = 34):
+   -- Unmatched range closing operator ).
+
+## Warning (input = style.idx, line = 25; output = style.ind, line = 34):
+   -- Conflicting entries: multiple encaps for the same page under same key.
+
+## Warning (input = style.idx, line = 11; output = style.ind, line = 34):
+   -- Inconsistent page encapsulator bf within range.
+
+## Warning (input = style.idx, line = 12; output = style.ind, line = 34):
+   -- Unmatched range opening operator (.
+done (40 lines written, 4 warnings).
+Output written in style.ind.
+Transcript written in style.ilg.

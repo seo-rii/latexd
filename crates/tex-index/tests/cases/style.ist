@@ -1,0 +1,11 @@
+%% Every kind of key.
+keyword "\\glossaryentry" level '>' actual '=' encap '^'
+PREAMBLE "\\begin{list}{}{}\n" postamble "\n\\end{list}\n"
+group_skip "\n\\skip\n" headings_flag -1 heading_prefix "\n<" heading_suffix ">\n"
+symhead_negative "symbols" numhead_negative "numbers"
+item_0 "\n0 " item_1 "\n1 " item_2 "\n2 " item_01 "\n01 " item_x1 "\nx1 " item_12 "\n12 " item_x2 "\nx2 "
+delim_0 " \\dotfill " delim_1 ": " delim_2 "; " delim_n "/" delim_r "-" delim_t "."
+encap_prefix "[" encap_infix "|" encap_suffix "]"
+suffix_2p "f." suffix_mp "ff."
+page_precedence "nrRaA"
+line_max 40 indent_space "    " indent_length 4

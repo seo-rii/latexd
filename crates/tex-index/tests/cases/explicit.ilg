@@ -1,0 +1,38 @@
+Scanning input file explicit.idx....done (104 entries accepted, 0 rejected).
+Sorting entries....done (839 comparisons).
+Generating output file explicit.ind....
+## Warning (input = explicit.idx, line = 16; output = explicit.ind, line = 19):
+   -- Inconsistent page encapsulator b within range.
+
+## Warning (input = explicit.idx, line = 19; output = explicit.ind, line = 20):
+   -- Range closing operator has an inconsistent encapsulator c.
+
+## Warning (input = explicit.idx, line = 21; output = explicit.ind, line = 21):
+   -- Extra range opening operator (.
+
+## Warning (input = explicit.idx, line = 23; output = explicit.ind, line = 22):
+   -- Unmatched range closing operator ).
+
+## Warning (input = explicit.idx, line = 24; output = explicit.ind, line = 23):
+   -- Unmatched range opening operator (.
+
+## Warning (input = explicit.idx, line = 26; output = explicit.ind, line = 24):
+   -- Conflicting entries: multiple encaps for the same page under same key.
+
+## Warning (input = explicit.idx, line = 29; output = explicit.ind, line = 25):
+   -- Conflicting entries: multiple encaps for the same page under same key.
+
+## Warning (input = explicit.idx, line = 46; output = explicit.ind, line = 30):
+   -- Inconsistent page encapsulator b within range.
+
+## Warning (input = explicit.idx, line = 44; output = explicit.ind, line = 30):
+   -- Unmatched range opening operator (.
+
+## Warning (input = explicit.idx, line = 49; output = explicit.ind, line = 31):
+   -- Illegal range formation: starting & ending pages are of different types.
+
+## Warning (input = explicit.idx, line = 55; output = explicit.ind, line = 33):
+   -- Illegal range formation: starting & ending pages cross chap/sec breaks.
+done (40 lines written, 11 warnings).
+Output written in explicit.ind.
+Transcript written in explicit.ilg.

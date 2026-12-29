@@ -1,0 +1,64 @@
+Scanning style file ./errors.ist
+** Input style error (file = ./errors.ist, line = 1):
+   -- No opening delimiter.
+** Input style error (file = ./errors.ist, line = 2):
+   -- Unknown specifier foo.
+** Input style error (file = ./errors.ist, line = 2):
+   -- No closing delimiter or too many letters.
+** Input style error (file = ./errors.ist, line = 3):
+   -- Premature closing delimiter.
+** Input style error (file = ./errors.ist, line = 4):
+   -- No opening delimiter.
+** Input style error (file = ./errors.ist, line = 4):
+   -- line_max must be positive (got 0)** Input style error (file = ./errors.ist, line = 5):
+   -- indent_length must be nonnegative (got -4)..
+** Input style error (file = ./errors.ist, line = 8):
+   -- No attribute for specifier item_0 (premature EOF)
+** Input style error (file = ./errors.ist, line = 9):
+   -- No opening delimiter.
+** Input style error (file = ./errors.ist, line = 10):
+   -- Unknow type `x' in page precedence specification.
+** Input style error (file = ./errors.ist, line = 10):
+   -- Quote and escape symbols must be distinct (both `\' now).
+done (-1 attributes redefined, 11 ignored).
+Scanning input file errors.idx....
+!! Input index error (file = errors.idx, line = 2):
+   -- Extra `!' at position 6 of first argument.
+!! Input index error (file = errors.idx, line = 3):
+   -- Extra `@' at position 4 of first argument.
+!! Input index error (file = errors.idx, line = 4):
+   -- Extra `|' at position 4 of first argument.
+!! Input index error (file = errors.idx, line = 5):
+   -- Illegal null field.
+!! Input index error (file = errors.idx, line = 6):
+   -- Illegal null field.
+!! Input index error (file = errors.idx, line = 8):
+   -- Incomplete first argument (premature LFD).
+!! Input index error (file = errors.idx, line = 9):
+   -- Missing arguments -- need two (premature LFD).
+!! Input index error (file = errors.idx, line = 10):
+   -- Incomplete second argument (premature LFD).
+!! Input index error (file = errors.idx, line = 11):
+   -- Illegal Arabic digit: position 2 in 1.2.
+!! Input index error (file = errors.idx, line = 12):
+   -- Illegal Roman number: position 2 in xz.
+!! Input index error (file = errors.idx, line = 13):
+   -- Illegal page number ? or page_precedence rnx.
+!! Input index error (file = errors.idx, line = 14):
+   -- Illegal space within numerals in second argument.
+!! Input index error (file = errors.idx, line = 15):
+   -- No opening delimiter for second argument (illegal character `x').
+!! Input index error (file = errors.idx, line = 16):
+   -- No closing delimiter for second argument (illegal character `x').
+!! Input index error (file = errors.idx, line = 17):
+   -- Unknown index keyword \glossaryentry.
+!! Input index error (file = errors.idx, line = 18):
+   -- Missing arguments -- need two (premature LFD).
+
+!! Input index error (file = errors.idx, line = 20):
+   -- Second argument too long (max 99).
+done (2 entries accepted, 17 rejected).
+Sorting entries....done (2 comparisons).
+Generating output file errors.ind....done (5 lines written, 0 warnings).
+Output written in errors.ind.
+Transcript written in errors.ilg.
