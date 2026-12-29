@@ -867,10 +867,18 @@ impl Vm<'_> {
                     }
                     if let Some(argument) = argument.cloned() {
                         // The scanner text shows an argument once, also when the
-                        // macro uses it twice.
+                        // macro uses it twice. A nested macro can print several
+                        // formulas at one place.
+                        let raw_source = match &event.event {
+                            RenderEvent::InlineMath(math) | RenderEvent::DisplayMath(math) => {
+                                math.raw_source.clone()
+                            }
+                            _ => String::new(),
+                        };
                         if !placed_arguments.insert((
                             argument.path.clone(),
                             argument.start_utf8,
+                            raw_source,
                             anchor,
                         )) {
                             return false;

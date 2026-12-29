@@ -366,3 +366,14 @@ fn math_that_a_link_or_a_fallback_of_an_argument_shows_is_not_repeated() {
     );
     assert_eq!(flow, "First |c a|$x$ b Last");
 }
+
+#[test]
+fn all_math_of_a_nested_macro_next_to_a_citation_is_kept() {
+    const MACROS: &str = r"\newcommand{\rev}[1]{#1}\def\pair{$a$ and $b$}";
+    let flow = separate_body(MACROS, r"First \rev{see \pair{} in \cite{k}} Last");
+    assert_eq!(
+        [flow.matches("$a$").count(), flow.matches("$b$").count()],
+        [1, 1],
+        "{flow}"
+    );
+}
