@@ -4,6 +4,8 @@ mod boxes;
 pub(crate) mod catcodes;
 mod data;
 mod font;
+#[cfg(feature = "opentype")]
+mod fontloader;
 mod inputs;
 mod library;
 mod methods;

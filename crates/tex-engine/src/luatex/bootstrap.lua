@@ -91,6 +91,15 @@ end})
 -- Each invocation sees the registers and font at its point in the input.
 local query = _texquery
 _texquery=false
+if _fontloader_enabled then
+    fontloader={}
+    function fontloader.info(name)
+        if type(name)=="number" then name=tostring(name) end
+        assert(type(name)=="string","expected a font filename")
+        return query(-11,name)
+    end
+end
+_fontloader_enabled=false
 local put = _put
 _put = false
 local function integer(value,lo,hi)

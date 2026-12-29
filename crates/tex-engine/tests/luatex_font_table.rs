@@ -19,6 +19,25 @@ impl Host for Files {
             }
             #[cfg(feature = "opentype")]
             (FileKind::TrueType, "triangle.ttf") => font::font_data(),
+            #[cfg(feature = "opentype")]
+            (FileKind::TrueType, "broken.otf") => b"truncated".as_slice().into(),
+            #[cfg(feature = "opentype")]
+            (FileKind::TrueType, "faces/two faces.TTC") => {
+                // Two face entries sharing the same table directory. Table
+                // offsets in a collection are relative to the whole file.
+                let mut sfnt = font::font_data().to_vec();
+                let count = usize::from(u16::from_be_bytes([sfnt[4], sfnt[5]]));
+                for record in sfnt[12..].chunks_exact_mut(16).take(count) {
+                    let offset = u32::from_be_bytes(record[8..12].try_into().unwrap());
+                    record[8..12].copy_from_slice(&(offset + 20).to_be_bytes());
+                }
+                let mut bytes = b"ttcf".to_vec();
+                for value in [65536u32, 2, 20, 20] {
+                    bytes.extend(value.to_be_bytes());
+                }
+                bytes.extend(sfnt);
+                bytes.into()
+            }
             _ => return None,
         };
         Some(HostFile {
@@ -28,7 +47,7 @@ impl Host for Files {
     }
 }
 
-fn check(body: &str) {
+fn check(body: &str) -> Box<Engine> {
     let config = Config {
         program: Program::LuaTex,
         ..Config::default()
@@ -37,6 +56,66 @@ fn check(body: &str) {
     let mut e = Engine::initex(config, Some(Box::new(Files(source))));
     e.run("query.tex");
     assert_eq!(e.history, 0, "{}", String::from_utf8_lossy(&e.log_file));
+    e
+}
+
+#[cfg(not(feature = "opentype"))]
+#[test]
+fn fontloader_is_absent_without_opentype() {
+    check(r"\directlua{assert(not fontloader)}\end");
+}
+
+#[cfg(feature = "opentype")]
+#[test]
+fn fontloader_reads_metadata_through_the_host_without_installing_a_font() {
+    let e = check(
+        r#"
+\directlua{
+    local t,err=fontloader.info("./triangle.ttf")
+    assert(t and not err and not t.filename and font.max()==0)
+    assert(t.fullname=="Triangle Regular" and t.familyname=="Triangle" and t.fontname=="Triangle-Regular")
+    assert(t.units_per_em==1000 and t.italicangle==0)
+    local n=t.names[1]
+    assert(n.lang=="English (US)" and n.names.family=="Triangle" and n.names.subfamily=="Regular")
+    assert(t.pfminfo.hhead_ascent==800 and t.pfminfo.hhead_descent==-200)
+    assert(t.pfminfo.os2_xheight==440 and t.pfminfo.os2_capheight==700)
+    local faces=fontloader.info("faces/two faces.TTC")
+    assert(faces[1].fontname==t.fontname and faces[2].familyname==t.familyname)
+    assert(not faces[3] and font.max()==0)
+}
+\end"#,
+    );
+    assert_eq!(e.font_ptr, 0);
+    let reads = e
+        .reads
+        .iter()
+        .filter(|r| r.kind == FileKind::TrueType)
+        .map(|r| r.name.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(reads, ["triangle.ttf", "faces/two faces.TTC"]);
+}
+
+#[cfg(feature = "opentype")]
+#[test]
+fn fontloader_rejects_non_font_paths_before_asking_the_host() {
+    let e = check(
+        r#"
+\directlua{
+    for _,name in ipairs({"","/absolute.ttf","../private.otf","x/../triangle.ttf","C:/test.otf",
+        "query.tex","nul.otf","prn.TTF","dir/COM1.ttf","dir/LPT2.otf","x"..string.char(92).."a.otf"}) do
+        local v,err=fontloader.info(name)
+        assert(not v and type(err)=="string")
+    end
+    assert(not pcall(fontloader.info,{}))
+    local v,err=fontloader.info("missing.otf")
+    assert(not v and err=="font loading failed for missing.otf (read error)"..string.char(10))
+    v,err=fontloader.info("broken.otf")
+    assert(not v and err=="font loading failed for broken.otf"..string.char(10))
+}
+\end"#,
+    );
+    let names = e.reads.iter().map(|r| r.name.as_str()).collect::<Vec<_>>();
+    assert_eq!(names, ["query.tex", "missing.otf", "broken.otf"]);
 }
 
 #[test]

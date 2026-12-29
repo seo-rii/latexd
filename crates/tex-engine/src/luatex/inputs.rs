@@ -36,6 +36,8 @@ pub(super) enum Query {
     Font(i32),
     Glyph(i32, i32),
     CharacterCodes(i32),
+    #[cfg(feature = "opentype")]
+    FontFile(String),
     ScanKeyword(String),
 }
 
@@ -47,6 +49,8 @@ pub(super) enum Reply {
     Font(Option<Arc<super::font::FontInfo>>),
     Glyph(Option<super::font::Glyph>),
     CharacterCodes(Arc<[i32]>),
+    #[cfg(feature = "opentype")]
+    FontFile(Arc<super::fontloader::Report>),
     Names(Arc<[String]>),
     Code(Option<i32>),
     Text(Arc<[u8]>),
@@ -63,6 +67,8 @@ impl Reply {
             Self::Font(Some(font)) => font.size(),
             Self::Glyph(Some(glyph)) => glyph.size(),
             Self::CharacterCodes(codes) => std::mem::size_of_val(&**codes),
+            #[cfg(feature = "opentype")]
+            Self::FontFile(report) => report.bytes,
             Self::Names(names) => {
                 std::mem::size_of_val(&**names) + names.iter().map(String::len).sum::<usize>()
             }
@@ -184,6 +190,8 @@ impl Engine {
             Query::Font(id) => Reply::Font(self.lua_font(*id)?.map(Arc::new)),
             Query::Glyph(id, code) => Reply::Glyph(self.lua_glyph(*id, *code)),
             Query::CharacterCodes(id) => Reply::CharacterCodes(self.lua_character_codes(*id)?),
+            #[cfg(feature = "opentype")]
+            Query::FontFile(name) => Reply::FontFile(self.lua_fontloader_info(name)),
             Query::Resume(_) => return Err("no suspended TeX scan".into()),
             Query::ScanString
             | Query::ScanInteger
@@ -327,6 +335,18 @@ impl super::modules::Loader {
                     (Value::Integer(-10), Value::Integer(id)) => {
                         i32::try_from(id).ok().map(Query::CharacterCodes)
                     }
+                    #[cfg(feature = "opentype")]
+                    (Value::Integer(-11), Value::String(name)) => {
+                        if name.len() > 240 {
+                            stack.clear();
+                            stack.push_back(Value::Nil);
+                            stack.push_back(Value::String(
+                                ctx.intern_static(b"font loading failed: invalid filename\n"),
+                            ));
+                            return Ok(CallbackReturn::Return);
+                        }
+                        Some(Query::FontFile(name.to_str_lossy().into_owned()))
+                    }
                     (Value::Integer(-6), Value::Integer(n @ 0..=32767)) => {
                         Some(Query::Box(n as i32))
                     }
@@ -372,6 +392,17 @@ impl super::modules::Loader {
                     }
                     match loader.lookup(q) {
                         Ok(Reply::Box(Some(b))) => stack.push_back(Value::Table(b.table(ctx)?)),
+                        #[cfg(feature = "opentype")]
+                        Ok(Reply::FontFile(report)) => {
+                            exec.fuel().consume((report.bytes / 64) as i32);
+                            match &report.result {
+                                Ok(info) => stack.push_back(Value::Table(info.table(ctx)?)),
+                                Err(error) => {
+                                    stack.push_back(Value::Nil);
+                                    stack.push_back(Value::String(ctx.intern(error.as_bytes())));
+                                }
+                            }
+                        }
                         Ok(Reply::Font(Some(font))) => {
                             exec.fuel().consume(font.size() as i32);
                             stack.push_back(Value::Table(font.table(ctx)?));
@@ -421,6 +452,8 @@ impl super::modules::Loader {
                 }
                 Ok(CallbackReturn::Return)
             });
+            ctx.set_global("_fontloader_enabled", cfg!(feature = "opentype"))
+                .expect("static key");
             ctx.set_global("_texquery", query).expect("static key");
         });
     }
