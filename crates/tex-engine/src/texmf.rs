@@ -31,6 +31,8 @@ fn subtrees(kind: FileKind) -> &'static [&'static str] {
         FileKind::TrueType => &["fonts/truetype/", "fonts/opentype/"],
         FileKind::Bitmap => &["fonts/pk/ljfour/", "fonts/pk/"],
         FileKind::Image => &["tex/latex/", "tex/generic/", "tex/"],
+        FileKind::Bst => &["bibtex/bst/"],
+        FileKind::Bib => &["bibtex/bib/"],
     }
 }
 

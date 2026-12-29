@@ -18,6 +18,10 @@ pub enum FileKind {
     /// make it.
     Bitmap,
     Image,
+    /// A bibliography style.
+    Bst,
+    /// A database of references.
+    Bib,
 }
 
 /// A file delivered by the host.

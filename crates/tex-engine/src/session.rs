@@ -4,7 +4,8 @@
 //! a certain amount of work. When a file changes, the next run starts from the
 //! last snapshot that has not read beyond the first difference. Files that the
 //! document writes and reads again, such as `.aux` files, are treated in the same
-//! way: a run is repeated until they do not change any more.
+//! way: a run is repeated until they do not change any more. Between two runs the
+//! session makes the bibliographies that the document has asked for.
 //!
 //! A run also ends early: when it reaches a state from which the last complete run
 //! went on in the same way, it takes over the rest. See [`crate::tail`].
@@ -12,6 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use crate::bibliography::Bibliographies;
 use crate::constants::SPOTLESS;
 use crate::host::{FileKind, Host, HostFile, ReadRecord};
 use crate::origin::OriginTable;
@@ -109,6 +111,7 @@ pub struct Session {
     /// it has not written again.
     last_written: BTreeSet<String>,
     leftovers: BTreeSet<String>,
+    bibliographies: Bibliographies,
     /// The engine before the first line of the document.
     start: Snapshot,
     /// In the order in which the run reached them.
@@ -152,6 +155,7 @@ impl Session {
             written,
             last_written: BTreeSet::new(),
             leftovers: BTreeSet::new(),
+            bibliographies: Bibliographies::default(),
             start,
             snapshots: Vec::new(),
             complete: 0,
@@ -178,6 +182,22 @@ impl Session {
         written.insert(name.to_owned(), data);
     }
 
+    pub(crate) fn bibliographies(&self) -> &Bibliographies {
+        &self.bibliographies
+    }
+
+    /// The styles and databases of the bibliographies, and whether they were there.
+    pub fn bibliography_sources(&self) -> impl Iterator<Item = (&str, FileKind, bool)> {
+        self.bibliographies.sources()
+    }
+
+    /// True if the last run has asked for the program Biber, which a session can not
+    /// replace. Its result is for [`Self::provide`].
+    pub fn needs_biber(&self) -> bool {
+        let mut written = self.engine.outputs.keys();
+        written.any(|name| tex_bibtex::uses_biber(&[name]))
+    }
+
     /// Typesets the document again with the present contents of its files.
     /// `on_page` is called after each new page.
     pub fn run(&mut self, on_page: &mut dyn FnMut(&Engine)) -> Outcome {
@@ -191,7 +211,9 @@ impl Session {
                 outcome.cancelled = true;
                 break;
             }
-            if !self.keep_written_files() {
+            // The new files of both kinds must be there before the next run.
+            let changed = [self.keep_written_files(), self.make_bibliographies()];
+            if changed == [false, false] {
                 outcome.settled = true;
                 break;
             }
@@ -369,6 +391,43 @@ impl Session {
         self.leftovers.extend(before);
         self.leftovers
             .retain(|name| !self.last_written.contains(name));
+        changed
+    }
+
+    /// Does what BibTeX would do after a run. True if the document has read another
+    /// result.
+    fn make_bibliographies(&mut self) -> bool {
+        let job = self.engine.job_name_text();
+        let Some(host) = self.engine.host.0.as_mut() else {
+            return false;
+        };
+        let written: Vec<&str> = self.engine.outputs.keys().map(String::as_str).collect();
+        let files = &self.written;
+        let mut is_own = |name: &str, host: &mut dyn Host| {
+            let lock = || files.lock().unwrap_or_else(PoisonError::into_inner);
+            let made = lock().remove(name);
+            let found = host.read(name, FileKind::Tex).is_some();
+            if let Some(made) = made {
+                lock().insert(name.to_owned(), made);
+            }
+            found
+        };
+        let bibliographies = &mut self.bibliographies;
+        let changes = bibliographies.update(&job, &written, host.as_mut(), &mut is_own);
+        let mut changed = false;
+        for (name, data) in changes {
+            let mut written = self.written.lock().unwrap_or_else(PoisonError::into_inner);
+            match data {
+                Some(data) => written.insert(name.clone(), data),
+                None => written.remove(&name),
+            };
+            drop(written);
+            let now = host.read(&name, FileKind::Tex).map(|file| file.data);
+            let mut reads = self.engine.reads.iter();
+            changed |= reads.any(|record| {
+                plain_name(&record.name) == name && !record.is_still_valid(now.as_ref())
+            });
+        }
         changed
     }
 
@@ -766,6 +825,87 @@ mod tests {
             let mut clean = super::tests::session(&host);
             clean.run(&mut |_| {});
             assert_same(&session, &clean, "after cancelled runs");
+        });
+    }
+
+    /// Bars instead of titles: `\bars` makes them visible in the digest of a page.
+    const STYLE: &str = "ENTRY {title}{}{} FUNCTION {book} {\"\\bars \" title * write$ newline$} \
+        READ ITERATE {call.type$}\n";
+
+    fn cites(keys: &[&str]) -> String {
+        let mut request = r"\immediate\write1{\string\citation{KEYS}}\immediate\write1{\string\bibdata{refs}}\immediate\write1{\string\bibstyle{bars}}"
+            .replace("KEYS", &keys.join(","));
+        request += "\\openin3=main.bbl \\ifeof3 \\else \\closein3 \\input main.bbl \\fi\n\n";
+        let ignored =
+            "\\def\\citation#1{}\\def\\bibdata#1{}\\def\\bibstyle#1{}\n\\openin2=main.aux";
+        document(&[40; 30])
+            .replacen("\\openin2=main.aux", ignored, 1)
+            .replacen("\\input part ", &request, 1)
+    }
+
+    fn bibliography(session: &Session) -> Option<String> {
+        let mut reads = session.engine().reads.iter();
+        let record = reads.find(|record| record.name == "main.bbl")?;
+        let data = record.data.as_ref()?;
+        Some(String::from_utf8_lossy(data).into_owned())
+    }
+
+    #[test]
+    fn a_bibliography_follows_the_citations_and_the_database() {
+        with_stack(|| {
+            let host = Shared::default();
+            let database =
+                |bars: u32| format!("@book{{a, title={{{bars}}}}}\n@book{{b, title={{30}}}}\n");
+            host.set("main.tex", &cites(&["a"]));
+            host.set("bars.bst", STYLE);
+            host.set("refs.bib", &database(20));
+            let mut session = session(&host);
+            let mut steps = vec![(cites(&["a"]), 20, "\\bars 20\n")];
+            steps.push((cites(&["a", "b"]), 20, "\\bars 20\n\\bars 30\n"));
+            steps.push((cites(&["a", "b"]), 25, "\\bars 25\n\\bars 30\n"));
+            steps.push((cites(&["a", "b"]) + "\n", 25, "\\bars 25\n\\bars 30\n"));
+            for (text, bars, expected) in steps {
+                host.set("main.tex", &text);
+                host.set("refs.bib", &database(bars));
+                assert!(session.run(&mut |_| {}).settled);
+                assert_eq!(bibliography(&session).as_deref(), Some(expected));
+                let mut clean = super::tests::session(&host);
+                clean.run(&mut |_| {});
+                assert_same(&session, &clean, expected);
+            }
+            let messages = |session: &Session| -> Vec<String> {
+                let all = session.messages("main.tex").into_iter();
+                all.filter_map(|message| Some(message.text.strip_prefix("BibTeX: ")?.to_owned()))
+                    .collect()
+            };
+            assert_eq!(messages(&session), [""; 0]);
+            let sources: Vec<_> = session.bibliography_sources().collect();
+            assert!(sources.contains(&("refs.bib", FileKind::Bib, true)));
+
+            host.set("main.tex", &cites(&["a", "c"]));
+            session.run(&mut |_| {});
+            let expected = "I didn't find a database entry for \"c\"";
+            assert_eq!(messages(&session), [expected]);
+        });
+    }
+
+    #[test]
+    fn a_finished_bibliography_stays_without_its_sources() {
+        with_stack(|| {
+            let host = Shared::default();
+            host.set("main.tex", &cites(&["a"]));
+            host.set("main.bbl", "\\bars 70\n");
+            host.set("bars.bst", STYLE);
+            let mut session = session(&host);
+            let mut check = |expected: &str| {
+                assert!(session.run(&mut |_| {}).settled);
+                assert_eq!(bibliography(&session).as_deref(), Some(expected));
+            };
+            check("\\bars 70\n");
+            host.set("refs.bib", "@book{a, title={20}}\n");
+            check("\\bars 20\n");
+            host.files.lock().unwrap().remove("refs.bib");
+            check("\\bars 70\n");
         });
     }
 }

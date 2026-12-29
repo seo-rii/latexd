@@ -14,11 +14,13 @@
 //! used in programs that are not called TeX. The e-TeX and pdfTeX features are
 //! independent implementations of the behaviour in their manuals.
 
+mod bibliography;
 pub mod chunked;
 pub mod constants;
 pub mod extcodes;
 pub mod host;
 pub mod md5;
+pub mod messages;
 pub mod origin;
 pub mod paged;
 pub mod random;
