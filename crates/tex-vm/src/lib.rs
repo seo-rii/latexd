@@ -11452,6 +11452,35 @@ impl<'i> Vm<'i> {
                             );
                         }
                         index = verbatim.after;
+                        // Text takes the space before it, but a command or a
+                        // formula does not. A blank line ends the paragraph.
+                        let gap_end = source[index..]
+                            .find(|ch: char| !ch.is_ascii_whitespace() && ch != '~')
+                            .map_or(source.len(), |length| index + length);
+                        let gap = &source[index..gap_end];
+                        if !gap.is_empty()
+                            && gap.matches('\n').count() < 2
+                            && source[gap_end..].starts_with(['\\', '$'])
+                        {
+                            self.emit_owned_scanner_text_event(
+                                ScannerOwnedTextEvent::Space(SpaceEvent {
+                                    kind: if gap.contains('~') {
+                                        SpaceKind::Explicit
+                                    } else {
+                                        SpaceKind::Interword
+                                    },
+                                }),
+                                SourceProvenance::file(
+                                    source_path.to_owned(),
+                                    index as u32,
+                                    gap_end as u32,
+                                ),
+                                source_path,
+                                index as u32,
+                                gap_end as u32,
+                            );
+                            index = gap_end;
+                        }
                     }
                 }
                 "(" if in_document => {

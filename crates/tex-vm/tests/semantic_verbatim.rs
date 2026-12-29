@@ -21,6 +21,7 @@ fn runs(events: &[RenderEventEnvelope]) -> String {
             RenderEvent::InlineMath(math) | RenderEvent::DisplayMath(math) => {
                 runs.push_str(&format!("${}$", math.raw_source));
             }
+            RenderEvent::InlineCitation(_) => runs.push('@'),
             RenderEvent::ListItem(_) => runs.push('*'),
             RenderEvent::BeginFootnote(_) => runs.push('<'),
             RenderEvent::EndFootnote(_) => runs.push('>'),
@@ -86,6 +87,31 @@ fn lstinline_accepts_options_delimiters_and_braces() {
         (r"\lstinline[morekeywords={[2]a}]{b}", "b"),
     ] {
         assert_eq!(body(&format!("({source})")), format!("[(][{expected}][)]"));
+    }
+}
+
+#[test]
+fn spaces_between_verb_and_other_inline_content_are_kept() {
+    for (source, expected) in [
+        (r"a \verb|x| $y$ b", "[a] [x] $y$ [b]"),
+        (r"a \verb|x|~\(y\) b", "[a] [x] $y$ [b]"),
+        (r"a \verb|x| ~\cite{k} b", "[a] [x] @ [b]"),
+        (r"a \verb|x| \verb|y| b", "[a] [x] [y] [b]"),
+        ("a \\verb|x|\n\\cite{k} b", "[a] [x] @ [b]"),
+        (r"a \verb|x| \emph{y} b", "[a] [x] [y] [b]"),
+        // No space in the source.
+        (r"a \verb|x|$y$\verb|z|\cite{k} b", "[a] [x]$y$[z]@ [b]"),
+        ("a \\verb|x|\n\n$y$ b", "[a] [x] / $y$ [b]"),
+    ] {
+        assert_eq!(body(source), expected, "{source}");
+        if !source.contains("\n\n") {
+            assert_eq!(body(&format!(r"\emph{{{source}}}")), expected, "{source}");
+            assert_eq!(
+                body(&format!(r"\begin{{center}}{source}\end{{center}}")),
+                expected,
+                "{source}"
+            );
+        }
     }
 }
 
