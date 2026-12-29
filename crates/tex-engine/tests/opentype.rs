@@ -115,6 +115,28 @@ fn bracketed_font_files_accept_the_extensionless_names_used_by_latex() {
 }
 
 #[test]
+fn extra_directories_contribute_font_names_without_expanding_file_search() {
+    use tex_engine::Host;
+    use tex_opentype::FontRequest;
+    let root = tempfile::tempdir().unwrap();
+    let fonts = root.path().join("fonts");
+    let nested = fonts.join("family");
+    std::fs::create_dir_all(&nested).unwrap();
+    std::fs::write(nested.join("regular.ttf"), font::font_data()).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&fonts, nested.join("loop")).unwrap();
+    let trees = Arc::new(Texmf::default().with_font_directories([fonts]));
+    let mut host = NativeHost::new(root.path(), trees.clone());
+    let place = FontRequest::parse("Triangle").unwrap().place;
+    let found = host.find_font(&place, 0).unwrap();
+    assert_eq!(found.full_name, "Triangle Regular");
+    assert!(host.read("regular.ttf", FileKind::TrueType).is_none());
+    assert!(host.read(&found.path, FileKind::TrueType).is_some());
+    let mut second = NativeHost::new(root.path(), trees);
+    assert_eq!(second.find_font(&place, 0).unwrap().path, found.path);
+}
+
+#[test]
 fn a_glyph_index_is_not_a_character_code() {
     let engine = run(r#"
 \font\F="[triangle.ttf]"\F

@@ -103,6 +103,20 @@ impl FontIndex {
     /// Adds the font files of a directory and of those in it, sorted by path.
     /// What cannot be read is left out.
     pub fn add_directory(&mut self, directory: &Path) {
+        self.visit_directory(directory, &mut std::collections::HashSet::new());
+    }
+
+    fn visit_directory(
+        &mut self,
+        directory: &Path,
+        seen: &mut std::collections::HashSet<std::path::PathBuf>,
+    ) {
+        let Ok(canonical) = directory.canonicalize() else {
+            return;
+        };
+        if !seen.insert(canonical) {
+            return;
+        }
         let Ok(entries) = std::fs::read_dir(directory) else {
             return;
         };
@@ -111,8 +125,9 @@ impl FontIndex {
         for path in paths {
             let kind = path.extension().and_then(|extension| extension.to_str());
             if path.is_dir() {
-                self.add_directory(&path);
+                self.visit_directory(&path, seen);
             } else if kind.is_some_and(is_font_extension)
+                && path.is_file()
                 && let (Some(name), Ok(file)) = (path.to_str(), std::fs::File::open(&path))
             {
                 let _ = self.add_from(name, file);

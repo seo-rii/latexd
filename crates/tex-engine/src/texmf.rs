@@ -48,6 +48,8 @@ pub struct Texmf {
     files: HashMap<Box<str>, Vec<u32>>,
     #[cfg(feature = "opentype")]
     fonts: std::sync::OnceLock<tex_opentype::FontIndex>,
+    #[cfg(feature = "opentype")]
+    font_dirs: Vec<PathBuf>,
 }
 
 impl Texmf {
@@ -65,6 +67,22 @@ impl Texmf {
             texmf.roots.push(root);
         }
         texmf
+    }
+
+    /// Include additional native font directories in name lookups. File
+    /// lookup stays confined to the existing project and TeX search paths.
+    /// The index is shared by all hosts and built only on the first request.
+    #[cfg(feature = "opentype")]
+    pub fn with_font_directories(mut self, dirs: impl IntoIterator<Item = PathBuf>) -> Self {
+        self.font_dirs.extend(dirs);
+        self.fonts.take();
+        self
+    }
+
+    /// Add the platform's conventional user and system font directories.
+    #[cfg(feature = "opentype")]
+    pub fn with_system_fonts(self) -> Self {
+        self.with_font_directories(system_font_dirs())
     }
 
     /// Indexes a tree without `ls-R`. The trees of a user usually have none.
@@ -182,6 +200,48 @@ impl Texmf {
         let (root, path) = &self.dirs[best as usize];
         Some(self.roots[*root as usize].join(&**path).join(base))
     }
+}
+
+#[cfg(feature = "opentype")]
+fn system_font_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    let env_path = |var| {
+        std::env::var_os(var)
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+    };
+    if cfg!(windows) {
+        if let Some(local) = env_path("LOCALAPPDATA") {
+            dirs.push(local.join("Microsoft/Windows/Fonts"));
+        }
+        if let Some(system) = env_path("WINDIR") {
+            dirs.push(system.join("Fonts"));
+        }
+    } else if cfg!(target_os = "macos") {
+        if let Some(home) = env_path("HOME") {
+            dirs.push(home.join("Library/Fonts"));
+        }
+        dirs.extend(["/Library/Fonts", "/System/Library/Fonts"].map(PathBuf::from));
+    } else {
+        let home = env_path("HOME");
+        if let Some(data) =
+            env_path("XDG_DATA_HOME").or_else(|| home.as_ref().map(|h| h.join(".local/share")))
+        {
+            dirs.push(data.join("fonts"));
+        }
+        if let Some(home) = home {
+            dirs.push(home.join(".fonts"));
+        }
+        let data = std::env::var_os("XDG_DATA_DIRS")
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+        dirs.extend(
+            std::env::split_paths(&data)
+                .filter(|p| p.is_absolute())
+                .map(|p| p.join("fonts")),
+        );
+    }
+    dirs
 }
 
 /// The usual places of Debian and of TeX Live itself.
@@ -410,6 +470,9 @@ impl Host for NativeHost {
                 if let (Some(name), Ok(file)) = (path.to_str(), std::fs::File::open(&path)) {
                     let _ = index.add_from(name, file);
                 }
+            }
+            for directory in &self.texmf.font_dirs {
+                index.add_directory(directory);
             }
             index
         });
