@@ -424,30 +424,56 @@ impl Vm<'_> {
         let Some(capture) = self.executed_math_capture.take() else {
             return;
         };
+        let (closing_start_utf8, closing_end_utf8) = (content_end_utf8, invocation_end_utf8);
         let closing_source_path = self.current_execution_source_path();
         // A macro such as `\ee` closes the formula where it is called, not where
         // its replacement text stands.
         let (closing_source, closing_producer) =
             self.executed_semantic_source(content_end_utf8, invocation_end_utf8);
-        if closing_producer == EventProducer::Macro
+        if capture.producer != EventProducer::Macro
+            && closing_producer == EventProducer::Macro
             && let ProvenanceSpan::File(call) = &closing_source.primary
             && call.path == capture.source_path
         {
             content_end_utf8 = call.start_utf8;
             invocation_end_utf8 = call.end_utf8;
         }
-        let raw_source = if capture.producer == EventProducer::Macro
-            || closing_source_path != capture.source_path
-        {
-            capture.raw_source.as_str()
-        } else {
-            self.render_event_sources
-                .get(&capture.source_path)
-                .and_then(|source| {
-                    source.get(capture.content_start_utf8 as usize..content_end_utf8 as usize)
-                })
-                .unwrap_or(&capture.raw_source)
+        let argument_span = (capture.producer == EventProducer::Macro
+            && closing_source_path == capture.source_path)
+            .then(|| {
+                let opening = self.span_in_macro_argument(
+                    &capture.semantic_source,
+                    capture.invocation_start_utf8,
+                    capture.content_start_utf8,
+                )?;
+                let closing = self.span_in_macro_argument(
+                    &closing_source,
+                    closing_start_utf8,
+                    closing_end_utf8,
+                )?;
+                (opening.end_utf8 <= closing.start_utf8 || opening == closing).then_some(
+                    SourceSpan {
+                        end_utf8: closing.end_utf8,
+                        ..opening
+                    },
+                )
+            })
+            .flatten();
+        let content_is_in_source = match capture.producer {
+            // The delimiters themselves stand in the argument, not a macro for them.
+            EventProducer::Macro => argument_span.as_ref().is_some_and(|span| {
+                span.start_utf8 == capture.invocation_start_utf8
+                    && span.end_utf8 == closing_end_utf8
+            }),
+            _ => closing_source_path == capture.source_path,
         };
+        let raw_source = content_is_in_source
+            .then(|| self.render_event_sources.get(&capture.source_path))
+            .flatten()
+            .and_then(|source| {
+                source.get(capture.content_start_utf8 as usize..content_end_utf8 as usize)
+            })
+            .unwrap_or(&capture.raw_source);
         let event = if capture.display {
             RenderEvent::DisplayMath(math_source_event(raw_source))
         } else {
@@ -487,6 +513,12 @@ impl Vm<'_> {
             .related
             .retain(|related| related.role != SourceSpanRole::Invocation);
         source = source.with_related(SourceSpanRole::Invocation, invocation_span);
+        if let Some(argument_span) = argument_span {
+            source = source.with_related(
+                SourceSpanRole::EmitSite,
+                ProvenanceSpan::File(argument_span),
+            );
+        }
         let envelope = RenderEventEnvelope::try_from_origin(
             event,
             EventBuildContext::new(event_id, source),
@@ -496,6 +528,63 @@ impl Vm<'_> {
         self.executed_math_events.push(envelope);
         self.executed_math_anchors
             .insert(event_id, self.current_execution_anchor());
+    }
+
+    /// Finds the token of a macro expansion, or the innermost call that made it,
+    /// in the arguments of the outermost call. A token of a replacement text has
+    /// an offset in the definition, so the source must also show it there.
+    fn span_in_macro_argument(
+        &self,
+        source: &SourceProvenance,
+        start_utf8: u32,
+        end_utf8: u32,
+    ) -> Option<SourceSpan> {
+        let (outermost, nested) = source.expansion_stack.split_first()?;
+        let ProvenanceSpan::File(call) = &outermost.call_span else {
+            return None;
+        };
+        if source.expansion_stack_truncated || self.current_execution_source_path() != call.path {
+            return None;
+        }
+        let text = self.render_event_sources.get(&call.path)?;
+        let argument = SourceSpan {
+            path: call.path.clone(),
+            start_utf8,
+            end_utf8,
+        };
+        let is_in_call = |span: &SourceSpan| {
+            span.path == call.path
+                && call.start_utf8 < span.start_utf8
+                && span.end_utf8 < call.end_utf8
+        };
+        let shows = |span: &SourceSpan, spelling: &str| {
+            text.get(span.start_utf8 as usize..span.end_utf8 as usize)
+                .is_some_and(|text| text.starts_with(spelling))
+        };
+        if is_in_call(&argument)
+            && [
+                "$",
+                "\\(",
+                "\\)",
+                "\\[",
+                "\\]",
+                "\\begin",
+                "\\end",
+                "\\ensuremath",
+                "}",
+            ]
+            .into_iter()
+            .any(|spelling| shows(&argument, spelling))
+        {
+            return Some(argument);
+        }
+        nested.iter().rev().find_map(|frame| {
+            let (ProvenanceSpan::File(span), Some(name)) = (&frame.call_span, &frame.command_name)
+            else {
+                return None;
+            };
+            (is_in_call(span) && shows(span, &format!("\\{name}"))).then(|| span.clone())
+        })
     }
 
     pub(super) fn capture_executed_math_character(&mut self, ch: char) {
@@ -670,19 +759,22 @@ impl Vm<'_> {
     }
 
     /// Finds the scanner text that repeats unscanned math as plain text or as
-    /// TeX source. Returns the slots whose text the executed events replace.
+    /// TeX source.
     ///
-    /// Scanner text that also holds citations or blocks is kept, and the math
-    /// is removed from `executed` because that text already shows it.
+    /// A macro call that also holds citations or blocks keeps its scanner text,
+    /// because the executed text does not hold those events. When the scanner
+    /// expanded the call, this text already shows the inline math, and that math
+    /// is removed from `executed`. Otherwise the math goes to the place in the
+    /// arguments where the document spells it.
     pub(super) fn replace_scanner_text_of_unscanned_math(
         &self,
         slots: &[ScannerTextSlot],
         executed: &mut Vec<RenderEventEnvelope>,
         executed_event_anchors: &HashMap<EventSequence, VmExecutionAnchor>,
-    ) -> BTreeSet<usize> {
-        let mut replaced = BTreeSet::new();
+    ) -> UnscannedMathPlacement {
+        let mut placement = UnscannedMathPlacement::default();
         if !executed.iter().any(|event| is_math(&event.event)) {
-            return replaced;
+            return placement;
         }
         let slot_index = SourceSpanIndex::new(
             slots
@@ -709,8 +801,9 @@ impl Vm<'_> {
                     | RenderEvent::SetDocumentLayout(_)
             )
         });
+        let mut placed_arguments = HashSet::new();
         let mut overlapping = Vec::new();
-        executed.retain(|event| {
+        executed.retain_mut(|event| {
             if !is_math(&event.event) {
                 return true;
             }
@@ -726,12 +819,10 @@ impl Vm<'_> {
             );
             let anchor = executed_event_anchors.get(&event.meta.sequence);
             overlapping.retain(|index| Some(&slots[*index].execution_anchor) == anchor);
-            if overlapping.is_empty() {
-                return true;
-            }
             let is_one_call = event.meta.producer == EventProducer::Macro
                 && matches!(&event.meta.source.primary, ProvenanceSpan::File(call) if call == span);
-            if is_one_call {
+            let argument = math_argument_span(event);
+            if is_one_call && (!overlapping.is_empty() || argument.is_some()) {
                 let holds_placeholder = overlapping.iter().any(|index| {
                     slots[*index].event_ids.iter().any(|event_id| {
                         positions.get(event_id).is_some_and(|position| {
@@ -750,14 +841,49 @@ impl Vm<'_> {
                     &mut contained,
                 );
                 if holds_placeholder || !contained.is_empty() {
-                    return false;
+                    let is_expanded = overlapping.iter().any(|index| {
+                        slots[*index].start_utf8 <= span.start_utf8
+                            && span.end_utf8 <= slots[*index].end_utf8
+                    });
+                    if is_expanded && matches!(event.event, RenderEvent::InlineMath(_)) {
+                        return false;
+                    }
+                    if let Some(argument) = argument.cloned() {
+                        // The scanner text shows an argument once, also when the
+                        // macro uses it twice.
+                        if !placed_arguments.insert((
+                            argument.path.clone(),
+                            argument.start_utf8,
+                            anchor,
+                        )) {
+                            return false;
+                        }
+                        placement
+                            .replaced_slots
+                            .extend(overlapping.iter().copied().filter(|index| {
+                                argument.start_utf8 <= slots[*index].start_utf8
+                                    && slots[*index].end_utf8 <= argument.end_utf8
+                            }));
+                        event.meta.source.primary = ProvenanceSpan::File(argument);
+                    }
+                    placement.kept_math.insert(event.meta.sequence);
+                    return true;
                 }
             }
-            replaced.extend(overlapping.iter().copied());
+            placement.replaced_slots.extend(overlapping.iter().copied());
             true
         });
-        replaced
+        placement
     }
+}
+
+/// Where the text stage puts the math that the scanner did not see.
+#[derive(Debug, Default)]
+pub(super) struct UnscannedMathPlacement {
+    /// Scanner text that the executed events replace.
+    pub(super) replaced_slots: BTreeSet<usize>,
+    /// Math that stands next to the scanner text of its macro call.
+    pub(super) kept_math: HashSet<EventSequence>,
 }
 
 pub(super) fn is_math(event: &RenderEvent) -> bool {
@@ -833,6 +959,26 @@ fn math_invocation_span(event: &RenderEventEnvelope) -> Option<&SourceSpan> {
             ProvenanceSpan::Generated(_) => None,
         }
     })
+}
+
+/// The part of a macro argument that spells the math.
+fn math_argument_span(event: &RenderEventEnvelope) -> Option<&SourceSpan> {
+    let call = math_invocation_span(event)?;
+    event
+        .meta
+        .source
+        .related
+        .iter()
+        .find_map(|related| match (related.role, &related.span) {
+            (SourceSpanRole::EmitSite, ProvenanceSpan::File(span))
+                if span.path == call.path
+                    && call.start_utf8 <= span.start_utf8
+                    && span.end_utf8 <= call.end_utf8 =>
+            {
+                Some(span)
+            }
+            _ => None,
+        })
 }
 
 fn reconcile_math_source(

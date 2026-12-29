@@ -24,6 +24,7 @@ fn flow(outcome: &tex_vm::VmOutcome) -> String {
             RenderEvent::ParagraphBreak(_) => flow.push_str("/ "),
             RenderEvent::InlineMath(math) => flow.push_str(&format!("${}$", math.raw_source)),
             RenderEvent::DisplayMath(math) => flow.push_str(&format!("$${}$$", math.raw_source)),
+            RenderEvent::InlineCitation(_) => flow.push('@'),
             RenderEvent::ListItem(_) => flow.push('*'),
             RenderEvent::BeginFootnote(_) => flow.push('<'),
             RenderEvent::EndFootnote(_) => flow.push('>'),
@@ -38,6 +39,19 @@ fn body(preamble: &str, body: &str) -> String {
         &format!("{preamble}\\begin{{document}}{body}\\end{{document}}"),
         &[],
     );
+    assert_eq!(outcome.diagnostics, [], "{body}");
+    flow(&outcome)
+}
+
+/// Runs the body on its own, as a project build does. The scanner then does not
+/// know the macros of the preamble and reads their arguments where they stand.
+fn separate_body(preamble: &str, body: &str) -> String {
+    let mut interner = ControlSequenceInterner::new();
+    let mut vm = Vm::new(&mut interner);
+    vm.set_entry_source_path("main.tex");
+    vm.enable_render_event_capture();
+    vm.run_plain(preamble);
+    let outcome = vm.run_plain(&format!("\\begin{{document}}{body}\\end{{document}}"));
     assert_eq!(outcome.diagnostics, [], "{body}");
     flow(&outcome)
 }
@@ -201,4 +215,76 @@ fn scanner_math_inside_a_macro_argument_is_not_duplicated() {
         .collect::<Vec<_>>();
     assert_eq!(math, [EventProducer::Macro]);
     assert_eq!(flow(&outcome), "First (a $x$ b) second.");
+}
+
+#[test]
+fn math_and_citations_of_one_macro_argument_keep_their_places() {
+    const REVISED: &str =
+        r"\newcommand{\rev}[1]{#1}\newcommand{\note}[1]{\textbf{#1}}\def\eps{$e$}";
+    for (source, expected) in [
+        (
+            r"\rev{see \cite{k}, where $x_1$ is \(y\) and \ensuremath{z}.}",
+            r"see @, where $x_1$ is $y$ and $z$.",
+        ),
+        (
+            r"\rev{a \begin{equation}b\label{b}\end{equation} c \cite{k}: \[d\] e}",
+            r"a $$b$$ c @: $$d$$ e",
+        ),
+        (
+            r"\rev{a \be b=c \ee d \cite{k}, \eps{} f}",
+            r"a $$b=c$$ d @, $e$ f",
+        ),
+        (
+            r"\rev{a \note{$x$ b \rev{$y$}}, see \cite{k} c}",
+            r"a $x$ b $y$, see @ c",
+        ),
+        (r"\rev{$x$ \cite{k}}", r"$x$@"),
+        (r"\rev{\cite{k} $x$}", r"@$x$"),
+    ] {
+        assert_eq!(
+            separate_body(
+                &format!("{REVISED}{EQUATION}"),
+                &format!("First {source} Last")
+            ),
+            format!("First {expected} Last"),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn macros_that_repeat_or_add_math_next_to_a_citation_keep_it_once() {
+    const MACROS: &str = r"\newcommand{\twice}[1]{#1 #1}\newcommand{\hide}[1]{}\newcommand{\more}[1]{$m$ #1}\newcommand{\rev}[1]{#1}";
+    assert_eq!(
+        separate_body(MACROS, r"First \twice{a $x$ \cite{k}} Last"),
+        "First a $x$@@ Last"
+    );
+    assert_eq!(
+        separate_body(MACROS, r"First \rev{\hide{$z$} $x$ \cite{k}} Last"),
+        "First $x$@ Last"
+    );
+    let added = separate_body(MACROS, r"First \more{b $x$ \cite{k}} Last");
+    assert_eq!(added.matches("$m$").count(), 1, "{added}");
+    assert_eq!(added.replace("$m$", ""), "First b $x$@ Last");
+}
+
+#[test]
+fn display_math_of_an_expanded_call_with_a_citation_is_kept() {
+    // The scanner expands this call and shows its inline math as text.
+    assert_eq!(
+        body(
+            r"\newcommand{\rev}[1]{#1}",
+            r"First \rev{a $x$ \[b\] d \cite{k}} Last"
+        ),
+        "First a x b d @$$b$$ Last"
+    );
+}
+
+#[test]
+fn math_of_macro_arguments_keeps_the_commands_of_the_source() {
+    let macros = r"\newcommand{\rev}[1]{#1}\def\alpha{alpha}";
+    for argument in [r"a $\alpha_1$ b", r"a $\alpha_1$ b \cite{k}"] {
+        let shown = separate_body(macros, &format!(r"First \rev{{{argument}}} Last"));
+        assert!(shown.starts_with(r"First a $\alpha_1$ b"), "{shown}");
+    }
 }

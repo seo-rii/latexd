@@ -1091,7 +1091,7 @@ impl Vm<'_> {
             &self.render_events,
             &self.render_event_sources,
         );
-        let replaced_slots = self.replace_scanner_text_of_unscanned_math(
+        let math_placement = self.replace_scanner_text_of_unscanned_math(
             &slots,
             &mut executed,
             &executed_event_anchors,
@@ -1105,6 +1105,7 @@ impl Vm<'_> {
                 &forced_execution_ranges,
                 &executed_event_anchors,
                 &self.scanner_event_anchors,
+                &math_placement.kept_math,
             );
             return;
         }
@@ -1134,6 +1135,11 @@ impl Vm<'_> {
             }
         }
         for event in executed {
+            // The slot keeps the scanner text, so this math stands outside it.
+            if math_placement.kept_math.contains(&event.meta.sequence) {
+                unmatched.push(event);
+                continue;
+            }
             let matching_slot =
                 executed_event_anchors
                     .get(&event.meta.sequence)
@@ -1297,7 +1303,7 @@ impl Vm<'_> {
                 if stripped_trailing && let Some(trailing_eof_space) = trailing_eof_space {
                     replacements.push(trailing_eof_space.clone());
                 }
-            } else if !replaced_slots.contains(&index)
+            } else if !math_placement.replaced_slots.contains(&index)
                 && !suppressed_ranges
                     .iter()
                     .any(|range| slot_overlaps_suppressed_range(slot, range))
@@ -1335,6 +1341,7 @@ impl Vm<'_> {
             &forced_execution_ranges,
             &executed_event_anchors,
             &self.scanner_event_anchors,
+            &math_placement.kept_math,
         );
         self.render_events.replace_events(reconciled);
     }
@@ -1720,6 +1727,7 @@ fn insert_unmatched_execution_events(
     forced_execution_ranges: &[ExecutionAuthorityRange],
     executed_event_anchors: &HashMap<EventSequence, VmExecutionAnchor>,
     scanner_event_anchors: &HashMap<EventSequence, VmExecutionAnchor>,
+    kept_math: &HashSet<EventSequence>,
 ) {
     if unmatched.is_empty() {
         return;
@@ -1842,7 +1850,15 @@ fn insert_unmatched_execution_events(
                 }
             }
         }
-        if has_scanner_semantics {
+        // The scanner events of this source stay, and only math that they do not
+        // hold joins them.
+        let inserted = (index..end)
+            .filter(|index| {
+                !has_scanner_semantics || kept_math.contains(&unmatched[*index].meta.sequence)
+            })
+            .map(|index| n + index)
+            .collect::<Vec<_>>();
+        if inserted.is_empty() {
             index = end;
             continue;
         }
@@ -1873,7 +1889,7 @@ fn insert_unmatched_execution_events(
             right.pop();
             left.push(id);
         }
-        right.extend((n + index..n + end).rev());
+        right.extend(inserted.into_iter().rev());
         cursor = Some(point);
         index = end;
     }
@@ -2123,6 +2139,7 @@ mod tests {
                 &[],
                 &HashMap::new(),
                 &HashMap::new(),
+                &HashSet::new(),
             );
             assert_eq!(actual, expected);
         }
@@ -2198,6 +2215,7 @@ mod tests {
             &[range],
             &HashMap::from([(7, anchor)]),
             &HashMap::new(),
+            &HashSet::new(),
         );
 
         assert_eq!(
@@ -2267,6 +2285,7 @@ mod tests {
             &[],
             &executed_event_anchors,
             &HashMap::new(),
+            &HashSet::new(),
         );
 
         assert_eq!(
