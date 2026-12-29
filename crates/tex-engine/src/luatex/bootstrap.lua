@@ -24,9 +24,12 @@ local function output(kind, ...)
         end
     end
 end
-tex = {}
+_G=_ENV
+_VERSION="Lua 5.3"
+tex = {luatexversion=117,luatexrevision="0"}
 setmetatable(tex,{__index=function(_,key)
     if key == "jobname" then return _jobname end
+    if key == "inputlineno" then return _line end
 end})
 local function print_text(kind,...)
     local table_number = ...
@@ -41,6 +44,7 @@ local function print_text(kind,...)
 end
 function tex.sprint(...) print_text(0,...) end
 function tex.print(...) print_text(3,...) end
+function tex.write(...) output(6,...) end
 
 local function log(nl,first,...)
     if first=="term" then output(nl and 4 or 5,...)
@@ -52,7 +56,10 @@ texio = {
     write = function(...) log(false,...) end,
     write_nl = function(...) log(true,...) end
 }
-status = {luatex_version=117, luatex_revision="0"}
+status = {luatex_version=117, luatex_revision="0", luatex_engine="luatex", shell_escape=0}
+setmetatable(status,{__index=function(_,key)
+    if key=="ini_version" then return _ini end
+end})
 
 -- Each invocation sees the registers and font at its point in the input.
 local put = _put
@@ -215,4 +222,34 @@ function kpse.find_file(path,kind)
     if kind~=nil and kind~="lua" and kind~="tex" then return nil end
     local found=source(path,2)
     return found
+end
+
+-- Basic string and integer conversions for TeX modules.
+function string.format(pattern,...)
+    assert(type(pattern)=="string", "expected a format string")
+    local result, i, nextarg="",1,1
+    while i<=#pattern do
+        local c=string.sub(pattern,i,i)
+        if c~="%" then
+            result=result..c
+        else
+            i=i+1
+            local op=string.sub(pattern,i,i)
+            if op=="%" then
+                result=result..op
+            else
+                assert(nextarg<=select("#",...), "missing format argument")
+                local v=select(nextarg,...)
+                nextarg=nextarg+1
+                if op=="s" then result=result..tostring(v)
+                elseif op=="c" then result=result..string.char(v)
+                elseif op=="d" or op=="i" then
+                    assert(type(v)=="number" and v==math.floor(v),"expected an integer")
+                    result=result..tostring(math.floor(v))
+                else error("unsupported string.format conversion: %"..op) end
+            end
+        end
+        i=i+1
+    end
+    return result
 end

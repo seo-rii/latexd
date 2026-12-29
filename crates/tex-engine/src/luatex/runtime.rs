@@ -32,6 +32,8 @@ pub(super) struct Call {
     pub font: i32,
     pub font_max: i32,
     pub horizontal: bool,
+    pub ini: bool,
+    pub line: i32,
     pub callback: bool,
 }
 
@@ -215,6 +217,8 @@ impl Vm {
         self.buffer.borrow_mut().horizontal = call.horizontal;
         self.buffer.borrow_mut().font_max = call.font_max;
         self.lua.enter(|ctx| {
+            ctx.set_global("_ini", call.ini).expect("static key");
+            ctx.set_global("_line", call.line).expect("static key");
             ctx.set_global("_fontmax", call.font_max)
                 .expect("static key");
             let registers = Table::new(&ctx);
@@ -396,6 +400,8 @@ mod tests {
             font: 0,
             font_max: 0,
             horizontal: false,
+            ini: true,
+            line: 1,
             callback: false,
         }
     }

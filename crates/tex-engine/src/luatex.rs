@@ -297,6 +297,8 @@ impl Engine {
             font: self.cur_font(),
             font_max: self.font_ptr,
             horizontal: self.cur_list.mode.abs() == HMODE,
+            ini: self.config.ini,
+            line: self.line,
             callback,
             job: self.job_name_text().into(),
         };

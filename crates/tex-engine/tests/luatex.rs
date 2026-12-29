@@ -72,7 +72,9 @@ fn lua_expands_before_execution_and_prints_with_current_catcodes() {
 fn a_dump_restores_the_profile_but_not_lua_globals() {
     let ini = run(r"\def\answer{42}\directlua{x=11}\dump");
     log(&ini);
-    let source = String::from(r#"\message{[\answer/\directlua{tex.sprint(tostring(x))}]}\end"#);
+    let source = String::from(
+        r#"\message{[\answer/\directlua{assert(not status.ini_version) tex.sprint(tostring(x))}]}\end"#,
+    );
     let mut restored = Engine::from_format(
         Config::default(),
         Some(Box::new(Files(source))),
@@ -349,5 +351,24 @@ fn source_requests_are_recorded_but_invalid_names_never_reach_the_host() {
             ("first.lua", true),
             ("second.lua", true)
         ]
+    );
+}
+
+#[test]
+fn init_status_and_text_output_are_available_to_modules() {
+    let e = run(r#"
+\catcode37=12
+\directlua{
+  assert(status.ini_version and status.luatex_engine=="luatex")
+  assert(tex.luatexversion==117 and tex.inputlineno>0)
+  assert(_G.tex==tex and status.shell_escape==0)
+  texio.write_nl(("hello %s %d %%"):format("world",42))
+}
+\message{[literal:\directlua{tex.write(string.char(92).."relax abc")}]}
+\end"#);
+    let text = log(&e);
+    assert!(
+        text.contains("hello world 42 %") && text.contains(r"[literal:\relax abc]"),
+        "{text}"
     );
 }
