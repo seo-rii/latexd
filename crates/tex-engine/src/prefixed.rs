@@ -367,7 +367,7 @@ impl Engine {
         let n = self.cur_chr;
         self.get_r_token()?;
         let p = self.cur_cs;
-        self.define(a, p, RELAX, 256)?;
+        self.define(a, p, RELAX, NO_CHAR)?;
         self.scan_optional_equals()?;
         match n {
             CHAR_DEF_CODE => {
@@ -975,11 +975,11 @@ impl Engine {
         self.scan_toks(false, false)?;
         let mut p = self.link(self.def_ref);
         while p != NULL {
-            // 1289. `CS_TOKEN_FLAG + ACTIVE_BASE` is a multiple of 256, so active
-            // characters change as well.
+            // 1289. Because of the value of `CS_TOKEN_FLAG`, active characters change
+            // as well.
             let t = self.info(p);
             if t < CS_TOKEN_FLAG + SINGLE_BASE {
-                let c = t % 256;
+                let c = t & CHAR_MASK;
                 let changed = self.equiv(b + c);
                 if changed != 0 {
                     self.use_line_digit(self.origin(p));

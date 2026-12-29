@@ -90,6 +90,13 @@ impl Engine {
         }
     }
 
+    /// The character for which the control sequence `p` stands when it is active.
+    pub fn active_character(&self, p: Ptr) -> Option<i32> {
+        (ACTIVE_BASE..SINGLE_BASE)
+            .contains(&p)
+            .then_some(p - ACTIVE_BASE)
+    }
+
     /// 262
     pub fn print_cs(&mut self, p: i32) {
         let space = i32::from(b' ');

@@ -444,7 +444,7 @@ impl Engine {
             self.next_non_blank()?;
         }
         loop {
-            if self.cur_cmd > OTHER_CHAR || self.cur_chr > 255 {
+            if self.cur_cmd > OTHER_CHAR || self.cur_chr > MAX_CHAR {
                 self.back_input()?;
                 break;
             }

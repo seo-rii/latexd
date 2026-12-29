@@ -48,7 +48,7 @@ const PRIMITIVES: [(&str, i32, i32); 222] = [
     ("prevgraf", SET_PREV_GRAF, 0),
     ("radical", RADICAL, 0),
     ("read", READ_TO_CS, 0),
-    ("relax", RELAX, 256),
+    ("relax", RELAX, NO_CHAR),
     ("setbox", SET_BOX, 0),
     ("the", THE, 0),
     ("toks", TOKS_REGISTER, 0),
@@ -57,7 +57,7 @@ const PRIMITIVES: [(&str, i32, i32); 222] = [
     ("vcenter", VCENTER, 0),
     ("vrule", VRULE, 0),
     // 334
-    ("par", PAR_END, 256),
+    ("par", PAR_END, NO_CHAR),
     // 376
     ("input", INPUT, 0),
     ("endinput", INPUT, 1),

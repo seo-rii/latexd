@@ -311,7 +311,7 @@ impl Engine {
             if j as usize + 1 >= self.buffer.len() {
                 self.buffer.resize(j as usize + 1024, 0);
             }
-            self.buffer[j as usize] = (self.info(p) % 0o400) as u8;
+            self.buffer[j as usize] = (self.info(p) & CHAR_MASK) as u8;
             j += 1;
             p = self.link(p);
         }
@@ -339,7 +339,7 @@ impl Engine {
         self.cur_cs = self.find_control_sequence(name.length);
         self.no_new_control_sequence = true;
         if self.eq_type(self.cur_cs) == UNDEFINED_CS {
-            self.eq_define(self.cur_cs, RELAX, 256)?;
+            self.eq_define(self.cur_cs, RELAX, NO_CHAR)?;
         }
         self.cur_tok = self.cur_cs + CS_TOKEN_FLAG;
         // The new token comes from the place where its name begins.
@@ -481,7 +481,7 @@ impl Engine {
             let s;
             let mut matched = MatchedOrigins::new();
             let info_r = self.info(r);
-            if !(MATCH_TOKEN..=MATCH_TOKEN + 255).contains(&info_r) {
+            if !(MATCH_TOKEN..END_MATCH_TOKEN).contains(&info_r) {
                 s = NULL;
             } else {
                 match_chr = info_r - MATCH_TOKEN;

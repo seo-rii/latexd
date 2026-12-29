@@ -69,9 +69,9 @@ impl Engine {
             if t >= CS_TOKEN_FLAG {
                 self.print_cs(t - CS_TOKEN_FLAG);
             } else {
-                self.print(t % 0o400);
-                if t / 0o400 == MAC_PARAM {
-                    self.print(t % 0o400);
+                self.print(t & CHAR_MASK);
+                if t >> CHAR_BITS == MAC_PARAM {
+                    self.print(t & CHAR_MASK);
                 }
             }
             origins.resize((self.pool_ptr - start) as usize, self.origin(p));

@@ -45,7 +45,7 @@ impl Engine {
                 self.print_esc("BAD.");
             } else {
                 // 294
-                let (m, c) = (info / 0o400, info % 0o400);
+                let (m, c) = (info >> CHAR_BITS, info & CHAR_MASK);
                 match m {
                     LEFT_BRACE | RIGHT_BRACE | MATH_SHIFT | TAB_MARK | SUP_MARK | SUB_MARK
                     | SPACER | LETTER | OTHER_CHAR => self.print(c),

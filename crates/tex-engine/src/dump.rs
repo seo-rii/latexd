@@ -22,7 +22,7 @@ use crate::strings::EMPTY_STRING;
 const MAGIC: &[u8; 8] = b"texfmt\r\n";
 
 /// Must grow with every change of the layout below.
-const VERSION: i32 = 2;
+const VERSION: i32 = 3;
 
 /// 1307: constants that both engines must have in common.
 const LAYOUT: [i32; 18] = [
@@ -54,6 +54,29 @@ fn checksum(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xCBF2_9CE4_8422_2325, |h, &c| {
         (h ^ u64::from(c)).wrapping_mul(0x0100_0000_01B3)
     })
+}
+
+/// The end of the character tokens.
+const CHAR_LIMIT: i32 = CS_TOKEN_FLAG + 1;
+
+/// Another number for `info` that takes few bytes in a file: small characters of any
+/// category get small numbers, and control sequences negative ones.
+fn short_token(info: i32) -> i32 {
+    match info {
+        0..CHAR_LIMIT => (info & CHAR_MASK) << 4 | info >> CHAR_BITS,
+        CHAR_LIMIT.. => CS_TOKEN_FLAG - info,
+        _ if info < CS_TOKEN_FLAG - i32::MAX => info,
+        _ => CS_TOKEN_FLAG - info,
+    }
+}
+
+/// The inverse of `short_token`.
+fn long_token(number: i32) -> i32 {
+    match number {
+        0..CHAR_LIMIT => (number & 15) << CHAR_BITS | number >> 4,
+        _ if number < CS_TOKEN_FLAG - i32::MAX => number,
+        _ => CS_TOKEN_FLAG - number,
+    }
 }
 
 /// Collects the bytes of a format file.
@@ -464,7 +487,7 @@ impl Engine {
         });
         file.int(self.mem_end);
         for (p, &word) in (HI_BASE..).zip(section(mem, HI_BASE, self.mem_end + 1)) {
-            file.word(p, word);
+            file.word(p, word.with_lh(short_token(word.lh())));
         }
         file.ints(&self.free_nodes);
         file.int(self.avail);
@@ -604,7 +627,8 @@ impl Engine {
         self.mem.ensure(self.mem_end);
         self.org.ensure(self.mem_end);
         for p in HI_BASE..=self.mem_end {
-            self.mem.set(p, file.word(p)?);
+            let word = file.word(p)?;
+            self.mem.set(p, word.with_lh(long_token(word.lh())));
         }
         self.free_nodes = file.ints()?;
         let is_low = |p: &Ptr| *p == NULL || (MEM_BOT..self.lo_mem_max).contains(p);
@@ -944,6 +968,28 @@ mod tests {
 
     fn reader(file: &Writer) -> Reader<'_> {
         Reader { bytes: &file.bytes }
+    }
+
+    #[test]
+    fn token_numbers_are_short_and_unique() {
+        let letter = LETTER_TOKEN + i32::from(b'a');
+        assert!(short_token(letter) < 1 << 11);
+        assert_eq!(short_token(CS_TOKEN_FLAG + 1), -1);
+        let limit = CS_TOKEN_FLAG - i32::MAX;
+        for info in [
+            0,
+            letter,
+            CS_TOKEN_FLAG,
+            CS_TOKEN_FLAG + 1,
+            i32::MAX,
+            -1,
+            limit,
+            limit - 1,
+            i32::MIN,
+        ] {
+            assert_eq!(long_token(short_token(info)), info);
+            assert_eq!(short_token(long_token(info)), info);
+        }
     }
 
     #[test]

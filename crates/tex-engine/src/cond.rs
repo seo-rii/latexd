@@ -251,8 +251,11 @@ impl Engine {
     pub fn get_x_token_or_active_char(&mut self) -> R {
         self.get_x_token()?;
         if self.cur_cmd == RELAX && self.cur_chr == NO_EXPAND_FLAG {
-            self.cur_cmd = ACTIVE_CHAR;
-            self.cur_chr = self.cur_tok - CS_TOKEN_FLAG - ACTIVE_BASE;
+            // The book needs no test here: its other control sequences are above 255.
+            if let Some(c) = self.active_character(self.cur_tok - CS_TOKEN_FLAG) {
+                self.cur_cmd = ACTIVE_CHAR;
+                self.cur_chr = c;
+            }
         }
         Ok(())
     }
@@ -271,10 +274,10 @@ impl Engine {
     }
 
     /// 506: category and character code of the current token; anything that is
-    /// not a character counts as `relax` and 256.
+    /// not a character counts as `relax` and `NO_CHAR`.
     fn character_or_relax(&self) -> (i32, i32) {
-        if self.cur_cmd > ACTIVE_CHAR || self.cur_chr > 255 {
-            (RELAX, 256)
+        if self.cur_cmd > ACTIVE_CHAR || self.cur_chr > MAX_CHAR {
+            (RELAX, NO_CHAR)
         } else {
             (self.cur_cmd, self.cur_chr)
         }

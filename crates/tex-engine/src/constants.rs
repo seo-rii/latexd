@@ -327,18 +327,27 @@ pub const SEMI_SIMPLE_GROUP: i32 = 14;
 pub const MATH_SHIFT_GROUP: i32 = 15;
 pub const MATH_LEFT_GROUP: i32 = 16;
 pub const MAX_GROUP_CODE: i32 = 16;
-pub const LEFT_BRACE_TOKEN: i32 = 0o0400;
-pub const LEFT_BRACE_LIMIT: i32 = 0o1000;
-pub const RIGHT_BRACE_TOKEN: i32 = 0o1000;
-pub const RIGHT_BRACE_LIMIT: i32 = 0o1400;
-pub const MATH_SHIFT_TOKEN: i32 = 0o1400;
-pub const TAB_TOKEN: i32 = 0o2000;
-pub const OUT_PARAM_TOKEN: i32 = 0o2400;
-pub const SPACE_TOKEN: i32 = 0o5040;
-pub const LETTER_TOKEN: i32 = 0o5400;
-pub const OTHER_TOKEN: i32 = 0o6000;
-pub const MATCH_TOKEN: i32 = 0o6400;
-pub const END_MATCH_TOKEN: i32 = 0o7000;
+/// 289: a character token is the category times `2^CHAR_BITS` plus the character.
+/// The book multiplies by 256.
+pub const CHAR_BITS: i32 = 21;
+pub const CHAR_MASK: i32 = (1 << CHAR_BITS) - 1;
+/// The last character of Unicode.
+pub const MAX_CHAR: i32 = 0x10FFFF;
+/// From here on, `cur_chr` cannot be a character. The commands that share their code
+/// with a category have such operands.
+pub const NO_CHAR: i32 = MAX_CHAR + 1;
+pub const LEFT_BRACE_TOKEN: i32 = LEFT_BRACE << CHAR_BITS;
+pub const LEFT_BRACE_LIMIT: i32 = RIGHT_BRACE_TOKEN;
+pub const RIGHT_BRACE_TOKEN: i32 = RIGHT_BRACE << CHAR_BITS;
+pub const RIGHT_BRACE_LIMIT: i32 = MATH_SHIFT_TOKEN;
+pub const MATH_SHIFT_TOKEN: i32 = MATH_SHIFT << CHAR_BITS;
+pub const TAB_TOKEN: i32 = TAB_MARK << CHAR_BITS;
+pub const OUT_PARAM_TOKEN: i32 = OUT_PARAM << CHAR_BITS;
+pub const SPACE_TOKEN: i32 = (SPACER << CHAR_BITS) + b' ' as i32;
+pub const LETTER_TOKEN: i32 = LETTER << CHAR_BITS;
+pub const OTHER_TOKEN: i32 = OTHER_CHAR << CHAR_BITS;
+pub const MATCH_TOKEN: i32 = MATCH << CHAR_BITS;
+pub const END_MATCH_TOKEN: i32 = END_MATCH << CHAR_BITS;
 /// In front of the parameter text of a `\protected` macro.
 pub const PROTECTED_TOKEN: i32 = END_MATCH_TOKEN + 1;
 pub const MID_LINE: i32 = 1;
@@ -366,7 +375,7 @@ pub const EVERY_JOB_TEXT: i32 = 12;
 pub const EVERY_CR_TEXT: i32 = 13;
 pub const MARK_TEXT: i32 = 14;
 pub const WRITE_TEXT: i32 = 15;
-pub const NO_EXPAND_FLAG: i32 = 257;
+pub const NO_EXPAND_FLAG: i32 = NO_CHAR + 1;
 pub const TOP_MARK_CODE: i32 = 0;
 pub const FIRST_MARK_CODE: i32 = 1;
 pub const BOT_MARK_CODE: i32 = 2;
@@ -511,8 +520,8 @@ pub const SCRIPT_SCRIPT_SIZE: i32 = 32;
 pub const TOTAL_MATHSY_PARAMS: i32 = 22;
 pub const TOTAL_MATHEX_PARAMS: i32 = 13;
 pub const ALIGN_STACK_NODE_SIZE: i32 = 5;
-pub const SPAN_CODE: i32 = 256;
-pub const CR_CODE: i32 = 257;
+pub const SPAN_CODE: i32 = NO_CHAR;
+pub const CR_CODE: i32 = SPAN_CODE + 1;
 pub const CR_CR_CODE: i32 = CR_CODE + 1;
 pub const SPAN_NODE_SIZE: i32 = 2;
 pub const TIGHT_FIT: i32 = 3;
@@ -596,7 +605,9 @@ pub const DEFAULT_CODE: i32 = 0o10000000000;
 pub const MAX_DIMEN: i32 = 0o7777777777;
 pub const INFINITY: i32 = 0o17777777777;
 pub const AWFUL_BAD: i32 = 0o7777777777;
-pub const CS_TOKEN_FLAG: i32 = 0o7777;
+/// 289: greater than all character tokens. The sum with `ACTIVE_BASE` is a multiple
+/// of `2^CHAR_BITS`.
+pub const CS_TOKEN_FLAG: i32 = (16 << CHAR_BITS) - 1;
 pub const VAR_CODE: i32 = 0o70000;
 pub const STOP_FLAG: i32 = 128;
 pub const KERN_FLAG: i32 = 128;
