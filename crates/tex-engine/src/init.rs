@@ -556,7 +556,15 @@ impl Engine {
                 return Ok(());
             }
             #[cfg(feature = "luatex")]
-            self.lua_callback(crate::luatex::PRE_DUMP)?;
+            {
+                let errors = self.errors.len();
+                self.lua_callback(crate::luatex::PRE_DUMP)?;
+                // Nonstop mode can recover from a failed callback. A format
+                // lacking its Lua data would be unusable on the next run.
+                if self.errors.len() != errors {
+                    return Ok(());
+                }
+            }
             self.forget_marks();
             self.flush_page_discards();
             self.flush_split_discards();

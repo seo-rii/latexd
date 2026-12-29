@@ -701,3 +701,72 @@ fn scanners_can_consume_tokens_pushed_by_the_current_lua_function() {
     let s = log(&e);
     assert!(s.contains("[37X]"), "{s}");
 }
+
+#[test]
+fn format_slots_reload_text_in_a_fresh_vm_and_discard_cleared_entries() {
+    let e = run(r#"
+\directlua{
+    assert(not load("return ("))
+    assert(not load(string.char(27).."Lua"))
+    assert(not load("return 42",nil,"b"))
+    lua.bytecode[20]=function() return 9 end
+    lua.bytecode[20]=nil
+    transient=123
+    callback.register("pre_dump",function()
+        local data=assert(load("return {value=42,old=transient}"))
+        lua.setbytecode(7,data)
+    end)
+}
+\dump"#);
+    log(&e);
+    let input = r#"\message{[\directlua{
+        load=nil
+        local f=assert(lua.getbytecode(7))
+        assert(lua.bytecode[7]==f and not lua.bytecode[20])
+        local data=f()
+        assert(data.old==nil)
+        tex.sprint(data.value)
+        lua.bytecode[7]=nil
+        assert(lua.getbytecode(7)==nil)
+    }]}\end"#;
+    for _ in 0..2 {
+        let mut restored = Engine::from_format(
+            Config::default(),
+            Some(Box::new(Files(input.into()))),
+            &e.outputs["check.fmt"],
+        )
+        .unwrap();
+        restored.run("restored");
+        assert!(log(&restored).contains("[42]"));
+    }
+}
+
+#[test]
+fn an_unsupported_captured_closure_does_not_produce_a_partial_format() {
+    let e = run(r#"\directlua{local n=9 lua.bytecode[9]=function() return n end}\dump"#);
+    assert!(e.history >= 2);
+    assert!(!e.outputs.contains_key("check.fmt"));
+}
+
+#[test]
+fn a_failed_pre_dump_does_not_write_a_format_in_nonstop_mode() {
+    let e = run(r#"\nonstopmode\directlua{
+        callback.register("pre_dump",function() error("incomplete") end)
+    }\dump"#);
+    assert!(e.history >= 2);
+    assert!(!e.outputs.contains_key("check.fmt"));
+}
+
+#[test]
+fn quoted_byte_strings_round_trip_through_the_lua_lexer() {
+    let e = run(r#"\directlua{
+        local v=string.char(34,92,10,0,54,13,9,127,49,195,169)
+        local fmt=string.char(37).."q"
+        local quoted=string.format(fmt,v)
+        local f=assert(load("return "..quoted))
+        assert(f()==v)
+        assert(string.format(fmt,false)=="false")
+        assert(string.format(fmt,23)=="23")
+    }\end"#);
+    log(&e);
+}

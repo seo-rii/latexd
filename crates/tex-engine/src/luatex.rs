@@ -414,7 +414,7 @@ impl Engine {
         let mut newline = false;
         for event in events.iter() {
             match event {
-                Effect::Callback(..) => {}
+                Effect::Callback(..) | Effect::Bytecode(..) => {}
                 Effect::Insert(_) => {}
                 Effect::Primitive(name, cmd, code) => {
                     let cs = self.lua_control_sequence(name.as_bytes());

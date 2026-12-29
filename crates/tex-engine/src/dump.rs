@@ -26,7 +26,13 @@ const MAGIC: &[u8; 8] = b"texfmt\r\n";
 /// Keep the byte layout unchanged. Cache keys cover both versions.
 const VERSION: i32 = 4;
 #[cfg(feature = "luatex")]
-const LUA_VERSION: i32 = if cfg!(feature = "opentype") { 15 } else { 14 };
+const LUA_VERSION: i32 = if cfg!(feature = "opentype") { 17 } else { 16 };
+#[cfg(feature = "luatex")]
+const LUA_SLOT_MAX: i32 = 65_535;
+#[cfg(feature = "luatex")]
+const LUA_CHUNK_LIMIT: usize = 4 * 1024 * 1024;
+#[cfg(feature = "luatex")]
+const LUA_TABLE_LIMIT: usize = 16 * 1024 * 1024;
 // The OpenType layout also records the paragraph break mode.
 const XETEX_VERSION: i32 = if cfg!(feature = "opentype") { 9 } else { 8 };
 
@@ -296,6 +302,39 @@ fn section<T>(table: &[T], from: i32, to: i32) -> &[T] {
     &table[from as usize..to as usize]
 }
 
+// Preserve the source accepted by Lua's text loader. The format never
+// contains VM pointers or a platform-dependent binary representation.
+#[cfg(feature = "luatex")]
+fn valid_lua_slots(slots: &BTreeMap<i32, Arc<str>>) -> bool {
+    let mut remaining = LUA_TABLE_LIMIT;
+    for (&slot, text) in slots {
+        if !(0..=LUA_SLOT_MAX).contains(&slot) || text.len() > LUA_CHUNK_LIMIT.min(remaining) {
+            return false;
+        }
+        remaining -= text.len();
+    }
+    true
+}
+
+#[cfg(feature = "luatex")]
+fn decode_lua_slots(file: &mut Reader) -> Load<BTreeMap<i32, Arc<str>>> {
+    let mut slots = BTreeMap::new();
+    let mut next = 0;
+    let mut remaining = LUA_TABLE_LIMIT;
+    for _ in 0..file.int_in(0, LUA_SLOT_MAX + 1)? {
+        let slot = file.int_in(next, LUA_SLOT_MAX)?;
+        next = slot + 1;
+        let bytes = file.blob()?;
+        if bytes.len() > LUA_CHUNK_LIMIT.min(remaining) {
+            return Err(DAMAGED);
+        }
+        remaining -= bytes.len();
+        let text = std::str::from_utf8(bytes).map_err(|_| DAMAGED)?;
+        slots.insert(slot, Arc::from(text));
+    }
+    Ok(slots)
+}
+
 impl Engine {
     /// 1302. The file is also added to `outputs`.
     pub fn dump_format(&mut self) -> R<Vec<u8>> {
@@ -317,6 +356,22 @@ impl Engine {
         if self.fonts.iter().any(|font| font.native.is_some()) {
             self.print_err("Can't \\dump a format with native fonts or font-mappings");
             self.help(&["Load native fonts after reading the format."]);
+            self.error()?;
+            self.history = FATAL_ERROR_STOP;
+            return self.jump_out();
+        }
+        #[cfg(feature = "luatex")]
+        if !self.lua.local_slots.is_empty() {
+            self.print_err("Cannot dump Lua closures with private state");
+            self.help(&["Use lua.setbytecode with a function compiled from load(text)."]);
+            self.error()?;
+            self.history = FATAL_ERROR_STOP;
+            return self.jump_out();
+        }
+        #[cfg(feature = "luatex")]
+        if self.config.program == Program::LuaTex && !valid_lua_slots(&self.lua.bytecode) {
+            self.print_err("Can't \\dump invalid or oversized Lua slots");
+            self.help(&["Check the slot numbers and the size of the Lua chunks."]);
             self.error()?;
             self.history = FATAL_ERROR_STOP;
             return self.jump_out();
@@ -481,6 +536,14 @@ impl Engine {
         self.encode_fonts(&mut file);
         self.encode_hyphenation(&mut file);
         self.encode_pdf(&mut file);
+        #[cfg(feature = "luatex")]
+        if self.config.program == Program::LuaTex {
+            file.int(self.lua.bytecode.len() as i32);
+            for (&slot, text) in &self.lua.bytecode {
+                file.int(slot);
+                file.blob(text.as_bytes());
+            }
+        }
         // 1326
         file.int(self.interaction);
         file.int(self.format_ident);
@@ -1071,6 +1134,10 @@ fn load_format(
     engine.decode_fonts(&mut file)?;
     engine.decode_hyphenation(&mut file)?;
     engine.decode_pdf(&mut file)?;
+    #[cfg(feature = "luatex")]
+    if program == Program::LuaTex {
+        engine.lua.bytecode = decode_lua_slots(&mut file)?;
+    }
     // 1327
     engine.interaction = file.int_in(BATCH_MODE, ERROR_STOP_MODE)?;
     engine.format_ident = file.int_in(0, engine.str_ptr - 1)?;
@@ -1211,6 +1278,74 @@ mod tests {
 
     fn reader(file: &Writer) -> Reader<'_> {
         Reader { bytes: &file.bytes }
+    }
+
+    #[cfg(feature = "luatex")]
+    #[test]
+    fn luatex_format_restores_source_slots_at_both_boundaries() {
+        let mut engine = Engine::initex(
+            Config {
+                program: Program::LuaTex,
+                ..Config::default()
+            },
+            None,
+        );
+        let slots = BTreeMap::from([
+            (0, Arc::<str>::from("return 'λ'")),
+            (LUA_SLOT_MAX, Arc::from("return 42")),
+        ]);
+        engine.lua.bytecode = slots.clone();
+        engine.run(r"\dump");
+        let bytes = engine
+            .outputs
+            .values()
+            .find(|b| b.starts_with(MAGIC))
+            .unwrap();
+        let restored = Engine::from_format(Config::default(), None, bytes).unwrap();
+        assert_eq!(restored.config.program, Program::LuaTex);
+        assert_eq!(restored.lua.bytecode, slots);
+    }
+
+    #[cfg(feature = "luatex")]
+    #[test]
+    fn luatex_rejects_invalid_slot_numbers_lengths_and_sources() {
+        let slots = |entries: &[(i32, &[u8])]| {
+            let mut file = Writer::default();
+            file.int(entries.len() as i32);
+            for &(slot, text) in entries {
+                file.int(slot);
+                file.blob(text);
+            }
+            file
+        };
+        for file in [
+            slots(&[(-1, b"")]),
+            slots(&[(LUA_SLOT_MAX + 1, b"")]),
+            slots(&[(1, b""), (1, b"")]),
+            slots(&[(2, b""), (0, b"")]),
+            slots(&[(5, b"\xff")]),
+        ] {
+            assert_eq!(decode_lua_slots(&mut reader(&file)), Err(DAMAGED));
+        }
+        let mut truncated = slots(&[(0, b"return 42")]);
+        truncated.bytes.pop();
+        assert_eq!(decode_lua_slots(&mut reader(&truncated)), Err(DAMAGED));
+        let mut count = Writer::default();
+        count.int(LUA_SLOT_MAX + 2);
+        assert_eq!(decode_lua_slots(&mut reader(&count)), Err(DAMAGED));
+
+        let text = vec![b' '; LUA_CHUNK_LIMIT + 1];
+        let oversized = slots(&[(0, &text)]);
+        assert!(matches!(
+            decode_lua_slots(&mut reader(&oversized)),
+            Err(DAMAGED)
+        ));
+        let chunk = &text[..LUA_CHUNK_LIMIT];
+        let total = slots(&[(0, chunk), (1, chunk), (2, chunk), (3, chunk), (4, b"x")]);
+        assert!(matches!(
+            decode_lua_slots(&mut reader(&total)),
+            Err(DAMAGED)
+        ));
     }
 
     #[test]

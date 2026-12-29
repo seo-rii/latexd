@@ -134,6 +134,42 @@ pub(super) fn install(lua: &mut Lua) {
         });
         ctx.set_global("tonumber", tonumber).expect("static key");
 
+        // Lua %q emits a literal which the lexer can read back, including
+        // embedded NULs. Pad a decimal escape only when a digit follows.
+        let quote = Callback::from_fn(&ctx, |ctx, mut exec, mut stack| {
+            let Value::String(s) = stack.get(0) else {
+                return Err(error(ctx, "expected a string to quote"));
+            };
+            let data = s.as_bytes();
+            if data.len() > 4 * MAX_BYTES {
+                return Err(error(ctx, "Lua quoted string limit exceeded"));
+            }
+            exec.fuel().consume(data.len() as i32);
+            let mut out = Vec::with_capacity(data.len() + 2);
+            out.push(b'"');
+            for (i, &b) in data.iter().enumerate() {
+                match b {
+                    b'"' | b'\\' | b'\n' => out.extend_from_slice(&[b'\\', b]),
+                    0..=31 | 127 => {
+                        out.push(b'\\');
+                        if data.get(i + 1).is_some_and(u8::is_ascii_digit) {
+                            out.extend_from_slice(format!("{b:03}").as_bytes());
+                        } else {
+                            out.extend_from_slice(b.to_string().as_bytes());
+                        }
+                    }
+                    _ => out.push(b),
+                }
+                if out.len() >= 4 * MAX_BYTES {
+                    return Err(error(ctx, "Lua quoted string limit exceeded"));
+                }
+            }
+            out.push(b'"');
+            stack.replace(ctx, ctx.intern(&out));
+            Ok(CallbackReturn::Return)
+        });
+        ctx.set_global("_quote", quote).expect("static key");
+
         let byte = Callback::from_fn(&ctx, |ctx, mut exec, mut stack| {
             let data = bytes(ctx, stack.get(0))?;
             let len = data.len() as i64;
@@ -194,15 +230,24 @@ pub(super) fn install(lua: &mut Lua) {
             };
             let start = index(ctx, stack.get(2), 1)?;
             let end = index(ctx, stack.get(3), values.length())?;
-            if end.saturating_sub(start) >= MAX_ITEMS as i64 {
+            if end.saturating_sub(start) >= 65536 {
                 return Err(error(ctx, "too many table.concat elements"));
             }
+            // Format builders concatenate Unicode tables larger than a single
+            // Lua source file. Bound bytes independently of the entry count.
             let mut out = Vec::new();
             for i in start..=end {
-                if i != start {
-                    push(ctx, &mut out, &separator)?;
+                let item = bytes(ctx, values.get(ctx, i))?;
+                let sep = if i == start {
+                    &[][..]
+                } else {
+                    separator.as_ref()
+                };
+                if item.len().saturating_add(sep.len()) > 4 * MAX_BYTES - out.len() {
+                    return Err(error(ctx, "Lua table.concat result limit exceeded"));
                 }
-                push(ctx, &mut out, &bytes(ctx, values.get(ctx, i))?)?;
+                out.extend_from_slice(sep);
+                out.extend_from_slice(&item);
                 exec.fuel().consume(1);
             }
             exec.fuel().consume(out.len() as i32);

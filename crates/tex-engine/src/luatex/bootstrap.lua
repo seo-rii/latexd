@@ -226,14 +226,37 @@ function _dispatch(slot,...)
 end
 
 local functions = {}
--- Function and bytecode slots hold Lua functions for the current VM only.
+-- Retain the input to load, never interpreter-private closure state.
+local chunks,compile,save_slot=_chunks,_compile,_save_slot
+_chunks,_compile,_save_slot=false,false,false
+local sources={}
+local function load_text(text,...)
+    local name,mode,env=...
+    if mode~=nil and mode~="t" and mode~="bt" then return nil,"expected text mode" end
+    if env~=nil and env~=_G then return nil,"expected the job environment" end
+    local f,err=compile(text)
+    if not f then return nil,err end
+    sources[f]=text
+    return f
+end
+load=load_text
 local bytecode={}
 lua = {get_functions_table=function() return functions end}
 lua.bytecode=setmetatable({},{
-    __index=function(_,i) return bytecode[integer(i,0,65535)] end,
+    __index=function(_,i)
+        i=integer(i,0,65535)
+        if chunks[i] then
+            bytecode[i]=assert(load_text(chunks[i]))
+            chunks[i]=nil
+        end
+        return bytecode[i]
+    end,
     __newindex=function(_,i,v)
         assert(v==nil or type(v)=="function","expected function")
-        bytecode[integer(i,0,65535)]=v
+        i=integer(i,0,65535)
+        chunks[i]=nil
+        bytecode[i]=v
+        if v then save_slot(i,sources[v] or false) else save_slot(i,nil) end
     end
 })
 function lua.getbytecode(i) return lua.bytecode[i] end
@@ -390,6 +413,8 @@ function kpse.find_file(path,kind)
 end
 
 -- Basic string and integer conversions for TeX modules.
+local quote=_quote
+_quote=false
 function string.format(pattern,...)
     assert(type(pattern)=="string", "expected a format string")
     local result, i, nextarg="",1,1
@@ -407,6 +432,11 @@ function string.format(pattern,...)
                 local v=select(nextarg,...)
                 nextarg=nextarg+1
                 if op=="s" then result=result..tostring(v)
+                elseif op=="q" then
+                    if type(v)=="string" then result=result..quote(v)
+                    elseif v==nil or type(v)=="boolean" or (type(v)=="number" and v==math.floor(v)) then
+                        result=result..tostring(v)
+                    else error("unsupported value for %q") end
                 elseif op=="c" then result=result..string.char(v)
                 elseif op=="d" or op=="i" then
                     assert(type(v)=="number" and v==math.floor(v),"expected an integer")

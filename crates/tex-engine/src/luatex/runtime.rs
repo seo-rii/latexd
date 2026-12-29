@@ -21,6 +21,7 @@ pub(super) enum Effect {
     Binding(String, i32, i32, bool),
     CatCode(i32, i32, i32, bool),
     Callback(u8, bool),
+    Bytecode(i32, Option<Arc<str>>, bool),
     Glyph(i32, i32),
     Kern(i32),
     Penalty(i32),
@@ -47,12 +48,18 @@ pub(super) struct Call {
 }
 
 fn execute(lua: &mut Lua, name: &str, source: &str) -> Result<()> {
-    invoke(lua, name, source, None)
+    invoke(lua, name, source, None, false)
 }
 
 // Repeated TeX function calls dispatch the live slot without constructing
 // and parsing a Lua source string for every entry in a format's tables.
-fn invoke(lua: &mut Lua, name: &str, source: &str, slot: Option<i32>) -> Result<()> {
+fn invoke(
+    lua: &mut Lua,
+    name: &str,
+    source: &str,
+    slot: Option<i32>,
+    format_build: bool,
+) -> Result<()> {
     let exec = lua
         .try_enter(|ctx| {
             if let Some(slot) = slot {
@@ -67,9 +74,10 @@ fn invoke(lua: &mut Lua, name: &str, source: &str, slot: Option<i32>) -> Result<
             Ok(ctx.stash(Executor::start(ctx, f.into(), ())))
         })
         .map_err(|e| e.to_string())?;
-    for _ in 0..128 {
+    let (steps, memory) = if format_build { (2048, 128) } else { (128, 32) };
+    for _ in 0..steps {
         let done = lua.enter(|ctx| ctx.fetch(&exec).step(ctx, &mut Fuel::with(8192)));
-        if lua.total_memory() > 32 * 1024 * 1024 {
+        if lua.total_memory() > memory * 1024 * 1024 {
             return Err("Lua memory limit exceeded".into());
         }
         if done {
@@ -87,6 +95,7 @@ struct Buffer {
     flushed: usize,
     callback: bool,
     bytes: usize,
+    slot_bytes: usize,
     exceeded: bool,
     invalid: bool,
     horizontal: bool,
@@ -104,16 +113,79 @@ struct Vm {
 }
 
 impl Vm {
-    fn new() -> Result<Self> {
+    fn new(saved: &Slots) -> Result<Self> {
         let mut lua = Lua::core();
         super::library::install(&mut lua);
         super::data::install(&mut lua);
         let buffer = Rc::new(RefCell::new(Buffer::default()));
         let out = buffer.clone();
+        let output_slots = buffer.clone();
         let changes = buffer.clone();
         let aliases = buffer.clone();
         let bindings = buffer.clone();
         lua.enter(|ctx| {
+            // The format carries bounded UTF-8 sources. Never deserialize
+            // native bytecode or internal VM handles from a format file.
+            let chunks = Table::new(&ctx);
+            for (&id, source) in saved {
+                chunks
+                    .set(ctx, id, ctx.intern(source.as_bytes()))
+                    .expect("numeric key");
+            }
+            ctx.set_global("_chunks", chunks).expect("static key");
+            let compile = Callback::from_fn(&ctx, |ctx, mut exec, mut stack| {
+                let text = stack.get(0);
+                stack.clear();
+                let result = match text {
+                    Value::String(src)
+                        if src.as_bytes().len() <= 4 * 1024 * 1024
+                            && src.as_bytes().first() != Some(&27)
+                            && std::str::from_utf8(src.as_bytes()).is_ok() =>
+                    {
+                        exec.fuel().consume(src.as_bytes().len() as i32);
+                        super::methods::load(ctx, "load", src.as_bytes()).map_err(|e| e.to_string())
+                    }
+                    _ => Err("expected Lua source text up to 4 MiB".into()),
+                };
+                match result {
+                    Ok(f) => stack.push_back(Value::Function(f.into())),
+                    Err(e) => {
+                        stack.push_back(Value::Nil);
+                        stack.push_back(Value::String(ctx.intern(e.as_bytes())));
+                    }
+                }
+                Ok(CallbackReturn::Return)
+            });
+            ctx.set_global("_compile", compile).expect("static key");
+            let save = Callback::from_fn(&ctx, move |_, _, mut stack| {
+                let mut dst = output_slots.borrow_mut();
+                if dst.exceeded || dst.events.len() + dst.flushed >= 16384 {
+                    dst.exceeded = true;
+                } else if let Value::Integer(id @ 0..=65535) = stack.get(0) {
+                    let value = stack.get(1);
+                    if let Value::String(s) = value {
+                        dst.slot_bytes += s.as_bytes().len();
+                    }
+                    if dst.slot_bytes > 16 * 1024 * 1024 {
+                        dst.exceeded = true;
+                    } else {
+                        let source = match value {
+                            Value::String(s) => Some(Arc::<str>::from(s.to_str_lossy().as_ref())),
+                            _ => None,
+                        };
+                        dst.events.push(Effect::Bytecode(
+                            id as i32,
+                            source,
+                            matches!(value, Value::Boolean(false)),
+                        ));
+                    }
+                } else {
+                    dst.invalid = true;
+                }
+                stack.clear();
+                Ok(CallbackReturn::Return)
+            });
+            ctx.set_global("_save_slot", save).expect("static key");
             let names = Table::new(&ctx);
             for (i, &(name, _, _)) in super::primitives()
                 .iter()
@@ -345,7 +417,13 @@ impl Vm {
                 .expect("static key");
         });
         self.loader.begin(files);
-        let executed = invoke(&mut self.lua, &call.name, &call.text, call.slot);
+        let executed = invoke(
+            &mut self.lua,
+            &call.name,
+            &call.text,
+            call.slot,
+            call.bare && call.ini && call.callback,
+        );
         self.loader.finish()?;
         executed?;
         let result = std::mem::take(&mut *self.buffer.borrow_mut());
@@ -353,7 +431,10 @@ impl Vm {
             && result.events.iter().any(|e| {
                 !matches!(
                     e,
-                    Effect::Register { .. } | Effect::Log(..) | Effect::Callback(..)
+                    Effect::Register { .. }
+                        | Effect::Log(..)
+                        | Effect::Callback(..)
+                        | Effect::Bytecode(..)
                 )
             })
         {
@@ -372,8 +453,10 @@ impl Vm {
 type Request = (Call, mpsc::Sender<Response>);
 type History = Arc<Vec<(Call, Arc<[Effect]>, Reads)>>;
 
-fn serve(history: History, rx: mpsc::Receiver<Request>) {
-    let mut vm = Vm::new().and_then(|mut vm| {
+type Slots = std::collections::BTreeMap<i32, Arc<str>>;
+
+fn serve(history: History, saved: Arc<Slots>, rx: mpsc::Receiver<Request>) {
+    let mut vm = Vm::new(&saved).and_then(|mut vm| {
         for (call, expected, sources) in history.iter() {
             if vm.run(call, Files::replay(sources))?.as_ref() != expected.as_ref() {
                 return Err("Lua replay changed its output".into());
@@ -400,6 +483,9 @@ pub(crate) struct Job {
     worker: Option<mpsc::Sender<Request>>,
     pub(super) callbacks: u8,
     pub(super) scanning: bool,
+    pub(crate) bytecode: Slots,
+    pub(crate) local_slots: std::collections::BTreeSet<i32>,
+    initial_slots: Option<Arc<Slots>>,
 }
 
 impl Clone for Job {
@@ -410,6 +496,9 @@ impl Clone for Job {
             worker: None,
             callbacks: self.callbacks,
             scanning: self.scanning,
+            bytecode: self.bytecode.clone(),
+            local_slots: self.local_slots.clone(),
+            initial_slots: self.initial_slots.clone(),
         }
     }
 }
@@ -459,9 +548,13 @@ impl Job {
             // The interpreter is thread-local. The engine itself stays Send.
             let (tx, rx) = mpsc::channel();
             let history = self.history.clone();
+            let saved = self
+                .initial_slots
+                .get_or_insert_with(|| Arc::new(self.bytecode.clone()))
+                .clone();
             std::thread::Builder::new()
                 .name("tex-lua".into())
-                .spawn(move || serve(history, rx))
+                .spawn(move || serve(history, saved, rx))
                 .map_err(|e| e.to_string())?;
             tx
         };
@@ -526,6 +619,7 @@ impl Job {
                 .iter()
                 .map(|e| match e {
                     Effect::Insert(t) => t.size(),
+                    Effect::Bytecode(_, Some(t), _) => t.len(),
                     Effect::Text(t, ..)
                     | Effect::Log(t, ..)
                     | Effect::Primitive(t, ..)
@@ -535,6 +629,29 @@ impl Job {
                 .sum::<usize>();
         if size > bytes_limit {
             return Err("Lua history limit exceeded".into());
+        }
+        if result.iter().any(|e| matches!(e, Effect::Bytecode(..))) {
+            let mut slots = self.bytecode.clone();
+            let mut local = self.local_slots.clone();
+            for event in result.iter() {
+                if let Effect::Bytecode(id, text, unsaved) = event {
+                    if let Some(text) = text {
+                        slots.insert(*id, text.clone());
+                    } else {
+                        slots.remove(id);
+                    }
+                    if *unsaved {
+                        local.insert(*id);
+                    } else {
+                        local.remove(id);
+                    }
+                }
+            }
+            if slots.values().map(|s| s.len()).sum::<usize>() > 16 * 1024 * 1024 {
+                return Err("Lua format data limit exceeded".into());
+            }
+            self.bytecode = slots;
+            self.local_slots = local;
         }
         for event in result.iter() {
             if let &Effect::Callback(slot, enabled) = event {
