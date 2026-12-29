@@ -40,35 +40,53 @@ const fixed = (n: number) => Math.round(n * 65536) / 65536;
 // With unit tension, Hobby's tangent equations are tridiagonal. Each
 // interior row matches the approximate curvature of adjacent cubics.
 // theta[i] is the departure angle relative to the chord out of knot i.
-// At the last knot it is relative to the final incoming chord instead.
-function smoothAngles(knots: Point[]): { theta: Float64Array; turn: Float64Array } {
+// For a cycle the first knot is repeated at the end, with theta[n] = theta[0].
+function smoothAngles(knots: Point[], cyclic: boolean): { theta: Float64Array; turn: Float64Array } {
   const n = knots.length - 1;
   const turn = new Float64Array(n + 1);
   const length = new Float64Array(n);
-  let u = 0, v = 0;
+  let u = knots[n][0] - knots[n - 1][0], v = knots[n][1] - knots[n - 1][1];
   for (let i = 0; i < n; i++) {
     const x = knots[i + 1][0] - knots[i][0], y = knots[i + 1][1] - knots[i][1];
     length[i] = Math.hypot(x, y);
     // An exact reversal is a positive half-turn, including for signed zero.
-    if (i) turn[i] = Math.atan2((u * y - v * x) || 0, u * x + v * y);
+    if (i || cyclic) turn[i] = Math.atan2((u * y - v * x) || 0, u * x + v * y);
     u = x;
     v = y;
   }
 
-  // Default curl 1 gives equal departure and approach angles on each
-  // end segment. Eliminate the lower diagonal and back-substitute.
   const theta = new Float64Array(n + 1);
   const upper = new Float64Array(n);
-  theta[0] = -turn[1];
-  upper[0] = 1;
+  // For a cycle leave the first angle unknown and carry its coefficient
+  // alongside the right hand side of the interior tridiagonal system.
+  const weight = cyclic ? new Float64Array(n + 1) : undefined;
+  if (weight) {
+    turn[n] = turn[0];
+    weight[0] = weight[n] = 1;
+  } else {
+    // Default curl 1 gives equal departure and approach angles at each end.
+    theta[0] = -turn[1];
+    upper[0] = 1;
+  }
   for (let i = 1; i < n; i++) {
     const a = length[i], b = length[i - 1];
     const diagonal = 2 * (a + b) - a * upper[i - 1];
     upper[i] = b / diagonal;
     theta[i] = (-a * (2 * turn[i] + theta[i - 1]) - b * turn[i + 1]) / diagonal;
+    if (weight) weight[i] = -a * weight[i - 1] / diagonal;
   }
-  theta[n] = -theta[n - 1] / (1 - upper[n - 1]);
-  for (let i = n - 1; i >= 0; i--) theta[i] -= upper[i] * theta[i + 1];
+  if (!weight) theta[n] = -theta[n - 1] / (1 - upper[n - 1]);
+  for (let i = n - 1; i >= 0; i--) {
+    theta[i] -= upper[i] * theta[i + 1];
+    if (weight) weight[i] -= upper[i] * weight[i + 1];
+  }
+  if (weight) {
+    // The one remaining curvature equation at the seam fixes every angle.
+    const a = length[0], b = length[n - 1];
+    const first = (-a * (2 * turn[0] + theta[n - 1]) - b * (turn[1] + theta[1])) /
+      (2 * (a + b) + a * weight[n - 1] + b * weight[1]);
+    for (let i = 0; i <= n; i++) theta[i] += first * weight[i];
+  }
   return { theta, turn };
 }
 
@@ -414,13 +432,13 @@ class Program {
     this.cubic(points, middle, bcd, cd, d, depth + 1);
   }
 
-  private smoothRun(points: Point[], knots: Point[]) {
+  private smoothRun(points: Point[], knots: Point[], cyclic = false) {
     if (knots.length < 2) return;
     if (knots.length === 2) {
       this.appendPoint(points, knots[1]);
       return;
     }
-    const { theta, turn } = smoothAngles(knots);
+    const { theta, turn } = smoothAngles(knots, cyclic);
     for (let i = 0; i + 1 < knots.length; i++) {
       const a = knots[i], d = knots[i + 1];
       const phi = -turn[i + 1] - theta[i + 1];
@@ -432,26 +450,37 @@ class Program {
 
   // A straight join ends the run with default curl. A repeated knot
   // also separates the two solves, with a zero-length segment between.
-  private smooth(points: Point[]) {
+  private smooth(points: Point[], startsWithLine: boolean): boolean {
     let knots = [points[points.length - 1]];
     do {
-      if (this.peek() === "cycle") this.error("automatic cyclic curves are unsupported");
       if (this.peek() === "controls") this.error("mixed automatic and explicit curves are unsupported");
       if (knots.length > this.points) this.error("too many path points");
       // Charge the linear control calculation separately from subdivision.
       this.budget -= 4;
       if (this.budget < 0) this.error("execution limit exceeded");
-      const knot = this.pair(this.expression());
+      const closed = this.take("cycle");
+      const knot = closed ? points[0] : this.pair(this.expression());
       const previous = knots[knots.length - 1];
       if (knot[0] === previous[0] && knot[1] === previous[1]) {
         this.smoothRun(points, knots);
+        if (closed) {
+          if (points.length > 1) points.pop();
+          return true;
+        }
         this.appendPoint(points, knot);
         knots = [knot];
       } else {
         knots.push(knot);
       }
+      if (closed) {
+        if (points.length > 1 && !startsWithLine) this.error("automatic curve spans a path break");
+        this.smoothRun(points, knots, !startsWithLine);
+        points.pop(); // The rasterizer closes the final edge.
+        return true;
+      }
     } while (this.take(".."));
     this.smoothRun(points, knots);
+    return false;
   }
 
   private draw(command: MfShape["kind"] | "drawdot") {
@@ -459,6 +488,7 @@ class Program {
     const points: Point[] = [];
     this.appendPoint(points, this.pair(this.expression()));
     let closed = false;
+    const startsWithLine = this.peek() === "--";
     let join: "automatic" | "explicit" | undefined;
     while (!closed && (this.peek() === "--" || this.peek() === "..")) {
       if (command === "drawdot") this.error("drawdot requires one point");
@@ -471,7 +501,7 @@ class Program {
         if (join && join !== kind) this.error("mixed automatic and explicit curves are unsupported");
         join = kind;
         if (join === "automatic") {
-          this.smooth(points);
+          closed = this.smooth(points, startsWithLine);
           continue;
         }
         const b = this.pair(this.expression());

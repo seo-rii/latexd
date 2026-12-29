@@ -132,11 +132,33 @@ test("METAFONT automatic open curves follow the measured cubic control points", 
   }
 });
 
-test("METAFONT automatic joins respect a straight closing edge and circular pen", () => {
+test("METAFONT solves the tangent at the seam of an automatic cycle", () => {
+  const shape = (path: string) => executeMetafont(
+    "mode_setup; beginchar(65,8pt#,7pt#,2pt#); fill " + path + "; endchar; end", 600
+  ).glyphs[0].shapes[0];
+  const cycle = shape("origin..(4,5)..(9,2)..cycle");
+  // Controls reported by mf for an asymmetric loop with unequal chords.
+  const reference = shape("origin..controls (-0.5866,2.40294) and (1.39133,4.62112)..(4,5)"
+    + "..controls (6.28152,5.33136) and (8.5667,4.16086)..(9,2)"
+    + "..controls (10.18384,-3.90381) and (1.42798,-5.84952)..cycle");
+  assert.ok(cycle.closed);
+  assert.notDeepEqual(cycle.points.at(-1), cycle.points[0]);
+  assert.equal(cycle.points.length, reference.points.length);
+  for (const [i, [x,y]] of cycle.points.entries()) {
+    assert.ok(Math.abs(x - reference.points[i][0]) <= 1/65536);
+    assert.ok(Math.abs(y - reference.points[i][1]) <= 1/65536);
+  }
+  assert.deepEqual(shape("origin..(8,0)..cycle"), shape("origin..controls (0,-5.33333) and (8,-5.33333)"
+    + "..(8,0)..controls (8,5.33333) and (0,5.33333)..cycle"));
+});
+
+test("METAFONT automatic joins respect closing edges and a circular pen", () => {
   // Packed reference pixels from synthetic 600 dpi ljfour glyphs.
   const cases: [string, number[]][] = [
     ["fill origin..(4,4)..(8,0)--cycle", [0x3c,0x7e,0xff,0xff]],
     ["fill origin..(4,6)..(8,0)--cycle", [0x3c,0x7e,0xff,0xff,0xff,0xff]],
+    ["fill origin--(8,0)..(4,4)..cycle", [0x3c,0x7e,0xff,0xff]],
+    ["fill origin..(4,4)..(8,0)..(4,-4)..cycle", [0x3c,0x7e,0xff,0xff,0xff,0xff,0x7e,0x3c]],
     ["draw origin..(4,6)..(8,0)", [0x1e,0x1f,0xee,0x1f,0x03,0xc0,0xf0,0x3c,0x0f,0x03]]
   ];
   for (const [path, rows] of cases) {
@@ -152,7 +174,7 @@ test("METAFONT bounds cubic expansion and rejects unsupported and malformed join
     "beginchar(65,8pt#,7pt#,2pt#); pickup pencircle scaled 2; " + body + " endchar; end", 600);
   for (const path of [
     "draw origin..;", "draw origin..tension 1..(8,0);",
-    "draw origin..(4,4)..(8,0)..cycle;", "drawdot origin..(8,0);",
+    "draw origin..(4,4)--(8,0)..cycle;", "drawdot origin..(8,0);",
     "draw origin..(4,4)..controls (6,4)..(8,0);",
     "draw origin..controls (2,4)..(4,4)..(8,0);",
     "draw origin..controls 3 and (8,8)..(8,0);",
@@ -162,6 +184,9 @@ test("METAFONT bounds cubic expansion and rejects unsupported and malformed join
   ]) assert.throws(() => run(path), /METAFONT line/);
   assert.throws(() => run(
     "for i=1 upto 500: draw origin..(1500,1500)..(3000,0); endfor"
+  ), /too many path points/);
+  assert.throws(() => run(
+    "for i=1 upto 500: draw origin..(1500,1500)..(3000,0)..cycle; endfor"
   ), /too many path points/);
   const loop = run("draw origin..controls (8,8) and (8,-8)..cycle;").glyphs[0].shapes[0];
   assert.equal(loop.closed, true);
@@ -208,7 +233,7 @@ test("METAFONT leaves no partial font when a statement or a glyph is invalid", (
     "beginchar(65,1,1,0); beginchar(66,1,1,0); endchar; end",
     "beginchar(65,1,1,0); endchar; beginchar(65,2,2,0); endchar; end",
     "beginchar(65,1,1,0); fill origin--(1,1)--(1,0); endchar; end",
-    "beginchar(65,1,1,0); fill origin..(1,1)..(1,0)..cycle; endchar; end",
+    "beginchar(65,1,1,0); fill origin..(1,1)..(1,0)..cycle..cycle; endchar; end",
     "beginchar(65,1,1,0); z1=origin; endchar; beginchar(66,1,1,0); z2=z1; endchar; end",
     "beginchar(65,1,1,0); end",
     "beginchar(65,1,1,0); endchar;",
