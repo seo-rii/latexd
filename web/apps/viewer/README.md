@@ -122,7 +122,7 @@ engine. After a change of the engine the viewer asks for a new `build:tex-files`
 
 | What | Bytes | Compressed |
 | --- | ---: | ---: |
-| Engine | 2,842,367 | 974,040 (gzip), 710,226 (Brotli) |
+| Engine | 3,001,023 | 1,029,669 (gzip), 751,101 (Brotli) |
 | LaTeX format | 6,914,067 | 1,160,952 |
 | Index of the files | 309,473 | 125,592 |
 | 115 files loaded before the first build | | 1,123,931 |
