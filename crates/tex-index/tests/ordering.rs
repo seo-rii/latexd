@@ -51,3 +51,34 @@ fn equivalent_page_numbers_keep_the_spelling_chosen_by_the_sort() {
     let (ind, _) = index(&entries, Options::default());
     assert!(ind.contains(r"\item x, 1--3"));
 }
+
+#[test]
+fn an_ambiguous_page_number_follows_the_previous_file() {
+    let files = Files {
+        inputs: vec!["front.idx".into(), "main.idx".into()],
+        output: "job.ind".into(),
+        transcript: "job.ilg".into(),
+    };
+    let output = run(
+        &files,
+        &Options::default(),
+        Limits::default(),
+        &mut |name, _| {
+            let input = match name {
+                "front.idx" => "\\indexentry{x}{iv}\n",
+                "main.idx" => "\\indexentry{x}{c}\n\\indexentry{x}{1}\n",
+                _ => return None,
+            };
+            Some(File {
+                path: name.to_owned(),
+                data: input.as_bytes().into(),
+            })
+        },
+    );
+    // After 'iv', 'c' is a Roman numeral and comes before the Arabic page.
+    assert!(
+        String::from_utf8(output.ind)
+            .unwrap()
+            .contains(r"\item x, iv, c, 1")
+    );
+}

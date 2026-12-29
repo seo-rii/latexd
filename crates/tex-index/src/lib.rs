@@ -152,6 +152,7 @@ fn make(
     let names: Vec<String> = inputs.iter().map(|file| file.path.clone()).collect();
     let mut scanner = entry::Scanner {
         style: &style,
+        pages: page::Reader::new(&style.page_compositor, &style.page_precedence),
         compress: options.compress,
         report,
         entries: Vec::new(),

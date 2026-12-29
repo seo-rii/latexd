@@ -50,6 +50,8 @@ impl Entry {
 
 pub struct Scanner<'a> {
     pub style: &'a Style,
+    /// A one-letter page number can depend on the preceding input file.
+    pub pages: Reader<'a>,
     pub compress: bool,
     pub report: &'a mut Report,
     pub entries: Vec<Entry>,
@@ -67,8 +69,6 @@ impl Scanner<'_> {
     pub fn read(&mut self, file: usize, name: &str, data: &[u8]) -> (u64, u64) {
         self.report
             .print(format!("Scanning input file {name}...").as_bytes());
-        let style = self.style;
-        let mut pages = Reader::new(&style.page_compositor, &style.page_precedence);
         let mut source = Source::new(data);
         let mut dots = Dots::new(DOT);
         let mut unfinished = false;
@@ -76,7 +76,7 @@ impl Scanner<'_> {
         let mut line = 0;
         while source.peek().is_some() {
             line += 1;
-            let mut entry = match self.line(&mut source, &mut pages, &mut unfinished) {
+            let mut entry = match self.line(&mut source, &mut unfinished) {
                 Ok(None) => continue,
                 Ok(Some(entry)) => entry,
                 Err(text) => {
@@ -104,7 +104,6 @@ impl Scanner<'_> {
     fn line(
         &mut self,
         source: &mut Source<'_>,
-        pages: &mut Reader<'_>,
         unfinished: &mut bool,
     ) -> Result<Option<Entry>, Problem> {
         let mut keyword = Vec::new();
@@ -142,7 +141,7 @@ impl Scanner<'_> {
         }
         let page = self.page(source)?;
         let mut entry = self.split(&key)?;
-        entry.page = pages.read(&page)?;
+        entry.page = self.pages.read(&page)?;
         Ok(Some(entry))
     }
 
