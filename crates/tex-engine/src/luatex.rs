@@ -426,6 +426,45 @@ impl Engine {
         Ok(result)
     }
 
+    fn lua_nested_slot(&mut self, slot: i32) -> R {
+        use inputs::{Query, Reply};
+        use runtime::Step;
+        let dialog = self.lua.dialog.as_mut().unwrap();
+        if dialog.depth >= 16 {
+            return self.overflow("nested Lua scans", 16);
+        }
+        dialog.depth += 1;
+        let mut response = Reply::Invoke(slot);
+        loop {
+            let dialog = self.lua.dialog.as_mut().unwrap();
+            let next = dialog.answer(response).and_then(|_| dialog.next());
+            match next {
+                Ok(Step::Read(Query::Resume(text))) => {
+                    dialog.depth -= 1;
+                    let events: Vec<_> = text
+                        .iter()
+                        .map(|(s, line, literal)| Effect::Text(s.clone(), *line, *literal))
+                        .collect();
+                    return self.lua_apply_effects(&events, &mut None);
+                }
+                Ok(Step::Read(query)) => {
+                    let mut halt = None;
+                    response = match self.lua_query(&query, &mut halt) {
+                        Ok(v) => v,
+                        Err(_) => {
+                            return match halt {
+                                Some(e) => Err(e),
+                                None => self.fatal_error("Nested Lua query failed"),
+                            };
+                        }
+                    };
+                }
+                Ok(Step::Done(_)) => return self.fatal_error("Missing nested Lua response"),
+                Err(message) => return self.fatal_error(&message),
+            }
+        }
+    }
+
     fn run_lua_call(
         &mut self,
         text: std::sync::Arc<str>,
@@ -434,7 +473,10 @@ impl Engine {
         slot: Option<i32>,
         result_text: &mut Option<String>,
     ) -> R {
-        if self.lua.scanning {
+        if self.lua.dialog.is_some() {
+            if let Some(slot) = slot {
+                return self.lua_nested_slot(slot);
+            }
             self.print_err("Nested Lua execution during token scanning");
             self.help(&["Finish the current Lua scan before running another Lua command."]);
             return self.error();
@@ -455,9 +497,13 @@ impl Engine {
             job: self.job_name_text().into(),
         };
         let mut lua = std::mem::take(&mut self.lua);
-        self.lua.scanning = true;
         let mut halt = None;
-        let result = lua.call_with_host(call, |query| self.lua_query(query, &mut halt));
+        let result = lua.call_with_host(call, |query, dialog| {
+            self.lua.dialog = dialog.take();
+            let result = self.lua_query(query, &mut halt);
+            *dialog = self.lua.dialog.take();
+            result
+        });
         self.lua = lua;
         if let Some(halt) = halt {
             return Err(halt);
@@ -473,6 +519,10 @@ impl Engine {
                 return self.error();
             }
         };
+        self.lua_apply_effects(&events, result_text)
+    }
+
+    fn lua_apply_effects(&mut self, events: &[Effect], result_text: &mut Option<String>) -> R {
         // Adjacent sprint fragments share a line. A print ends the line
         // only when followed by another fragment in the same invocation.
         let mut fragments: Vec<(bool, String)> = Vec::new();

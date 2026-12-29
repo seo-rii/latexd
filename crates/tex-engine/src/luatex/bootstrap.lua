@@ -490,16 +490,26 @@ function tex.getcatcode(t,c)
     return code
 end
 token={}
+-- An expanded argument can itself call a Lua slot. Stay in this VM and
+-- continue the interrupted scan after delivering the nested result.
+local function scan(...)
+    local value,kind=query(...)
+    while value==nil and kind~=nil do
+        _luafunction(kind)
+        value,kind=query(-7)
+    end
+    return value,kind
+end
 function token.scan_string()
-    local s=assert(query(-1),"cannot scan string")
+    local s=assert(scan(-1),"cannot scan string")
     return s
 end
 function token.scan_int()
-    local n=assert(query(-2),"cannot scan integer")
+    local n=assert(scan(-2),"cannot scan integer")
     return n
 end
 function token.scan_keyword(key)
-    local result=query(-3,key)
+    local result=scan(-3,key)
     assert(result~=nil,"expected a nonempty ASCII keyword")
     return result
 end
@@ -574,7 +584,7 @@ function token.create(name,...)
     return setmetatable(t,token_meta)
 end
 local function next_token(expand)
-    local name,cmd=query(-4,expand)
+    local name,cmd=scan(-4,expand)
     if cmd then return token.new(name,cmd) end
     return token.create(name)
 end

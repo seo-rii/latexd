@@ -846,3 +846,41 @@ fn numeric_token_creation_honors_explicit_char_given_commands() {
 \message{[number \the\count1]}\end"#);
     assert!(log(&e).contains("[number 37]"));
 }
+
+#[test]
+fn registered_slots_resume_expanded_scans_in_the_same_lua_state() {
+    let e = run(r#"
+\directlua{
+  local functions=lua.get_functions_table()
+  local calls=0
+  functions[21]=function()
+    calls=calls+1
+    local value=token.scan_string()
+    tex.sprint("["..value..":"..tostring(calls).."]")
+  end
+  functions[22]=function()
+    calls=calls+1
+    token.put_next(token.create(88,11))
+  end
+}
+\luadef\outerfn=21 \luadef\innerfn=22
+\edef\answer{\outerfn{A\outerfn{B\innerfn C}D}}
+\message{[\answer]}\end"#);
+    let s = log(&e);
+    assert!(s.contains("[[A[BXC:3]D:3]]"), "{s}");
+}
+
+#[test]
+fn failed_nested_slot_ends_the_scan_instead_of_waiting_for_more_input() {
+    let e = run(r#"
+\directlua{
+    local f=lua.get_functions_table()
+    f[3]=function() tex.sprint(token.scan_string()) end
+    f[4]=function() error("failed inner scan") end
+}
+\luadef\scanouter=3 \luadef\scaninner=4
+\message{\scanouter{X\scaninner Y}}\end"#);
+    assert!(e.history >= 2);
+    let s = String::from_utf8_lossy(&e.log_file);
+    assert!(s.contains("failed inner scan"), "{s}");
+}

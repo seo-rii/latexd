@@ -393,22 +393,48 @@ impl Vm {
         let loader = Loader::default();
         loader.install(&mut lua);
         let pending = buffer.clone();
-        loader.install_queries(&mut lua, move || {
-            let mut dst = pending.borrow_mut();
-            if dst.callback || dst.events.is_empty() {
-                return Vec::new();
-            }
-            let tokens: Vec<_> = dst
-                .events
-                .extract_if(.., |event| matches!(event, Effect::Insert(_)))
-                .map(|event| match event {
-                    Effect::Insert(t) => t,
-                    _ => unreachable!(),
-                })
-                .collect();
-            dst.flushed += tokens.len();
-            tokens
-        });
+        let nested = buffer.clone();
+        let marks = RefCell::new(Vec::new());
+        loader.install_queries(
+            &mut lua,
+            move |enter| {
+                let mut dst = nested.borrow_mut();
+                if enter {
+                    marks.borrow_mut().push(dst.events.len());
+                    return Vec::new();
+                }
+                let Some(start) = marks.borrow_mut().pop() else {
+                    dst.invalid = true;
+                    return Vec::new();
+                };
+                let text: Vec<_> = dst
+                    .events
+                    .extract_if(start.., |e| matches!(e, Effect::Text(..)))
+                    .map(|e| match e {
+                        Effect::Text(s, n, l) => (s, n, l),
+                        _ => unreachable!(),
+                    })
+                    .collect();
+                dst.flushed += text.len();
+                text
+            },
+            move || {
+                let mut dst = pending.borrow_mut();
+                if dst.callback || dst.events.is_empty() {
+                    return Vec::new();
+                }
+                let tokens: Vec<_> = dst
+                    .events
+                    .extract_if(.., |event| matches!(event, Effect::Insert(_)))
+                    .map(|event| match event {
+                        Effect::Insert(t) => t,
+                        _ => unreachable!(),
+                    })
+                    .collect();
+                dst.flushed += tokens.len();
+                tokens
+            },
+        );
         execute(&mut lua, "bootstrap", include_str!("bootstrap.lua"))?;
         execute(&mut lua, "lpeg", include_str!("peg.lua"))?;
         Ok(Self {
@@ -500,13 +526,86 @@ fn serve(history: History, saved: Arc<Slots>, rx: mpsc::Receiver<Request>) {
     }
 }
 
+// When a TeX scanner expands another Lua function it returns control to
+// the same interpreter. A pending reply is consumed once, including when
+// the scanner resumes after a nested expansion. All levels share limits.
+pub(super) struct Dialog {
+    rx: mpsc::Receiver<Response>,
+    pending: Option<(Query, mpsc::SyncSender<Reply>)>,
+    inputs: Vec<(Query, Reply)>,
+    input_size: usize,
+    max_bytes: usize,
+    file_count: usize,
+    pub depth: usize,
+}
+
+pub(super) enum Step {
+    Read(Query),
+    Done(Arc<[Effect]>),
+}
+
+impl Dialog {
+    pub(super) fn next(&mut self) -> Result<Step> {
+        match self.rx.recv().map_err(|_| "Lua worker stopped")? {
+            Response::Done(result) => result.map(Step::Done),
+            Response::Read(name, tx) => {
+                self.pending = Some((name.clone(), tx));
+                Ok(Step::Read(name))
+            }
+        }
+    }
+
+    pub(super) fn answer(&mut self, data: Reply) -> Result<()> {
+        let (name, reply) = self.pending.take().ok_or("no pending TeX scan")?;
+        if self.inputs.len() >= 16384 {
+            return Err("too many TeX queries".into());
+        }
+        if matches!(name, Query::File(_)) {
+            self.file_count += 1;
+            if self.file_count > 256 {
+                return Err("too many Lua file requests".into());
+            }
+        }
+        let bytes = data.size();
+        self.input_size += std::mem::size_of::<(Query, Reply)>()
+            + match &name {
+                Query::Insert(tokens) => {
+                    std::mem::size_of_val(tokens.as_ref())
+                        + tokens.iter().map(InputToken::size).sum::<usize>()
+                }
+                Query::Resume(text) => {
+                    std::mem::size_of_val(text.as_ref())
+                        + text.iter().map(|v| v.0.len()).sum::<usize>()
+                }
+                Query::File(s) | Query::Token(s) | Query::ScanKeyword(s) => s.len(),
+                _ => 0,
+            }
+            + bytes;
+        // Unicode data exceeds the source-code limit. Only text
+        // data can use the larger allowance, never compiled Lua.
+        let file_limit = match &name {
+            Query::File(path) if path.ends_with(".txt") => 4 * 1024 * 1024,
+            _ => 1024 * 1024,
+        };
+        if (matches!(name, Query::File(_)) && bytes > file_limit)
+            || self.input_size > self.max_bytes
+        {
+            return Err("Lua source limit exceeded".into());
+        }
+        self.inputs.push((name, data.clone()));
+        reply.send(data).map_err(|_| "Lua worker stopped")?;
+
+        Ok(())
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Job {
     history: History,
     size: usize,
     worker: Option<mpsc::Sender<Request>>,
     pub(super) callbacks: u8,
-    pub(super) scanning: bool,
+    pub(super) dialog: Option<Box<Dialog>>,
     pub(crate) bytecode: Slots,
     pub(crate) local_slots: std::collections::BTreeSet<i32>,
     initial_slots: Option<Arc<Slots>>,
@@ -519,7 +618,7 @@ impl Clone for Job {
             size: self.size,
             worker: None,
             callbacks: self.callbacks,
-            scanning: self.scanning,
+            dialog: None,
             bytecode: self.bytecode.clone(),
             local_slots: self.local_slots.clone(),
             initial_slots: self.initial_slots.clone(),
@@ -543,7 +642,7 @@ impl Job {
         call: Call,
         mut read: impl FnMut(&str) -> Option<Source>,
     ) -> Result<Arc<[Effect]>> {
-        self.call_with_host(call, |q| match q {
+        self.call_with_host(call, |q, _| match q {
             Query::File(name) => Ok(Reply::File(read(name))),
             _ => Err("unexpected TeX query".into()),
         })
@@ -552,7 +651,7 @@ impl Job {
     pub(super) fn call_with_host(
         &mut self,
         call: Call,
-        mut read: impl FnMut(&Query) -> Result<Reply>,
+        mut read: impl FnMut(&Query, &mut Option<Box<Dialog>>) -> Result<Reply>,
     ) -> Result<Arc<[Effect]>> {
         // Format builds populate large tables through individual Lua calls.
         // Bound their retained memory separately from ordinary jobs.
@@ -588,50 +687,27 @@ impl Job {
         worker
             .send((call.clone(), tx))
             .map_err(|_| "Lua worker stopped")?;
-        let mut inputs = Vec::new();
-        let mut input_size = 0;
-        let mut file_count = 0;
+        let mut active = Some(Box::new(Dialog {
+            rx,
+            pending: None,
+            inputs: Vec::new(),
+            input_size: 0,
+            max_bytes: bytes_limit - self.size,
+            file_count: 0,
+            depth: 0,
+        }));
         let result = loop {
-            match rx.recv().map_err(|_| "Lua worker stopped")? {
-                Response::Done(result) => break result?,
-                Response::Read(name, reply) => {
-                    if inputs.len() >= 16384 {
-                        return Err("too many TeX queries".into());
-                    }
-                    if matches!(name, Query::File(_)) {
-                        file_count += 1;
-                        if file_count > 256 {
-                            return Err("too many Lua file requests".into());
-                        }
-                    }
-                    let data = read(&name)?;
-                    let bytes = data.size();
-                    input_size += std::mem::size_of::<(Query, Reply)>()
-                        + match &name {
-                            Query::Insert(tokens) => {
-                                std::mem::size_of_val(tokens.as_ref())
-                                    + tokens.iter().map(InputToken::size).sum::<usize>()
-                            }
-                            Query::File(s) | Query::Token(s) | Query::ScanKeyword(s) => s.len(),
-                            _ => 0,
-                        }
-                        + bytes;
-                    // Unicode data exceeds the source-code limit. Only text
-                    // data can use the larger allowance, never compiled Lua.
-                    let file_limit = match &name {
-                        Query::File(path) if path.ends_with(".txt") => 4 * 1024 * 1024,
-                        _ => 1024 * 1024,
-                    };
-                    if (matches!(name, Query::File(_)) && bytes > file_limit)
-                        || self.size + input_size > bytes_limit
-                    {
-                        return Err("Lua source limit exceeded".into());
-                    }
-                    inputs.push((name, data.clone()));
-                    reply.send(data).map_err(|_| "Lua worker stopped")?;
+            match active.as_mut().unwrap().next()? {
+                Step::Done(events) => break events,
+                Step::Read(query) => {
+                    let data = read(&query, &mut active)?;
+                    active.as_mut().unwrap().answer(data)?;
                 }
             }
         };
+        let Dialog {
+            inputs, input_size, ..
+        } = *active.unwrap();
         let size = self.size
             + std::mem::size_of::<(Call, Arc<[Effect]>, Reads)>()
             + input_size
@@ -718,7 +794,7 @@ mod tests {
     }
 
     fn with_register(job: &mut Job, source: &str, value: i32) -> Arc<[Effect]> {
-        job.call_with_host(chunk(source), |q| match q {
+        job.call_with_host(chunk(source), |q, _| match q {
             Query::Register(12) => Ok(Reply::Code(Some(value))),
             _ => Err("unexpected query".into()),
         })
@@ -755,12 +831,40 @@ mod tests {
     }
 
     #[test]
+    fn replay_includes_nested_slot_results_without_a_live_scanner() {
+        let mut job = Job::default();
+        let call = chunk(
+            r#"
+          visits=0
+          lua.get_functions_table()[17]=function()
+            visits=visits+1
+            tex.sprint(token.scan_int()+1)
+          end
+          result=token.scan_string()"#,
+        );
+        job.call_with_host(call, |query, _| {
+            Ok(match query {
+                Query::ScanString => Reply::Invoke(17),
+                Query::ScanInteger => Reply::Code(Some(41)),
+                Query::Resume(text) => {
+                    assert_eq!(text.as_ref(), &[("42".to_string(), false, false)]);
+                    Reply::Text(Arc::from(&b"A42B"[..]))
+                }
+                _ => panic!("unexpected query"),
+            })
+        })
+        .unwrap();
+        let mut copy = job.clone();
+        assert_eq!(output(&mut copy, "tex.sprint(result..visits)", 0), "A42B1");
+    }
+
+    #[test]
     fn snapshot_replays_scanned_arguments_without_consuming_new_input() {
         let mut job = Job::default();
         let call = chunk(
             r#"s=token.scan_string()..token.scan_int() if token.scan_keyword("next") then s=s.."!" end"#,
         );
-        job.call_with_host(call, |query| {
+        job.call_with_host(call, |query, _| {
             Ok(match query {
                 Query::ScanString => Reply::Text(Arc::from(&b"value "[..])),
                 Query::ScanInteger => Reply::Code(Some(42)),

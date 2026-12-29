@@ -28,6 +28,7 @@ pub(super) enum Query {
     Names,
     CatCode(i32, i32),
     ScanString,
+    Resume(Arc<[(String, bool, bool)]>),
     ScanInteger,
     ScanToken(bool),
     Register(i32),
@@ -44,6 +45,7 @@ pub(super) enum Reply {
     Code(Option<i32>),
     Text(Arc<[u8]>),
     Found(bool),
+    Invoke(i32),
     Character(i32, i32),
 }
 
@@ -170,6 +172,7 @@ impl Engine {
             Query::CatCode(table, ch) => Reply::Code(self.lua_cat_code(*table, *ch)),
             Query::Token(name) => Reply::Token(self.lua_token(name)),
             Query::Box(n) => Reply::Box(self.lua_box(*n)),
+            Query::Resume(_) => return Err("no suspended TeX scan".into()),
             Query::ScanString
             | Query::ScanInteger
             | Query::ScanKeyword(_)
@@ -284,6 +287,7 @@ impl super::modules::Loader {
     pub(super) fn install_queries(
         &self,
         lua: &mut piccolo::Lua,
+        nested: impl Fn(bool) -> Vec<(String, bool, bool)> + 'static,
         pending: impl Fn() -> Vec<InputToken> + 'static,
     ) {
         use piccolo::{Callback, CallbackReturn, Table, Value};
@@ -297,6 +301,7 @@ impl super::modules::Loader {
                     (Value::Integer(t @ 0..=32767), Value::Integer(ch @ 0..=1114111)) => {
                         Some(Query::CatCode(t as i32, ch as i32))
                     }
+                    (Value::Integer(-7), Value::Nil) => Some(Query::Resume(nested(false).into())),
                     (Value::Integer(-6), Value::Integer(n @ 0..=32767)) => {
                         Some(Query::Box(n as i32))
                     }
@@ -325,6 +330,7 @@ impl super::modules::Loader {
                         Query::ScanString
                             | Query::ScanToken(_)
                             | Query::ScanInteger
+                            | Query::Resume(_)
                             | Query::ScanKeyword(_)
                     ) {
                         let tokens = pending();
@@ -341,6 +347,11 @@ impl super::modules::Loader {
                     }
                     match loader.lookup(q) {
                         Ok(Reply::Box(Some(b))) => stack.push_back(Value::Table(b.table(ctx)?)),
+                        Ok(Reply::Invoke(slot)) => {
+                            nested(true);
+                            stack.push_back(Value::Nil);
+                            stack.push_back(Value::Integer(slot.into()));
+                        }
                         Ok(Reply::Token(t)) => {
                             let value = Table::new(&ctx);
                             value.set(ctx, "command", t.command)?;
