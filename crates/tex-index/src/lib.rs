@@ -210,6 +210,11 @@ fn sorted(
         german: options.german,
         bytes: options.locale,
     };
+    if options.german {
+        for entry in &mut entries {
+            order::expand_umlauts(entry);
+        }
+    }
     report.print(b"Sorting entries...");
     let mut dots = report::Dots::new(COMPARISONS);
     // MakeIndex discards the right entry of an equal pair during the sort,

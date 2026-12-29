@@ -3,10 +3,10 @@
 use tex_index::{Command, File, Files, Limits, run};
 
 fn index(entries: &[(&str, &str)]) -> (String, String) {
-    index_with("", entries)
+    index_with("", "", entries)
 }
 
-fn index_with(flags: &str, entries: &[(&str, &str)]) -> (String, String) {
+fn index_with(flags: &str, style: &str, entries: &[(&str, &str)]) -> (String, String) {
     let command = Command::parse(flags.split_whitespace()).unwrap();
     let files = Files {
         inputs: vec!["job.idx".into()],
@@ -22,9 +22,14 @@ fn index_with(flags: &str, entries: &[(&str, &str)]) -> (String, String) {
         &command.options,
         Limits::default(),
         &mut |name, _| {
-            (name == "job.idx").then(|| File {
+            let data = match name {
+                "job.idx" => input.as_bytes(),
+                "job.ist" => style.as_bytes(),
+                _ => return None,
+            };
+            Some(File {
                 path: name.to_owned(),
-                data: input.as_bytes().into(),
+                data: data.into(),
             })
         },
     );
@@ -38,12 +43,22 @@ fn index_with(flags: &str, entries: &[(&str, &str)]) -> (String, String) {
 #[test]
 fn locale_order_and_letter_groups() {
     let entries = [("A", "1"), ("Ab", "2"), ("a", "3"), ("ab", "4")];
-    assert!(!index_with("-L", &entries).0.contains(r"\indexspace"));
+    assert!(!index_with("-L", "", &entries).0.contains(r"\indexspace"));
     for flags in ["-T", "-TL", "-LT"] {
-        let (ind, _) = index_with(flags, &entries);
+        let (ind, _) = index_with(flags, "", &entries);
         assert_eq!(ind.matches(r"\indexspace").count(), 1);
         assert!(ind.contains("\\item Ab, 2\n\n  \\indexspace\n\n  \\item a, 3"));
     }
+}
+
+#[test]
+fn a_parent_after_its_child_uses_an_empty_subitem() {
+    let (ind, _) = index_with(
+        "-l -s job.ist",
+        "delim_1 \" / \"\n",
+        &[("a !b", "2"), ("a ", "1"), ("a ", "3")],
+    );
+    assert!(ind.contains("\\item a \n    \\subitem b / 2\n    \\subitem  / 1, 3\n"));
 }
 
 #[test]

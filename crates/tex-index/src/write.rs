@@ -1,10 +1,8 @@
 //! Writes the index.
 
-use std::borrow::Cow;
-
 use crate::entry::{DOT, Entry, LEVELS, Range};
 use crate::options::Options;
-use crate::order::{Group, without_umlauts};
+use crate::order::Group;
 use crate::report::{Dots, Report, Severity};
 use crate::style::Style;
 
@@ -34,6 +32,8 @@ pub struct Writer<'a> {
     /// The opening of a range that has no end yet.
     open: Option<&'a Entry>,
     run: Option<Run<'a>>,
+    /// Level of the last item command, for its page delimiter.
+    level: usize,
     /// The current item has page numbers.
     has_pages: bool,
     /// The current item has more than one entry.
@@ -62,6 +62,7 @@ impl<'a> Writer<'a> {
             warnings: 0,
             open: None,
             run: None,
+            level: 0,
             has_pages: false,
             is_repeated: false,
         }
@@ -145,9 +146,12 @@ impl<'a> Writer<'a> {
         let same = last.map_or(0, |last| same_levels(last, entry));
         let new_group = same == 0 && self.start_group(last, entry);
         for level in same..LEVELS {
-            if level > 0 && entry.key[level].is_empty() {
+            // Letter ordering can put a parent after its children. Emit
+            // the first differing level even if its text is empty.
+            if level > same && entry.key[level].is_empty() {
                 break;
             }
+            self.level = level;
             // The first level below one with page numbers. MakeIndex does not see it as one
             // if there was more than one entry for these pages.
             let is_first = !self.is_repeated && last.is_some_and(|last| last.key[level].is_empty());
@@ -176,12 +180,9 @@ impl<'a> Writer<'a> {
     fn start_group(&mut self, last: Option<&Entry>, entry: &Entry) -> bool {
         let style = self.style;
         let start = |entry: &Entry| {
-            let key = match self.options.german {
-                true => without_umlauts(&entry.key[0]),
-                false => Cow::Borrowed(&entry.key[0][..]),
-            };
+            let key = &entry.key[0];
             let letter = key.first().copied().unwrap_or_default();
-            (Group::of(&key), letter)
+            (Group::of(key), letter)
         };
         let (group, letter) = start(entry);
         if let Some(last) = last {
@@ -364,14 +365,9 @@ impl<'a> Writer<'a> {
 
     fn put_pages(&mut self, run: &Run<'_>, previous: Option<&Entry>) {
         let style = self.style;
-        let entry = run.first;
-        let level = (0..LEVELS)
-            .rev()
-            .find(|&level| !entry.key[level].is_empty())
-            .unwrap_or(0);
         let delimiter = match self.has_pages {
             true => &style.delim_n,
-            false => &style.delim[level],
+            false => &style.delim[self.level],
         };
         self.has_pages = true;
         self.put_quietly(delimiter);

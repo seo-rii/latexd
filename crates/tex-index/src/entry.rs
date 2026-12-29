@@ -29,6 +29,8 @@ pub struct Entry {
     pub key: [Vec<u8>; LEVELS],
     /// What is printed, if it is something else.
     pub actual: [Vec<u8>; LEVELS],
+    /// The first key was followed by a separator, even if its field was empty.
+    pub has_separator: bool,
     pub range: Range,
     pub encap: Vec<u8>,
     pub page: Page,
@@ -243,6 +245,7 @@ impl Scanner<'_> {
         let mut entry = Entry {
             key: Default::default(),
             actual: Default::default(),
+            has_separator: false,
             range: Range::None,
             encap: Vec::new(),
             page: Page::default(),
@@ -297,6 +300,7 @@ impl Scanner<'_> {
                 field.push(byte);
             }
         }
+        entry.has_separator = level != 0 || is_actual || is_encap;
         if self.compress {
             let fields = entry.key.iter_mut().chain(&mut entry.actual);
             for field in fields.chain([&mut entry.encap]) {

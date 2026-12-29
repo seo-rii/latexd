@@ -13,9 +13,14 @@ fn index(entries: &[(&str, &str)], options: Options) -> (String, String) {
         .map(|(key, page)| format!("\\indexentry{{{key}}}{{{page}}}\n"))
         .collect();
     let output = run(&files, &options, Limits::default(), &mut |name, _| {
-        (name == "job.idx").then(|| File {
+        let data = match name {
+            "job.idx" => input.as_bytes(),
+            "german.ist" => b"quote '+'\n",
+            _ => return None,
+        };
+        Some(File {
             path: name.to_owned(),
-            data: input.as_bytes().into(),
+            data: data.into(),
         })
     });
     assert_eq!(output.accepted, entries.len() as u64);
@@ -81,4 +86,47 @@ fn an_ambiguous_page_number_follows_the_previous_file() {
             .unwrap()
             .contains(r"\item x, iv, c, 1")
     );
+}
+
+#[test]
+fn letter_order_distinguishes_a_trailing_separator_on_short_keys() {
+    let options = Options {
+        letters: true,
+        ..Options::default()
+    };
+    let entries = [("ab ", "1"), ("ab |", "4"), ("ab |z", "2")];
+    let (ind, _) = index(&entries, options.clone());
+    assert!(ind.contains(r"\item ab , \z{2}, 4, 1"));
+
+    for key in ["abc ", "a  ", "1 "] {
+        let (ind, _) = index(&[(key, "1"), (&format!("{key}|z"), "2")], options.clone());
+        assert!(ind.contains(&format!(r"\item {key}, 1, \z{{2}}")));
+    }
+}
+
+fn german_letters() -> Options {
+    Options {
+        style: Some("german.ist".into()),
+        german: true,
+        letters: true,
+        ..Options::default()
+    }
+}
+
+#[test]
+fn german_letter_order_keeps_a_blank_difference_ahead_of_pages() {
+    for (left, right) in [("a b", "ab"), ("ab", "a b")] {
+        let (ind, _) = index(&[(left, "2"), (right, "1")], german_letters());
+        assert!(ind.contains(&format!("\\item {left}, 2\n  \\item {right}, 1")));
+    }
+}
+
+#[test]
+fn the_original_umlaut_is_the_default_printed_text() {
+    let entries = [("e\"u", "1"), ("eue@A", "2"), ("e\"u@z", "3"), ("eue", "4")];
+    let (ind, _) = index(&entries, german_letters());
+    assert!(ind.contains("\\item eue, 4\n  \\item A, 2\n  \\item e\"u, 1\n  \\item z, 3"));
+
+    let (ind, _) = index(&[("e\"u", "1"), ("e\"u@e\"u", "2")], german_letters());
+    assert!(ind.contains("\\item e\"u, 1, 2"));
 }

@@ -84,7 +84,7 @@ fn pages(a: &[i32], b: &[i32]) -> Ordering {
 }
 
 /// Replaces the letters that `german.sty` writes as `"a` or `"s`.
-pub fn without_umlauts(text: &[u8]) -> Cow<'_, [u8]> {
+fn without_umlauts(text: &[u8]) -> Cow<'_, [u8]> {
     if !text.contains(&b'"') {
         return Cow::Borrowed(text);
     }
@@ -107,11 +107,34 @@ pub fn without_umlauts(text: &[u8]) -> Cow<'_, [u8]> {
     Cow::Owned(plain)
 }
 
+/// In German order, `"uber` acts like `ueber@"uber`. An explicit printed
+/// text takes precedence and participates in the same comparison.
+pub fn expand_umlauts(entry: &mut Entry) {
+    for (key, actual) in entry.key.iter_mut().zip(&mut entry.actual) {
+        if let Cow::Owned(plain) = without_umlauts(key)
+            && *key != plain
+        {
+            let original = std::mem::replace(key, plain);
+            if actual.is_empty() {
+                *actual = original;
+            }
+        }
+    }
+}
+
 impl Rules {
     pub fn compare(self, a: &Entry, b: &Entry) -> Ordering {
+        if self.letters
+            && !self.bytes
+            && a.has_separator != b.has_separator
+            && a.key[0] == b.key[0]
+            && short_blank_key(&a.key[0])
+        {
+            return b.has_separator.cmp(&a.has_separator);
+        }
         for level in 0..LEVELS {
             let order = self
-                .keys(&a.key[level], &b.key[level])
+                .texts(&a.key[level], &b.key[level])
                 .then_with(|| self.texts(&a.actual[level], &b.actual[level]));
             if order.is_ne() {
                 return order;
@@ -121,17 +144,6 @@ impl Rules {
             (Range::None, Range::None) => a.encap.cmp(&b.encap),
             _ => (a.file, a.line).cmp(&(b.file, b.line)),
         })
-    }
-
-    fn keys(self, a: &[u8], b: &[u8]) -> Ordering {
-        if !self.german {
-            return self.texts(a, b);
-        }
-        let (plain_a, plain_b) = (without_umlauts(a), without_umlauts(b));
-        match plain_a == plain_b {
-            true => b.cmp(a),
-            false => self.texts(&plain_a, &plain_b),
-        }
     }
 
     fn texts(self, a: &[u8], b: &[u8]) -> Ordering {
@@ -172,11 +184,20 @@ impl Rules {
         if !self.german {
             return x.cmp(y);
         }
-        // Small letters first. With a blank on one side, `a b` and `ab`, the pages decide.
-        match (x.is_ascii_uppercase(), y.is_ascii_uppercase()) {
-            (true, _) => Ordering::Greater,
-            (_, true) => Ordering::Less,
-            _ => Ordering::Equal,
+        // Small letters first. With a blank on one side, `a b` and `ab`,
+        // MakeIndex leaves the left text first in either direction.
+        match x.is_ascii_uppercase() {
+            true => Ordering::Greater,
+            false => Ordering::Less,
         }
     }
+}
+
+/// In letter order, MakeIndex puts a short key with a following field
+/// before the bare key if skipping one blank at a time leaves a final
+/// blank. This occurs only at the top level and up to three bytes.
+fn short_blank_key(text: &[u8]) -> bool {
+    text.len() <= 3
+        && Group::of(text) == Group::Letter
+        && text.iter().rev().take_while(|&&byte| byte == b' ').count() % 2 == 1
 }
