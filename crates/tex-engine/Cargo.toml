@@ -13,7 +13,11 @@ encodings = ["dep:encoding_rs", "dep:unicode-normalization"]
 # Native font loading and queries for the XeTeX profile.
 opentype = ["dep:tex-opentype", "dep:subsetter", "dep:ttf-parser", "dep:unicode-linebreak"]
 
+# Native, explicitly selected LuaTeX profile. No interpreter in default builds.
+luatex = ["dep:piccolo"]
+
 [dependencies]
+piccolo = { version = "0.3.3", optional = true }
 encoding_rs = { workspace = true, optional = true }
 flate2.workspace = true
 image.workspace = true

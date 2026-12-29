@@ -1,7 +1,7 @@
 //! Runs the engine like a command line TeX, for comparison with pdfTeX and XeTeX.
 //!
 //! `texrun [--ini] [--fmt FILE] [--dir DIR] [--out DIR] [--epoch SECONDS]
-//! [--program pdftex|xetex|dvipdfmx] [--xdv] [--] LINE...`
+//! [--program pdftex|xetex|luatex|dvipdfmx] [--xdv] [--] LINE...`
 //!
 //! `LINE` is the first line of input, such as `story` or `\input plain \dump`. A format
 //! knows its program, so `--program` is for `--ini`.
@@ -41,6 +41,8 @@ fn run() -> ExitCode {
                 config.program = match program.as_str() {
                     "pdftex" | "dvipdfmx" => Program::PdfTex,
                     "xetex" => Program::XeTex,
+                    #[cfg(feature = "luatex")]
+                    "luatex" => Program::LuaTex,
                     other => {
                         eprintln!("unknown program {other}");
                         return ExitCode::FAILURE;

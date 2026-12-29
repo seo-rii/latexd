@@ -1,0 +1,199 @@
+//! One interpreter per job. Engine snapshots share an immutable transcript,
+//! never a live interpreter. A resumed snapshot replays into a private VM.
+use piccolo::{Callback, CallbackReturn, Closure, Executor, Fuel, Lua, Value};
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    sync::{Arc, mpsc},
+};
+
+type Result<T> = std::result::Result<T, String>;
+
+#[derive(Clone, PartialEq, Eq)]
+pub(super) enum Effect {
+    Text(String),
+    Log(String, bool),
+}
+
+#[derive(Clone)]
+pub(super) struct Call {
+    pub text: Arc<str>,
+    pub job: Arc<str>,
+}
+
+fn execute(lua: &mut Lua, source: &str) -> Result<()> {
+    let exec = lua
+        .try_enter(|ctx| {
+            let f = Closure::load(ctx, Some("directlua"), source.as_bytes())?;
+            Ok(ctx.stash(Executor::start(ctx, f.into(), ())))
+        })
+        .map_err(|e| e.to_string())?;
+    for _ in 0..128 {
+        let done = lua.enter(|ctx| ctx.fetch(&exec).step(ctx, &mut Fuel::with(8192)));
+        if lua.total_memory() > 32 * 1024 * 1024 {
+            return Err("Lua memory limit exceeded".into());
+        }
+        if done {
+            return lua
+                .try_enter(|ctx| ctx.fetch(&exec).take_result::<()>(ctx)?)
+                .map_err(|e| e.to_string());
+        }
+    }
+    Err("Lua instruction limit exceeded".into())
+}
+
+#[derive(Default)]
+struct Buffer {
+    events: Vec<Effect>,
+    bytes: usize,
+    exceeded: bool,
+}
+
+struct Vm {
+    lua: Lua,
+    buffer: Rc<RefCell<Buffer>>,
+}
+
+impl Vm {
+    fn new() -> Result<Self> {
+        let mut lua = Lua::core();
+        let buffer = Rc::new(RefCell::new(Buffer::default()));
+        let out = buffer.clone();
+        lua.enter(|ctx| {
+            let byte = Callback::from_fn(&ctx, |ctx, _, mut stack| {
+                let value = match stack.get(0) {
+                    Value::Integer(v) => u8::try_from(v).ok(),
+                    _ => None,
+                };
+                stack.clear();
+                if let Some(v) = value {
+                    stack.push_back(Value::String(ctx.intern(&[v])));
+                }
+                Ok(CallbackReturn::Return)
+            });
+            ctx.set_global("_byte", byte).expect("static key");
+            let emit = Callback::from_fn(&ctx, move |_, _, mut stack| {
+                let mut dst = out.borrow_mut();
+                if let (Value::Integer(kind), Value::String(bytes)) = (stack.get(0), stack.get(1)) {
+                    dst.bytes += bytes.as_bytes().len();
+                    if dst.bytes > 1024 * 1024 || dst.events.len() >= 16384 {
+                        dst.exceeded = true;
+                    } else {
+                        let text = bytes.to_str_lossy().into_owned();
+                        dst.events.push(match kind {
+                            0 => Effect::Text(text),
+                            _ => Effect::Log(text, kind == 2),
+                        });
+                    }
+                }
+                stack.clear();
+                Ok(CallbackReturn::Return)
+            });
+            ctx.set_global("_emit", emit).expect("static key");
+        });
+        execute(&mut lua, include_str!("bootstrap.lua"))?;
+        Ok(Self { lua, buffer })
+    }
+
+    fn run(&mut self, call: &Call) -> Result<Arc<[Effect]>> {
+        self.lua.enter(|ctx| {
+            ctx.set_global("_jobname", ctx.intern(call.job.as_bytes()))
+                .expect("static key");
+        });
+        execute(&mut self.lua, &call.text)?;
+        let result = std::mem::take(&mut *self.buffer.borrow_mut());
+        if result.exceeded {
+            return Err("Lua output limit exceeded".into());
+        }
+        Ok(result.events.into())
+    }
+}
+
+type Request = (Call, mpsc::SyncSender<Result<Arc<[Effect]>>>);
+type History = Arc<Vec<(Call, Arc<[Effect]>)>>;
+
+fn serve(history: History, rx: mpsc::Receiver<Request>) {
+    let mut vm = Vm::new().and_then(|mut vm| {
+        for (call, expected) in history.iter() {
+            if vm.run(call)?.as_ref() != expected.as_ref() {
+                return Err("Lua replay changed its output".into());
+            }
+        }
+        Ok(vm)
+    });
+    drop(history);
+    for (call, reply) in rx {
+        let result = match &mut vm {
+            Ok(vm) => vm.run(&call),
+            Err(e) => Err(e.clone()),
+        };
+        if reply.send(result).is_err() {
+            break;
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Job {
+    history: History,
+    size: usize,
+    worker: Option<mpsc::Sender<Request>>,
+}
+
+impl Clone for Job {
+    fn clone(&self) -> Self {
+        Self {
+            history: self.history.clone(),
+            size: self.size,
+            worker: None,
+        }
+    }
+}
+
+impl Job {
+    pub(crate) fn unused(&self) -> bool {
+        self.history.is_empty()
+    }
+
+    pub(super) fn call(&mut self, call: Call) -> Result<Arc<[Effect]>> {
+        if call.text.len() > 256 * 1024 || self.history.len() >= 4096 {
+            return Err("Lua input limit exceeded".into());
+        }
+        let worker = if let Some(worker) = self.worker.take() {
+            worker
+        } else {
+            // The interpreter is thread-local. The engine itself stays Send.
+            let (tx, rx) = mpsc::channel();
+            let history = self.history.clone();
+            std::thread::Builder::new()
+                .name("tex-lua".into())
+                .spawn(move || serve(history, rx))
+                .map_err(|e| e.to_string())?;
+            tx
+        };
+        // Drop the worker on failure so a partly evaluated chunk cannot
+        // change the state observed by the next successful call.
+        let (tx, rx) = mpsc::sync_channel(1);
+        worker
+            .send((call.clone(), tx))
+            .map_err(|_| "Lua worker stopped")?;
+        let result = rx.recv().map_err(|_| "Lua worker stopped")??;
+        let size = self.size
+            + call.text.len()
+            + call.job.len()
+            + std::mem::size_of_val(result.as_ref())
+            + result
+                .iter()
+                .map(|e| match e {
+                    Effect::Text(t) | Effect::Log(t, _) => t.len(),
+                })
+                .sum::<usize>();
+        if size > 16 * 1024 * 1024 {
+            return Err("Lua history limit exceeded".into());
+        }
+        self.size = size;
+        self.worker = Some(worker);
+        Arc::make_mut(&mut self.history).push((call, result.clone()));
+        Ok(result)
+    }
+}

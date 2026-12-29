@@ -11,6 +11,10 @@ use crate::xetexcodes::*;
 impl Engine {
     /// The quantity `code` of the command `last_item` that TeX does not have.
     pub(crate) fn scan_extended_item(&mut self, code: i32, level: i32, negative: bool) -> R {
+        #[cfg(feature = "luatex")]
+        if code == crate::luatex::VERSION_CODE {
+            return self.finish_quantity(Quantity::from_int(117), INT_VAL, level, negative);
+        }
         if code == XETEX_VERSION_CODE {
             let value = Quantity::from_int(XETEX_VERSION);
             return self.finish_quantity(value, INT_VAL, level, negative);

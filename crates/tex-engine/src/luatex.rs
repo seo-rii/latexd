@@ -1,0 +1,116 @@
+//! Expandable primitives in the optional LuaTeX profile.
+mod runtime;
+pub(crate) use runtime::Job;
+use runtime::{Call, Effect};
+
+use crate::constants::*;
+use crate::extcodes::{EXT_PRIMITIVES, Primitive, SCANNED_TEXT_NAME};
+use crate::state::*;
+use std::sync::OnceLock;
+
+const DIRECT: i32 = 200;
+const ESCAPE: i32 = 201;
+const REVISION: i32 = 202;
+pub(crate) const VERSION_CODE: i32 = 200;
+pub(crate) const CONVERSIONS: &[i32] = &[DIRECT, ESCAPE, REVISION];
+
+pub(crate) fn primitives() -> &'static [Primitive] {
+    static TABLE: OnceLock<Vec<Primitive>> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut p: Vec<_> = EXT_PRIMITIVES
+            .iter()
+            .copied()
+            .filter(|(name, _, _)| !name.starts_with("pdf") && !name.starts_with("ifpdf"))
+            .collect();
+        p.extend(
+            crate::xetexcodes::extended_primitives(Program::XeTex)
+                .iter()
+                .filter(|(name, _, _)| name.starts_with('U'))
+                .copied(),
+        );
+        p.extend([
+            ("directlua", CONVERT, DIRECT),
+            ("luaescapestring", CONVERT, ESCAPE),
+            ("luatexrevision", CONVERT, REVISION),
+            ("luatexversion", LAST_ITEM, VERSION_CODE),
+            ("outputmode", ASSIGN_INT, INT_BASE + PDF_OUTPUT_CODE),
+            ("pagewidth", ASSIGN_DIMEN, DIMEN_BASE + PDF_PAGE_WIDTH_CODE),
+            (
+                "pageheight",
+                ASSIGN_DIMEN,
+                DIMEN_BASE + PDF_PAGE_HEIGHT_CODE,
+            ),
+        ]);
+        p
+    })
+}
+
+impl Engine {
+    pub(crate) fn lua_convert(&mut self, c: i32) -> R {
+        let org = self.cur_org;
+        let source = if c == REVISION {
+            Vec::from(&b"0"[..])
+        } else {
+            // A conversion may be nested in another token list, e.g. an edef.
+            let outer = (self.scanner_status, self.warning_index, self.def_ref);
+            let text = self.scan_pdf_text();
+            (self.scanner_status, self.warning_index, self.def_ref) = outer;
+            text?.to_vec()
+        };
+        self.cur_org = org;
+        if c != DIRECT {
+            let start = self.pool_ptr;
+            for byte in source {
+                if matches!(byte, b'"' | b'\'' | b'\\' | b'\n' | b'\r' | b'\t') {
+                    self.append_byte(b'\\');
+                }
+                self.append_byte(match byte {
+                    b'\n' => b'n',
+                    b'\r' => b'r',
+                    b'\t' => b't',
+                    _ => byte,
+                });
+            }
+            let tail = self.str_toks(start);
+            self.set_link(GARBAGE, tail);
+            return self.ins_list(self.link(TEMP_HEAD));
+        }
+        let call = Call {
+            text: String::from_utf8_lossy(&source).into(),
+            job: self.job_name_text().into(),
+        };
+        let events = match self.lua.call(call) {
+            Ok(events) => events,
+            Err(message) => {
+                self.print_err("Lua error: ");
+                self.print_s(&message);
+                self.help(&["Check the expanded Lua chunk."]);
+                return self.error();
+            }
+        };
+        let mut input = String::new();
+        for event in events.iter() {
+            match event {
+                Effect::Text(text) => input.push_str(text),
+                Effect::Log(text, true) => self.print_nl(text),
+                Effect::Log(text, false) => self.print_s(text),
+            }
+        }
+        if !input.is_empty() {
+            // Read printed characters with the current catcodes, including
+            // inside an expansion. There is no physical file or final newline.
+            self.begin_file_reading()?;
+            self.cur_input.name = SCANNED_TEXT_NAME;
+            let start = self.cur_input.start as usize;
+            let end = start + input.len();
+            if self.buffer.len() < end + 64 {
+                self.buffer.resize(end + 64, 0);
+            }
+            self.buffer[start..end].copy_from_slice(input.as_bytes());
+            self.cur_input.loc = start as i32;
+            self.cur_input.limit = end as i32 - 1;
+            self.first = end as i32;
+        }
+        Ok(())
+    }
+}

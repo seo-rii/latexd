@@ -88,6 +88,10 @@ impl Engine {
     /// 470
     pub fn conv_toks(&mut self) -> R {
         let c = self.cur_chr;
+        #[cfg(feature = "luatex")]
+        if crate::luatex::CONVERSIONS.contains(&c) {
+            return self.lua_convert(c);
+        }
         if (PDFTEX_REVISION_CODE..EXPANDED_CODE).contains(&c) {
             return self.convert_pdf();
         }

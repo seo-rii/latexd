@@ -17,7 +17,9 @@ impl Engine {
     /// or a format file must follow.
     pub fn blank(config: Config, host: Option<Box<dyn Host + Send>>) -> Box<Self> {
         Box::new(Self {
-            unicode: config.program == Program::XeTex,
+            unicode: config.program != Program::PdfTex,
+            #[cfg(feature = "luatex")]
+            lua: Default::default(),
             config: Arc::new(config),
             host: HostSlot(host),
             pdf_cache: PdfCache::default(),

@@ -550,6 +550,15 @@ impl Engine {
 
     /// 362: false means `goto restart`.
     fn next_line_of_file(&mut self) -> R<bool> {
+        // Text inserted by Lua has no underlying file, final endline or everyeof.
+        #[cfg(feature = "luatex")]
+        if self.cur_input.name == crate::extcodes::SCANNED_TEXT_NAME
+            && self.input_file[self.cur_input.index as usize].is_none()
+        {
+            self.force_eof = false;
+            self.end_file_reading();
+            return Ok(false);
+        }
         self.line += 1;
         self.first = self.cur_input.start;
         if !self.force_eof {

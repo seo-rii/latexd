@@ -25,6 +25,8 @@ const MAGIC: &[u8; 8] = b"texfmt\r\n";
 /// hyphenation length, inter-character tokens and extended math fonts.
 /// Keep the byte layout unchanged. Cache keys cover both versions.
 const VERSION: i32 = 4;
+#[cfg(feature = "luatex")]
+const LUA_VERSION: i32 = if cfg!(feature = "opentype") { 11 } else { 10 };
 // The OpenType layout also records the paragraph break mode.
 const XETEX_VERSION: i32 = if cfg!(feature = "opentype") { 9 } else { 8 };
 
@@ -458,7 +460,14 @@ impl Engine {
     fn encode_format(&self) -> Vec<u8> {
         let mut file = Writer::default();
         file.bytes.extend_from_slice(MAGIC);
-        file.int(format_version(self.unicode));
+        let version = format_version(self.unicode);
+        #[cfg(feature = "luatex")]
+        let version = if self.config.program == Program::LuaTex {
+            LUA_VERSION
+        } else {
+            version
+        };
+        file.int(version);
         // 1307
         file.ints(&LAYOUT);
         file.flag(self.unicode);
@@ -956,7 +965,10 @@ fn load_format(
         return Err("this is not a format file");
     }
     let version = file.int()?;
-    if !matches!(version, VERSION | XETEX_VERSION) {
+    let valid = matches!(version, VERSION | XETEX_VERSION);
+    #[cfg(feature = "luatex")]
+    let valid = valid || version == LUA_VERSION;
+    if !valid {
         return Err(FOREIGN);
     }
     if checksum(content) != u64::from_le_bytes(*sum) {
@@ -966,12 +978,12 @@ fn load_format(
         return Err(FOREIGN);
     }
     let unicode = file.flag()?;
-    if version != format_version(unicode) {
-        return Err(FOREIGN);
-    }
-    let program = match unicode {
-        false => Program::PdfTex,
-        true => Program::XeTex,
+    let program = match (unicode, version) {
+        (false, VERSION) => Program::PdfTex,
+        (true, XETEX_VERSION) => Program::XeTex,
+        #[cfg(feature = "luatex")]
+        (true, LUA_VERSION) => Program::LuaTex,
+        _ => return Err(FOREIGN),
     };
     if file.natural()? != primitives_fingerprint(program) {
         return Err(FOREIGN);

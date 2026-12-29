@@ -29,6 +29,8 @@ pub mod random;
 pub mod state;
 
 mod engine;
+#[cfg(feature = "luatex")]
+mod luatex;
 mod nodes;
 mod params;
 pub mod pdf;

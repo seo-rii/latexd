@@ -830,6 +830,8 @@ impl<'a> Pair<'a> {
         let Engine {
             config,
             unicode: _,
+            #[cfg(feature = "luatex")]
+            lua,
             host: _,
             pdf_cache: _,
             // The tables are not in `rest`.
@@ -1087,6 +1089,9 @@ impl<'a> Pair<'a> {
         } = &*self.a.rest;
         let (a, b) = (&*self.a.rest, &*self.b.rest);
         check(Arc::ptr_eq(config, &b.config), "configuration")?;
+        // A VM may retain closures and mutable tables after the last call.
+        #[cfg(feature = "luatex")]
+        check(lua.unused() && b.lua.unused(), "Lua state")?;
         same_fields!(
             a,
             b,

@@ -242,6 +242,8 @@ pub fn extended_primitives(program: Program) -> &'static [Primitive] {
     static XETEX: OnceLock<Vec<Primitive>> = OnceLock::new();
     match program {
         Program::PdfTex => EXT_PRIMITIVES,
+        #[cfg(feature = "luatex")]
+        Program::LuaTex => crate::luatex::primitives(),
         Program::XeTex => XETEX.get_or_init(|| {
             let shared = EXT_PRIMITIVES
                 .iter()

@@ -385,6 +385,9 @@ pub enum Program {
     PdfTex,
     /// Characters are Unicode code points, and OpenType fonts can be used directly.
     XeTex,
+    /// Unicode input and the experimental embedded Lua interface.
+    #[cfg(feature = "luatex")]
+    LuaTex,
 }
 
 /// Limits and switches that do not change while a job runs.
@@ -469,6 +472,8 @@ pub struct Engine {
     pub config: Arc<Config>,
     /// The program has Unicode characters.
     pub unicode: bool,
+    #[cfg(feature = "luatex")]
+    pub(crate) lua: crate::luatex::Job,
     pub host: HostSlot,
     /// Results of the PDF writer for its next files.
     pub pdf_cache: PdfCache,

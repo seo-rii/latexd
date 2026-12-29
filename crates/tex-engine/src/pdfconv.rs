@@ -63,6 +63,11 @@ impl Engine {
         for (code, value) in INITIAL_DIMENSIONS {
             self.set_equiv(DIMEN_BASE + code, value);
         }
+        #[cfg(feature = "luatex")]
+        if self.config.program == crate::state::Program::LuaTex {
+            self.set_equiv(DIMEN_BASE + PDF_H_ORIGIN_CODE, 0);
+            self.set_equiv(DIMEN_BASE + PDF_V_ORIGIN_CODE, 0);
+        }
     }
 
     /// Checks that `\pdfdraftmode` is still what it was at the start of the PDF file.
