@@ -1,4 +1,4 @@
-// A bounded interpreter for METAFONT lines and explicit cubic curves. Metric sizes
+// A bounded interpreter for METAFONT lines and cubic curves. Metric sizes
 // stay in TeX points. Paths and pen diameters are in device pixels.
 type Point = [number, number];
 type Value = number | Point;
@@ -36,6 +36,54 @@ export type MfGlyph = {
 export type MfFont = { designSize: number; glyphs: MfGlyph[] };
 
 const fixed = (n: number) => Math.round(n * 65536) / 65536;
+
+// With unit tension, Hobby's tangent equations are tridiagonal. Each
+// interior row matches the approximate curvature of adjacent cubics.
+// theta[i] is the departure angle relative to the chord out of knot i.
+// At the last knot it is relative to the final incoming chord instead.
+function smoothAngles(knots: Point[]): { theta: Float64Array; turn: Float64Array } {
+  const n = knots.length - 1;
+  const turn = new Float64Array(n + 1);
+  const length = new Float64Array(n);
+  let u = 0, v = 0;
+  for (let i = 0; i < n; i++) {
+    const x = knots[i + 1][0] - knots[i][0], y = knots[i + 1][1] - knots[i][1];
+    length[i] = Math.hypot(x, y);
+    // An exact reversal is a positive half-turn, including for signed zero.
+    if (i) turn[i] = Math.atan2((u * y - v * x) || 0, u * x + v * y);
+    u = x;
+    v = y;
+  }
+
+  // Default curl 1 gives equal departure and approach angles on each
+  // end segment. Eliminate the lower diagonal and back-substitute.
+  const theta = new Float64Array(n + 1);
+  const upper = new Float64Array(n);
+  theta[0] = -turn[1];
+  upper[0] = 1;
+  for (let i = 1; i < n; i++) {
+    const a = length[i], b = length[i - 1];
+    const diagonal = 2 * (a + b) - a * upper[i - 1];
+    upper[i] = b / diagonal;
+    theta[i] = (-a * (2 * turn[i] + theta[i - 1]) - b * turn[i + 1]) / diagonal;
+  }
+  theta[n] = -theta[n - 1] / (1 - upper[n - 1]);
+  for (let i = n - 1; i >= 0; i--) theta[i] -= upper[i] * theta[i + 1];
+  return { theta, turn };
+}
+
+// Hobby's velocity function gives the handle length as a fraction of
+// the chord. Bound it to four chord lengths for nearly reversed turns.
+function smoothControl(a: Point, b: Point, theta: number, phi: number): Point {
+  const s = Math.sin(theta), t = Math.sin(phi), c = Math.cos(theta), d = Math.cos(phi);
+  const weight = (3 - Math.sqrt(5)) / 2;
+  const numerator = 2 + Math.SQRT2 * (s - t / 16) * (t - s / 16) * (c - d);
+  const denominator = 3 * (1 + (1 - weight) * c + weight * d);
+  const distance = denominator <= numerator / 4 ? 4 : numerator / denominator;
+  const x = b[0] - a[0], y = b[1] - a[1];
+  return [fixed(a[0] + distance * (x * c - y * s)), fixed(a[1] + distance * (x * s + y * c))];
+}
+
 const units = {
   pt: 1, pc: 12, in: 72.27, bp: 72.27 / 72, cm: 72.27 / 2.54, mm: 72.27 / 25.4,
   dd: 1238 / 1157, cc: 12 * 1238 / 1157
@@ -366,11 +414,52 @@ class Program {
     this.cubic(points, middle, bcd, cd, d, depth + 1);
   }
 
+  private smoothRun(points: Point[], knots: Point[]) {
+    if (knots.length < 2) return;
+    if (knots.length === 2) {
+      this.appendPoint(points, knots[1]);
+      return;
+    }
+    const { theta, turn } = smoothAngles(knots);
+    for (let i = 0; i + 1 < knots.length; i++) {
+      const a = knots[i], d = knots[i + 1];
+      const phi = -turn[i + 1] - theta[i + 1];
+      const b = smoothControl(a, d, theta[i], phi);
+      const c = smoothControl(d, a, -phi, -theta[i]);
+      this.cubic(points, a, b, c, d);
+    }
+  }
+
+  // A straight join ends the run with default curl. A repeated knot
+  // also separates the two solves, with a zero-length segment between.
+  private smooth(points: Point[]) {
+    let knots = [points[points.length - 1]];
+    do {
+      if (this.peek() === "cycle") this.error("automatic cyclic curves are unsupported");
+      if (this.peek() === "controls") this.error("mixed automatic and explicit curves are unsupported");
+      if (knots.length > this.points) this.error("too many path points");
+      // Charge the linear control calculation separately from subdivision.
+      this.budget -= 4;
+      if (this.budget < 0) this.error("execution limit exceeded");
+      const knot = this.pair(this.expression());
+      const previous = knots[knots.length - 1];
+      if (knot[0] === previous[0] && knot[1] === previous[1]) {
+        this.smoothRun(points, knots);
+        this.appendPoint(points, knot);
+        knots = [knot];
+      } else {
+        knots.push(knot);
+      }
+    } while (this.take(".."));
+    this.smoothRun(points, knots);
+  }
+
   private draw(command: MfShape["kind"] | "drawdot") {
     const glyph = this.glyph ?? this.error("drawing outside beginchar");
     const points: Point[] = [];
     this.appendPoint(points, this.pair(this.expression()));
     let closed = false;
+    let join: "automatic" | "explicit" | undefined;
     while (!closed && (this.peek() === "--" || this.peek() === "..")) {
       if (command === "drawdot") this.error("drawdot requires one point");
       if (this.take("--")) {
@@ -378,7 +467,13 @@ class Program {
         if (!closed) this.appendPoint(points, this.pair(this.expression()));
       } else {
         this.expect("..");
-        this.expect("controls");
+        const kind = this.take("controls") ? "explicit" : "automatic";
+        if (join && join !== kind) this.error("mixed automatic and explicit curves are unsupported");
+        join = kind;
+        if (join === "automatic") {
+          this.smooth(points);
+          continue;
+        }
         const b = this.pair(this.expression());
         const c = this.take("and") ? this.pair(this.expression()) : b;
         this.expect("..");

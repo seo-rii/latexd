@@ -107,15 +107,18 @@ even when the character metrics stay unchanged.
 
 The interpreter uses physical design units for the TFM and device pixels
 for the picture. It handles arithmetic, assigned coordinates, bounded
-loops, `input` of project-relative font sources, straight segments and
-cubic paths with explicit `controls`, fills, erasing and circular pens.
+loops, `input` of project-relative font sources, straight segments, fills,
+erasing and circular pens. Cubic paths can specify `controls` or connect
+knots with `..` for automatic controls at unit tension. A straight edge
+can close an automatically fitted run, as in `(0,0)..(4,4)..(8,0)--cycle`.
 Metrics are computed at 600 dpi. A PK request runs at its own resolution.
 The worker keeps up to 32 results and 16 MiB in memory. The source limit
 is 256 KiB including inputs. External processes and network lookups are
 unavailable to the interpreter.
 
-Automatic curve fitting, general macros, simultaneous equations and the
-full Computer Modern source tree are outside this subset. Polygon edges
+Automatic `..cycle` joins, mixed control modes, explicit directions or
+tensions, general macros, simultaneous equations and the full Computer
+Modern source tree are outside this subset. Polygon edges
 and wide or curved strokes may round differently from METAFONT. Supply
 the exact-resolution GF or PK when the reference raster is required.
 

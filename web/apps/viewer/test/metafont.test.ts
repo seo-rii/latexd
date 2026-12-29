@@ -106,16 +106,63 @@ test("METAFONT explicit cubic fills agree with mf on integral, repeated and pair
   }
 });
 
+test("METAFONT automatic open curves follow the measured cubic control points", () => {
+  const points = (path: string) => executeMetafont(
+    "mode_setup; font_size 10pt#; beginchar(65,8pt#,7pt#,2pt#); pickup pencircle scaled 2; draw "
+      + path + "; endchar; end", 600
+  ).glyphs[0].shapes[0].points;
+  // Explicit controls printed by mf for the same synthetic paths.
+  const arch = points("origin..(4,4)..(8,0)");
+  assert.deepEqual(arch, points("origin..controls (0,2.20914) and (1.79086,4)..(4,4)"
+    + "..controls (6.20914,4) and (8,2.20914)..(8,0)"));
+  assert.deepEqual(points("(-2,0)--origin..(4,4)..(8,0)--(10,0)"), [[-2,0], ...arch, [10,0]]);
+  assert.deepEqual(points("origin..(8,0)"), [[0,0],[8,0]]);
+  assert.deepEqual(points("origin..(4,8)..(4,8)..(8,0)"), [[0,0],[4,8],[4,8],[8,0]]);
+  assert.deepEqual(points("origin..(8,0)..origin"), points("origin..controls (0,-5.33333) and (8,-5.33333)"
+    + "..(8,0)..controls (8,5.33333) and (0,5.33333)..origin"));
+
+  const smooth = points("origin..(5,9)..(12,6)..(20,0)");
+  const manual = points("origin..controls (-2.02791,3.92477) and (0.5963,8.64833)..(5,9)"
+    + "..controls (7.62381,9.20952) and (9.89644,7.58646)..(12,6)"
+    + "..controls (14.66133,3.99289) and (17.328,1.99289)..(20,0)");
+  assert.equal(smooth.length, manual.length);
+  for (const [i, [x,y]] of smooth.entries()) {
+    assert.ok(Math.abs(x - manual[i][0]) <= 1/65536);
+    assert.ok(Math.abs(y - manual[i][1]) <= 1/65536);
+  }
+});
+
+test("METAFONT automatic joins respect a straight closing edge and circular pen", () => {
+  // Packed reference pixels from synthetic 600 dpi ljfour glyphs.
+  const cases: [string, number[]][] = [
+    ["fill origin..(4,4)..(8,0)--cycle", [0x3c,0x7e,0xff,0xff]],
+    ["fill origin..(4,6)..(8,0)--cycle", [0x3c,0x7e,0xff,0xff,0xff,0xff]],
+    ["draw origin..(4,6)..(8,0)", [0x1e,0x1f,0xee,0x1f,0x03,0xc0,0xf0,0x3c,0x0f,0x03]]
+  ];
+  for (const [path, rows] of cases) {
+    const source = "mode_setup; font_size 10pt#; beginchar(65,8pt#,7pt#,2pt#); pickup pencircle scaled 2; "
+      + path + "; endchar; end";
+    const { pk } = buildMetafont(executeMetafont(source, 600), 600);
+    assert.deepEqual([...pk.slice(56, 56 + rows.length)], rows);
+  }
+});
+
 test("METAFONT bounds cubic expansion and rejects unsupported and malformed joins", () => {
   const run = (body: string) => executeMetafont(
     "beginchar(65,8pt#,7pt#,2pt#); pickup pencircle scaled 2; " + body + " endchar; end", 600);
   for (const path of [
-    "draw origin..(8,0);", "draw origin..tension 1..(8,0);",
+    "draw origin..;", "draw origin..tension 1..(8,0);",
+    "draw origin..(4,4)..(8,0)..cycle;", "drawdot origin..(8,0);",
+    "draw origin..(4,4)..controls (6,4)..(8,0);",
+    "draw origin..controls (2,4)..(4,4)..(8,0);",
     "draw origin..controls 3 and (8,8)..(8,0);",
     "draw origin..controls (0,8) and ..(8,0);",
     "draw origin..controls (0,8)--(8,0);",
     "drawdot origin..controls (0,8)..cycle;"
   ]) assert.throws(() => run(path), /METAFONT line/);
+  assert.throws(() => run(
+    "for i=1 upto 500: draw origin..(1500,1500)..(3000,0); endfor"
+  ), /too many path points/);
   const loop = run("draw origin..controls (8,8) and (8,-8)..cycle;").glyphs[0].shapes[0];
   assert.equal(loop.closed, true);
   assert.ok(loop.points.some(([x]) => x === 6));
