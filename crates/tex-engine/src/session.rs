@@ -45,6 +45,15 @@ impl Host for WithWrittenFiles {
         self.host.read(name, kind)
     }
 
+    #[cfg(feature = "opentype")]
+    fn find_font(
+        &mut self,
+        place: &tex_opentype::FontPlace,
+        size: i32,
+    ) -> Option<tex_opentype::FoundFont> {
+        self.host.find_font(place, size)
+    }
+
     fn modified(&mut self, name: &str) -> Option<i64> {
         self.host.modified(name)
     }
@@ -549,6 +558,10 @@ impl Engine {
         self.reads = reads;
     }
 }
+
+#[cfg(all(test, feature = "opentype"))]
+#[path = "../../tex-opentype/tests/support/font.rs"]
+mod test_font;
 
 #[cfg(test)]
 mod tests {
@@ -1125,6 +1138,52 @@ mod tests {
                 }
                 let next = run.engine.pdf_quantity(crate::extcodes::ELAPSED_TIME_CODE);
                 assert_eq!(next, if reads_timer { 2 } else { 1 });
+            }
+        });
+    }
+
+    #[cfg(feature = "opentype")]
+    #[test]
+    fn sessions_resolve_font_families_and_track_the_selected_file() {
+        use crate::texmf::{NativeHost, Texmf};
+
+        with_stack(|| {
+            let root = tempfile::tempdir().unwrap();
+            let tree = root.path().join("texmf");
+            let fonts = tree.join("fonts/truetype/test");
+            std::fs::create_dir_all(&fonts).unwrap();
+            std::fs::write(fonts.join("triangle.ttf"), test_font::font_data()).unwrap();
+            let host = NativeHost::new(root.path(), Arc::new(Texmf::open([tree])));
+            let config = Config {
+                program: crate::Program::XeTex,
+                ini: true,
+                ..Config::default()
+            };
+            let mut session = Session::new(
+                config,
+                None,
+                Box::new(host),
+                "main.tex",
+                SessionOptions::default(),
+            )
+            .unwrap();
+            for (size, width) in [(10, 458752), (12, 550502)] {
+                let source = format!(
+                    r#"\font\F="Triangle" at {size}pt \count10=\number\fontcharwd\F 65 \end"#
+                );
+                std::fs::write(root.path().join("main.tex"), source).unwrap();
+                let outcome = session.run(&mut |_| {});
+                let engine = session.engine();
+                assert_eq!(
+                    outcome.history,
+                    SPOTLESS,
+                    "{}",
+                    String::from_utf8_lossy(&engine.log_file)
+                );
+                assert_eq!(engine.count(10), width);
+                assert!(engine.reads.iter().any(|read| {
+                    read.kind == FileKind::TrueType && read.name.ends_with("triangle.ttf")
+                }));
             }
         });
     }
