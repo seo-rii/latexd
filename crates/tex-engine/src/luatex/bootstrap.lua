@@ -476,6 +476,10 @@ function string.format(pattern,...)
     return result
 end
 
+function tex.getbox(n)
+    local b=query(-6,integer(n,0,32767))
+    return b
+end
 function tex.hashtokens()
     local names=assert(query(),"cannot read control sequence names")
     return names

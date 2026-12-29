@@ -1,5 +1,6 @@
 //! Expandable primitives in the optional LuaTeX profile.
 pub(crate) mod attributes;
+mod boxes;
 pub(crate) mod catcodes;
 mod data;
 mod inputs;

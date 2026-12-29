@@ -31,6 +31,7 @@ pub(super) enum Query {
     ScanInteger,
     ScanToken(bool),
     Register(i32),
+    Box(i32),
     ScanKeyword(String),
 }
 
@@ -38,6 +39,7 @@ pub(super) enum Query {
 pub(super) enum Reply {
     File(Option<Source>),
     Token(Token),
+    Box(Option<super::boxes::BoxInfo>),
     Names(Arc<[String]>),
     Code(Option<i32>),
     Text(Arc<[u8]>),
@@ -162,6 +164,7 @@ impl Engine {
             })),
             Query::CatCode(table, ch) => Reply::Code(self.lua_cat_code(*table, *ch)),
             Query::Token(name) => Reply::Token(self.lua_token(name)),
+            Query::Box(n) => Reply::Box(self.lua_box(*n)),
             Query::ScanString
             | Query::ScanInteger
             | Query::ScanKeyword(_)
@@ -289,6 +292,9 @@ impl super::modules::Loader {
                     (Value::Integer(t @ 0..=32767), Value::Integer(ch @ 0..=1114111)) => {
                         Some(Query::CatCode(t as i32, ch as i32))
                     }
+                    (Value::Integer(-6), Value::Integer(n @ 0..=32767)) => {
+                        Some(Query::Box(n as i32))
+                    }
                     (Value::Integer(-5), Value::Integer(key @ 0..=65535)) => {
                         Some(Query::Register(key as i32))
                     }
@@ -329,6 +335,7 @@ impl super::modules::Loader {
                         }
                     }
                     match loader.lookup(q) {
+                        Ok(Reply::Box(Some(b))) => stack.push_back(Value::Table(b.table(ctx)?)),
                         Ok(Reply::Token(t)) => {
                             let value = Table::new(&ctx);
                             value.set(ctx, "command", t.command)?;
