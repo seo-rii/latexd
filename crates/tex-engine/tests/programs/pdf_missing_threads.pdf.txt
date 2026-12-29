@@ -1,0 +1,20 @@
+PDF 1.5 trailer << /Info @1 /Root @2 >>
+@1 = << /CreationDate (D:20010909014640Z) /Creator (TeX) /ModDate (D:20010909014640Z) /Trapped /False >>
+@2 = << /Pages @3 /Threads @4 /Type /Catalog >>
+@3 = << /Count 2 /Kids [@5 @6] /Type /Pages >>
+@4 = [@7 @8]
+@5 = << /Contents @9 /MediaBox [0 0 200 100] /Parent @3 /Resources @10 /Type /Page >>
+@6 = << /Annots [@11 @12] /Contents @13 /MediaBox [0 0 200 100] /Parent @3 /Resources @14 /Type /Page >>
+@7 = << /F @15 /I << /Title (missing) >> >>
+@8 = << /F @16 /I << /Title (99) >> >>
+@9 = << >>
+  rule at 10 79 size 5 6
+@10 = << /ProcSet [/PDF] >>
+@11 = << /A << /D @8 /S /Thread >> /Rect [10 74 15 85] /Subtype /Link /Type /Annot >>
+@12 = << /A << /D (missing) /S /Thread >> /Rect [15 74 20 85] /Subtype /Link /Type /Annot >>
+@13 = << >>
+  rule at 10 74 size 5 11
+  rule at 15 74 size 5 11
+@14 = << /ProcSet [/PDF] >>
+@15 = << /N @15 /P @5 /R [0 0 200 100] /T @7 /V @15 >>
+@16 = << /N @16 /P @5 /R [0 0 200 100] /T @8 /V @16 >>

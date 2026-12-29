@@ -1,0 +1,20 @@
+% Article order, running depth, explicit depth and links to local and remote articles.
+\catcode123=1 \catcode125=2 \pdfoutput=1
+\pdfminorversion=5 \pdfcompresslevel=0 \pdfobjcompresslevel=0 \pdfdecimaldigits=3
+\pdfhorigin=10bp \pdfvorigin=15bp \pdfpagewidth=200bp \pdfpageheight=100bp
+\pdfthreadmargin=1bp \pdflinkmargin=0pt
+\shipout\hbox{%
+\vbox{\kern2bp\pdfstartthread width12bp height3bp attr{/I <</Title (First)>>} name{story}%
+\hrule width18bp height7bp\kern3bp}%
+\kern8bp\vbox{\kern1bp\hrule width20bp height10bp\kern5bp\pdfendthread\kern3bp}%
+\kern6bp\vbox{\kern2bp\pdfstartthread width16bp height3bp depth4bp num7 %
+\hrule width18bp height7bp\kern3bp}%
+\kern8bp\vbox{\kern1bp\hrule width20bp height10bp\kern5bp\pdfendthread\kern3bp}%
+\pdfstartlink thread num7 \vrule width5bp height8bp depth3bp\pdfendlink
+\pdfstartlink thread name{story}\vrule width5bp height8bp depth3bp\pdfendlink
+\pdfstartlink thread num8 \vrule width5bp height8bp depth3bp\pdfendlink}
+\shipout\hbox{\pdfthread attr{/I <</Title (The story)>>} name{story}%
+\pdfthread width8bp height5bp depth2bp num8 %
+\pdfstartlink thread file{other.pdf} num3 \vrule width6bp height5bp depth2bp\pdfendlink
+\pdfstartlink thread file{other.pdf} name{a}\vrule width6bp height5bp depth2bp\pdfendlink}
+\end

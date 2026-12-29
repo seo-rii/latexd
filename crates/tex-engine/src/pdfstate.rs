@@ -75,7 +75,7 @@ pub enum Spec {
     },
     /// `\pdfrefobj`, `\pdfrefxform` and `\pdfrefximage`.
     Object(i32),
-    /// Article threads are shown in the transcript and do not reach the file.
+    /// One article bead or the start of a running thread.
     Thread {
         attr: Option<Bytes>,
         id: DestId,
@@ -216,6 +216,20 @@ pub struct RuleSize {
     pub depth: i32,
 }
 
+/// A running article belongs to one page. Forms cannot contain threads.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum ThreadState {
+    #[default]
+    Closed,
+    Form,
+    Open {
+        level: i32,
+        size: RuleSize,
+        /// Index of the start bead on the current page.
+        start: usize,
+    },
+}
+
 /// Parameters that may not change after the first bytes of a PDF file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FileSetup {
@@ -275,6 +289,7 @@ pub struct PdfState {
     /// Forms that the page needs and that were not shipped yet.
     pub waiting_forms: Vec<i32>,
     pub open_links: Vec<OpenLink>,
+    pub(crate) thread: ThreadState,
     pub running_links: bool,
 
     pub info: Vec<u8>,
@@ -344,6 +359,7 @@ impl Default for PdfState {
             saved_matrices: Vec::new(),
             waiting_forms: Vec::new(),
             open_links: Vec::new(),
+            thread: ThreadState::Closed,
             running_links: true,
             info: Vec::new(),
             catalog: Vec::new(),

@@ -638,6 +638,8 @@ impl<'a> Pair<'a> {
             saved_matrices: _,
             waiting_forms: _,
             open_links,
+            // An article can only run while its page is being shipped.
+            thread: _,
             running_links: _,
             info: _,
             catalog: _,

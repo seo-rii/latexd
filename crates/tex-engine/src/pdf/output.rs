@@ -8,7 +8,7 @@ use super::cache::PdfCache;
 use super::fontmap::FontMap;
 use super::fonts::{BitmapFont, Drawn, FontProgram, FontSet, Glyph, TfmWidths};
 use super::image::GroupKind;
-use super::page::{DestId, DestKind, LiteralMode, Page, PageOp, PageRect, PlacedDest};
+use super::page::{Bytes, DestId, DestKind, LiteralMode, Page, PageOp, PageRect, PlacedDest};
 use super::type1::subset_tag;
 use super::writer::{ObjectCounts, PdfWriter, number};
 use crate::host::Host;
@@ -106,9 +106,26 @@ struct Places {
     pages: Vec<Option<usize>>,
     /// Objects of the destinations in this file.
     dests: BTreeMap<DestId, usize>,
+    /// An action can precede the first bead. The catalog needs the order of
+    /// first references, including those from annotations.
+    thread_ids: BTreeMap<DestId, usize>,
+    threads: Vec<Article>,
     /// For a file with one page: the whole document and the pages and views of the
     /// destinations that are only there.
     whole: Option<(String, BTreeMap<DestId, (usize, String)>)>,
+}
+
+struct Article {
+    object: usize,
+    id: DestId,
+    attr: Option<Bytes>,
+    beads: Vec<Bead>,
+}
+
+struct Bead {
+    object: usize,
+    page: usize,
+    rect: usize,
 }
 
 /// Resources of one content stream.
@@ -594,13 +611,11 @@ impl<'a> Output<'a> {
         let (tree, count) = nodes[0];
         let attr = text(&self.document.params.pages_attr);
         self.write_page_node(tree, count, &kids, &attr);
-        let trailer = self.write_catalog(tree);
         for tfm in &self.set.missing {
             self.warnings
                 .push(format!("(font): Font {tfm} has no font program"));
         }
-        self.warnings.sort();
-        self.warnings.dedup();
+        let trailer = self.write_catalog(tree);
         let (data, counts) = self.writer.finish_with_counts(&trailer);
         PdfOutput {
             data,
@@ -641,6 +656,7 @@ impl<'a> Output<'a> {
         if let Some(names) = self.write_names() {
             let _ = writeln!(catalog, "/Names {names} 0 R");
         }
+        self.write_threads(&mut catalog);
         catalog.push_str(">>");
         let catalog = self.write_file_part("catalog", catalog);
         let trailer = format!("/Root {catalog} 0 R");
@@ -1036,6 +1052,25 @@ impl<'a> Output<'a> {
             }
             let _ = writeln!(dictionary, "/Group {group} 0 R");
         }
+        if !page.beads.is_empty() {
+            let mut list = Vec::new();
+            for bead in &page.beads {
+                let index = self.article(&bead.id);
+                let article = &mut self.places.threads[index];
+                if bead.attr.is_some() {
+                    article.attr = bead.attr.clone();
+                }
+                let number = self.writer.reserve();
+                let rect = self.writer.add(format!("[{}]", rectangle(bead.rect, page)));
+                article.beads.push(Bead {
+                    object: number,
+                    page: object,
+                    rect,
+                });
+                list.push(number);
+            }
+            let _ = writeln!(dictionary, "/B [{}]", object_list(&list));
+        }
         if !page.annotations.is_empty() {
             let mut list = Vec::new();
             for annotation in &page.annotations {
@@ -1101,16 +1136,116 @@ impl<'a> Output<'a> {
                 }
             },
             Action::Thread { file, id } => {
-                let thread = match id {
-                    DestId::Name(name) => string(name),
-                    DestId::Number(id) => id.to_string(),
+                let target = if let Some(file) = file {
+                    let target = match id {
+                        DestId::Name(name) => string(name),
+                        DestId::Number(id) => id.to_string(),
+                    };
+                    format!("/F {} /D {target}", string(file))
+                } else {
+                    let index = self.article(id);
+                    match id {
+                        DestId::Name(name) => format!("/D {}", string(name)),
+                        DestId::Number(_) => {
+                            format!("/D {} 0 R", self.places.threads[index].object)
+                        }
+                    }
                 };
-                match file {
-                    Some(file) => format!("<< /S /Thread /F {} /D {thread} >>", string(file)),
-                    None => format!("<< /S /Thread /D {thread} >>"),
-                }
+                format!("<< /S /Thread {target} >>")
             }
         }
+    }
+
+    /// The index of the article in order of creation.
+    fn article(&mut self, id: &DestId) -> usize {
+        if let Some(&index) = self.places.thread_ids.get(id) {
+            return index;
+        }
+        let index = self.places.threads.len();
+        self.places.thread_ids.insert(id.clone(), index);
+        self.places.threads.push(Article {
+            object: self.writer.reserve(),
+            id: id.clone(),
+            attr: None,
+            beads: Vec::new(),
+        });
+        index
+    }
+
+    /// An article is a circular doubly linked list. Only its first bead refers
+    /// to the article. The same code closes lists for a single-page preview.
+    fn write_threads(&mut self, catalog: &mut String) {
+        if self.places.threads.is_empty() {
+            return;
+        }
+        let mut objects = Vec::new();
+        for article in self.places.threads.iter().rev() {
+            let object = article.object;
+            let title = match &article.id {
+                DestId::Name(name) => text(name),
+                DestId::Number(id) => id.to_string(),
+            };
+            let beads = &article.beads;
+            let first = if let Some(first) = beads.first() {
+                let n = beads.len();
+                for (i, bead) in beads.iter().enumerate() {
+                    let thread = if i == 0 {
+                        format!("/T {object} 0 R ")
+                    } else {
+                        String::new()
+                    };
+                    let prev = beads[(i + n - 1) % n].object;
+                    let next = beads[(i + 1) % n].object;
+                    self.writer.set(
+                        bead.object,
+                        format!(
+                            "<< {thread}/V {prev} 0 R /N {next} 0 R /P {} 0 R /R {} 0 R >>",
+                            bead.page, bead.rect
+                        ),
+                    );
+                }
+                first.object
+            } else {
+                // A reference with no matching bead gets the whole first page.
+                // Its rectangle is direct and it is absent from the page's /B.
+                let Some((index, page)) = self
+                    .places
+                    .pages
+                    .iter()
+                    .enumerate()
+                    .find_map(|(index, page)| page.map(|object| (index, object)))
+                else {
+                    continue;
+                };
+                let Some(sheet) = self.document.state.pages.get(index) else {
+                    continue;
+                };
+                let name = match &article.id {
+                    DestId::Name(_) => format!("name{{{title}}}"),
+                    DestId::Number(_) => format!("num{title}"),
+                };
+                self.warnings.push(format!(
+                    "(thread): destination {name} has been referenced but does not exist, replaced by a fixed one"
+                ));
+                let [width, height] = sheet
+                    .size_bp()
+                    .map(|v| number(v, self.document.params.decimal_digits));
+                let bead = self.writer.reserve();
+                self.writer.set(bead, format!(
+                    "<< /T {object} 0 R /V {bead} 0 R /N {bead} 0 R /P {page} 0 R /R [0 0 {width} {height}] >>"
+                ));
+                bead
+            };
+            let info = match &article.attr {
+                Some(attr) => text(attr),
+                None => format!("/I << /Title ({title}) >>"),
+            };
+            self.writer
+                .set(object, bytes_of(&format!("<< {info} /F {first} 0 R >>")));
+            objects.push(object);
+        }
+        let list = self.writer.add(format!("[{}]", object_list(&objects)));
+        let _ = writeln!(catalog, "/Threads {list} 0 R");
     }
 
     /// A destination in this file, or `Err` with one in the whole document.
@@ -1675,6 +1810,9 @@ impl<'a> Output<'a> {
             let action = self.action(action);
             let _ = writeln!(catalog, "/OpenAction {action}");
         }
+        self.warnings.sort();
+        self.warnings.dedup();
+        self.write_threads(&mut catalog);
         catalog.push_str(&text(&state.catalog));
         catalog.push_str("\n>>");
         let catalog = self.write_file_part("catalog", bytes_of(&catalog));

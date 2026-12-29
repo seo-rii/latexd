@@ -1,0 +1,38 @@
+PDF 1.5 trailer << /Info @1 /Root @2 >>
+@1 = << /CreationDate (D:20010909014640Z) /Creator (TeX) /ModDate (D:20010909014640Z) /Trapped /False >>
+@2 = << /Pages @3 /Threads @4 /Type /Catalog >>
+@3 = << /Count 2 /Kids [@5 @6] /Type /Pages >>
+@4 = [@7 @8 @9]
+@5 = << /Annots [@10 @11 @12] /B [@13 @14 @15] /Contents @16 /MediaBox [0 0 200 100] /Parent @3 /Resources @17 /Type /Page >>
+@6 = << /Annots [@18 @19] /B [@20 @21] /Contents @22 /MediaBox [0 0 200 100] /Parent @3 /Resources @23 /Type /Page >>
+@7 = << /F @21 /I << /Title (8) >> >>
+@8 = << /F @15 /I << /Title (7) >> >>
+@9 = << /F @13 /I << /Title (The story) >> >>
+@10 = << /A << /D @8 /S /Thread >> /Rect [108 63 113 85] /Subtype /Link /Type /Annot >>
+@11 = << /A << /D (story) /S /Thread >> /Rect [113 63 118 85] /Subtype /Link /Type /Annot >>
+@12 = << /A << /D @7 /S /Thread >> /Rect [118 63 123 85] /Subtype /Link /Type /Annot >>
+@13 = << /N @14 /P @5 /R @24 /T @9 /V @20 >>
+@14 = << /N @20 /P @5 /R @25 /V @13 >>
+@15 = << /N @15 /P @5 /R @26 /T @8 /V @15 >>
+@16 = << >>
+  rule at 10 69 size 18 7
+  rule at 36 74 size 20 10
+  rule at 62 69 size 18 7
+  rule at 88 74 size 20 10
+  rule at 108 63 size 5 11
+  rule at 113 63 size 5 11
+  rule at 118 63 size 5 11
+@17 = << /ProcSet [/PDF] >>
+@18 = << /A << /D 3 /F (other.pdf) /S /Thread >> /Rect [10 78 16 85] /Subtype /Link /Type /Annot >>
+@19 = << /A << /D (a) /F (other.pdf) /S /Thread >> /Rect [16 78 22 85] /Subtype /Link /Type /Annot >>
+@20 = << /N @13 /P @6 /R @27 /V @14 >>
+@21 = << /N @21 /P @6 /R @28 /T @7 /V @21 >>
+@22 = << >>
+  rule at 10 78 size 6 7
+  rule at 16 78 size 6 7
+@23 = << /ProcSet [/PDF] >>
+@24 = [9 65 23 80]
+@25 = [35 68 49 89]
+@26 = [61 71 79 80]
+@27 = [9 77 23 86]
+@28 = [9 77 19 86]

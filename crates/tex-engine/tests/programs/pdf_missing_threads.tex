@@ -1,0 +1,9 @@
+% A reference to an unknown article adds a synthetic bead on the first page.
+\catcode123=1 \catcode125=2 \pdfoutput=1
+\pdfminorversion=5 \pdfcompresslevel=0 \pdfobjcompresslevel=0 \pdfdecimaldigits=3
+\pdfhorigin=10bp \pdfvorigin=15bp \pdfpagewidth=200bp \pdfpageheight=100bp
+\pdfthreadmargin=1bp \pdflinkmargin=0pt
+\shipout\hbox{\vrule width5bp height5bp depth1bp}
+\shipout\hbox{\pdfstartlink thread num99 \vrule width5bp height8bp depth3bp\pdfendlink
+\pdfstartlink thread name{missing}\vrule width5bp height8bp depth3bp\pdfendlink}
+\end

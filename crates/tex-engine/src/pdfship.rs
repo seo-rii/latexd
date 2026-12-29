@@ -16,7 +16,8 @@ use crate::pdf::output::{
     Document, EngineFont, OutputParams, SP_PER_BP, write_pdf, write_single_pages,
 };
 use crate::pdf::page::{
-    Bytes, DestId, DestKind, LiteralMode, Page, PageOp, PageRect, PlacedAnnotation, PlacedDest,
+    Bytes, DestId, DestKind, LiteralMode, Page, PageOp, PageRect, PlacedAnnotation, PlacedBead,
+    PlacedDest,
 };
 use crate::pdf::writer::ObjectCounts;
 use crate::pdfstate::*;
@@ -163,6 +164,7 @@ impl Engine {
             self.begin_special_page();
         }
         let result = self.page_out(p);
+        self.pdf.thread = ThreadState::Closed;
         self.pdf.shipping = false;
         result?;
         if self.follows_dvipdfmx() {
@@ -219,6 +221,7 @@ impl Engine {
             },
         );
         let outer_links = std::mem::take(&mut self.pdf.open_links);
+        let outer_thread = std::mem::replace(&mut self.pdf.thread, ThreadState::Form);
         let outer_matrix = std::mem::replace(&mut self.pdf.matrix, IDENTITY);
         let outer_matrices = std::mem::take(&mut self.pdf.saved_matrices);
         let outer_shipping = std::mem::replace(&mut self.pdf.shipping, true);
@@ -238,6 +241,7 @@ impl Engine {
         let contents = std::mem::replace(&mut self.pdf.page, outer_page);
         self.pdf.place = outer_place;
         self.pdf.open_links = outer_links;
+        self.pdf.thread = outer_thread;
         self.pdf.matrix = outer_matrix;
         self.pdf.saved_matrices = outer_matrices;
         self.pdf.shipping = outer_shipping;
@@ -563,6 +567,48 @@ impl Engine {
         ];
     }
 
+    /// A thread with running depth continues in the next vertical box of the
+    /// same level, even if other articles had beads in between.
+    pub(crate) fn continue_thread(&mut self, outer: OuterBox) {
+        if let ThreadState::Open { level, size, start } = self.pdf.thread
+            && level == self.ship.cur_s
+            && size.depth == NULL_FLAG
+        {
+            let bead = &self.pdf.page.beads[start];
+            self.place_bead(outer, size, bead.id.clone(), bead.attr.clone());
+        }
+    }
+
+    fn place_bead(&mut self, outer: OuterBox, size: RuleSize, id: DestId, attr: Option<Bytes>) {
+        let margin = self.dimen_par(PDF_THREAD_MARGIN_CODE);
+        let raw = self.transformed(self.rectangle_of(size, outer, 0));
+        let rect = PageRect {
+            left: raw.left.wrapping_sub(margin),
+            right: raw.right.wrapping_add(margin),
+            top: raw.top.wrapping_sub(margin),
+            bottom: raw.bottom.wrapping_add(margin),
+        };
+        self.pdf.page.beads.push(PlacedBead { id, attr, rect });
+    }
+
+    fn end_thread(&mut self) -> R {
+        if let ThreadState::Open { level, size, .. } = std::mem::take(&mut self.pdf.thread) {
+            if level != self.ship.cur_s {
+                return self.pdf_error(
+                    "ext4",
+                    "\\pdfendthread ended up in different nesting level than \\pdfstartthread",
+                );
+            }
+            let margin = self.dimen_par(PDF_THREAD_MARGIN_CODE);
+            if size.depth == NULL_FLAG
+                && let Some(bead) = self.pdf.page.beads.last_mut()
+            {
+                bead.rect.bottom = self.ship.cur_v.wrapping_add(margin);
+            }
+        }
+        Ok(())
+    }
+
     /// The part of `out_what` for the nodes of `pdfext.rs`, except images and forms.
     pub(crate) fn pdf_node_out(&mut self, p: Ptr, outer: OuterBox) -> R {
         let subtype = self.subtype(p);
@@ -575,6 +621,22 @@ impl Engine {
         }
         let (h, v) = (self.ship.cur_h, self.ship.cur_v);
         match subtype {
+            PDF_THREAD_NODE | PDF_START_THREAD_NODE | PDF_END_THREAD_NODE => {
+                if self.pdf.thread == ThreadState::Form {
+                    return self.pdf_error("ext4", "threads cannot be inside an XForm");
+                }
+                if subtype != PDF_THREAD_NODE && self.type_(outer.node) == HLIST_NODE {
+                    let command = if subtype == PDF_END_THREAD_NODE {
+                        "\\pdfendthread"
+                    } else {
+                        "\\pdfstartthread"
+                    };
+                    return self.pdf_error("ext4", &format!("{command} ended up in hlist"));
+                }
+                if subtype == PDF_END_THREAD_NODE {
+                    return self.end_thread();
+                }
+            }
             PDF_SAVE_NODE => {
                 let matrix = self.pdf.matrix;
                 self.pdf.saved_matrices.push(matrix);
@@ -623,7 +685,18 @@ impl Engine {
                 self.pdf.refer(object);
                 self.pdf.page.objects.push(object);
             }
-            Spec::Object(_) | Spec::Thread { .. } | Spec::SnapY(..) | Spec::SnapYComp(_) => {}
+            Spec::Object(_) | Spec::SnapY(..) | Spec::SnapYComp(_) => {}
+            Spec::Thread { attr, id } => {
+                let size = self.rule_size(p);
+                if subtype == PDF_START_THREAD_NODE {
+                    self.pdf.thread = ThreadState::Open {
+                        level: self.ship.cur_s,
+                        size,
+                        start: self.pdf.page.beads.len(),
+                    };
+                }
+                self.place_bead(outer, size, id, attr);
+            }
             Spec::Annotation { object, .. } => {
                 let spec = spec.clone();
                 let size = self.rule_size(p);
@@ -974,6 +1047,9 @@ impl Engine {
             .filter(|id| matches!(id, DestId::Name(_)))
             .count();
         let mut words = 1;
+        for page in self.pdf.pages.iter() {
+            words += 5 * page.beads.len();
+        }
         for object in self.pdf.objects.iter() {
             words += match object {
                 Object::Raw(_) => 4,
@@ -1071,6 +1147,68 @@ pub(crate) fn pdf_date(epoch_seconds: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn article_beads_end_at_the_page_and_change_the_preview() {
+        fn article(number: i32) -> Box<Engine> {
+            let mut engine = Engine::initex(Config::default(), None);
+            let input = format!(
+                r"\catcode123=1 \catcode125=2 \pdfoutput=1 \pdfcompresslevel=0
+                  \shipout\vbox{{\pdfstartthread num{number} \hrule width5bp height2bp}}
+                  \shipout\vbox{{\hrule width5bp height2bp\pdfendthread}}\end"
+            )
+            .replace('\n', " ");
+            let status = engine.run(&input);
+            let log = String::from_utf8_lossy(&engine.log_file);
+            assert_eq!(status, SPOTLESS, "{log}");
+            assert!(
+                log.contains(" 6 words of extra memory for PDF output"),
+                "{log}"
+            );
+            engine
+        }
+        let mut original = article(4);
+        let mut changed = article(5);
+        let first = original.page_digests(&[0, 1]);
+        let second = changed.page_digests(&[0, 1]);
+        assert_ne!(first[0], second[0]);
+        assert_eq!(first[1], second[1]);
+        let files = original.single_page_files(&[0, 1], "paper.pdf");
+        assert!(String::from_utf8_lossy(&files[0]).contains("/Title (4)"));
+        assert!(!String::from_utf8_lossy(&files[1]).contains("/Threads"));
+        assert_eq!(original.pdf.thread, ThreadState::Closed);
+    }
+
+    #[test]
+    fn article_errors_report_the_box_context() {
+        for (boxes, message) in [
+            (
+                r"\shipout\hbox{\pdfstartthread num1 }",
+                r"\pdfstartthread ended up in hlist",
+            ),
+            (
+                r"\shipout\hbox{\pdfendthread}",
+                r"\pdfendthread ended up in hlist",
+            ),
+            (
+                r"\shipout\vbox{\pdfstartthread num1 \vbox{\pdfendthread}}",
+                "different nesting level",
+            ),
+            (
+                r"\setbox0=\hbox{\pdfthread num1 }\immediate\pdfxform0",
+                "threads cannot be inside an XForm",
+            ),
+        ] {
+            let mut engine = Engine::initex(Config::default(), None);
+            let status = engine.run(&format!(
+                r"\catcode123=1 \catcode125=2 \pdfoutput=1 {boxes}\end"
+            ));
+            let log = String::from_utf8_lossy(&engine.log_file);
+            assert_ne!(status, SPOTLESS, "{log}");
+            let term = String::from_utf8_lossy(&engine.term_out);
+            assert!(term.contains(message), "{log}\n{term}");
+        }
+    }
 
     #[test]
     fn pdf_statistics_use_the_actual_cross_reference_counts() {

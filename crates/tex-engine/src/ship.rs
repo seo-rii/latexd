@@ -615,6 +615,9 @@ impl Engine {
             left_edge,
             base_line: top_edge.wrapping_add(self.height(this_box)),
         };
+        if self.pdf.shipping {
+            self.continue_thread(outer);
+        }
         while p != NULL {
             // 630
             if self.is_char_node(p) {

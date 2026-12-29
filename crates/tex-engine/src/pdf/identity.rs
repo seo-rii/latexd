@@ -200,6 +200,16 @@ impl<'a> PageDigests<'a> {
                 _ => {}
             }
         }
+        // Pages without articles keep their previous identity.
+        if !page.beads.is_empty() {
+            out.number(-(page.beads.len() as i32));
+            for bead in &page.beads {
+                out.plain(format!("{:?}", bead.id).as_bytes());
+                out.optional_code(bead.attr.as_deref());
+                let rect = bead.rect;
+                out.numbers([rect.left, rect.top, rect.right, rect.bottom]);
+            }
+        }
         out.number(page.dests.len() as i32);
         for dest in &page.dests {
             if let DestKind::Object(object) = dest.kind {

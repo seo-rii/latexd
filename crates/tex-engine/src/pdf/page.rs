@@ -125,6 +125,14 @@ pub struct PlacedDest {
     pub rect: PageRect,
 }
 
+/// One rectangle in the reading order of an article.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlacedBead {
+    pub id: DestId,
+    pub attr: Option<Bytes>,
+    pub rect: PageRect,
+}
+
 /// One page, or the contents of a form object.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Page {
@@ -138,6 +146,7 @@ pub struct Page {
     pub ops: Vec<PageOp>,
     pub chars: Vec<PlacedChar>,
     pub annotations: Vec<PlacedAnnotation>,
+    pub beads: Vec<PlacedBead>,
     pub dests: Vec<PlacedDest>,
     /// Objects that `\pdfrefobj` asked for on this page.
     pub objects: Vec<i32>,

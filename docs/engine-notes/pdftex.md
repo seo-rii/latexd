@@ -4,11 +4,14 @@ What the engine still lacks compared with pdfTeX 1.40.25, and the rules for it. 
 from published manuals and black-box runs of the installed program, never from its sources.
 
 The PDF writer produces the same object structure as pdfTeX, and a tool compares PDF files object
-by object. **Threads, snapping, interword spaces, the clock and file names in the
+by object. **Snapping, interword spaces, the clock and file names in the
 transcript have no code yet.** Their rules are below.
 
 ## Done
 
+* Article threads: `\pdfthread`, `\pdfstartthread`, `\pdfendthread`, thread actions and
+  missing targets. The page and its preview digest carry the beads. Each PDF closes
+  its own circular lists. A running article ends at the page boundary.
 * The PDF transcript reports the final object counts from the cross-reference table,
   named destinations, and extra memory for object records and font code tables. This
   includes jobs with no pages. A deferred preview has no final file to report.
@@ -48,6 +51,8 @@ transcript have no code yet.** Their rules are below.
 python3 scripts/compare_tex_engine.py --record-pdf \
     crates/tex-engine/tests/programs/pdf_mag.tex \
     crates/tex-engine/tests/programs/pdf_objects.tex \
+    crates/tex-engine/tests/programs/pdf_threads.tex \
+    crates/tex-engine/tests/programs/pdf_missing_threads.tex \
     crates/tex-engine/tests/programs/pdf/pdf_font.tex
 cargo test -p tex-engine --test programs
 ```
@@ -55,20 +60,19 @@ cargo test -p tex-engine --test programs
 ## Missing, in order of priority
 
 1. **transcript**: map, encoding and font file names.
-2. **threads.** Parsing, nodes and `\showbox` exist (`pdf_nodes.tex`); shipping does not.
-3. **snapping.** Same: nodes exist, shipping ignores them.
-4. **interword spaces.** Same.
-5. **clock.** `\pdfelapsedtime` is 0 (`pdfconv.rs`, `pdf_quantity`), `\pdfresettimer`
+2. **snapping.** Nodes exist, shipping ignores them.
+3. **interword spaces.** Same.
+4. **clock.** `\pdfelapsedtime` is 0 (`pdfconv.rs`, `pdf_quantity`), `\pdfresettimer`
    does nothing (`ext.rs`, `RESET_TIMER_CODE`).
-6. Record a program with all names of primitives.
-7. Not looked at yet: `\pdfcolorstack` page modes, `\pdfrefximage` and `\pdfannot` in
+5. Record a program with all names of primitives.
+6. Not looked at yet: `\pdfcolorstack` page modes, `\pdfrefximage` and `\pdfannot` in
    leaders, `\pdfmatch` flags, `\pdfescape*`, `\pdfgentounicode` with ligatures,
-  `\pdfomitinfodict`, `\pdfinfoomitdate`, `\pdfmajorversion`, compression of imported objects,
+   `\pdfomitinfodict`, `\pdfinfoomitdate`, `\pdfmajorversion`, compression of imported objects,
    `\pdfpxdimen`, `\letterspacefont`, `\pdfcopyfont`, autoexpand, `\pdfadjustinterwordglue`,
    `\pdfprependkern`, `\knbscode` etc., `\pdfuniqueresname`, `\pdfxformname`, `\pdfximagebbox`,
    `\pdfpagesattr`, `\pdfpkmode`. Transcript programs for some of them exist already
    (`ls crates/tex-engine/tests/programs`); the PDF side was never compared.
-8. Small known differences, see "Open differences found on the way".
+7. Small known differences, see "Open differences found on the way".
 
 ## Design decisions
 
@@ -120,7 +124,8 @@ Probe: page with text, rule, image, link, destination, form, `\mag=2000`.
   nesting level than \pdfstartthread.`; in a form: `threads cannot be inside an XForm`.
 * `\pdfendthread` without a start says nothing; a second start replaces the first one.
 * A running thread goes on in the following vlists of the same nesting level **on the same page
-  only**; it is reset at every page. At `\pdfendthread` with running depth, bottom = cur_v + margin.
+  only**, and only when the depth was omitted. At `\pdfendthread` with running depth,
+  bottom = cur_v + margin. The thread margin is applied after the matrix transformation.
 * File: catalog `/Threads [...]` in reverse order of creation (at the first bead, or at a thread
   action when the annotations of its page are written). Thread: `<< /F first-bead /I << /Title
   (name) >> >>` (the number as title for `num`); with `attr`, the text stands instead of `/I`, the
@@ -129,7 +134,8 @@ Probe: page with text, rule, image, link, destination, form, `\mag=2000`.
 * Actions: `/D n 0 R` for a number in this file, `/D (name)` for names; other file:
   `/F (x.pdf) /D 4` or `/D (name)`.
 * Missing thread: `pdfTeX warning (thread): destination num99 has been referenced but does not
-  exist, replaced by a fixed one`; a thread with one bead on page 1 is made, `/R` = whole MediaBox.
+  exist, replaced by a fixed one`. The new thread has one bead on page 1 with an inline `/R`
+  covering the MediaBox. This bead is absent from the page's `/B`.
   The font file list is printed *before* the thread warnings.
 
 ### snapping
