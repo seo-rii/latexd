@@ -166,3 +166,79 @@ fn a_style_that_is_not_there() {
         "Index style file gone.ist not found"
     );
 }
+
+fn synthetic(options: &[&str], entries: &[u8], style: &[u8]) -> Output {
+    let command = Command::parse(
+        options
+            .iter()
+            .copied()
+            .chain(["-s", "sample.ist", "sample.idx"]),
+    )
+    .unwrap();
+    let files = Files {
+        inputs: command.inputs,
+        output: "sample.ind".into(),
+        transcript: "sample.ilg".into(),
+    };
+    run(
+        &files,
+        &command.options,
+        Limits::default(),
+        &mut |name, _| {
+            let data = match name {
+                "sample.idx" => entries,
+                "sample.ist" => style,
+                _ => return None,
+            };
+            Some(File {
+                path: name.to_owned(),
+                data: data.into(),
+            })
+        },
+    )
+}
+
+#[test]
+fn a_keyword_cut_off_at_eof_counts_without_producing_an_entry() {
+    for data in [b"\\indexentr".as_slice(), b"\\indexentry{x}  "] {
+        let out = synthetic(&[], data, b"");
+        assert_eq!((out.status(), out.accepted, out.rejected), (1, 1, 0));
+        assert!(out.ind.is_empty());
+        assert!(lossy(&out.ilg).ends_with("...done (1 entries accepted, 0 rejected).\n"));
+        assert_eq!(
+            out.messages.last().unwrap().text,
+            "No valid index entries collected"
+        );
+    }
+    for (data, rejected) in [
+        (b"x\n".as_slice(), 1),
+        (b"  ", 0),
+        (b"x\r\n", 1),
+        (b"\\indexentry{x}\n", 1),
+        (b"\\indexentry{x}{", 1),
+    ] {
+        let out = synthetic(&[], data, b"");
+        assert_eq!((out.status(), out.accepted, out.rejected), (0, 0, rejected));
+    }
+}
+
+#[test]
+fn an_unknown_style_key_skips_whitespace_before_its_value() {
+    let entries = b"\\indexentry{a}{1}\n";
+    let out = synthetic(&["-g"], entries, b"unknown \n \t\nquote '+'\n");
+    assert_eq!(out.status(), 1);
+    assert_eq!(out.messages[0].line, Some(3));
+    let out = synthetic(&["-g"], entries, b"unknown % comment\nquote '+'\n");
+    assert_eq!(out.status(), 0);
+    assert_eq!(out.messages[0].line, Some(1));
+}
+
+#[test]
+fn equal_escape_and_quote_restore_both_defaults() {
+    let style = b"quote '*'\nescape '*'\n";
+    let entries = b"\\indexentry{a\"!b}{1}\n\\indexentry{c\\\"!d}{2}\n";
+    let out = synthetic(&[], entries, style);
+    assert_eq!(out.ind, synthetic(&[], entries, b"").ind);
+    assert_eq!(out.worst, Some(Severity::Error));
+    assert_eq!(synthetic(&["-g"], entries, style).status(), 1);
+}

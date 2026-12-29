@@ -67,11 +67,12 @@ impl Scanner<'_> {
         let mut pages = Reader::new(&style.page_compositor, &style.page_precedence);
         let mut source = Source::new(data);
         let mut dots = Dots::new(DOT);
+        let mut unfinished = false;
         let mut rejected = 0;
         let mut line = 0;
         while source.peek().is_some() {
             line += 1;
-            let mut entry = match self.line(&mut source, &mut pages) {
+            let mut entry = match self.line(&mut source, &mut pages, &mut unfinished) {
                 Ok(None) => continue,
                 Ok(Some(entry)) => entry,
                 Err(text) => {
@@ -87,12 +88,12 @@ impl Scanner<'_> {
             self.entries.push(entry);
             dots.step(self.report);
         }
-        let summary = format!(
-            "done ({} entries accepted, {rejected} rejected).\n",
-            dots.count()
-        );
+        // A keyword cut off at EOF counts in the summary without producing
+        // an entry or a progress dot. Never pass a missing entry to the sort.
+        let accepted = dots.count() + u64::from(unfinished);
+        let summary = format!("done ({accepted} entries accepted, {rejected} rejected).\n");
         self.report.print(summary.as_bytes());
-        (dots.count(), rejected)
+        (accepted, rejected)
     }
 
     /// Reads a line. An entry can have several if their ends are quoted.
@@ -100,10 +101,16 @@ impl Scanner<'_> {
         &mut self,
         source: &mut Source<'_>,
         pages: &mut Reader<'_>,
+        unfinished: &mut bool,
     ) -> Result<Option<Entry>, Problem> {
         let mut keyword = Vec::new();
         loop {
+            let eof = source.peek().is_none();
             match next(source) {
+                None if eof => {
+                    *unfinished = !keyword.is_empty();
+                    return Ok(None);
+                }
                 None if keyword.is_empty() => return Ok(None),
                 None => return Err(b"Missing arguments -- need two (premature LFD).\n".to_vec()),
                 Some(byte) if is_blank(byte) => {}
@@ -124,6 +131,11 @@ impl Scanner<'_> {
             return Err([b"Unknown index keyword ", &keyword[..], b".\n"].concat());
         }
         let key = self.key(source)?;
+        source.take_until(|byte| !is_blank(byte));
+        if source.peek().is_none() {
+            *unfinished = true;
+            return Ok(None);
+        }
         let page = self.page(source)?;
         let mut entry = self.split(&key)?;
         entry.page = pages.read(&page)?;
@@ -181,13 +193,10 @@ impl Scanner<'_> {
             ]
             .concat()
         };
-        loop {
-            match next(source) {
-                None => return Err(b"Missing arguments -- need two (premature LFD).\n".to_vec()),
-                Some(byte) if is_blank(byte) => {}
-                Some(byte) if byte == self.style.arg_open => break,
-                Some(byte) => return Err(illegal(source, b"opening", byte)),
-            }
+        match next(source) {
+            None => return Err(b"Missing arguments -- need two (premature LFD).\n".to_vec()),
+            Some(byte) if byte == self.style.arg_open => {}
+            Some(byte) => return Err(illegal(source, b"opening", byte)),
         }
         let mut page = Vec::new();
         let mut is_over = false;

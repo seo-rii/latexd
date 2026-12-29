@@ -256,6 +256,9 @@ impl Scanner<'_> {
 
     fn value(&mut self, style: &mut Style, key: &str) {
         let Some(slot) = style.slot(key) else {
+            // MakeIndex looks for the value, even across blank lines, before
+            // skipping through the line end. A comment here is itself a value.
+            self.source.take_until(|byte| !is_white(byte));
             self.error_and_skip(format!("Unknown specifier {key}.\n").as_bytes());
             return;
         };
@@ -324,6 +327,9 @@ impl Scanner<'_> {
                 b"' now).\n",
             ];
             self.error(&text.concat());
+            // The default pair also applies to the check of German order.
+            style.quote = b'"';
+            style.escape = b'\\';
         }
     }
 

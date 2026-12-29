@@ -169,6 +169,9 @@ fn make(
         report.print(summary.as_bytes());
     }
     if entries.is_empty() {
+        if output.accepted != 0 {
+            return Err("No valid index entries collected.".to_owned());
+        }
         report.print(format!("Nothing written in {}.\n", files.output).as_bytes());
     } else {
         let entries = sorted(entries, options, report);
