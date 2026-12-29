@@ -430,6 +430,50 @@ impl Engine {
         self.int_par(PDF_OMIT_PROCSET_CODE)
     }
     #[inline]
+    pub fn use_glyph_metrics(&self) -> i32 {
+        self.int_par(XETEX_USE_GLYPH_METRICS_CODE)
+    }
+    #[inline]
+    pub fn inter_char_token_state(&self) -> i32 {
+        self.int_par(XETEX_INTER_CHAR_TOKEN_STATE_CODE)
+    }
+    #[inline]
+    pub fn dash_break_state(&self) -> i32 {
+        self.int_par(XETEX_DASH_BREAK_STATE_CODE)
+    }
+    #[inline]
+    pub fn input_normalization(&self) -> i32 {
+        self.int_par(XETEX_INPUT_NORMALIZATION_CODE)
+    }
+    #[inline]
+    pub fn tracing_fonts(&self) -> i32 {
+        self.int_par(XETEX_TRACING_FONTS_CODE)
+    }
+    #[inline]
+    pub fn interword_space_shaping(&self) -> i32 {
+        self.int_par(XETEX_INTERWORD_SPACE_SHAPING_CODE)
+    }
+    #[inline]
+    pub fn generate_actual_text(&self) -> i32 {
+        self.int_par(XETEX_GENERATE_ACTUAL_TEXT_CODE)
+    }
+    #[inline]
+    pub fn hyphenatable_length(&self) -> i32 {
+        self.int_par(XETEX_HYPHENATABLE_LENGTH_CODE)
+    }
+    #[inline]
+    pub fn upwards_mode(&self) -> i32 {
+        self.int_par(XETEX_UPWARDS_MODE_CODE)
+    }
+    #[inline]
+    pub fn linebreak_penalty(&self) -> i32 {
+        self.int_par(XETEX_LINEBREAK_PENALTY_CODE)
+    }
+    #[inline]
+    pub fn suppress_font_not_found_error(&self) -> i32 {
+        self.int_par(SUPPRESS_FONT_NOT_FOUND_ERROR_CODE)
+    }
+    #[inline]
     pub fn par_indent(&self) -> i32 {
         self.dimen_par(PAR_INDENT_CODE)
     }

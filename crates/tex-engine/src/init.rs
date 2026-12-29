@@ -344,12 +344,7 @@ impl Engine {
         }
         self.finish_first_line();
         self.skip_format_name();
-        let end_line_char = self.end_line_char();
-        if (0..=255).contains(&end_line_char) {
-            self.buffer[self.cur_input.limit as usize] = end_line_char as u8;
-        } else {
-            self.cur_input.limit -= 1;
-        }
+        self.put_end_line_char();
         self.fix_date_and_time();
         self.initial_random_seed();
         // 75

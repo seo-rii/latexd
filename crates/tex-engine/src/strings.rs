@@ -63,6 +63,9 @@ impl Engine {
     fn cannot_be_printed(&self, k: i32) -> bool {
         let (tab, vertical_tab) = (9, 11);
         let visible = i32::from(b' ')..=i32::from(b'~');
+        if self.unicode {
+            return !visible.contains(&k) && k < 0xA0;
+        }
         let raw = self.config.eight_bit && (k > INVALID_CODE || (tab..=vertical_tab).contains(&k));
         !visible.contains(&k) && !raw
     }
@@ -98,6 +101,16 @@ mod tests {
         // Of the control characters, the formats of TeX Live print these three.
         assert_eq!(e.str_bytes(9), b"\t");
         assert_eq!(e.str_bytes(13), b"^^M");
+
+        let config = Config {
+            program: Program::XeTex,
+            ..Config::default()
+        };
+        let mut e = Engine::blank(config, None);
+        assert!(e.get_strings_started());
+        assert_eq!(e.str_bytes(9), b"^^I");
+        assert_eq!(e.str_bytes(0x9F), b"^^9f");
+        assert_eq!(e.str_bytes(0xE9), "é".as_bytes());
     }
 
     #[test]

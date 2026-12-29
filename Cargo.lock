@@ -1667,11 +1667,13 @@ dependencies = [
 name = "tex-engine"
 version = "0.1.0"
 dependencies = [
+ "encoding_rs",
  "flate2",
  "image",
  "lopdf",
  "tempfile",
  "tex-bibtex",
+ "unicode-normalization",
 ]
 
 [[package]]

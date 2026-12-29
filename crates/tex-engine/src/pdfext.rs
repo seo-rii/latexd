@@ -259,7 +259,9 @@ impl Engine {
                 | PDF_GLYPH_TO_UNICODE_CODE
         );
         if !any_mode {
-            self.need_pdf_mode(extended_name(EXTENSION, code).unwrap_or_default())?;
+            self.need_pdf_mode(
+                extended_name(self.config.program, EXTENSION, code).unwrap_or_default(),
+            )?;
         }
         match code {
             PDF_LITERAL_NODE => {
@@ -847,7 +849,7 @@ impl Engine {
     /// The part of `display_whatsit` for these nodes.
     pub(crate) fn print_pdf_whatsit(&mut self, p: Ptr) {
         let subtype = self.subtype(p);
-        let name = extended_name(EXTENSION, subtype).unwrap_or("pdfwhatsit");
+        let name = extended_name(self.config.program, EXTENSION, subtype).unwrap_or("pdfwhatsit");
         self.print_esc(name);
         if self.is_sized_whatsit(p) {
             self.print_char(i32::from(b'('));

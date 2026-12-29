@@ -8,6 +8,7 @@ use crate::constants::*;
 use crate::eqtb::{DIMEN_PAR_NAMES, GLUE_PAR_NAMES, INT_PAR_NAMES};
 use crate::extcodes::*;
 use crate::state::*;
+use crate::xetexcodes::extended_primitives;
 
 /// Name, command code and operand of the primitives that are not parameters.
 /// "Put each of TeX's primitives into the hash table", by section.
@@ -290,7 +291,7 @@ const TOKEN_PARAMETERS: [(&str, i32); 9] = [
 
 /// A number that changes when a primitive or its codes change. Format files contain
 /// it, because they are useless to an engine with other codes.
-pub(crate) fn primitives_fingerprint() -> u64 {
+pub(crate) fn primitives_fingerprint(program: Program) -> u64 {
     let parameters = GLUE_PAR_NAMES
         .iter()
         .chain(&INT_PAR_NAMES)
@@ -299,7 +300,7 @@ pub(crate) fn primitives_fingerprint() -> u64 {
     let tokens = TOKEN_PARAMETERS.iter().map(|&(name, loc)| (name, 0, loc));
     let mut h: u64 = 0xCBF2_9CE4_8422_2325;
     let mut add = |c: u32| h = (h ^ u64::from(c)).wrapping_mul(0x0100_0000_01B3);
-    let extensions = EXT_PRIMITIVES.iter().copied();
+    let extensions = extended_primitives(program).iter().copied();
     let all = PRIMITIVES
         .into_iter()
         .chain(parameters)
@@ -702,12 +703,13 @@ fn parameters() -> impl Iterator<Item = Primitive> {
 }
 
 /// Command code and operand of every primitive by name, for `\pdfprimitive`.
-fn meanings() -> &'static HashMap<&'static [u8], (i32, i32)> {
-    static MEANINGS: OnceLock<HashMap<&'static [u8], (i32, i32)>> = OnceLock::new();
-    MEANINGS.get_or_init(|| {
+fn meanings(program: Program) -> &'static HashMap<&'static [u8], (i32, i32)> {
+    static MEANINGS: [OnceLock<HashMap<&'static [u8], (i32, i32)>>; 2] =
+        [OnceLock::new(), OnceLock::new()];
+    MEANINGS[program as usize].get_or_init(|| {
         parameters()
             .chain(PRIMITIVES)
-            .chain(EXT_PRIMITIVES.iter().copied())
+            .chain(extended_primitives(program).iter().copied())
             .map(|(name, command, operand)| (name.as_bytes(), (command, operand)))
             .collect()
     })
@@ -717,12 +719,13 @@ impl Engine {
     /// What the name of the control sequence `cs` means as a primitive, whatever
     /// its current definition is.
     pub(crate) fn primitive_meaning(&self, cs: Ptr) -> Option<(i32, i32)> {
+        let meanings = meanings(self.config.program);
         if (SINGLE_BASE..NULL_CS).contains(&cs) {
-            return meanings().get(&[(cs - SINGLE_BASE) as u8][..]).copied();
+            return meanings.get(&[(cs - SINGLE_BASE) as u8][..]).copied();
         }
         (HASH_BASE..UNDEFINED_CONTROL_SEQUENCE)
             .contains(&cs)
-            .then(|| meanings().get(self.str_bytes(self.cs_text(cs))).copied())
+            .then(|| meanings.get(self.str_bytes(self.cs_text(cs))).copied())
             .flatten()
     }
 
@@ -738,7 +741,7 @@ impl Engine {
                 self.print_char(i32::from(b' '));
             }
         }
-        if let Some(name) = extended_name(cmd, chr_code) {
+        if let Some(name) = extended_name(self.config.program, cmd, chr_code) {
             self.print_esc(name);
             return;
         }
@@ -748,7 +751,7 @@ impl Engine {
         }
         if let Some(description) = character_description(cmd) {
             self.print_s(description);
-            self.print(chr_code);
+            self.print_character(chr_code);
             return;
         }
         match cmd {
@@ -881,7 +884,7 @@ impl Engine {
             self.eqtb.set(frozen, self.eqtb.get(self.cur_val));
         }
         if self.config.extended {
-            for &(name, command, operand) in EXT_PRIMITIVES {
+            for &(name, command, operand) in extended_primitives(self.config.program) {
                 self.primitive(name, command, operand);
                 if (command, operand) == (NO_EXPAND, PDF_PRIMITIVE_CODE) {
                     // The mark in front of a primitive that cannot be expanded.

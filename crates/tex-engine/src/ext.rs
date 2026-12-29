@@ -8,6 +8,7 @@ use crate::extcodes::*;
 use crate::host::{OutFile, OwnFileUse, plain_name};
 use crate::state::*;
 use crate::strings::EMPTY_STRING;
+use crate::xetexcodes::*;
 
 /// The stream of `\write18`, which stands for the shell of the system.
 const SHELL_STREAM: i32 = 18;
@@ -299,6 +300,7 @@ impl Engine {
                     self.set_language_fields();
                 }
             }
+            INPUT_ENCODING_CODE | DEFAULT_ENCODING_CODE => self.set_encoding(self.cur_chr)?,
             // The engine has no clock that could start again.
             RESET_TIMER_CODE => {}
             SET_RANDOM_SEED_CODE => self.set_random_seed()?,

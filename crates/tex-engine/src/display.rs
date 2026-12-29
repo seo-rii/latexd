@@ -34,7 +34,7 @@ impl Engine {
                         self.print_s(" ");
                         self.font_in_short_display = f;
                     }
-                    self.print(self.character(p));
+                    self.print_character(self.character(p));
                 }
             } else {
                 // 175
@@ -88,7 +88,7 @@ impl Engine {
         } else {
             self.print_font_identifier(self.font(p));
             self.print_s(" ");
-            self.print(self.character(p));
+            self.print_character(self.character(p));
         }
     }
 
@@ -150,7 +150,7 @@ impl Engine {
         self.print_esc("fam");
         self.print_int(self.fam(p));
         self.print_s(" ");
-        self.print(self.character(p));
+        self.print_character(self.character(p));
     }
 
     /// 691

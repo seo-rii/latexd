@@ -48,13 +48,13 @@ impl Engine {
                 let (m, c) = (info >> CHAR_BITS, info & CHAR_MASK);
                 match m {
                     LEFT_BRACE | RIGHT_BRACE | MATH_SHIFT | TAB_MARK | SUP_MARK | SUB_MARK
-                    | SPACER | LETTER | OTHER_CHAR => self.print(c),
+                    | SPACER | LETTER | OTHER_CHAR => self.print_character(c),
                     MAC_PARAM => {
-                        self.print(c);
-                        self.print(c);
+                        self.print_character(c);
+                        self.print_character(c);
                     }
                     OUT_PARAM => {
-                        self.print(match_chr);
+                        self.print_character(match_chr);
                         if c <= 9 {
                             self.print_char(c + i32::from(b'0'));
                         } else {
@@ -64,7 +64,7 @@ impl Engine {
                     }
                     MATCH => {
                         match_chr = c;
-                        self.print(c);
+                        self.print_character(c);
                         n += 1;
                         self.print_char(n);
                         if n > NINE {

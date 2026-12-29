@@ -7,7 +7,9 @@
 
 use std::sync::Arc;
 
+use crate::charcodes::code_place;
 use crate::constants::*;
+use crate::encoding::{decode, encode};
 use crate::state::*;
 
 impl Engine {
@@ -1028,34 +1030,63 @@ impl Engine {
         self.equiv(MATH_FONT_BASE + n)
     }
 
+    /// An entry of the table of equivalents or of the character codes behind it.
+    #[inline(always)]
+    pub fn entry(&self, p: Ptr) -> EqEntry {
+        if p <= EQTB_SIZE {
+            self.eqtb.get(p)
+        } else {
+            self.char_codes.get(p)
+        }
+    }
+
+    #[inline(always)]
+    pub fn set_entry(&mut self, p: Ptr, entry: EqEntry) {
+        if p <= EQTB_SIZE {
+            self.eqtb.set(p, entry);
+        } else {
+            self.char_codes.set(p, entry);
+        }
+    }
+
+    /// The code of character `c` in the table that starts at `base`.
+    #[inline(always)]
+    pub fn code(&self, base: Ptr, c: i32) -> i32 {
+        if c < 256 && base <= EQTB_SIZE {
+            self.equiv(base + c)
+        } else {
+            self.char_codes.get(code_place(base, c)).equiv
+        }
+    }
+
     #[inline(always)]
     pub fn cat_code(&self, n: i32) -> i32 {
-        self.equiv(CAT_CODE_BASE + n)
+        self.code(CAT_CODE_BASE, n)
     }
 
     #[inline(always)]
     pub fn lc_code(&self, n: i32) -> i32 {
-        self.equiv(LC_CODE_BASE + n)
+        self.code(LC_CODE_BASE, n)
     }
 
     #[inline(always)]
     pub fn uc_code(&self, n: i32) -> i32 {
-        self.equiv(UC_CODE_BASE + n)
+        self.code(UC_CODE_BASE, n)
     }
 
     #[inline(always)]
     pub fn sf_code(&self, n: i32) -> i32 {
-        self.equiv(SF_CODE_BASE + n)
+        self.code(SF_CODE_BASE, n)
     }
 
     #[inline(always)]
     pub fn math_code(&self, n: i32) -> i32 {
-        self.equiv(MATH_CODE_BASE + n)
+        self.code(MATH_CODE_BASE, n)
     }
 
     #[inline(always)]
     pub fn del_code(&self, n: i32) -> i32 {
-        self.equiv(DEL_CODE_BASE + n)
+        self.code(DEL_CODE_BASE, n)
     }
 
     #[inline(always)]
@@ -1300,9 +1331,42 @@ impl Engine {
 
     #[inline]
     pub fn append_char(&mut self, c: i32) {
+        if c >= 0x80 && self.unicode {
+            let mut bytes = [0; 4];
+            let length = encode(c, &mut bytes);
+            bytes[..length].iter().for_each(|&c| self.append_byte(c));
+        } else {
+            self.append_byte(c as u8);
+        }
+    }
+
+    #[inline]
+    pub fn append_byte(&mut self, c: u8) {
         self.str_pool.ensure(self.pool_ptr);
-        self.str_pool.set(self.pool_ptr, c as u8);
+        self.str_pool.set(self.pool_ptr, c);
         self.pool_ptr += 1;
+    }
+
+    /// The character that starts at `j` in the pool, and the place behind it.
+    #[inline(always)]
+    pub fn pool_character(&self, j: i32) -> (i32, i32) {
+        let c = self.str_pool.get(j);
+        if c < 0x80 || !self.unicode {
+            return (i32::from(c), j + 1);
+        }
+        let (c, length) = decode(&self.str_pool.as_slice()[j as usize..]);
+        (c, j + length as i32)
+    }
+
+    /// The character that starts at `k` in the input buffer, and the place behind it.
+    #[inline(always)]
+    pub fn buffer_character(&self, k: i32) -> (i32, i32) {
+        let c = self.buffer[k as usize];
+        if c < 0x80 || !self.unicode {
+            return (i32::from(c), k + 1);
+        }
+        let (c, length) = decode(&self.buffer[k as usize..]);
+        (c, k + length as i32)
     }
 
     /// `flush_char`

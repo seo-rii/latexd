@@ -2,6 +2,7 @@
 //! book). Source origins of tokens start here.
 
 use crate::constants::*;
+use crate::encoding::encode;
 use crate::files::LineSource;
 use crate::state::*;
 
@@ -239,8 +240,8 @@ impl Engine {
                 }
                 continue 'switch;
             }
-            let mut c = i32::from(self.buffer[loc as usize]);
-            self.cur_input.loc = loc + 1;
+            let (mut c, next) = self.buffer_character(loc);
+            self.cur_input.loc = next;
             let line_org = self.line_org[self.cur_input.index as usize];
             self.cur_org = if line_org == 0 {
                 self.origin_in_scanned_text(loc)
@@ -300,7 +301,12 @@ impl Engine {
                     }
                     // 353
                     ACTIVE_CHAR => {
-                        let outer = self.take_control_sequence(c + ACTIVE_BASE);
+                        let cs = if c < 256 {
+                            c + ACTIVE_BASE
+                        } else {
+                            self.active_control_sequence(c)
+                        };
+                        let outer = self.take_control_sequence(cs);
                         self.cur_input.state = MID_LINE;
                         if outer {
                             self.check_outer_validity()?;
@@ -308,8 +314,10 @@ impl Engine {
                     }
                     // 352
                     SUP_MARK => {
-                        if let Some(code) = self.expanded_character(c) {
+                        let at = self.cur_input.loc;
+                        if let Some((code, next)) = self.expanded_character(at, c) {
                             c = code;
+                            self.cur_input.loc = next;
                             continue;
                         }
                         self.cur_input.state = MID_LINE;
@@ -334,27 +342,55 @@ impl Engine {
         }
     }
 
-    /// 352: if the characters after a superscript mark `chr` complete a code like
-    /// `^^A` or `^^df`, moves `loc` behind it and returns the character.
-    fn expanded_character(&mut self, chr: i32) -> Option<i32> {
-        let InState { loc, limit, .. } = self.cur_input;
-        if loc >= limit || i32::from(self.buffer[loc as usize]) != chr {
+    /// 352: if the characters from `at` on complete a code like `^^A` or `^^df` whose
+    /// first mark `chr` is before them, returns the character and the place behind the
+    /// code.
+    ///
+    /// XeTeX has longer codes: up to six marks and as many hexadecimal digits.
+    #[inline]
+    fn expanded_character(&self, at: i32, chr: i32) -> Option<(i32, i32)> {
+        let limit = self.cur_input.limit;
+        if at >= limit {
             return None;
         }
-        let c = i32::from(self.buffer[loc as usize + 1]);
-        if c >= 0o200 {
+        let (second, behind) = self.buffer_character(at);
+        if second != chr {
             return None;
         }
-        let loc = loc + 2;
-        self.cur_input.loc = loc;
+        if self.unicode && self.buffer_character(behind).0 == chr {
+            let mut marks = 2;
+            let mut digits = behind;
+            while marks < 6 && digits <= limit {
+                let (c, next) = self.buffer_character(digits);
+                if c != chr {
+                    break;
+                }
+                (marks, digits) = (marks + 1, next);
+            }
+            let places = digits..digits + marks;
+            let code = places.end - 1 <= limit;
+            let code = code.then(|| {
+                places.clone().try_fold(0, |code, k| {
+                    let digit = hex_value(i32::from(self.buffer[k as usize]))?;
+                    Some(16 * code + digit)
+                })
+            });
+            if let Some(code) = code.flatten() {
+                return (code <= MAX_CHAR).then_some((code, places.end));
+            }
+        }
+        let c = i32::from(self.buffer[behind as usize]);
+        if behind > limit || c >= 0o200 {
+            return None;
+        }
+        let next = behind + 1;
         if let Some(high) = hex_value(c)
-            && loc <= limit
-            && let Some(low) = hex_value(i32::from(self.buffer[loc as usize]))
+            && next <= limit
+            && let Some(low) = hex_value(i32::from(self.buffer[next as usize]))
         {
-            self.cur_input.loc = loc + 1;
-            return Some(16 * high + low);
+            return Some((16 * high + low, next + 1));
         }
-        Some(if c < 0o100 { c + 0o100 } else { c - 0o100 })
+        Some((if c < 0o100 { c + 0o100 } else { c - 0o100 }, next))
     }
 
     /// 354
@@ -366,9 +402,10 @@ impl Engine {
             // The loop repeats (`goto start_cs`) after a `^^` code was reduced.
             loop {
                 let limit = self.cur_input.limit;
-                let mut chr = i32::from(self.buffer[loc as usize]);
+                let (mut chr, mut k) = self.buffer_character(loc);
+                let (first, first_end) = (chr, k);
                 let mut cat = self.cat_code(chr);
-                let mut k = loc + 1;
+                let mut at = loc;
                 self.cur_input.state = if cat == LETTER || cat == SPACER {
                     SKIP_BLANKS
                 } else {
@@ -377,29 +414,29 @@ impl Engine {
                 if cat == LETTER && k <= limit {
                     // 356
                     loop {
-                        chr = i32::from(self.buffer[k as usize]);
+                        at = k;
+                        (chr, k) = self.buffer_character(at);
                         cat = self.cat_code(chr);
-                        k += 1;
                         if cat != LETTER || k > limit {
                             break;
                         }
                     }
-                    if self.reduce_expanded_code(k, chr, cat) {
+                    if cat == SUP_MARK && self.reduce_expanded_code(at, k, chr) {
                         continue;
                     }
                     if cat != LETTER {
-                        k -= 1;
+                        k = at;
                     }
-                    if k > loc + 1 {
+                    if k > first_end {
                         self.cur_cs = self.id_lookup(loc, k - loc);
                         self.cur_input.loc = k;
                         break;
                     }
-                } else if self.reduce_expanded_code(k, chr, cat) {
+                } else if cat == SUP_MARK && self.reduce_expanded_code(at, k, chr) {
                     continue;
                 }
-                self.cur_cs = SINGLE_BASE + i32::from(self.buffer[loc as usize]);
-                self.cur_input.loc = loc + 1;
+                self.cur_cs = self.single_control_sequence(first);
+                self.cur_input.loc = first_end;
                 break;
             }
         }
@@ -409,39 +446,47 @@ impl Engine {
         Ok(())
     }
 
-    /// 355: replaces a `^^` code whose first character `chr` is in `buffer[k-1]`
-    /// by the character it stands for. True if there was one.
+    /// 355: replaces a `^^` code whose first mark `chr` is in `buffer[at..k]` by the
+    /// character it stands for. True if there was one.
     #[inline]
-    fn reduce_expanded_code(&mut self, k: i32, chr: i32, cat: i32) -> bool {
+    fn reduce_expanded_code(&mut self, at: i32, k: i32, chr: i32) -> bool {
+        let Some((code, end)) = self.expanded_character(k, chr) else {
+            return false;
+        };
         let limit = self.cur_input.limit;
-        if cat != SUP_MARK || k >= limit || i32::from(self.buffer[k as usize]) != chr {
-            return false;
-        }
-        let at = k as usize;
-        let c = i32::from(self.buffer[at + 1]);
-        if c >= 0o200 {
-            return false;
-        }
-        let mut d = 2;
-        let mut code = if c < 0o100 { c + 0o100 } else { c - 0o100 };
-        if let Some(high) = hex_value(c)
-            && k + 2 <= limit
-            && let Some(low) = hex_value(i32::from(self.buffer[at + 2]))
-        {
-            d = 3;
-            code = 16 * high + low;
-        }
-        self.buffer[at - 1] = code as u8;
+        // The character never takes more bytes than its code.
+        let next = at + self.put_character(at, code);
         self.buffer
-            .copy_within(at + d as usize..limit as usize + 1, at);
+            .copy_within(end as usize..limit as usize + 1, next as usize);
+        let d = end - next;
         self.cur_input.limit = limit - d;
         self.first -= d;
         // The rest of the line moved: keep the origins of its characters right.
-        let line_org = &mut self.line_org[self.cur_input.index as usize];
+        let index = self.cur_input.index as usize;
+        let line_org = &mut self.line_org[index];
         if *line_org != 0 {
             *line_org += d as u32;
+        } else if let Some(Some(file)) = self.input_file.get_mut(index) {
+            if let Some(line) = &mut file.converted {
+                line.line_start += d as usize;
+            }
         }
         true
+    }
+
+    /// Writes a character to `buffer[k]` and returns its length.
+    pub fn put_character(&mut self, k: i32, c: i32) -> i32 {
+        let mut bytes = [c as u8; 4];
+        let length = match c {
+            0x80.. if self.unicode => encode(c, &mut bytes),
+            _ => 1,
+        };
+        let k = k as usize;
+        if self.buffer.len() < k + 64 {
+            self.buffer.resize(k + 256, 0);
+        }
+        self.buffer[k..k + length].copy_from_slice(&bytes[..length]);
+        length as i32
     }
 
     /// `prompt_input` (71)
@@ -453,18 +498,19 @@ impl Engine {
     /// 360, 362, 483: puts the end-of-line character behind the line that ends at
     /// `limit`, and prepares to read the line.
     pub fn enter_new_line(&mut self) {
-        let end_line_char = self.end_line_char();
-        if end_line_char_inactive(end_line_char) {
-            self.cur_input.limit -= 1;
-        } else {
-            let limit = self.cur_input.limit as usize;
-            if self.buffer.len() < limit + 2 {
-                self.buffer.resize(limit + 256, 0);
-            }
-            self.buffer[limit] = end_line_char as u8;
-        }
+        self.put_end_line_char();
         self.first = self.cur_input.limit + 1;
         self.cur_input.loc = self.cur_input.start;
+    }
+
+    /// The end-of-line character goes to `buffer[limit]`, if there is one.
+    pub fn put_end_line_char(&mut self) {
+        let end_line_char = self.end_line_char();
+        self.cur_input.limit += if end_line_char_inactive(end_line_char) {
+            -1
+        } else {
+            self.put_character(self.cur_input.limit, end_line_char) - 1
+        };
     }
 
     /// 360: the part for the terminal.
@@ -542,9 +588,7 @@ impl Engine {
         if self.pausing() > 0 && self.interaction > NONSTOP_MODE {
             self.print_ln();
             let InState { start, limit, .. } = self.cur_input;
-            for k in start..limit {
-                self.print(i32::from(self.buffer[k as usize]));
-            }
+            self.print_buffer(start..limit);
             self.first = limit;
             self.ask_for_line("=>")?;
             if self.last > self.first {

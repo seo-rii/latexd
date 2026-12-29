@@ -1,6 +1,7 @@
 //! The table of equivalents: names of parameters, display of entries, grouping
 //! and restoring (parts 17 and 19).
 
+use crate::charcodes::code_of_place;
 use crate::constants::*;
 use crate::extcodes::extended_name;
 use crate::state::*;
@@ -137,6 +138,7 @@ impl Engine {
     pub fn print_skip_param(&mut self, n: i32) {
         match GLUE_PAR_NAMES.get(n as usize) {
             Some(name) => self.print_esc(name),
+            None if n == XETEX_LINEBREAK_SKIP_CODE => self.print_esc("XeTeXlinebreakskip"),
             None => self.print_s("[unknown glue parameter!]"),
         }
     }
@@ -145,7 +147,7 @@ impl Engine {
     pub fn print_param(&mut self, n: i32) {
         match INT_PAR_NAMES.get(n as usize) {
             Some(name) => self.print_esc(name),
-            None => match extended_name(ASSIGN_INT, INT_BASE + n) {
+            None => match extended_name(self.config.program, ASSIGN_INT, INT_BASE + n) {
                 Some(name) => self.print_esc(name),
                 None => self.print_s("[unknown integer parameter!]"),
             },
@@ -197,7 +199,7 @@ impl Engine {
     pub fn print_length_param(&mut self, n: i32) {
         match DIMEN_PAR_NAMES.get(n as usize) {
             Some(name) => self.print_esc(name),
-            None => match extended_name(ASSIGN_DIMEN, DIMEN_BASE + n) {
+            None => match extended_name(self.config.program, ASSIGN_DIMEN, DIMEN_BASE + n) {
                 Some(name) => self.print_esc(name),
                 None => self.print_s("[unknown dimen parameter!]"),
             },
@@ -243,7 +245,10 @@ impl Engine {
             self.print_scaled(self.equiv(n));
             self.print_s("pt");
         } else {
-            self.print_char(i32::from(b'?'));
+            let (name, c) = code_of_place(n);
+            self.print_register(name, c);
+            self.print_equals();
+            self.print_int(self.entry(n).equiv);
         }
     }
 
@@ -261,7 +266,7 @@ impl Engine {
         if n < SKIP_BASE {
             self.print_skip_param(n - GLUE_BASE);
             self.print_equals();
-            if n < GLUE_BASE + THIN_MU_SKIP_CODE {
+            if !(THIN_MU_SKIP_CODE..=THICK_MU_SKIP_CODE).contains(&(n - GLUE_BASE)) {
                 self.print_spec(self.equiv(n), "pt");
             } else {
                 self.print_spec(self.equiv(n), "mu");
@@ -401,7 +406,7 @@ impl Engine {
         let (kind, old) = if l == LEVEL_ZERO {
             (RESTORE_ZERO, EqEntry::default())
         } else {
-            (RESTORE_OLD_VALUE, self.eqtb.get(p))
+            (RESTORE_OLD_VALUE, self.entry(p))
         };
         self.push_save_entry(SaveEntry {
             kind,
@@ -414,7 +419,7 @@ impl Engine {
 
     /// 277. With the extensions, a value that is there already is not saved again.
     pub fn eq_define(&mut self, p: i32, t: i32, e: i32) -> R {
-        let old = self.eqtb.get(p);
+        let old = self.entry(p);
         if self.config.extended {
             if old.equiv == e && i32::from(old.kind) == t {
                 self.trace_assignment(p, "reassigning");
@@ -429,7 +434,7 @@ impl Engine {
         } else if self.cur_level > LEVEL_ONE {
             self.eq_save(p, level)?;
         }
-        self.eqtb.set(
+        self.set_entry(
             p,
             EqEntry {
                 kind: t as u16,
@@ -443,19 +448,26 @@ impl Engine {
 
     /// 278
     pub fn eq_word_define(&mut self, p: i32, w: i32) -> R {
+        let old = self.entry(p);
         if self.config.extended {
-            if self.equiv(p) == w {
+            if old.equiv == w {
                 self.trace_assignment(p, "reassigning");
                 return Ok(());
             }
             self.trace_assignment(p, "changing");
         }
-        let level = self.eq_level(p);
-        if level != self.cur_level {
-            self.eq_save(p, level)?;
-            self.set_eq_level(p, self.cur_level);
+        if i32::from(old.level) != self.cur_level {
+            self.eq_save(p, i32::from(old.level))?;
         }
-        self.set_equiv(p, w);
+        let level = self.cur_level as u16;
+        self.set_entry(
+            p,
+            EqEntry {
+                level,
+                equiv: w,
+                ..old
+            },
+        );
         self.trace_assignment(p, "into");
         Ok(())
     }
@@ -463,8 +475,8 @@ impl Engine {
     /// 279
     pub fn geq_define(&mut self, p: i32, t: i32, e: i32) {
         self.trace_assignment(p, "globally changing");
-        self.eq_destroy(self.eqtb.get(p));
-        self.eqtb.set(
+        self.eq_destroy(self.entry(p));
+        self.set_entry(
             p,
             EqEntry {
                 kind: t as u16,
@@ -478,8 +490,16 @@ impl Engine {
     /// 279
     pub fn geq_word_define(&mut self, p: i32, w: i32) {
         self.trace_assignment(p, "globally changing");
-        self.set_equiv(p, w);
-        self.set_eq_level(p, LEVEL_ONE);
+        let level = LEVEL_ONE as u16;
+        let old = self.entry(p);
+        self.set_entry(
+            p,
+            EqEntry {
+                level,
+                equiv: w,
+                ..old
+            },
+        );
         self.trace_assignment(p, "into");
     }
 
@@ -553,16 +573,17 @@ impl Engine {
 
     /// 283. In our table `old` contains the level for all regions.
     fn restore_entry(&mut self, p: Ptr, old: EqEntry) {
-        let retain = self.eq_level(p) == LEVEL_ONE;
+        let current = self.entry(p);
+        let retain = i32::from(current.level) == LEVEL_ONE;
         if retain {
             if p < INT_BASE {
                 self.eq_destroy(old);
             }
         } else {
             if p < INT_BASE {
-                self.eq_destroy(self.eqtb.get(p));
+                self.eq_destroy(current);
             }
-            self.eqtb.set(p, old);
+            self.set_entry(p, old);
         }
         if self.tracing_restores() > 0 {
             self.restore_trace(p, if retain { "retaining" } else { "restoring" });

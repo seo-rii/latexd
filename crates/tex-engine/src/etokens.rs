@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use crate::constants::*;
+use crate::encoding::*;
 use crate::extcodes::*;
 use crate::host::{InFile, ScannedText};
 use crate::state::*;
@@ -69,9 +70,9 @@ impl Engine {
             if t >= CS_TOKEN_FLAG {
                 self.print_cs(t - CS_TOKEN_FLAG);
             } else {
-                self.print(t & CHAR_MASK);
+                self.print_character(t & CHAR_MASK);
                 if t >> CHAR_BITS == MAC_PARAM {
-                    self.print(t & CHAR_MASK);
+                    self.print_character(t & CHAR_MASK);
                 }
             }
             origins.resize((self.pool_ptr - start) as usize, self.origin(p));
@@ -87,8 +88,14 @@ impl Engine {
     fn character_tokens(&mut self, text: &TokenText) -> Ptr {
         let mut p = TEMP_HEAD;
         self.set_link(p, NULL);
-        for (&c, &org) in text.chars.iter().zip(&text.origins) {
-            p = self.store_token_after(p, plain_character_token(c), org);
+        let mut at = 0;
+        while at < text.chars.len() {
+            let (c, length) = match text.chars[at] {
+                0x80.. if self.unicode => decode(&text.chars[at..]),
+                c => (i32::from(c), 1),
+            };
+            p = self.store_token_after(p, plain_character_token(c), text.origins[at]);
+            at += length;
         }
         p
     }
@@ -110,11 +117,13 @@ impl Engine {
             data: text.chars.into(),
             pos: 0,
             org_base: 0,
+            encoding: InputEncoding::Bytes,
+            converted: None,
             record: None,
             eof_seen: false,
             scanned: Some(ScannedText {
                 origins: Arc::from(text.origins),
-                newline: self.new_line_char(),
+                newline: self.new_line_bytes(),
                 line_start: 0,
                 traced,
             }),
@@ -131,19 +140,34 @@ impl Engine {
         Ok(())
     }
 
-    /// The origin of the character at `loc` of a line that is not from a file.
+    /// The character that ends the lines of a text.
+    fn new_line_bytes(&self) -> Vec<u8> {
+        match self.new_line_char() {
+            c @ 0..=255 if !self.unicode => vec![c as u8],
+            c @ 0..=MAX_CHAR if self.unicode => {
+                let mut bytes = Vec::new();
+                push(c, &mut bytes);
+                bytes
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// The origin of the character at `loc` of a line that is not from a file, or not
+    /// with the same bytes.
     #[cold]
     pub(crate) fn origin_in_scanned_text(&self, loc: i32) -> u32 {
         let InState { index, start, .. } = self.cur_input;
-        self.input_file
-            .get(index as usize)
-            .and_then(Option::as_ref)
-            .and_then(|file| file.scanned.as_ref())
-            .and_then(|text| {
-                let at = text.line_start + (loc - start) as usize;
-                text.origins.get(at).or(text.origins.last())
-            })
-            .map_or(0, |&org| org)
+        let Some(Some(file)) = self.input_file.get(index as usize) else {
+            return 0;
+        };
+        let (origins, line_start) = match (&file.scanned, &file.converted) {
+            (Some(text), _) => (&text.origins, text.line_start),
+            (None, Some(line)) => (&line.origins, line.line_start),
+            (None, None) => return 0,
+        };
+        let origin = origins.get(line_start + (loc - start) as usize);
+        origin.or(origins.last()).copied().unwrap_or(0)
     }
 
     /// At the end of a file: inserts `\everyeof`, but only once. False if there is
@@ -170,13 +194,16 @@ impl Engine {
             loc, limit, index, ..
         } = self.cur_input;
         let line_org = self.line_org[index as usize];
-        for k in loc..=limit {
+        let mut k = loc;
+        while k <= limit {
+            let (c, next) = self.buffer_character(k);
             let org = if line_org == 0 {
                 0
             } else {
                 line_org + (k - loc) as u32
             };
-            p = self.store_token_after(p, plain_character_token(self.buffer[k as usize]), org);
+            p = self.store_token_after(p, plain_character_token(c), org);
+            k = next;
         }
         p
     }
@@ -274,10 +301,10 @@ impl Engine {
 }
 
 /// The token for a character that has lost its category.
-fn plain_character_token(c: u8) -> i32 {
-    if c == b' ' {
+fn plain_character_token(c: i32) -> i32 {
+    if c == i32::from(b' ') {
         SPACE_TOKEN
     } else {
-        OTHER_TOKEN + i32::from(c)
+        OTHER_TOKEN + c
     }
 }

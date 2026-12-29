@@ -1,6 +1,7 @@
 //! Commands that do not depend on the mode (part 49): assignments, definitions,
 //! loading of fonts, `\openin`, messages, case changes and `\show`.
 
+use crate::charcodes::{CLASS_BASE, code_place};
 use crate::constants::*;
 use crate::extcodes::*;
 use crate::host::FileKind;
@@ -456,22 +457,31 @@ impl Engine {
     // 1232
     fn assign_character_code(&mut self, a: i32) -> R {
         // 1233
-        let n = match self.cur_chr {
+        let base = self.cur_chr;
+        let n = match base {
             CAT_CODE_BASE => MAX_CHAR_CODE,
             MATH_CODE_BASE => 0o100000,
             SF_CODE_BASE => 0o77777,
             DEL_CODE_BASE => 0o77777777,
+            _ if self.unicode => MAX_CHAR,
             _ => 255,
         };
-        let p = self.cur_chr;
         self.scan_char_num()?;
-        let p = p + self.cur_val;
+        let p = code_place(base, self.cur_val);
         self.scan_optional_equals()?;
+        if base == CLASS_BASE {
+            self.scan_bounded_int(
+                4096,
+                "Bad character class",
+                "A character class must be between 0 and 4096.",
+            )?;
+            return self.define(a, p, DATA, self.cur_val);
+        }
         self.scan_int()?;
-        if (self.cur_val < 0 && p < DEL_CODE_BASE) || self.cur_val > n {
+        if (self.cur_val < 0 && base != DEL_CODE_BASE) || self.cur_val > n {
             self.print_err("Invalid code (");
             self.print_int(self.cur_val);
-            if p < DEL_CODE_BASE {
+            if base != DEL_CODE_BASE {
                 self.print_s("), should be in the range 0..");
             } else {
                 self.print_s("), should be at most ");
@@ -481,7 +491,7 @@ impl Engine {
             self.error()?;
             self.cur_val = 0;
         }
-        if p < DEL_CODE_BASE {
+        if base != DEL_CODE_BASE {
             self.define(a, p, DATA, self.cur_val)
         } else {
             self.word_define(a, p, self.cur_val)
@@ -766,19 +776,19 @@ impl Engine {
         }
         self.get_r_token()?;
         let u = self.cur_cs;
-        let t = if u >= HASH_BASE {
-            self.cs_text(u)
-        } else if u == NULL_CS {
-            self.new_string("FONT")
-        } else if u >= SINGLE_BASE {
-            u - SINGLE_BASE
-        } else {
+        let t = if let Some(c) = self.active_character(u) {
             let old_setting = self.selector;
             self.selector = NEW_STRING;
             self.print_s("FONT");
-            self.print(u - ACTIVE_BASE);
+            self.print_character(c);
             self.selector = old_setting;
             self.make_string()
+        } else if u >= HASH_BASE {
+            self.cs_text(u)
+        } else if u == NULL_CS {
+            self.new_string("FONT")
+        } else {
+            u - SINGLE_BASE
         };
         self.define(a, u, SET_FONT, NULL_FONT)?;
         let f = if command == 0 {
@@ -975,16 +985,22 @@ impl Engine {
         self.scan_toks(false, false)?;
         let mut p = self.link(self.def_ref);
         while p != NULL {
-            // 1289. Because of the value of `CS_TOKEN_FLAG`, active characters change
-            // as well.
+            // 1289
             let t = self.info(p);
-            if t < CS_TOKEN_FLAG + SINGLE_BASE {
-                let c = t & CHAR_MASK;
-                let changed = self.equiv(b + c);
-                if changed != 0 {
-                    self.use_line_digit(self.origin(p));
-                    self.set_info(p, t - c + changed);
-                }
+            let c = if t < CS_TOKEN_FLAG {
+                Some(t & CHAR_MASK)
+            } else {
+                self.active_character(t - CS_TOKEN_FLAG)
+            };
+            let changed = c.map_or(0, |c| self.code(b, c));
+            if changed != 0 {
+                self.use_line_digit(self.origin(p));
+                let t = if t < CS_TOKEN_FLAG {
+                    (t & !CHAR_MASK) + changed
+                } else {
+                    CS_TOKEN_FLAG + self.active_control_sequence(changed)
+                };
+                self.set_info(p, t);
             }
             p = self.link(p);
         }

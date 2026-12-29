@@ -1,6 +1,7 @@
 //! Expandable commands, read-only quantities and initial parameters of pdfTeX.
 
 use crate::constants::*;
+use crate::encoding::utf16;
 use crate::extcodes::*;
 use crate::host::{FileKind, HostFile};
 use crate::md5::{hex, md5};
@@ -248,7 +249,13 @@ impl Engine {
             PDF_STRCMP_CODE => {
                 let first = self.scan_text_operand(name)?;
                 let second = self.scan_text_operand(name)?;
-                decimal(first.cmp(&second) as i32)
+                // XeTeX compares the texts in UTF-16.
+                let order = if self.unicode {
+                    utf16(&first).cmp(utf16(&second))
+                } else {
+                    first.cmp(&second)
+                };
+                decimal(order as i32)
             }
             PDF_COLORSTACK_INIT_CODE => self.scan_new_color_stack(name)?,
             PDF_CREATION_DATE_CODE => pdf_date(self.config.epoch_seconds).into(),

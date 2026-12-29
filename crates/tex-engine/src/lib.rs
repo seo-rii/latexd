@@ -15,6 +15,7 @@
 //! independent implementations of the behaviour in their manuals.
 
 mod bibliography;
+pub mod charcodes;
 pub mod chunked;
 pub mod constants;
 pub mod extcodes;
@@ -44,6 +45,7 @@ mod cond;
 mod control;
 mod display;
 mod dump;
+pub mod encoding;
 mod eqtb;
 mod error;
 mod etex;
@@ -87,6 +89,7 @@ pub mod texxet;
 mod toklist;
 mod tokshow;
 mod vsplit;
+pub mod xetexcodes;
 
 pub use host::{FileKind, Host, HostFile};
 pub use state::{Config, Engine, Halt, Program};

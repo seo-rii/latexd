@@ -2,6 +2,7 @@
 //! buffer for error context lines (part 5).
 
 use crate::constants::*;
+use crate::encoding::{characters, encode};
 use crate::state::*;
 
 const NEW_LINE_BYTE: u8 = b'\n';
@@ -25,15 +26,15 @@ impl Engine {
                 self.term_offset = 0;
             }
             NO_PRINT | PSEUDO | NEW_STRING => {}
-            _ => self.print_to_write_file(NEW_LINE_BYTE),
+            _ => self.print_to_write_file(&[NEW_LINE_BYTE]),
         }
     }
 
-    /// Sends one byte to the `\write` file that `selector` names.
-    fn print_to_write_file(&mut self, byte: u8) {
+    /// Sends a character to the `\write` file that `selector` names.
+    fn print_to_write_file(&mut self, bytes: &[u8]) {
         let file = self.write_file.get_mut(self.selector as usize);
         if let Some(Some(file)) = file {
-            file.data.push(byte);
+            file.data.extend_from_slice(bytes);
         }
     }
 
@@ -49,12 +50,17 @@ impl Engine {
 
     /// The rest of section 58: `print_char` while `new_line_char` is disabled.
     fn print_plain_char(&mut self, s: i32) {
-        let byte = s as u8;
+        let mut bytes = [s as u8; 4];
+        let length = match s {
+            0x80.. if self.unicode => encode(s, &mut bytes),
+            _ => 1,
+        };
+        let bytes = &bytes[..length];
         let max_print_line = self.config.max_print_line;
         match self.selector {
             TERM_AND_LOG => {
-                self.term_out.push(byte);
-                self.log_file.push(byte);
+                self.term_out.extend_from_slice(bytes);
+                self.log_file.extend_from_slice(bytes);
                 self.term_offset += 1;
                 self.file_offset += 1;
                 if self.term_offset == max_print_line {
@@ -67,14 +73,14 @@ impl Engine {
                 }
             }
             LOG_ONLY => {
-                self.log_file.push(byte);
+                self.log_file.extend_from_slice(bytes);
                 self.file_offset += 1;
                 if self.file_offset == max_print_line {
                     self.print_ln();
                 }
             }
             TERM_ONLY => {
-                self.term_out.push(byte);
+                self.term_out.extend_from_slice(bytes);
                 self.term_offset += 1;
                 if self.term_offset == max_print_line {
                     self.print_ln();
@@ -87,13 +93,15 @@ impl Engine {
                     if self.trick_buf.len() < error_line {
                         self.trick_buf.resize(error_line, 0);
                     }
-                    self.trick_buf[self.tally as usize % error_line] = byte;
+                    self.trick_buf[self.tally as usize % error_line] = s as u16;
                 }
             }
             NEW_STRING => self.append_char(s),
-            _ => self.print_to_write_file(byte),
+            _ => self.print_to_write_file(bytes),
         }
-        self.tally = self.tally.wrapping_add(1);
+        // XeTeX counts bytes here, and characters in the lines of the context.
+        let count = if self.selector == PSEUDO { 1 } else { length };
+        self.tally = self.tally.wrapping_add(count as i32);
     }
 
     /// 59
@@ -112,13 +120,40 @@ impl Engine {
                 self.print_ln();
                 return;
             }
-            for j in self.str_start.get(s)..self.str_start.get(s + 1) {
-                self.print_plain_char(i32::from(self.str_pool.get(j)));
+            let (mut j, end) = (self.str_start.get(s), self.str_start.get(s + 1));
+            while j < end {
+                let (c, next) = self.pool_character(j);
+                self.print_plain_char(c);
+                j = next;
             }
             return;
         }
-        for j in self.str_start.get(s)..self.str_start.get(s + 1) {
-            self.print_char(i32::from(self.str_pool.get(j)));
+        let (mut j, end) = (self.str_start.get(s), self.str_start.get(s + 1));
+        while j < end {
+            let (c, next) = self.pool_character(j);
+            self.print_char(c);
+            j = next;
+        }
+    }
+
+    /// Prints a character of the document; not all of them are visible. In the book it
+    /// has the number of a string.
+    #[inline]
+    pub fn print_character(&mut self, c: i32) {
+        if c < 256 {
+            self.print(c);
+        } else {
+            self.print_char(c);
+        }
+    }
+
+    /// Prints the characters in this part of the input buffer.
+    pub fn print_buffer(&mut self, range: std::ops::Range<i32>) {
+        let mut k = range.start;
+        while k < range.end {
+            let (c, next) = self.buffer_character(k);
+            self.print_character(c);
+            k = next;
         }
     }
 
@@ -127,8 +162,11 @@ impl Engine {
         if s >= self.str_ptr || s < 256 {
             self.print(s);
         } else {
-            for j in self.str_start.get(s)..self.str_start.get(s + 1) {
-                self.print(i32::from(self.str_pool.get(j)));
+            let (mut j, end) = (self.str_start.get(s), self.str_start.get(s + 1));
+            while j < end {
+                let (c, next) = self.pool_character(j);
+                self.print_character(c);
+                j = next;
             }
         }
     }
@@ -149,8 +187,9 @@ impl Engine {
     fn print_escape_char(&mut self) {
         // 243
         let c = self.escape_char();
-        if (0..256).contains(&c) {
-            self.print(c);
+        let last = if self.unicode { MAX_CHAR } else { 255 };
+        if (0..=last).contains(&c) {
+            self.print_character(c);
         }
     }
 
@@ -261,8 +300,11 @@ impl Engine {
 
     /// 70
     pub fn print_current_string(&mut self) {
-        for j in self.str_start.get(self.str_ptr)..self.pool_ptr {
-            self.print_char(i32::from(self.str_pool.get(j)));
+        let mut j = self.str_start.get(self.str_ptr);
+        while j < self.pool_ptr {
+            let (c, next) = self.pool_character(j);
+            self.print_char(c);
+            j = next;
         }
     }
 
@@ -289,8 +331,10 @@ impl Engine {
 
     /// Prints bytes of the document as `slow_print` does.
     pub fn print_bytes(&mut self, s: &[u8]) {
-        for &c in s {
-            self.print(i32::from(c));
+        if self.unicode {
+            characters(s).for_each(|c| self.print_character(c));
+        } else {
+            s.iter().for_each(|&c| self.print(i32::from(c)));
         }
     }
 }
@@ -376,6 +420,37 @@ mod tests {
         assert_eq!(e.str_bytes(s), b"\x01\\x");
         e.set_int_par(NEW_LINE_CHAR_CODE, -1);
         assert_eq!(printed(&mut e, |e| e.slow_print(s)), "^^A\\x");
+    }
+
+    #[test]
+    fn unicode_characters_are_printed_as_utf8() {
+        let config = Config {
+            program: Program::XeTex,
+            max_print_line: 5,
+            ..Config::default()
+        };
+        let mut e = Engine::blank(config, None);
+        e.get_strings_started();
+        e.set_int_par(NEW_LINE_CHAR_CODE, 0x100);
+        e.set_int_par(ESCAPE_CHAR_CODE, 0x1F600);
+        e.selector = NEW_STRING;
+        for c in [0x80, 0xE9, 0x4E00, 0x1F600] {
+            e.print_character(c);
+        }
+        let s = e.make_string();
+        assert_eq!(e.str_bytes(s), "\u{80}é\u{4E00}\u{1F600}".as_bytes());
+        e.selector = TERM_ONLY;
+        assert_eq!(
+            printed(&mut e, |e| e.slow_print(s)),
+            "^^80é\n\u{4E00}\u{1F600}"
+        );
+        assert_eq!(printed(&mut e, |e| e.print(s)), "\u{80}é\u{4E00}\u{1F600}");
+        assert_eq!(printed(&mut e, |e| e.print_esc("aĀb")), "\u{1F600}a\nb");
+        e.print_buffer(0..0);
+        e.selector = PSEUDO;
+        (e.tally, e.trick_count) = (0, 10);
+        e.print_character(0x1F600);
+        assert_eq!((e.trick_buf[0], e.tally), (0xF600, 1));
     }
 
     #[test]

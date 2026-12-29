@@ -6,10 +6,15 @@ use crate::constants::*;
 use crate::expressions::Quantity;
 use crate::extcodes::*;
 use crate::state::*;
+use crate::xetexcodes::*;
 
 impl Engine {
     /// The quantity `code` of the command `last_item` that TeX does not have.
     pub(crate) fn scan_extended_item(&mut self, code: i32, level: i32, negative: bool) -> R {
+        if code == XETEX_VERSION_CODE {
+            let value = Quantity::from_int(XETEX_VERSION);
+            return self.finish_quantity(value, INT_VAL, level, negative);
+        }
         if code >= MU_TO_GLUE_CODE {
             return self.scan_computed_item(code, level, negative);
         }

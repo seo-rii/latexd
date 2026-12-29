@@ -22,7 +22,7 @@ use crate::strings::EMPTY_STRING;
 const MAGIC: &[u8; 8] = b"texfmt\r\n";
 
 /// Must grow with every change of the layout below.
-const VERSION: i32 = 3;
+const VERSION: i32 = 4;
 
 /// 1307: constants that both engines must have in common.
 const LAYOUT: [i32; 18] = [
@@ -425,12 +425,14 @@ impl Engine {
         file.int(VERSION);
         // 1307
         file.ints(&LAYOUT);
-        file.natural(primitives_fingerprint());
+        file.flag(self.unicode);
+        file.natural(primitives_fingerprint(self.config.program));
         file.flag(self.config.extended);
         file.flag(self.config.eight_bit);
         self.encode_strings(&mut file);
         self.encode_memory(&mut file);
         self.encode_equivalents(&mut file);
+        self.encode_character_codes(&mut file);
         self.encode_fonts(&mut file);
         self.encode_hyphenation(&mut file);
         self.encode_pdf(&mut file);
@@ -440,6 +442,27 @@ impl Engine {
         let sum = checksum(&file.bytes);
         file.bytes.extend_from_slice(&sum.to_le_bytes());
         file.bytes
+    }
+
+    /// The codes of the characters above 255. Thousands of neighbours have the same ones.
+    fn encode_character_codes(&self, file: &mut Writer) {
+        let runs = self.char_codes.runs();
+        file.natural(runs.len() as u64);
+        for (first, length, value) in runs {
+            file.int(first);
+            file.int(length);
+            file.int(value);
+        }
+    }
+
+    fn decode_character_codes(&mut self, file: &mut Reader) -> Load<()> {
+        for _ in 0..file.natural()? {
+            let run = (file.int()?, file.int()?, file.int()?);
+            if !self.char_codes.set_run(run) {
+                return Err(DAMAGED);
+            }
+        }
+        Ok(())
     }
 
     /// What the extensions keep. Objects, pages and links belong to one job.
@@ -582,7 +605,8 @@ impl Engine {
     /// Identifies the format files that this build of the engine can use, for names
     /// in a cache.
     pub fn format_key() -> String {
-        format!("{VERSION}-{:08x}", primitives_fingerprint())
+        let [first, second] = [Program::PdfTex, Program::XeTex].map(primitives_fingerprint);
+        format!("{VERSION}-{:08x}", first ^ second.rotate_left(1))
     }
 
     /// 1310
@@ -815,10 +839,18 @@ fn load_format(
     if checksum(content) != u64::from_le_bytes(*sum) {
         return Err(DAMAGED);
     }
-    if file.ints()? != LAYOUT || file.natural()? != primitives_fingerprint() {
+    if file.ints()? != LAYOUT {
+        return Err(FOREIGN);
+    }
+    let program = match file.flag()? {
+        false => Program::PdfTex,
+        true => Program::XeTex,
+    };
+    if file.natural()? != primitives_fingerprint(program) {
         return Err(FOREIGN);
     }
     let config = Config {
+        program,
         extended: file.flag()?,
         eight_bit: file.flag()?,
         ..config
@@ -829,6 +861,7 @@ fn load_format(
     engine.decode_strings(&mut file)?;
     engine.decode_memory(&mut file)?;
     engine.decode_equivalents(&mut file)?;
+    engine.decode_character_codes(&mut file)?;
     engine.decode_fonts(&mut file)?;
     engine.decode_hyphenation(&mut file)?;
     engine.decode_pdf(&mut file)?;

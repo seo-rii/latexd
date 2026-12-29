@@ -95,17 +95,27 @@ impl Engine {
             let InState {
                 start, loc, limit, ..
             } = self.cur_input;
-            let j = if self.buffer_char(limit) == self.end_line_char() {
-                limit
+            let end_line_char = self.end_line_char();
+            let last = match end_line_char {
+                0x80..0x100 if self.unicode => limit - 1,
+                _ => limit,
+            };
+            let j = if (0..self.buffer.len() as i32).contains(&last)
+                && self.buffer_character(last).0 == end_line_char
+            {
+                last
             } else {
                 limit + 1
             };
             if j > 0 {
-                for i in start..j {
+                let mut i = start;
+                while i < j {
                     if i == loc {
                         self.note_first_count();
                     }
-                    self.print(self.buffer_char(i));
+                    let (c, next) = self.buffer_character(i);
+                    self.print_character(c);
+                    i = next;
                 }
             }
         } else {
@@ -123,14 +133,6 @@ impl Engine {
         }
         self.selector = old_setting;
         self.print_pseudoprinted_lines(l);
-    }
-
-    /// Character `i` of the buffer; 0 for a position that does not exist.
-    fn buffer_char(&self, i: i32) -> i32 {
-        usize::try_from(i)
-            .ok()
-            .and_then(|i| self.buffer.get(i))
-            .map_or(0, |c| i32::from(*c))
     }
 
     /// 314

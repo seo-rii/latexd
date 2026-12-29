@@ -468,6 +468,8 @@ pub const PRE: i32 = 247;
 pub const POST: i32 = 248;
 pub const POST_POST: i32 = 249;
 pub const ID_BYTE: i32 = 2;
+/// The files of XeTeX, which can have glyphs of native fonts.
+pub const XDV_ID_BYTE: i32 = 7;
 pub const MOVEMENT_NODE_SIZE: i32 = 3;
 pub const Y_HERE: i32 = 1;
 pub const Z_HERE: i32 = 2;
@@ -768,7 +770,18 @@ pub const SHOW_STREAM_CODE: i32 = 102;
 pub const TRACING_STACK_LEVELS_CODE: i32 = 103;
 pub const PARTOKEN_CONTEXT_CODE: i32 = 104;
 pub const PDF_OMIT_PROCSET_CODE: i32 = 105;
-pub const INT_PARS: i32 = 106;
+pub const XETEX_USE_GLYPH_METRICS_CODE: i32 = 106;
+pub const XETEX_INTER_CHAR_TOKEN_STATE_CODE: i32 = 107;
+pub const XETEX_DASH_BREAK_STATE_CODE: i32 = 108;
+pub const XETEX_INPUT_NORMALIZATION_CODE: i32 = 109;
+pub const XETEX_TRACING_FONTS_CODE: i32 = 110;
+pub const XETEX_INTERWORD_SPACE_SHAPING_CODE: i32 = 111;
+pub const XETEX_GENERATE_ACTUAL_TEXT_CODE: i32 = 112;
+pub const XETEX_HYPHENATABLE_LENGTH_CODE: i32 = 113;
+pub const XETEX_UPWARDS_MODE_CODE: i32 = 114;
+pub const XETEX_LINEBREAK_PENALTY_CODE: i32 = 115;
+pub const SUPPRESS_FONT_NOT_FOUND_ERROR_CODE: i32 = 116;
+pub const INT_PARS: i32 = 117;
 pub const TEX_DIMEN_PARS: i32 = 21;
 pub const PDF_H_ORIGIN_CODE: i32 = 21;
 pub const PDF_V_ORIGIN_CODE: i32 = 22;
@@ -784,4 +797,7 @@ pub const PDF_EACH_LINE_DEPTH_CODE: i32 = 31;
 pub const PDF_IGNORED_DIMEN_CODE: i32 = 32;
 pub const PDF_PX_DIMEN_CODE: i32 = 33;
 pub const DIMEN_PARS: i32 = 34;
-pub const GLUE_PARS: i32 = 18;
+/// Behind the parameters of the book, although those with mu units are not the last
+/// ones then.
+pub const XETEX_LINEBREAK_SKIP_CODE: i32 = 18;
+pub const GLUE_PARS: i32 = 19;

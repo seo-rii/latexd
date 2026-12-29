@@ -6,6 +6,8 @@
 #![allow(dead_code)]
 
 use crate::constants::*;
+use crate::state::Program;
+use crate::xetexcodes::extended_primitives;
 
 // --- last_item: read-only quantities ---------------------------------------
 // Values 10 to 39 are integers, 40 to 59 dimensions, 60 to 63 expressions and
@@ -671,12 +673,13 @@ pub static EXT_PRIMITIVES: &[Primitive] = &[
 ];
 
 /// The name of an extension with these codes.
-pub fn extended_name(cmd: i32, chr: i32) -> Option<&'static str> {
+pub fn extended_name(program: Program, cmd: i32, chr: i32) -> Option<&'static str> {
     use std::collections::HashMap;
     use std::sync::OnceLock;
-    static NAMES: OnceLock<HashMap<(i32, i32), &'static str>> = OnceLock::new();
-    let names = NAMES.get_or_init(|| {
-        EXT_PRIMITIVES
+    type Names = OnceLock<HashMap<(i32, i32), &'static str>>;
+    static NAMES: [Names; 2] = [OnceLock::new(), OnceLock::new()];
+    let names = NAMES[program as usize].get_or_init(|| {
+        extended_primitives(program)
             .iter()
             .map(|&(name, cmd, chr)| ((cmd, chr), name))
             .collect()

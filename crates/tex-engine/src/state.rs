@@ -7,7 +7,9 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
+use crate::charcodes::CharCodes;
 use crate::constants::*;
+use crate::encoding::InputEncoding;
 use crate::host::{HostSlot, InFile, OutFile, OwnFileUse, ReadRecord};
 use crate::lines::{Line, LineShift, PrintedLine};
 use crate::paged::Paged;
@@ -427,6 +429,8 @@ impl Default for Config {
 #[derive(Clone)]
 pub struct Engine {
     pub config: Arc<Config>,
+    /// The program has Unicode characters.
+    pub unicode: bool,
     pub host: HostSlot,
     /// Results of the PDF writer for its next files.
     pub pdf_cache: PdfCache,
@@ -438,6 +442,8 @@ pub struct Engine {
     pub org: Paged<u32>,
     /// Table of equivalents (253), index 0 unused.
     pub eqtb: Paged<EqEntry>,
+    /// Codes of the characters from 256 on.
+    pub char_codes: CharCodes,
     /// Names of control sequences (256), index = position in `eqtb`.
     pub hash: Paged<HashEntry>,
     /// First control sequence of each hash bucket.
@@ -469,7 +475,8 @@ pub struct Engine {
     pub tally: i32,
     pub term_offset: i32,
     pub file_offset: i32,
-    pub trick_buf: Vec<u8>,
+    /// Characters of a context line. XeTeX keeps no more than 16 bits of them.
+    pub trick_buf: Vec<u16>,
     pub trick_count: i32,
     pub first_count: i32,
 
@@ -549,6 +556,8 @@ pub struct Engine {
     pub max_in_stack: i32,
     pub in_open: i32,
     pub open_parens: i32,
+    /// How files that are opened from now on stand for characters.
+    pub default_encoding: InputEncoding,
     /// Files being read, index 1 to `in_open`; index 0 is unused.
     pub input_file: Vec<Option<InFile>>,
     /// Origin of the first character of the current line, same index.

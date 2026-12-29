@@ -7,9 +7,11 @@
 use std::sync::Arc;
 
 use crate::constants::*;
+use crate::encoding::*;
 use crate::host::*;
 use crate::state::*;
 use crate::strings::EMPTY_STRING;
+use crate::xetexcodes::DEFAULT_ENCODING_CODE;
 
 /// 2: the first words on the terminal and in the transcript.
 pub const BANNER: &str = "This is TeX, Version 3.141592653";
@@ -58,11 +60,18 @@ impl Engine {
         } else {
             0
         };
+        let (encoding, pos) = if self.unicode {
+            self.default_encoding.at_start(&data)
+        } else {
+            (InputEncoding::Bytes, 0)
+        };
         Some(InFile {
             path,
             data,
-            pos: 0,
+            pos,
             org_base,
+            encoding,
+            converted: None,
             record,
             eof_seen: false,
             scanned: None,
@@ -155,19 +164,18 @@ impl Engine {
             }
             return false;
         }
-        let length = match &mut file.scanned {
-            None => rest.iter().position(|&c| c == b'\n' || c == b'\r'),
+        let (length, line_end) = match &mut file.scanned {
+            None => file.encoding.line_length(rest),
             Some(text) => {
                 text.line_start = start;
-                rest.iter().position(|&c| i32::from(c) == text.newline)
+                let end = text.newline.as_slice();
+                let length = match *end {
+                    [] => None,
+                    [end] => rest.iter().position(|&c| c == end),
+                    _ => rest.windows(end.len()).position(|bytes| bytes == end),
+                };
+                length.map_or((rest.len(), 0), |length| (length, end.len()))
             }
-        };
-        let length = length.unwrap_or(rest.len());
-        let line_end = match rest[length..] {
-            [_, ..] if file.scanned.is_some() => 1,
-            [b'\r', b'\n', ..] => 2,
-            [_, ..] => 1,
-            [] => 0,
         };
         file.pos = start + length + line_end;
         if let Some(record) = record {
@@ -177,8 +185,87 @@ impl Engine {
             let seen = if open_end { usize::MAX } else { file.pos };
             record.consumed = record.consumed.max(seen);
         }
-        self.put_line(&rest[..length]);
+        let line = &rest[..length];
+        if self.unicode && file.scanned.is_none() {
+            file.converted = None;
+            let encoding = file.encoding;
+            self.put_unicode_line(line, encoding, level as usize);
+        } else {
+            self.put_line(line);
+        }
         true
+    }
+
+    /// `\XeTeXinputencoding`, which changes the open file from its next line on, and
+    /// `\XeTeXdefaultencoding`, for files that are opened later.
+    pub(crate) fn set_encoding(&mut self, code: i32) -> R {
+        self.scan_optional_equals()?;
+        self.scan_file_name()?;
+        let parts = [self.cur_area, self.cur_name, self.cur_ext];
+        let name: Vec<u8> = parts
+            .into_iter()
+            .flat_map(|s| self.str_bytes(s).to_vec())
+            .collect();
+        let encoding = InputEncoding::named(&String::from_utf8_lossy(&name));
+        if encoding.is_none() {
+            self.begin_diagnostic();
+            self.print_nl("Unknown encoding `");
+            self.print_bytes(&name);
+            self.print_s("'; reading as raw bytes");
+            self.end_diagnostic(true);
+        }
+        let encoding = encoding.unwrap_or(InputEncoding::Bytes);
+        if code == DEFAULT_ENCODING_CODE {
+            self.default_encoding = encoding;
+            return Ok(());
+        }
+        if encoding == InputEncoding::Auto {
+            self.print_err("Encoding mode `auto' is not valid for ");
+            self.print_esc("XeTeXinputencoding");
+            self.help(&[
+                "You can't use `auto' encoding here, only for \\XeTeXdefaultencoding.",
+                "I'll ignore this and leave the current encoding unchanged.",
+            ]);
+            return self.error();
+        }
+        if let Some(Some(file)) = self.input_file.get_mut(self.in_open as usize) {
+            file.encoding = encoding;
+        }
+        Ok(())
+    }
+
+    /// Puts a line into the buffer as UTF-8 in the form that the document asks for.
+    fn put_unicode_line(&mut self, line: &[u8], encoding: InputEncoding, level: usize) {
+        let form = self.input_normalization();
+        let converted = encoding.convert(line);
+        let text = converted.as_ref().map_or(line, |line| &line.text);
+        let normal = normalized(text, form);
+        for _ in 0..converted.as_ref().map_or(0, |line| line.invalid) {
+            self.begin_diagnostic();
+            self.print_nl("Invalid UTF-8 byte or sequence at line ");
+            self.print_int(self.line);
+            self.print_s(" replaced by U+FFFD.");
+            self.end_diagnostic(false);
+        }
+        self.put_line(normal.as_ref().map_or(text, |line| &line.text));
+        let places: Vec<u32> = match (converted, normal) {
+            (None, None) => return,
+            (Some(line), None) | (None, Some(line)) => line.places,
+            (Some(first), Some(second)) => {
+                let place = |&at: &u32| first.places[at as usize];
+                second.places.iter().map(place).collect()
+            }
+        };
+        let start = std::mem::take(&mut self.line_org[level]);
+        if start != 0
+            && let Some(Some(file)) = self.input_file.get_mut(level)
+        {
+            let origins = places.into_iter().map(|place| start + place).collect();
+            file.converted = Some(ConvertedOrigins {
+                origins,
+                line_start: 0,
+            });
+        }
     }
 
     /// 31: puts one line into `buffer[first..last]`, without trailing spaces.
@@ -255,9 +342,7 @@ impl Engine {
         }
         self.term_offset = 0;
         self.selector -= 1;
-        for k in self.first..self.last {
-            self.print(i32::from(self.buffer[k as usize]));
-        }
+        self.print_buffer(self.first..self.last);
         self.print_ln();
         self.selector += 1;
         Ok(())
@@ -272,11 +357,11 @@ impl Engine {
         let unfinished = self.str_pool.as_slice()[start as usize..self.pool_ptr as usize].to_vec();
         self.pool_ptr = start;
         for c in s.bytes() {
-            self.append_char(i32::from(c));
+            self.append_byte(c);
         }
         let number = self.make_string();
         for c in unfinished {
-            self.append_char(i32::from(c));
+            self.append_byte(c);
         }
         number
     }
@@ -415,7 +500,7 @@ impl Engine {
             return i32::from(b'?');
         }
         for c in self.name_of_file.clone().bytes() {
-            self.append_char(i32::from(c));
+            self.append_byte(c);
         }
         self.make_string()
     }
@@ -474,13 +559,19 @@ impl Engine {
         let start = self.pool_ptr;
         self.token_show(head);
         self.selector = old_setting;
-        let name = self.str_pool.as_slice()[start as usize..self.pool_ptr as usize].to_vec();
+        let mut name = Vec::new();
+        let mut k = start;
+        while k < self.pool_ptr {
+            let (c, next) = self.pool_character(k);
+            name.push(c);
+            k = next;
+        }
         self.pool_ptr = start;
         self.flush_list(head);
         self.begin_name();
         self.quoted_filename = true;
-        for c in name.into_iter().filter(|&c| c != b'"') {
-            self.more_name(i32::from(c));
+        for c in name.into_iter().filter(|&c| c != i32::from(b'"')) {
+            self.more_name(c);
         }
         self.quoted_filename = false;
         self.end_name();
@@ -665,12 +756,7 @@ impl Engine {
         self.line = 1;
         self.input_ln(LineSource::Input(index));
         self.firm_up_the_line()?;
-        let end_line_char = self.end_line_char();
-        if !(0..=255).contains(&end_line_char) {
-            self.cur_input.limit -= 1;
-        } else {
-            self.buffer[self.cur_input.limit as usize] = end_line_char as u8;
-        }
+        self.put_end_line_char();
         self.first = self.cur_input.limit + 1;
         self.cur_input.loc = self.cur_input.start;
         Ok(())

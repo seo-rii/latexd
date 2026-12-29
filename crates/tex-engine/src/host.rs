@@ -2,6 +2,8 @@
 
 use std::sync::Arc;
 
+use crate::encoding::InputEncoding;
+
 /// Which search path a file name belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum FileKind {
@@ -70,8 +72,20 @@ pub struct InFile {
     pub record: Option<usize>,
     /// `\everyeof` has been inserted.
     pub eof_seen: bool,
+    /// How the bytes stand for characters, in the profile with Unicode characters.
+    pub encoding: InputEncoding,
+    /// Origins of the bytes in the buffer, if they are not those of the file.
+    pub converted: Option<ConvertedOrigins>,
     /// The data is not from a file but from `\scantokens`.
     pub scanned: Option<ScannedText>,
+}
+
+/// The current line of a file was not in the form of the input buffer.
+#[derive(Debug, Clone)]
+pub struct ConvertedOrigins {
+    pub origins: Arc<[u32]>,
+    /// Index of the first character of the line in the buffer.
+    pub line_start: usize,
 }
 
 /// What a text of `\scantokens` needs besides its characters.
@@ -79,8 +93,8 @@ pub struct InFile {
 pub struct ScannedText {
     /// Origin of every character.
     pub origins: Arc<[u32]>,
-    /// The character that ends the lines, if it is one.
-    pub newline: i32,
+    /// The character that ends the lines; empty if there is none.
+    pub newline: Vec<u8>,
     /// Where the current line begins.
     pub line_start: usize,
     /// The parentheses of `\tracingscantokens` were printed.

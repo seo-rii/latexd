@@ -889,6 +889,9 @@ impl Engine {
         }
         self.dvi_four(self.ship.last_bop);
         self.ship.last_bop = page_loc;
+        if self.unicode {
+            self.page_size_out();
+        }
         self.ship.cur_v = self.height(p).wrapping_add(self.v_offset());
         self.page_out(p)?;
         self.dvi_out(EOP);
@@ -897,19 +900,40 @@ impl Engine {
         Ok(())
     }
 
+    /// The size of the paper for the program that makes PDF from an XDV file.
+    fn page_size_out(&mut self) {
+        let (width, height) = (self.pdf_page_width(), self.pdf_page_height());
+        let old_setting = self.selector;
+        self.selector = NEW_STRING;
+        self.print_s("pdf:pagesize ");
+        if width > 0 && height > 0 {
+            self.print_s("width ");
+            self.print_scaled(width);
+            self.print_s("pt height ");
+            self.print_scaled(height);
+            self.print_s("pt");
+        } else {
+            self.print_s("default");
+        }
+        self.selector = old_setting;
+        self.dvi_out(XXX1);
+        self.dvi_out(self.cur_length());
+        self.dvi_out_cur_string();
+    }
+
     // 532: opening an output file cannot fail.
     fn ensure_dvi_open(&mut self) -> R {
         if self.output_file_name == 0 {
             if self.job_name == 0 {
                 self.open_log_file()?;
             }
-            self.pack_job_name(".dvi");
+            self.pack_job_name(if self.unicode { ".xdv" } else { ".dvi" });
             // 525
             self.output_file_name = if self.cur_length() > 0 {
                 i32::from(b'?')
             } else {
                 for k in 0..self.name_of_file.len() {
-                    self.append_char(i32::from(self.name_of_file.as_bytes()[k]));
+                    self.append_byte(self.name_of_file.as_bytes()[k]);
                 }
                 self.make_string()
             };
@@ -925,14 +949,18 @@ impl Engine {
         self.ship.dvi_gone = 0;
 
         self.dvi_out(PRE);
-        self.dvi_out(ID_BYTE);
+        self.dvi_out(if self.unicode { XDV_ID_BYTE } else { ID_BYTE });
         self.dvi_four(25400000);
         self.dvi_four(473628672);
         self.prepare_mag()?;
         self.dvi_four(self.mag());
         let old_setting = self.selector;
         self.selector = NEW_STRING;
-        self.print_s(" TeX output ");
+        self.print_s(if self.unicode {
+            " XeTeX output "
+        } else {
+            " TeX output "
+        });
         self.print_int(self.year());
         self.print_char(i32::from(b'.'));
         self.print_two(self.month());
@@ -996,7 +1024,7 @@ impl Engine {
         }
         self.dvi_out(POST_POST);
         self.dvi_four(self.ship.last_bop);
-        self.dvi_out(ID_BYTE);
+        self.dvi_out(if self.unicode { XDV_ID_BYTE } else { ID_BYTE });
         let dvi_ptr = self.ship.dvi_len() - self.ship.dvi_offset;
         for _ in 0..4 + (self.config.dvi_buf_size - dvi_ptr).rem_euclid(4) {
             self.dvi_out(223);

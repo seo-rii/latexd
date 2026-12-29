@@ -499,7 +499,7 @@ impl Engine {
         let importance = self.tracing_lost_chars();
         if extended && importance > 2 {
             self.print_err("Missing character: There is no ");
-            self.print(c);
+            self.print_character(c);
             self.print_s(" (");
             self.print_hex(c);
             self.print_s(") in font ");
@@ -514,7 +514,12 @@ impl Engine {
             }
             self.begin_diagnostic();
             self.print_nl("Missing character: There is no ");
-            self.print(c);
+            self.print_character(c);
+            if self.unicode {
+                self.print_s(" (");
+                self.print_hex(c);
+                self.print_char(i32::from(b')'));
+            }
             self.print_s(" in font ");
             self.slow_print(self.fnt(f).name);
             self.print_char(i32::from(b'!'));

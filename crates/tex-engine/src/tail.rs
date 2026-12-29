@@ -387,6 +387,9 @@ impl<'a> Pair<'a> {
                 check(self.value(p, a.get(p), b.get(p)), what)?;
             }
         }
+        // Codes are numbers.
+        let mut codes = self.a.rest.char_codes.differences(&self.b.rest.char_codes);
+        check(codes.next().is_none(), "code of a character")?;
         // Names that only one state has seen must have no meaning.
         for (name, &p) in &self.by_name[0] {
             let same = match self.by_name[1].get(name) {
@@ -470,8 +473,8 @@ impl<'a> Pair<'a> {
                     let scanned = match (&x.scanned, &y.scanned) {
                         (None, None) => true,
                         (Some(x), Some(y)) => {
-                            (x.newline, x.line_start, x.traced)
-                                == (y.newline, y.line_start, y.traced)
+                            (&x.newline, x.line_start, x.traced)
+                                == (&y.newline, y.line_start, y.traced)
                         }
                         _ => false,
                     };
@@ -479,7 +482,7 @@ impl<'a> Pair<'a> {
                     let data = file.and_then(|file| file.data.as_ref()).unwrap_or(&y.data);
                     scanned
                         && x.path == y.path
-                        && (x.record, x.eof_seen) == (y.record, y.eof_seen)
+                        && (x.record, x.eof_seen, x.encoding) == (y.record, y.eof_seen, y.encoding)
                         && x.data.get(x.pos..) == data.get(y.pos..)
                 }
                 _ => false,
@@ -795,12 +798,14 @@ impl<'a> Pair<'a> {
     fn state(&mut self, later: &[Snapshot], last: &Snapshot) -> Same {
         let Engine {
             config,
+            unicode: _,
             host: _,
             pdf_cache: _,
             // The tables are not in `rest`.
             mem: _,
             org: _,
             eqtb: _,
+            char_codes: _,
             hash: _,
             hash_bucket: _,
             str_pool: _,
@@ -893,6 +898,7 @@ impl<'a> Pair<'a> {
             max_in_stack: _,
             in_open: _,
             open_parens: _,
+            default_encoding: _,
             input_file,
             line_org: _,
             history: _,
@@ -1072,6 +1078,7 @@ impl<'a> Pair<'a> {
             mag_set,
             in_open,
             open_parens,
+            default_encoding,
             scanner_status,
             par_loc,
             par_token,

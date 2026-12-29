@@ -5,11 +5,19 @@ edition.workspace = true
 license.workspace = true
 description = "TeX-compatible typesetting core with source origins and snapshots"
 
+[features]
+default = ["encodings"]
+# Input files in 8-bit and East Asian encodings, and normalization of input lines, for
+# the profile with Unicode characters.
+encodings = ["dep:encoding_rs", "dep:unicode-normalization"]
+
 [dependencies]
+encoding_rs = { workspace = true, optional = true }
 flate2.workspace = true
 image.workspace = true
 lopdf.workspace = true
 tex-bibtex = { path = "../tex-bibtex" }
+unicode-normalization = { workspace = true, optional = true }
 
 [dev-dependencies]
 tempfile.workspace = true

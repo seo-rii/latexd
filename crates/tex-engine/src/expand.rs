@@ -308,11 +308,7 @@ impl Engine {
             if j >= self.max_buf_stack {
                 self.max_buf_stack = j + 1;
             }
-            if j as usize + 1 >= self.buffer.len() {
-                self.buffer.resize(j as usize + 1024, 0);
-            }
-            self.buffer[j as usize] = (self.info(p) & CHAR_MASK) as u8;
-            j += 1;
+            j += self.put_character(j, self.info(p) & CHAR_MASK);
             p = self.link(p);
         }
         self.flush_list(r);
@@ -328,6 +324,10 @@ impl Engine {
         match length {
             0 => NULL_CS,
             1 => SINGLE_BASE + i32::from(self.buffer[self.first as usize]),
+            2 if self.unicode && self.buffer_character(self.first).0 >= 0x80 => {
+                let c = self.buffer_character(self.first).0;
+                self.single_control_sequence(c)
+            }
             _ => self.id_lookup(self.first, length),
         }
     }
@@ -601,7 +601,7 @@ impl Engine {
                 if self.tracing_macros() > 0 && !self.omits_arguments() {
                     self.begin_diagnostic();
                     self.print_nl("");
-                    self.print(match_chr);
+                    self.print_character(match_chr);
                     self.print_int(n as i32);
                     self.print_s("<-");
                     self.show_token_list(argument, NULL, 1000);

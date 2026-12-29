@@ -4,6 +4,7 @@
 use crate::constants::*;
 use crate::expand::EXPAND_DEPTH;
 use crate::extcodes::*;
+use crate::hash::CsCharacter;
 use crate::state::*;
 
 const PLUS_TOKEN: i32 = OTHER_TOKEN + b'+' as i32;
@@ -118,7 +119,7 @@ impl Engine {
             DEF_CODE => {
                 // 414
                 self.scan_char_num()?;
-                self.scanned_result(self.equiv(m + self.cur_val), INT_VAL);
+                self.scanned_result(self.code(m, self.cur_val), INT_VAL);
             }
             TOKS_REGISTER | ASSIGN_TOKS | DEF_FAMILY | SET_FONT | DEF_FONT => {
                 // 415
@@ -362,7 +363,7 @@ impl Engine {
     }
 
     /// Scans an integer that must lie between 0 and `max` (433 to 437).
-    fn scan_bounded_int(&mut self, max: i32, message: &str, help: &'static str) -> R {
+    pub(crate) fn scan_bounded_int(&mut self, max: i32, message: &str, help: &'static str) -> R {
         self.scan_int()?;
         if self.cur_val < 0 || self.cur_val > max {
             self.print_err(message);
@@ -397,6 +398,13 @@ impl Engine {
 
     // 434
     pub fn scan_char_num(&mut self) -> R {
+        if self.unicode {
+            return self.scan_bounded_int(
+                MAX_CHAR,
+                "Bad character code",
+                "A Unicode scalar value must be between 0 and \"10FFFF.",
+            );
+        }
         self.scan_bounded_int(
             255,
             "Bad character code",
@@ -480,12 +488,13 @@ impl Engine {
                     self.align_state -= 1;
                 }
             }
-        } else if self.cur_tok < CS_TOKEN_FLAG + SINGLE_BASE {
-            self.cur_val = self.cur_tok - CS_TOKEN_FLAG - ACTIVE_BASE;
         } else {
-            self.cur_val = self.cur_tok - CS_TOKEN_FLAG - SINGLE_BASE;
+            self.cur_val = match self.character_of(self.cur_tok - CS_TOKEN_FLAG) {
+                Some(CsCharacter::Active(c) | CsCharacter::Single(c)) => c,
+                None => NO_CHAR,
+            };
         }
-        if self.cur_val > 255 {
+        if self.cur_val > MAX_CHAR {
             self.print_err("Improper alphabetic constant");
             self.help(&[
                 "A one-character control sequence belongs after a ` mark.",

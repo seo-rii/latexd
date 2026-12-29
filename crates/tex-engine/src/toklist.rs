@@ -6,6 +6,7 @@ use crate::extcodes::*;
 use crate::files::LineSource;
 use crate::state::*;
 use crate::strings::EMPTY_STRING;
+use crate::xetexcodes::*;
 
 const SPACE: i32 = b' ' as i32;
 
@@ -14,14 +15,16 @@ impl Engine {
     pub fn str_toks(&mut self, b: i32) -> i32 {
         let mut p = TEMP_HEAD;
         self.set_link(p, NULL);
-        for k in b..self.pool_ptr {
-            let c = i32::from(self.str_pool.get(k));
+        let mut k = b;
+        while k < self.pool_ptr {
+            let (c, next) = self.pool_character(k);
             let t = if c == SPACE {
                 SPACE_TOKEN
             } else {
                 OTHER_TOKEN + c
             };
             p = self.store_token_after(p, t, self.cur_org);
+            k = next;
         }
         self.pool_ptr = b;
         p
@@ -108,7 +111,11 @@ impl Engine {
                 self.scan_font_ident()?;
                 self.cur_org = org;
             }
-            ETEX_REVISION_CODE => {}
+            ETEX_REVISION_CODE | XETEX_REVISION_CODE => {}
+            UCHAR_CODE => {
+                self.scan_char_num()?;
+                self.cur_org = org;
+            }
             _ => {
                 if self.job_name == 0 {
                     self.open_log_file()?;
@@ -131,6 +138,8 @@ impl Engine {
             }
             MEANING_CODE => self.print_meaning(),
             ETEX_REVISION_CODE => self.print_s(ETEX_REVISION),
+            XETEX_REVISION_CODE => self.print_s(XETEX_REVISION),
+            UCHAR_CODE => self.append_char(self.cur_val),
             FONT_NAME_CODE => {
                 let font = self.fnt(self.cur_val);
                 let (name, size, dsize) = (font.name, font.size, font.dsize);

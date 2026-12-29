@@ -253,7 +253,7 @@ impl Engine {
 
     // 1152
     fn treat_as_active_character(&mut self) -> R {
-        self.cur_cs = self.cur_chr + ACTIVE_BASE;
+        self.cur_cs = self.active_control_sequence(self.cur_chr);
         self.cur_cmd = self.eq_type(self.cur_cs);
         self.cur_chr = self.equiv(self.cur_cs);
         self.x_token()?;

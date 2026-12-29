@@ -3,7 +3,9 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use crate::charcodes::CharCodes;
 use crate::constants::*;
+use crate::encoding::InputEncoding;
 use crate::host::{Host, HostSlot};
 use crate::lines::Line;
 use crate::paged::Paged;
@@ -15,12 +17,14 @@ impl Engine {
     /// or a format file must follow.
     pub fn blank(config: Config, host: Option<Box<dyn Host + Send>>) -> Box<Self> {
         Box::new(Self {
+            unicode: config.program == Program::XeTex,
             config: Arc::new(config),
             host: HostSlot(host),
             pdf_cache: PdfCache::default(),
             mem: Paged::new(Word::ZERO, MEM_END_MAX as usize),
             org: Paged::new(0, MEM_END_MAX as usize),
             eqtb: Paged::new(EqEntry::default(), EQTB_SIZE as usize + 1),
+            char_codes: CharCodes::default(),
             hash: Paged::new(
                 HashEntry::default(),
                 UNDEFINED_CONTROL_SEQUENCE as usize + 1,
@@ -103,6 +107,7 @@ impl Engine {
             max_in_stack: 0,
             in_open: 0,
             open_parens: 0,
+            default_encoding: InputEncoding::Auto,
             input_file: vec![None],
             line_org: vec![0],
             line: 0,
