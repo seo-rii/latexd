@@ -887,3 +887,33 @@ fn failed_nested_slot_ends_the_scan_instead_of_waiting_for_more_input() {
     let s = String::from_utf8_lossy(&e.log_file);
     assert!(s.contains("failed inner scan"), "{s}");
 }
+
+#[test]
+fn lua_parsing_expression_grammar_and_replacements() {
+    let e = run(r#"
+\directlua{
+    local p=require("lpeg")
+    local digit=p.R("09")
+    local word=p.C((p.P(1)-":")^1)
+    local number=p.C(digit^1)
+    local key=word*":"*number
+    local t=p.Ct(key*p.Cp()):match("aa:12b")
+    assert(t[1]=="aa" and t[2]=="12" and t[3]==6)
+    assert((key/2):match("aa:12")=="12")
+    assert((key/0):match("aa:12")==6)
+    assert((number/{["12"]=42}):match("12")==42)
+    local pct=string.char(37)
+    assert((key/(pct.."2-"..pct.."1")):match("aa:12")=="12-aa")
+    local rec=p.P{"s",s=p.P("(")*p.V("s")*")"+digit}
+    assert(p.type(rec)=="pattern" and (rec * -p.P(1)):match("((4))")==6)
+    assert(not (rec * -p.P(1)):match("((4))!"))
+    local f=p.Cmt(number,function(s,i,n)
+        return n=="12",i,n
+    end)
+    local pos,value=f:match("12")
+    assert(pos==3 and value=="12" and not f:match("23"))
+    assert(not pcall(p.match,p.P{p.V(1)},""))
+}
+\message{[grammar ok]}\end"#);
+    assert!(log(&e).contains("[grammar ok]"));
+}

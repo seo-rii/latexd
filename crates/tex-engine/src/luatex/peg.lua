@@ -25,6 +25,25 @@ local function P(v)
     elseif type(v)=="boolean" then
         return pattern(function(s,i) if v then return i end end)
     end
+    if type(v)=="table" then
+        local rules={}
+        for key,rule in pairs(v) do
+            if key==1 and (type(rule)=="string" or type(rule)=="number") then
+                rules[1]=lpeg.V(rule)
+            else
+                rules[key]=P(rule)
+            end
+        end
+        assert(rules[1],"grammar needs a start rule")
+        return pattern(function(s,i,c)
+            local old=c.grammar
+            c.grammar=rules
+            local j=rules[1].run(s,i,c)
+            c.grammar=old
+            return j
+        end)
+    end
+    if type(v)=="function" then return lpeg.Cmt(P(true),v) end
     error("unsupported pattern")
 end
 function mt.__mul(a,b)
@@ -62,7 +81,41 @@ function mt.__pow(a,k)
         truncate(c,n)
     end)
 end
+-- Lookahead never publishes captures, even when the test succeeds.
+local function predicate(v,positive)
+    local a=P(v)
+    return pattern(function(s,i,c)
+        local n=#c
+        local j=a.run(s,i,c)
+        truncate(c,n)
+        if (j~=nil)==positive then return i end
+    end)
+end
+function mt.__unm(a) return predicate(a,false) end
+function mt.__len(a) return predicate(a,true) end
+function mt.__sub(a,b) return mt.__mul(predicate(b,false),a) end
 lpeg={P=P}
+function lpeg.type(v)
+    if type(v)=="table" and getmetatable(v)==mt then return "pattern" end
+end
+function lpeg.V(key)
+    assert(key~=nil,"expected rule name")
+    return pattern(function(s,i,c)
+        local rule=assert(c.grammar and c.grammar[key],"undefined grammar rule")
+        local depth=c.depth or 0
+        assert(depth<128,"grammar recursion limit exceeded")
+        c.depth=depth+1
+        local j=rule.run(s,i,c)
+        c.depth=depth
+        return j
+    end)
+end
+function lpeg.Cp()
+    return pattern(function(_,i,c)
+        capture(c,i,i,i)
+        return i
+    end)
+end
 function lpeg.R(...)
     local set={}
     for k=1,select("#",...) do
@@ -93,7 +146,12 @@ local function collect(v,mode)
         local n=#c
         local j=a.run(s,i,c)
         if not j then truncate(c,n) return end
-        if mode=="substitute" then
+        if mode=="table" then
+            local t={}
+            for k=n+1,#c do t[k-n]=c[k][3] end
+            truncate(c,n)
+            capture(c,i,j,t)
+        elseif mode=="substitute" then
             local parts,pos={},i
             for k=n+1,#c do
                 local cell=c[k]
@@ -113,6 +171,7 @@ local function collect(v,mode)
         return j
     end)
 end
+function lpeg.Ct(v) return collect(v,"table") end
 function lpeg.C(v) return collect(v,"simple") end
 function lpeg.Cg(v,name)
     assert(name==nil,"named captures are unsupported")
@@ -125,7 +184,9 @@ end
 -- A function capture receives the captures of its operand, or the
 -- entire match when there were no captures.
 function mt.__div(a,f)
-    assert(type(f)=="function","expected capture function")
+    local kind=type(f)
+    assert(kind=="function" or kind=="string" or kind=="table" or
+        (kind=="number" and f>=0 and f==math.floor(f)),"invalid capture replacement")
     a=P(a)
     return pattern(function(s,i,c)
         local n=#c
@@ -135,12 +196,56 @@ function mt.__div(a,f)
             truncate(c,n)
             for k=1,select("#",...) do capture(c,i,j,select(k,...)) end
         end
-        if #c==n then replace(f(string.sub(s,i,j-1)))
+        local function item(k)
+            if k==0 or (#c==n and k==1) then return string.sub(s,i,j-1) end
+            assert(n+k<=#c,"missing capture")
+            return c[n+k][3]
+        end
+        if kind=="number" then
+            if f==0 then truncate(c,n) else replace(item(f)) end
+        elseif kind=="table" then
+            local v=f[item(1)]
+            if v==nil then truncate(c,n) else replace(v) end
+        elseif kind=="string" then
+            local parts,at={},1
+            while at<=#f do
+                local k=string.find(f,"%",at,true)
+                if not k then break end
+                parts[#parts+1]=string.sub(f,at,k-1)
+                local ch=string.sub(f,k+1,k+1)
+                local number=tonumber(ch)
+                parts[#parts+1]=number and item(number) or ch
+                at=k+2
+            end
+            parts[#parts+1]=string.sub(f,at)
+            replace(table.concat(parts))
+        elseif #c==n then replace(f(string.sub(s,i,j-1)))
         else
             assert(#c-n<=128,"too many capture arguments")
             replace(f(values(c,n+1)))
         end
         return j
+    end)
+end
+function lpeg.Cmt(a,f)
+    a=P(a)
+    assert(type(f)=="function","expected match-time function")
+    return pattern(function(s,i,c)
+        local n=#c
+        local j=a.run(s,i,c)
+        if not j then truncate(c,n) return end
+        local function finish(pos,...)
+            truncate(c,n)
+            if not pos then return end
+            if pos==true then pos=j end
+            assert(type(pos)=="number" and math.floor(pos)==pos and pos>=j and pos<=#s+1,
+                   "invalid match-time position")
+            for k=1,select("#",...) do capture(c,i,pos,select(k,...)) end
+            return pos
+        end
+        if #c==n then return finish(f(s,j,string.sub(s,i,j-1))) end
+        assert(#c-n<=128,"too many capture arguments")
+        return finish(f(s,j,values(c,n+1)))
     end)
 end
 function lpeg.match(v,s,start)

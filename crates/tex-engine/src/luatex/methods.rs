@@ -40,6 +40,7 @@ local arithmetic = (function(kind, meta, get)
             local result = f(a, b)
             return result
         end
+        if key == "__unm" then return -a end
         if key == "__mul" then return a * b end
         if key == "__add" then return a + b end
         if key == "__sub" then return a - b end
@@ -232,7 +233,21 @@ impl Methods {
             });
         }
         match &mut *expr.head {
-            UnaryOperator(_, value) => self.expr(value)?,
+            UnaryOperator(op, value) => {
+                self.expr(value)?;
+                if matches!(op, piccolo::compiler::parser::UnaryOperator::Minus) {
+                    self.arithmetic_used = true;
+                    let operand = std::mem::replace(value, simple(SimpleExpression::Nil));
+                    *expr.head = Simple(Suffixed(SuffixedExpression {
+                        primary: PrimaryExpression::Name(self.arithmetic.clone()),
+                        suffixes: vec![SuffixPart::Call(CallSuffix::Function(vec![
+                            operand,
+                            simple(SimpleExpression::Nil),
+                            simple(SimpleExpression::String(Rc::from(&b"__unm"[..]))),
+                        ]))],
+                    }));
+                }
+            }
             Simple(Function(f)) => self.function(f)?,
             Simple(Suffixed(head)) => self.suffixed(head)?,
             Simple(TableConstructor(table)) => {
