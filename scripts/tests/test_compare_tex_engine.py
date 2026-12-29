@@ -7,6 +7,27 @@ from scripts import compare_tex_engine as check
 
 
 class ReferencePdfTests(unittest.TestCase):
+    def test_two_incomplete_renders_are_not_a_pdf_match(self):
+        with tempfile.TemporaryDirectory() as temp:
+            paths = [Path(temp, stem + ".pdf") for stem in ("first", "second")]
+            for path in paths:
+                path.write_bytes(b"pdf")
+            for payload in (None, b"invalid", b"P5\n2 1\n255\n\x00", b"P5\n0 1\n255\n"):
+                def render(command, **options):
+                    self.assertTrue(options["check"])
+                    if payload is not None:
+                        Path(command[-1] + "-1.pgm").write_bytes(payload)
+
+                with self.subTest(payload=payload), patch.object(check.subprocess, "run", side_effect=render):
+                    self.assertTrue(check.compare_pdf(*paths, 120, lambda _: []))
+
+    def test_a_whitespace_pixel_is_part_of_the_image(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp, "test.pdf")
+            path.with_name("test-1.pgm").write_bytes(b"P5\n2 1\n255\n\x20\x0a")
+            with patch.object(check.subprocess, "run"):
+                self.assertEqual(check.pdf_pages(path, 120), [(2, 1, b"\x20\x0a")])
+
     def test_map_name_leaves_a_space_at_the_edge_of_the_line(self):
         line = b"(./test.tex [0{" + b"a" * 57 + b".map}] "
         self.assertEqual(len(line), 79)

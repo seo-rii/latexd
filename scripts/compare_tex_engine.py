@@ -96,13 +96,21 @@ def pdf_pages(path: Path, resolution: int) -> list[tuple[int, int, bytes]]:
     """Gray pictures of all pages: width, height, samples."""
     prefix = path.with_suffix("")
     command = ["pdftoppm", "-gray", "-r", str(resolution), str(path), str(prefix)]
-    subprocess.run(command, check=False, capture_output=True, timeout=120)
+    subprocess.run(command, check=True, capture_output=True, timeout=120)
     pages = []
     for picture in sorted(path.parent.glob(prefix.name + "-*.pgm")):
-        header = re.match(rb"P5\s+(\d+)\s+(\d+)\s+\d+\s", picture.read_bytes())
         data = picture.read_bytes()
-        pages.append((int(header[1]), int(header[2]), data[header.end() :]))
+        header = re.match(rb"P5\s+(\d+)\s+(\d+)\s+255\s", data)
+        if not header:
+            raise ValueError("invalid grayscale page header")
+        width, height = map(int, header.groups())
+        pixels = data[header.end():]
+        if not width or not height or len(pixels) != width * height:
+            raise ValueError("incomplete grayscale page")
+        pages.append((width, height, pixels))
         picture.unlink()
+    if not pages:
+        raise ValueError("PDF renderer produced no pages")
     return pages
 
 
@@ -123,8 +131,11 @@ def compare_pdf(want: Path, got: Path, resolution: int, marks: Marks) -> list[st
     if not want.exists() or not got.exists():
         return [] if want.exists() == got.exists() else [f"PDF only from {(want, got)[got.exists()]}"]
     problems = []
-    with ThreadPoolExecutor(2) as pool:
-        wanted, pages = pool.map(lambda path: pdf_pages(path, resolution), (want, got))
+    try:
+        with ThreadPoolExecutor(2) as pool:
+            wanted, pages = pool.map(lambda path: pdf_pages(path, resolution), (want, got))
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        return [f"PDF rendering failed ({type(error).__name__})"]
     if len(wanted) != len(pages):
         problems.append(f"{len(pages)} pages instead of {len(wanted)}")
     for number, (one, two) in enumerate(zip(wanted, pages), 1):
