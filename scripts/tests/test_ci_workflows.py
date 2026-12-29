@@ -49,6 +49,7 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("kpsewhich cmr10.pfb", steps)
         self.assertIn("kpsewhich plain.tex", steps)
         self.assertIn("kpsewhich luatex.ini", steps)
+        self.assertIn("kpsewhich ltluatex.tex", steps)
         self.assertIn("kpsewhich language.dat.lua", steps)
         self.assertIn("cargo check --locked --workspace --all-features --all-targets", steps)
         self.assertIn("cargo test --locked -p tex-engine --features luatex --lib luatex", steps)
@@ -57,7 +58,7 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("cargo build --locked -p tex-engine-wasi --example pkcheck", steps)
         self.assertIn("python3 luatex-suite/scripts/run_pk_checks.py --pkcheck target/debug/examples/pkcheck", steps)
         build = "cargo build --locked -p tex-engine --features luatex --example texrun"
-        check = "python3 luatex-suite/scripts/run_luatex_checks.py --texrun target/debug/examples/texrun --plain --dvi --modules --luatex-format"
+        check = "python3 luatex-suite/scripts/run_luatex_checks.py --texrun target/debug/examples/texrun --plain --dvi --modules --luatex-format --ltluatex"
         self.assertLess(steps.index(build), steps.index(check))
 
     def test_xetex_program_and_opentype_math_coverage(self) -> None:
