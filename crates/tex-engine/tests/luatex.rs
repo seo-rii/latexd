@@ -313,7 +313,7 @@ fn source_requests_are_recorded_but_invalid_names_never_reach_the_host() {
     assert(loadfile("/outside.lua")==nil)
     assert(kpse.find_file("missing.lua")==nil)
     assert(io.open("../secret.lua")==nil and io.open("foo.lua","w")==nil)
-    assert(io.open("first.tex")==nil and lfs.attributes("/outside.lua")==nil)
+    assert(io.open("first.exe")==nil and lfs.attributes("/outside.lua")==nil)
     assert(io.popen==nil and os.execute==nil)
     assert(lfs.attributes("info.lua","size")==11)
     local info=assert(io.open("data.lua","rb"))

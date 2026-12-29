@@ -457,7 +457,13 @@ impl Job {
                             _ => 0,
                         }
                         + bytes;
-                    if (matches!(name, Query::File(_)) && bytes > 1024 * 1024)
+                    // Unicode data exceeds the source-code limit. Only text
+                    // data can use the larger allowance, never compiled Lua.
+                    let file_limit = match &name {
+                        Query::File(path) if path.ends_with(".txt") => 4 * 1024 * 1024,
+                        _ => 1024 * 1024,
+                    };
+                    if (matches!(name, Query::File(_)) && bytes > file_limit)
                         || self.size + input_size > bytes_limit
                     {
                         return Err("Lua source limit exceeded".into());

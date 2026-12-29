@@ -233,6 +233,24 @@ pub(super) fn install(lua: &mut Lua) {
                     (from - 1).max(0)
                 } as usize;
                 stack.clear();
+                // A line read searches for one literal byte at the cursor.
+                // Avoid building a pattern table over the entire file per line.
+                if plain && pat.len() == 1 {
+                    if let Some(rest) = text.get(offset..) {
+                        let pos = rest.iter().position(|&b| b == pat[0]);
+                        exec.fuel().consume(
+                            pos.map_or(rest.len(), |i| i + 1).min(i32::MAX as usize) as i32,
+                        );
+                        if let Some(i) = pos {
+                            let hit = Value::Integer((offset + i + 1) as i64);
+                            stack.push_back(hit);
+                            stack.push_back(hit);
+                            return Ok(CallbackReturn::Return);
+                        }
+                    }
+                    stack.push_back(Value::Nil);
+                    return Ok(CallbackReturn::Return);
+                }
                 let mut pattern =
                     Pattern::compile(&text, &pat, plain, exec.fuel()).map_err(|e| error(ctx, e))?;
                 if let Some(hit) = pattern.search(offset) {

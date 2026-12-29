@@ -1,4 +1,4 @@
-//! The worker requests Lua files from TeX and replays the original bytes.
+//! The worker requests Lua and TeX data files from TeX and replays the original bytes.
 use super::inputs::{Query, Reply};
 use super::runtime::{Effect, Result};
 use piccolo::{Callback, CallbackReturn, Lua, Value};
@@ -59,6 +59,69 @@ fn valid_component(s: &str) -> bool {
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
+
+// All reads use logical TeX names. A single leading "./" is normalized
+// before lookup, so it cannot create a second cache entry.
+fn relative_path(name: &str) -> Option<&str> {
+    let path = name.strip_prefix("./").unwrap_or(name);
+    (name.len() <= 240
+        && path
+            .split('/')
+            .all(|part| part.split('.').all(valid_component)))
+    .then_some(path)
+}
+
+fn data_path(name: &str) -> Result<String> {
+    // Text and metric inputs are data only. Do not extend the Lua compiler's
+    // list of allowed suffixes when a new data format is added.
+    let allowed = relative_path(name).filter(|path| {
+        // Even with a suffix, Windows treats these as devices rather than files.
+        let device = path.split('/').any(|part| {
+            let base = part
+                .split('.')
+                .next()
+                .unwrap_or_default()
+                .to_ascii_uppercase();
+            matches!(base.as_str(), "NUL" | "CON" | "AUX" | "PRN")
+                || matches!(
+                    base.as_bytes(),
+                    [b'C', b'O', b'M', b'1'..=b'9'] | [b'L', b'P', b'T', b'1'..=b'9']
+                )
+        });
+        !device
+            && matches!(
+                path.rsplit_once('.').map(|(_, ext)| ext),
+                Some(
+                    "txt"
+                        | "ltx"
+                        | "tex"
+                        | "sty"
+                        | "cls"
+                        | "cfg"
+                        | "def"
+                        | "fd"
+                        | "dat"
+                        | "ini"
+                        | "ltd"
+                        | "clo"
+                        | "enc"
+                        | "map"
+                        | "tfm"
+                        | "dtx"
+                        | "ldf"
+                        | "dfu"
+                        | "cld"
+                        | "lua"
+                        | "aux"
+                        | "bib"
+                )
+            )
+    });
+    allowed
+        .map(str::to_owned)
+        .ok_or_else(|| "invalid TeX data name".into())
+}
+
 fn resolve(name: &str, module: bool) -> Result<String> {
     if name.is_empty() || name.len() > 240 {
         return Err("invalid Lua source name".into());
@@ -67,34 +130,39 @@ fn resolve(name: &str, module: bool) -> Result<String> {
         if name.split('.').all(valid_component) {
             return Ok(format!("{}.lua", name.replace('.', "/")));
         }
-    } else {
-        let path = name.strip_prefix("./").unwrap_or(name);
-        if path.ends_with(".lua")
-            && path
-                .split('/')
-                .all(|part| part.split('.').all(valid_component))
-        {
-            return Ok(path.into());
-        }
+    } else if let Some(path) = relative_path(name).filter(|path| path.ends_with(".lua")) {
+        return Ok(path.into());
     }
     Err(format!("invalid Lua source name '{name}'"))
 }
 
+struct Invocation {
+    files: Files,
+    // A lookup, metadata request and open often refer to the same large
+    // input. Keep one read record, including for absent files. Subsequent
+    // invocations must see changes such as a newly written auxiliary file.
+    data: BTreeMap<String, Option<Source>>,
+}
+
 #[derive(Default, Clone)]
-pub(super) struct Loader(Rc<RefCell<Option<Files>>>);
+pub(super) struct Loader(Rc<RefCell<Option<Invocation>>>);
 impl Loader {
     pub(super) fn lookup(&self, query: Query) -> Result<Reply> {
         self.0
             .borrow_mut()
             .as_mut()
             .ok_or("no active TeX host")?
+            .files
             .query(query)
     }
     pub(super) fn begin(&self, files: Files) {
-        self.0.replace(Some(files));
+        self.0.replace(Some(Invocation {
+            files,
+            data: BTreeMap::new(),
+        }));
     }
     pub(super) fn finish(&self) -> Result<()> {
-        if let Some(Files::Replay(reads, invalid)) = self.0.take()
+        if let Some(Files::Replay(reads, invalid)) = self.0.take().map(|state| state.files)
             && (invalid || reads.values().any(|values| !values.is_empty()))
         {
             return Err("Lua replay changed its inputs".into());
@@ -102,9 +170,24 @@ impl Loader {
         Ok(())
     }
     fn load(&self, request: &str, mode: i64) -> Result<(String, Source)> {
-        let path = resolve(request, mode == 1)?;
         let mut active = self.0.borrow_mut();
-        let files = active.as_mut().ok_or("no active TeX host")?;
+        let state = active.as_mut().ok_or("no active TeX host")?;
+        if matches!(mode, 5 | 6) {
+            let path = data_path(request)?;
+            let data = match state.data.get(&path) {
+                Some(entry) => entry.clone(),
+                None => {
+                    let entry = state.files.read(&path)?;
+                    state.data.insert(path.clone(), entry.clone());
+                    entry
+                }
+            };
+            return data
+                .map(|bytes| (path, bytes))
+                .ok_or_else(|| format!("TeX data '{request}' not found"));
+        }
+        let path = resolve(request, mode == 1)?;
+        let files = &mut state.files;
         if let Some(data) = files.read(&path)? {
             return Ok((path, data));
         }
@@ -117,7 +200,8 @@ impl Loader {
         Err(format!("Lua source '{request}' not found"))
     }
 
-    // mode 1: require by module name, 2: find a file, 3: compile, 4: read bytes.
+    // Modes 1..=4 are restricted to Lua sources (require, find, compile, read).
+    // Modes 5 and 6 only find and read TeX data and never compile it.
     pub(super) fn install(&self, lua: &mut Lua) {
         let loader = self.clone();
         self.install_queries(lua);
@@ -125,16 +209,16 @@ impl Loader {
             let load = Callback::from_fn(&ctx, move |ctx, _, mut stack| {
                 let mode = stack.get(1);
                 let result = match (stack.get(0), mode) {
-                    (Value::String(name), Value::Integer(m @ 1..=4)) => {
+                    (Value::String(name), Value::Integer(m @ 1..=6)) => {
                         loader.load(&name.to_str_lossy(), m)
                     }
                     _ => Err("expected a Lua source name".into()),
                 };
                 stack.clear();
                 let result = result.and_then(|(path, data)| {
-                    if matches!(mode, Value::Integer(4)) {
+                    if matches!(mode, Value::Integer(4 | 6)) {
                         stack.push_back(Value::String(ctx.intern(&data)));
-                    } else if matches!(mode, Value::Integer(2)) {
+                    } else if matches!(mode, Value::Integer(2 | 5)) {
                         stack.push_back(Value::String(ctx.intern(path.as_bytes())));
                     } else {
                         let f = super::methods::load(ctx, &path, data.as_ref())
@@ -157,7 +241,7 @@ impl Loader {
 
 #[cfg(test)]
 mod tests {
-    use super::resolve;
+    use super::{data_path, resolve};
     #[test]
     fn file_and_module_names_are_local_and_unambiguous() {
         assert_eq!(resolve("a.b-c", true).unwrap(), "a/b-c.lua");
@@ -169,6 +253,68 @@ mod tests {
             assert!(resolve(name, false).is_err());
         }
         assert!(resolve("foo.tex", false).is_err());
+    }
+
+    #[test]
+    fn data_inputs_reject_device_names_and_nonlocal_or_ambiguous_paths() {
+        for name in [
+            "a.tex",
+            "a.aux",
+            "./dir/CaseFolding.txt",
+            "font.1.tfm",
+            "b.lua",
+        ] {
+            assert_eq!(data_path(name).unwrap(), name.trim_start_matches("./"));
+        }
+        for name in [
+            "",
+            "a",
+            "a.zip",
+            "a/../b.tex",
+            "a//b.tex",
+            "a/./b.tex",
+            "././a.tex",
+            "a..b.tex",
+            "a/.x.tex",
+            "a.lua.",
+            "a\0b.tex",
+            "//share/a.tex",
+            "C:/data.txt",
+            r"d:\a.txt",
+            "a:l.txt",
+            "a.txt/COM1.tex",
+            "cOn.data.txt",
+            "lpt3/a.lua",
+            "nul.txt",
+        ] {
+            assert!(data_path(name).is_err(), "{name:?}");
+        }
+        assert!(data_path(&format!("{}.txt", "a".repeat(237))).is_err());
+    }
+
+    #[test]
+    fn replay_shares_hits_and_misses_within_each_invocation_only() {
+        use super::{Files, Loader, Query, Reads, Reply};
+        let loader = Loader::default();
+        for value in [None, Some(&b"first"[..]), Some(&b"second"[..])] {
+            let reads: Reads = vec![(
+                Query::File("example.txt".into()),
+                Reply::File(value.map(Into::into)),
+            )]
+            .into();
+            loader.begin(Files::replay(&reads));
+            assert_eq!(loader.load("./example.txt", 5).is_ok(), value.is_some());
+            assert_eq!(
+                loader
+                    .load("example.txt", 6)
+                    .ok()
+                    .map(|(_, bytes)| bytes)
+                    .as_deref(),
+                value
+            );
+            assert!(loader.load("example.txt", 3).is_err());
+            loader.finish().unwrap();
+        }
     }
 
     #[test]

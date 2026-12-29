@@ -318,12 +318,12 @@ function dofile(path)
     assert(f,message)
     return f()
 end
--- Limit reads to the same source files as loadfile. Never export an
+-- Restrict reads to TeX inputs and Lua source files. Never export an
 -- operating-system handle, nor bypass the host's input tracking.
 io={}
 function io.open(path,mode)
-    if mode and mode~="r" and mode~="rb" then return nil,"read-only Lua sources" end
-    local bytes,err=source(path,4)
+    if mode and mode~="r" and mode~="rb" then return nil,"read-only TeX inputs" end
+    local bytes,err=source(path,6)
     if bytes==nil then return nil,err end
     local pos=1
     local f={}
@@ -341,6 +341,19 @@ function io.open(path,mode)
         pos=stop+1
         return line
     end
+    function f:lines()
+        assert(bytes,"closed Lua file")
+        return function() return self:read() end
+    end
+    function f:seek(whence,offset)
+        assert(bytes,"closed Lua file")
+        local base=({set=0,cur=pos-1,["end"]=#bytes})[whence or "cur"]
+        assert(base,"invalid seek origin")
+        local nextpos=base+(offset or 0)
+        if nextpos<0 or nextpos~=math.floor(nextpos) then return nil,"invalid offset" end
+        pos=nextpos+1
+        return nextpos
+    end
     function f:close()
         assert(bytes,"closed Lua file")
         bytes=nil
@@ -348,9 +361,17 @@ function io.open(path,mode)
     end
     return f
 end
+function io.lines(path)
+    local file=assert(io.open(path))
+    return function()
+        local s=file:read()
+        if s==nil then file:close() end
+        return s
+    end
+end
 lfs={}
 function lfs.attributes(path,key)
-    local bytes,err=source(path,4)
+    local bytes,err=source(path,6)
     if not bytes then return nil,err end
     local attrs={mode="file",size=#bytes}
     if key~=nil then return attrs[key] end
@@ -360,7 +381,7 @@ end
 kpse = {}
 function kpse.find_file(path,kind)
     if kind~=nil and kind~="lua" and kind~="tex" then return nil end
-    local found=source(path,2)
+    local found=source(path,kind=="lua" and 2 or 5)
     return found
 end
 
