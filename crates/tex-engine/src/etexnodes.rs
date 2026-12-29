@@ -427,7 +427,7 @@ impl Engine {
     /// language are hyphenated with the present `\lccode` values from now on.
     pub(crate) fn save_hyph_codes(&mut self) {
         if self.saving_hyph_codes() > 0 {
-            let codes = (0..256).map(|c| self.lc_code(c)).collect();
+            let codes = (0..256).map(|c| self.pattern_letter(c)).collect();
             Arc::make_mut(&mut self.hyph)
                 .hyph_codes
                 .insert(self.cur_lang, codes);
@@ -441,9 +441,18 @@ impl Engine {
         if !self.hyph.trie_not_ready
             && let Some(codes) = self.hyph.hyph_codes.get(&self.cur_lang)
         {
-            return codes[c as usize];
+            return codes.get(c as usize).copied().unwrap_or(0);
         }
-        self.lc_code(c)
+        self.pattern_letter(c)
+    }
+
+    /// The lowercase code of a character that patterns can have. Those above 255 count
+    /// as nonletters, because the tables of the patterns have 256 characters.
+    pub(crate) fn pattern_letter(&self, c: i32) -> i32 {
+        match self.lc_code(c) {
+            code @ 0..256 => code,
+            _ => 0,
+        }
     }
 }
 

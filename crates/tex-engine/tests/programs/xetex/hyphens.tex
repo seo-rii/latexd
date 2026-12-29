@@ -1,0 +1,9 @@
+% Patterns and exceptions with characters up to 255.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \font\a=cmr10 \a \hsize=1pt
+\hbadness=10000 \hfuzz=100pt \lefthyphenmin=1 \righthyphenmin=1
+\hyphenchar\a=`- \showboxbreadth=100 \showboxdepth=100 \tracingonline=1
+\lccode`a=`a \lccode`b=`b \lccode`c=`c \lccode`é=`é
+\patterns{a1b é1a}
+\hyphenation{ca-ca b-éa}
+\setbox0=\vbox{\noindent\hskip0pt abab caca}\showbox0
+\end

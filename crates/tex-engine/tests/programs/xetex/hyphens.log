@@ -1,0 +1,39 @@
+(./hyphens.tex
+> \box0=
+\vbox(26.80551+0.0)x1.0
+.\hbox(4.30554+0.0)x1.0
+..\glue 0.0
+..\a a
+..\discretionary
+..\a -
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+0.0)x1.0
+..\a b
+..\a a
+..\discretionary
+..\a -
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(6.94444+0.0)x1.0
+..\a b
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+0.0)x1.0
+..\a c
+..\a a
+..\discretionary
+..\a -
+..\glue(\rightskip) 0.0
+.\glue(\lineskip) 0.0
+.\hbox(4.30554+0.0)x1.0
+..\a c
+..\a a
+..\penalty 10000
+..\glue(\parfillskip) 0.0
+..\glue(\rightskip) 0.0
+! OK.
+l.8 ...vbox{\noindent\hskip0pt abab caca}\showbox0
+ )
+No pages of output.
+MD5 of the DVI file: none

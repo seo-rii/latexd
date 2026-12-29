@@ -877,7 +877,7 @@ impl Engine {
         for j in 1..=n {
             let c = self.hyphen.hc[j];
             h = (h + h + c) % HYPH_SIZE;
-            self.append_char(c);
+            self.append_byte(c as u8);
         }
         let s = self.make_string();
         self.insert_exception(h, s, p)
@@ -1269,7 +1269,7 @@ impl Engine {
                         if self.cur_chr == i32::from(b'.') {
                             self.cur_chr = 0;
                         } else {
-                            self.cur_chr = self.lc_code(self.cur_chr);
+                            self.cur_chr = self.pattern_letter(self.cur_chr);
                             if self.cur_chr == 0 {
                                 self.print_err("Nonletter");
                                 self.help(&["(See Appendix H.)"]);
