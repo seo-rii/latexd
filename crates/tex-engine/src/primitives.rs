@@ -803,6 +803,13 @@ impl Engine {
                 self.print_esc("char");
                 self.print_hex(chr_code);
             }
+            MATH_GIVEN if self.unicode && !(0..=0x7fff).contains(&chr_code) => {
+                let code = crate::xetexcodes::decode_given(chr_code);
+                self.print_esc("Umathchar");
+                self.print_hex((code >> 21) & 7);
+                self.print_hex((code >> 24) & 255);
+                self.print_hex(code & 0x1fffff);
+            }
             MATH_GIVEN => {
                 self.print_esc("mathchar");
                 self.print_hex(chr_code);

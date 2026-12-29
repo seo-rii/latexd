@@ -740,6 +740,12 @@ impl Engine {
                 self.scan_char_command()?;
                 self.set_math_letter()?;
             }
+            (MMODE, MATH_CHAR_NUM | MATH_GIVEN) if self.is_umath_character() => {
+                let org = self.cur_org;
+                let code = self.umath_character()?;
+                self.cur_org = org;
+                self.append_umath_character(code);
+            }
             (MMODE, MATH_CHAR_NUM) => {
                 let org = self.cur_org;
                 self.scan_fifteen_bit_int()?;

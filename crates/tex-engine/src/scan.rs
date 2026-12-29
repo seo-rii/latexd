@@ -251,6 +251,9 @@ impl Engine {
                 let value = if b == NULL { 0 } else { self.mem_sc(b + m) };
                 self.scanned_result(value, DIMEN_VAL);
             }
+            MATH_GIVEN if self.unicode => {
+                self.scanned_result(crate::xetexcodes::decode_given(self.cur_chr), INT_VAL)
+            }
             CHAR_GIVEN | MATH_GIVEN => self.scanned_result(self.cur_chr, INT_VAL),
             ASSIGN_FONT_DIMEN => {
                 // 425

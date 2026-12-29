@@ -375,6 +375,10 @@ impl Engine {
                 self.scan_char_num()?;
                 self.define(a, p, CHAR_GIVEN, self.cur_val)
             }
+            crate::xetexcodes::UMATHCHAR | crate::xetexcodes::UMATHCHARNUM => {
+                let code = self.scan_umath_value(n == crate::xetexcodes::UMATHCHAR)?;
+                self.define(a, p, MATH_GIVEN, crate::xetexcodes::encode_given(code))
+            }
             MATH_CHAR_DEF_CODE => {
                 self.scan_fifteen_bit_int()?;
                 self.define(a, p, MATH_GIVEN, self.cur_val)
@@ -454,44 +458,51 @@ impl Engine {
         }
     }
 
+    /// Read the same three fields or packed signed number for assignments,
+    /// math character definitions and direct use in a formula.
+    pub(crate) fn scan_umath_value(&mut self, separate: bool) -> R<i32> {
+        use crate::xetexcodes::ACTIVE_UMATH;
+        Ok(if separate {
+            self.scan_bounded_int(
+                7,
+                "Bad math class",
+                "Since I expected to read a number between 0 and 7,",
+            )?;
+            let class = self.cur_val;
+            self.scan_bounded_int(
+                255,
+                "Bad math family",
+                "Since I expected to read a number between 0 and 255,",
+            )?;
+            let family = self.cur_val;
+            self.scan_char_num()?;
+            family << 24 | class << 21 | self.cur_val
+        } else {
+            self.scan_int()?;
+            if self.cur_val & ACTIVE_UMATH == ACTIVE_UMATH && self.cur_val != ACTIVE_UMATH {
+                self.print_err("Bad active XeTeX math code");
+                self.help(&[
+                    "Since I ignore class and family for active math chars,",
+                    "I changed this one to \"1FFFFF.",
+                ]);
+                self.int_error(self.cur_val)?;
+                ACTIVE_UMATH
+            } else {
+                self.cur_val
+            }
+        })
+    }
+
     // 1232
     fn assign_character_code(&mut self, a: i32) -> R {
         // 1233
-        use crate::xetexcodes::{ACTIVE_UMATH, UMATHCODE, UMATHCODENUM};
+        use crate::xetexcodes::{UMATHCODE, UMATHCODENUM};
         let base = self.cur_chr;
         if matches!(base, UMATHCODE | UMATHCODENUM) {
             self.scan_char_num()?;
             let p = code_place(MATH_CODE_BASE, self.cur_val);
             self.scan_optional_equals()?;
-            let value = if base == UMATHCODE {
-                self.scan_bounded_int(
-                    7,
-                    "Bad math class",
-                    "Since I expected to read a number between 0 and 7,",
-                )?;
-                let class = self.cur_val;
-                self.scan_bounded_int(
-                    255,
-                    "Bad math family",
-                    "Since I expected to read a number between 0 and 255,",
-                )?;
-                let family = self.cur_val;
-                self.scan_char_num()?;
-                family << 24 | class << 21 | self.cur_val
-            } else {
-                self.scan_int()?;
-                if self.cur_val & ACTIVE_UMATH == ACTIVE_UMATH && self.cur_val != ACTIVE_UMATH {
-                    self.print_err("Bad active XeTeX math code");
-                    self.help(&[
-                        "Since I ignore class and family for active math chars,",
-                        "I changed this one to \"1FFFFF.",
-                    ]);
-                    self.int_error(self.cur_val)?;
-                    ACTIVE_UMATH
-                } else {
-                    self.cur_val
-                }
-            };
+            let value = self.scan_umath_value(base == UMATHCODE)?;
             return self.define(a, p, DATA, value);
         }
         let n = match base {

@@ -1,0 +1,37 @@
+(./math-chars.tex
+> \XeTeXmathchardef=\Umathchardef.
+l.3 \show\XeTeXmathchardef
+                           \show\XeTeXmathcharnumdef
+> \XeTeXmathcharnumdef=\Umathcharnumdef.
+l.3 ...\XeTeXmathchardef \show\XeTeXmathcharnumdef
+> \XeTeXmathchar=\Umathchar.
+l.4 \show\XeTeXmathchar
+                        \show\XeTeXmathcharnum
+> \XeTeXmathcharnum=\Umathcharnum.
+l.4 \show\XeTeXmathchar \show\XeTeXmathcharnum
+old=\mathchar"7141(28993), A=\Umathchar"7"1"41(31457345)
+B=\Umathchar"7"1"41(31457345) old=A?no, A=B?yes
+> \A=\Umathchar"0"0"0.
+l.11 {\Umathchardef\A=0 0 0 \show\A
+                                   }
+> \A=\Umathchar"7"1"41.
+l.12 \show\A
+> \U=\Umathchar"3"FF"1D434.
+l.13 \Umathchardef\U=3 255 "1D434 \show\U
+                                          \message{U=\the\U}
+U=-10365900
+! Bad active XeTeX math code (-1).
+l.14 \XeTeXmathcharnumdef\V=-1
+                               \show\V \message{V=\the\V}
+Since I ignore class and family for active math chars,
+I changed this one to "1FFFFF.
+> \V=\Umathchar"0"0"1FFFFF.
+l.14 \XeTeXmathcharnumdef\V=-1 \show\V
+                                       \message{V=\the\V}
+V=2097151
+> \W=\Umathchar"0"0"41.
+l.15 \XeTeXmathchardef\W=0 0 65 \show\W
+                                        \message{W=\the\W}
+W=65 [0] )
+Output written on math-chars.xdv (1 page, 292 bytes).
+MD5 of the DVI file: 66035270ed431ac28905baeda9f45525

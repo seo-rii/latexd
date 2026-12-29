@@ -27,6 +27,30 @@ pub const UCHARCAT_CODE: i32 = 106;
 pub const UMATHCODENUM: i32 = MATH_CODE_BASE + 1;
 pub const UMATHCODE: i32 = MATH_CODE_BASE + 2;
 pub const ACTIVE_UMATH: i32 = 0x1fffff;
+pub const UMATHCHAR: i32 = 100;
+pub const UMATHCHARNUM: i32 = 101;
+
+// A MATH_GIVEN entry holds either a classic 15-bit value or a packed
+// Unicode value. Move only the overlapping values into an unused range
+// above the last Unicode scalar. This preserves the existing command
+// numbers and keeps even identical glyphs distinguishable by \ifx.
+const GIVEN_TAG: i32 = 0x110000;
+
+pub fn encode_given(code: i32) -> i32 {
+    if (0..=0x7fff).contains(&code) {
+        code | GIVEN_TAG
+    } else {
+        code
+    }
+}
+
+pub fn decode_given(code: i32) -> i32 {
+    if code & !0x7fff == GIVEN_TAG {
+        code & 0x7fff
+    } else {
+        code
+    }
+}
 
 pub fn extend_math(code: i32) -> i32 {
     if code == ACTIVE_MATH_CODE {
@@ -95,6 +119,14 @@ const DROPPED: [&str; 9] = [
 const XETEX_PRIMITIVES: &[Primitive] = &[
     ("XeTeXversion", LAST_ITEM, XETEX_VERSION_CODE),
     ("XeTeXrevision", CONVERT, XETEX_REVISION_CODE),
+    ("XeTeXmathchar", MATH_CHAR_NUM, UMATHCHAR),
+    ("XeTeXmathcharnum", MATH_CHAR_NUM, UMATHCHARNUM),
+    ("XeTeXmathchardef", SHORTHAND_DEF, UMATHCHAR),
+    ("XeTeXmathcharnumdef", SHORTHAND_DEF, UMATHCHARNUM),
+    ("Umathchar", MATH_CHAR_NUM, UMATHCHAR),
+    ("Umathcharnum", MATH_CHAR_NUM, UMATHCHARNUM),
+    ("Umathchardef", SHORTHAND_DEF, UMATHCHAR),
+    ("Umathcharnumdef", SHORTHAND_DEF, UMATHCHARNUM),
     ("XeTeXmathcode", DEF_CODE, UMATHCODE),
     ("XeTeXmathcodenum", DEF_CODE, UMATHCODENUM),
     ("Umathcode", DEF_CODE, UMATHCODE),

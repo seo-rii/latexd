@@ -215,6 +215,12 @@ impl Engine {
                     }
                     c = code;
                 }
+                MATH_CHAR_NUM | MATH_GIVEN if self.is_umath_character() => {
+                    let code = self.umath_character()?;
+                    self.set_unicode_field(p, code);
+                    self.set_origin(p, org);
+                    return Ok(());
+                }
                 MATH_CHAR_NUM => {
                     self.scan_fifteen_bit_int()?;
                     c = self.cur_val;
@@ -277,6 +283,23 @@ impl Engine {
         self.set_fam(field, family | ((code >> 8) & 0x1f00));
     }
 
+    pub(crate) fn is_umath_character(&self) -> bool {
+        self.unicode
+            && match self.cur_cmd {
+                MATH_CHAR_NUM => self.cur_chr != 0,
+                MATH_GIVEN => !(0..=0x7fff).contains(&self.cur_chr),
+                _ => false,
+            }
+    }
+
+    pub(crate) fn umath_character(&mut self) -> R<i32> {
+        if self.cur_cmd == MATH_GIVEN {
+            Ok(crate::xetexcodes::decode_given(self.cur_chr))
+        } else {
+            self.scan_umath_value(self.cur_chr == crate::xetexcodes::UMATHCHAR)
+        }
+    }
+
     pub(crate) fn set_math_letter(&mut self) -> R {
         let code = self.math_code(self.cur_chr);
         if !self.unicode {
@@ -285,13 +308,17 @@ impl Engine {
         if code == crate::xetexcodes::ACTIVE_UMATH {
             return self.treat_as_active_character();
         }
+        self.append_umath_character(code);
+        Ok(())
+    }
+
+    pub(crate) fn append_umath_character(&mut self, code: i32) {
         let p = self.new_noad();
         let class = (code >> 21) & 7;
         self.set_type(p, ORD_NOAD + if class == 7 { 0 } else { class });
         self.set_unicode_field(self.nucleus(p), code);
         self.set_origin(self.nucleus(p), self.cur_org);
         self.tail_append(p);
-        Ok(())
     }
 
     // 1155

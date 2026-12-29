@@ -1,0 +1,23 @@
+% Extended definitions, aliases, signed values, groups and inline math.
+\catcode123=1 \catcode125=2 \catcode36=3 \catcode94=7
+\show\XeTeXmathchardef \show\XeTeXmathcharnumdef
+\show\XeTeXmathchar \show\XeTeXmathcharnum
+\mathchardef\old="7141
+\Umathchardef\A=7 1 65
+\Umathcharnumdef\B=\A
+\message{old=\meaning\old (\the\old), A=\meaning\A (\the\A)}
+\message{B=\meaning\B (\the\B)}
+\message{old=A?\ifx\old\A yes\else no\fi, A=B?\ifx\A\B yes\else no\fi}
+{\Umathchardef\A=0 0 0 \show\A}
+\show\A
+\Umathchardef\U=3 255 "1D434 \show\U \message{U=\the\U}
+\XeTeXmathcharnumdef\V=-1 \show\V \message{V=\the\V}
+\XeTeXmathchardef\W=0 0 65 \show\W \message{W=\the\W}
+\font\T=cmr10 \font\M=cmmi10 \font\S=cmsy10 \font\E=cmex10
+\textfont0=\T \scriptfont0=\T \scriptscriptfont0=\T
+\textfont1=\M \scriptfont1=\M \scriptscriptfont1=\M
+\textfont2=\S \scriptfont2=\S \scriptscriptfont2=\S
+\textfont3=\E \scriptfont3=\E \scriptscriptfont3=\E
+\shipout\hbox{$\A^\B \Umathchar 0 0 65^\Umathcharnum 66
+\Umathcharnum\A^\XeTeXmathchar 7 1 66 \W^\old$}
+\end
