@@ -12,9 +12,9 @@ use crate::constants::*;
 use crate::state::*;
 use crate::texxet::formula_boundary;
 
-/// Largest index of the packed pattern table, and the largest number of nodes of
-/// the linked trie.
-pub const TRIE_SIZE: i32 = 500_000;
+/// TeX Live's `trie_size` for pdfTeX. This bounds both the linked trie
+/// before suffix sharing and the packed table. Both grow on demand.
+pub const TRIE_SIZE: i32 = 1_100_000;
 const UNICODE_TRIE_SIZE: i32 = 2_000_000;
 /// Largest number of different pattern operations.
 pub const TRIE_OP_SIZE: i32 = 35_111;
@@ -1483,6 +1483,27 @@ mod tests {
         engine.cur_lang = 3;
         assert_eq!(hyphenated(&mut engine, "xabcdefg"), "xa-b-c-defg");
         assert_eq!(hyphenated(&mut engine, "xabcefg"), "xa-bcefg");
+    }
+
+    #[test]
+    fn many_byte_patterns_fit_before_their_suffixes_are_shared() {
+        let mut engine = engine();
+        let suffix = "a".repeat(61);
+        for language in 0..16 {
+            engine.cur_lang = language;
+            for first in 'a'..='x' {
+                for second in 'a'..='x' {
+                    add_pattern(&mut engine, &format!("{first}{second}1{suffix}"));
+                }
+            }
+        }
+        assert!(engine.trie_build.as_ref().unwrap().trie_ptr > 500_000);
+        engine.init_trie().unwrap();
+        assert!(engine.hyph.trie_max < 500_000);
+        let word = format!("xx{suffix}");
+        assert_eq!(hyphenated(&mut engine, &word), format!("xx-{suffix}"));
+        engine.cur_lang = 16;
+        assert_eq!(hyphenated(&mut engine, &word), word);
     }
 
     #[test]
