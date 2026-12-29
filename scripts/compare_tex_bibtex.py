@@ -8,7 +8,9 @@
 
 Both programs run on copies of the same files. The .bbl files must have the same
 bytes, the .blg files the same lines without sizes and statistics, and the exit
-status must be the same.
+status must be the same. A style that exhausts the reference program's resources
+must produce a fatal error in tex-bibtex. This checks error handling only. These
+cases are excluded from output matches and never replace recorded files.
 
 The first form takes .aux files with their .bst and .bib files next to them. With
 `--record`, what BibTeX wrote goes to CASE.bbl and CASE.blg. The test
@@ -28,13 +30,17 @@ import difflib
 import os
 import random
 import re
-import resource
 import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+
+# The limit callback runs after fork. Import before starting worker threads.
+# Pure comparison tests can still import this module on other systems.
+if os.name == "posix":
+    import resource
 
 ROOT = Path(__file__).resolve().parent.parent
 CASES = ROOT / "crates/tex-bibtex/tests/cases"
@@ -119,14 +125,14 @@ def run(command: list[str], case: Case, good: tuple[int, ...]) -> Result:
 def compare(case: Case, args: argparse.Namespace) -> tuple[list[str], bool, int]:
     """The differences, whether BibTeX did not end, and its .bbl size."""
     reference = run(["bibtex"], case, (0, 1, 2, 3))
-    if args.record:
+    if args.record and reference.status not in (None, 3):
         target = args.files_by_name[case.name]
         target.with_suffix(".bbl").write_bytes(reference.bbl)
         text = "\n".join(reference.log)
         target.with_suffix(".blg").write_text(text, encoding="latin-1", newline="")
     ours = run([str(args.binary)], case, (0, 1, 2, 3))
     if ours.status is None:
-        return ["tex-bibtex crashed or did not end"], False, 0
+        return ["tex-bibtex crashed or did not end"], reference.status in (None, 3), 0
     if reference.status in (None, 3):
         # A style that does not end, that calls itself until the stack is full, or that
         # needs too much memory. The limits are not the same.
@@ -595,15 +601,18 @@ def main() -> int:
         args.files_by_name = {path.stem: path for path in args.files}
         cases = [read_case(path) for path in args.files]
     args.record = args.record and hasattr(args, "files_by_name")
-    failed = endless = empty = 0
+    matched = failed = endless = empty = 0
     with ThreadPoolExecutor(args.jobs) as pool:
         results = pool.map(lambda case: compare(case, args), cases)
         for case, (problems, stopped, size) in zip(cases, results):
             endless += stopped
             failed += bool(problems)
-            empty += size == 0
+            if not problems and not stopped:
+                matched += 1
+                empty += size == 0
             if problems or not args.fuzz:
-                print(f"{'differs' if problems else 'same   '} {case.name} ({size} bytes)")
+                result = "differs" if problems else "fatal" if stopped else "same   "
+                print(f"{result} {case.name} ({size} bytes)")
             for line in problems[: args.lines]:
                 print("   ", shown(line))
             if len(problems) > args.lines:
@@ -613,11 +622,11 @@ def main() -> int:
                     path = args.keep / case.name.replace("/", "_").replace(" ", "_") / name
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_bytes(data)
-    print(f"{len(cases) - failed} of {len(cases)} cases give the same result")
+    print(f"{matched} of {len(cases)} cases give the same result")
     if empty:
         print(f"{empty} of them have an empty .bbl file")
     if endless:
-        print(f"in {endless} of them BibTeX did not end")
+        print(f"BibTeX failed fatally or did not end in {endless} cases")
     return int(failed > 0)
 
 

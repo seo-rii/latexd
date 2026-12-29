@@ -1,6 +1,10 @@
 import argparse
+import io
 import random
+import tempfile
 import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
 from unittest.mock import patch
 
 from scripts import compare_tex_bibtex as compare
@@ -68,6 +72,28 @@ class CompareBibtexTests(unittest.TestCase):
             ours = compare.Result(status, b'', [])
             with patch.object(compare, 'run', side_effect=[endless, ours]):
                 self.assertEqual(len(compare.compare(case, args)[0]), problems)
+
+    def test_fatal_styles_are_checked_but_not_recorded_or_counted_as_matches(self):
+        with tempfile.TemporaryDirectory() as directory:
+            stem = Path(directory, "job.aux")
+            stem.write_text("")
+            for suffix in (".bbl", ".blg"):
+                stem.with_suffix(suffix).write_bytes(b"original")
+            for status in (None, 3):
+                reference = compare.Result(status, b"partial", ["fatal"])
+                ours = compare.Result(3, b"", [])
+                with (
+                    self.subTest(status=status),
+                    patch.object(compare, "run", side_effect=[reference, ours]),
+                    patch("sys.argv", ["compare", "--binary", "bibtexrun", "--record", str(stem)]),
+                    redirect_stdout(io.StringIO()) as output,
+                ):
+                    self.assertEqual(compare.main(), 0)
+                    self.assertIn("0 of 1 cases give the same result", output.getvalue())
+                    self.assertIn("fatal", output.getvalue())
+                    self.assertNotIn("empty .bbl", output.getvalue())
+                    for suffix in (".bbl", ".blg"):
+                        self.assertEqual(stem.with_suffix(suffix).read_bytes(), b"original")
 
 
 if __name__ == '__main__':
