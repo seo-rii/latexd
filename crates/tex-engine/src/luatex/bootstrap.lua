@@ -83,3 +83,47 @@ end
 tex.count,tex.getcount,tex.setcount = registers(0,2147483647)
 tex.dimen,tex.getdimen,tex.setdimen = registers(32768,1073741823)
 font = {current=function() return _font end}
+
+-- Node tables are Lua-owned until written. Only validated fields cross into
+-- the engine. No Lua object can point at a freed TeX allocation.
+local names = {[12]="glue",[13]="kern",[14]="penalty",[29]="glyph"}
+local ids = {glue=12,kern=13,penalty=14,glyph=29}
+node = {}
+function node.id(name) return ids[name] end
+function node.type(id) return names[id] end
+function node.new(kind,subtype)
+    local id = ids[kind] or kind
+    assert(names[id],"unsupported node type")
+    local n = {id=id,subtype=subtype or 0}
+    if id==29 then n.font=0 n.char=0
+    elseif id==13 then n.kern=0
+    elseif id==14 then n.penalty=0
+    else n.width=0 n.stretch=0 n.shrink=0 end
+    return n
+end
+function node.copy(n)
+    local copy = node.new(n.id,n.subtype)
+    for k,v in pairs(n) do
+        if k~="next" and k~="prev" then copy[k]=v end
+    end
+    return copy
+end
+function node.free(n)
+    local next = n.next
+    n.id,n.prev,n.next = nil,nil,nil
+    return next
+end
+local function dim(v) return integer(v,-1073741823,1073741823) end
+function node.write(head)
+    local n = head
+    while n do
+        assert(n.subtype==0,"unsupported node subtype")
+        if n.id==29 then
+            put(29,integer(n.font,0,_fontmax),integer(n.char,0,255))
+        elseif n.id==13 then put(13,dim(n.kern),0)
+        elseif n.id==14 then put(14,integer(n.penalty,-2147483647,2147483647),0)
+        elseif n.id==12 then put(12,dim(n.width),dim(n.stretch),dim(n.shrink))
+        else error("unsupported node type") end
+        n = n.next
+    end
+end

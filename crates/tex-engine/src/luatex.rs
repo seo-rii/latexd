@@ -96,6 +96,8 @@ impl Engine {
             text,
             registers: registers.into(),
             font: self.cur_font(),
+            font_max: self.font_ptr,
+            horizontal: self.cur_list.mode.abs() == HMODE,
             job: self.job_name_text().into(),
         };
         let events = match self.lua.call(call) {
@@ -121,6 +123,29 @@ impl Engine {
                     } else {
                         self.eq_word_define(address, value)?;
                     }
+                }
+                &Effect::Glyph(font, ch) => {
+                    let p = self.new_character(font, ch)?;
+                    if p != NULL {
+                        self.tail_append(p);
+                    }
+                }
+                &Effect::Kern(w) => {
+                    let p = self.new_kern(w);
+                    self.tail_append(p);
+                }
+                &Effect::Penalty(v) => {
+                    let p = self.new_penalty(v);
+                    self.tail_append(p);
+                }
+                &Effect::Glue(w, stretch, shrink) => {
+                    let spec = self.new_spec(ZERO_GLUE);
+                    self.set_width(spec, w);
+                    self.set_stretch(spec, stretch);
+                    self.set_shrink(spec, shrink);
+                    let p = self.new_glue(spec);
+                    self.set_glue_ref_count(spec, NULL);
+                    self.tail_append(p);
                 }
                 Effect::Text(text) => input.push_str(text),
                 Effect::Log(text, true) => self.print_nl(text),

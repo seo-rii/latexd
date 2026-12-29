@@ -12,6 +12,10 @@ type Result<T> = std::result::Result<T, String>;
 #[derive(Clone, PartialEq, Eq)]
 pub(super) enum Effect {
     Text(String),
+    Glyph(i32, i32),
+    Kern(i32),
+    Penalty(i32),
+    Glue(i32, i32, i32),
     Log(String, bool),
     Register { key: i32, value: i32, global: bool },
 }
@@ -22,6 +26,8 @@ pub(super) struct Call {
     pub job: Arc<str>,
     pub registers: Arc<[(i32, i32)]>,
     pub font: i32,
+    pub font_max: i32,
+    pub horizontal: bool,
 }
 
 fn execute(lua: &mut Lua, source: &str) -> Result<()> {
@@ -51,6 +57,12 @@ struct Buffer {
     bytes: usize,
     exceeded: bool,
     invalid: bool,
+    horizontal: bool,
+    font_max: i32,
+}
+
+fn valid_dimension(v: i32) -> bool {
+    v.unsigned_abs() <= crate::constants::MAX_DIMEN as u32
 }
 
 struct Vm {
@@ -84,6 +96,24 @@ impl Vm {
                                 value,
                                 global: kind == 2,
                             })
+                        }
+                        (Some(29), Some(font), Some(ch @ 0..=255))
+                            if dst.horizontal && (0..=dst.font_max).contains(&font) =>
+                        {
+                            dst.events.push(Effect::Glyph(font, ch));
+                        }
+                        (Some(13), Some(w), _) if valid_dimension(w) => {
+                            dst.events.push(Effect::Kern(w))
+                        }
+                        (Some(14), Some(v), _) => dst.events.push(Effect::Penalty(v)),
+                        (Some(12), Some(w), Some(stretch)) => {
+                            if let Some(shrink) = field(3)
+                                && [w, stretch, shrink].into_iter().all(valid_dimension)
+                            {
+                                dst.events.push(Effect::Glue(w, stretch, shrink));
+                            } else {
+                                dst.invalid = true;
+                            }
                         }
                         _ => dst.invalid = true,
                     }
@@ -128,7 +158,11 @@ impl Vm {
     }
 
     fn run(&mut self, call: &Call) -> Result<Arc<[Effect]>> {
+        self.buffer.borrow_mut().horizontal = call.horizontal;
+        self.buffer.borrow_mut().font_max = call.font_max;
         self.lua.enter(|ctx| {
+            ctx.set_global("_fontmax", call.font_max)
+                .expect("static key");
             let registers = Table::new(&ctx);
             for &(key, value) in call.registers.iter() {
                 registers.set(ctx, key, value).expect("numeric key");
@@ -228,7 +262,7 @@ impl Job {
                 .iter()
                 .map(|e| match e {
                     Effect::Text(t) | Effect::Log(t, _) => t.len(),
-                    Effect::Register { .. } => 0,
+                    _ => 0,
                 })
                 .sum::<usize>();
         if size > 16 * 1024 * 1024 {

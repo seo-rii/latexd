@@ -130,3 +130,20 @@ fn invalid_register_assignment_aborts_the_chunk() {
         "{s}"
     );
 }
+
+#[test]
+fn written_nodes_join_the_current_tex_list() {
+    let e = run(r#"\font\rm=cmr10 \rm
+\setbox1=\hbox{A\directlua{
+local k=node.new(node.id("kern")) k.kern=65536
+local g=node.new("glyph") g.font=font.current() g.char=66
+k.next=node.copy(g) node.free(g) node.write(k)
+local p=node.new("penalty") p.penalty=123 node.write(p)
+}\global\count1=\lastpenalty}
+\setbox2=\hbox{\directlua{
+local s=node.new("glue") s.width=131072 s.stretch=65536 node.write(s)
+}}
+\message{[\the\wd1,\the\wd2,\the\count1]}\end"#);
+    let s = log(&e);
+    assert!(s.contains("[15.58337pt,2.0pt,123]"), "{s}");
+}
