@@ -390,15 +390,11 @@ impl Engine {
             "fontmapline" => self.map_special(reader, false)?,
             "fontmapfile" => self.map_special(reader, true)?,
             "backgroundcolor" => self.background_special(reader, false)?,
-            // The mode of the text operators, the width of their lines and more code.
+            // The mode of the text operators and more code.
             "renderingmode" => {
                 let [mode] = reader.numbers().ok_or("a number is missing")?;
-                let mut code = format!("{} Tr", number(mode, 0)).into_bytes();
-                if let Some(width) = reader.number() {
-                    code.extend_from_slice(format!(" {} w", number(width, 5)).as_bytes());
-                }
-                code.push(b' ');
-                code.extend_from_slice(reader.rest());
+                let mut code = format!("{} Tr ", number(mode, 0)).into_bytes();
+                code.extend_from_slice(reader.rest().trim_ascii());
                 self.place_direct(&code);
             }
             "textcolor" | "textcoloroff" | "outline" | "outlineoff" | "shadow" | "shadowoff"

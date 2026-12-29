@@ -109,6 +109,12 @@ fn transformations_are_saved_and_closed() {
 }
 
 #[test]
+fn the_rendering_mode_is_followed_by_code() {
+    let engine = run(r"\shipout\hbox{\s{x:renderingmode 2 0.3}a\s{x:renderingmode 1 2 0 0 1 RG}b}");
+    assert_eq!(literals(&engine, 0), ["2 Tr 0.3", "1 Tr 2 0 0 1 RG"]);
+}
+
+#[test]
 fn a_link_has_a_rectangle_in_each_line() {
     let engine = run(
         r"\shipout\vbox{\hbox{\kern10pt\s{pdf:bann <</Subtype/Link/A<</S/GoTo/D(x)>>>>}\hbox{ab}\kern50pt}
