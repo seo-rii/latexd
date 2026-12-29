@@ -358,3 +358,36 @@ fn percent_signs_do_not_cut_executed_headings() {
         outcome.render_events
     );
 }
+
+#[test]
+fn footnotes_stay_out_of_executed_headings() {
+    let outcome = capture(
+        r"\begin{document}
+\section{Title\footnote{Note.} words}
+\subsection{Next\footnotemark}
+\footnotetext{Note two.}
+\end{document}",
+    );
+    let texts = outcome
+        .render_events
+        .iter()
+        .filter_map(|event| match &event.event {
+            RenderEvent::Heading(event) => Some(event.text.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        texts,
+        ["Title words", "Next"],
+        "{:#?}",
+        outcome.render_events
+    );
+    assert!(
+        outcome.render_events.iter().any(|event| {
+            matches!(&event.event, RenderEvent::Text(text) if text.text.contains("Note"))
+        }),
+        "{:#?}",
+        outcome.render_events
+    );
+}

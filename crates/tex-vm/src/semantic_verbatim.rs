@@ -334,12 +334,21 @@ impl Vm<'_> {
     /// Returns the output of a capture that started at `start`, with inline
     /// verbatim text protected until [`restore_verbatim_text`] runs.
     pub(super) fn captured_output_since(&self, start: usize) -> String {
+        self.captured_output_between(start..self.output.len())
+    }
+
+    /// The same for a part of the output that no verbatim text crosses.
+    pub(super) fn captured_output_between(&self, part: std::ops::Range<usize>) -> String {
+        let std::ops::Range { start, end } = part;
         let mut captured = String::new();
         let mut copied = start;
         let first = self
             .verbatim_output_ranges
             .partition_point(|range| range.start < start);
         for range in &self.verbatim_output_ranges[first..] {
+            if range.end > end {
+                break;
+            }
             let (Some(before), Some(literal)) = (
                 self.output.get(copied..range.start),
                 self.output.get(range.clone()),
@@ -350,7 +359,7 @@ impl Vm<'_> {
             captured.extend(literal.chars().map(protect_verbatim_character));
             copied = range.end;
         }
-        captured.push_str(self.output.get(copied..).unwrap_or_default());
+        captured.push_str(self.output.get(copied..end).unwrap_or_default());
         captured
     }
 

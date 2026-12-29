@@ -545,3 +545,31 @@ and $60\%$ there.}
         outcome.render_events
     );
 }
+
+#[test]
+fn footnotes_stay_out_of_executed_captions() {
+    let outcome = capture(
+        r"\begin{document}
+\begin{figure}
+\caption{Title\footnote{Note.} words\footnote{Note two.}}
+\end{figure}
+\end{document}",
+    );
+    let texts = outcome
+        .render_events
+        .iter()
+        .filter_map(|event| match &event.event {
+            RenderEvent::Caption(event) => Some(event.text.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(texts, ["Title words"], "{:#?}", outcome.render_events);
+    assert!(
+        outcome.render_events.iter().any(|event| {
+            matches!(&event.event, RenderEvent::Text(text) if text.text.contains("Note"))
+        }),
+        "{:#?}",
+        outcome.render_events
+    );
+}

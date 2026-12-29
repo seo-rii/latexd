@@ -16742,7 +16742,7 @@ impl<'i> Vm<'i> {
         self.remaining_checkpoint_entries = MAX_MODULE_CHECKPOINT_ENTRIES;
         self.verbatim_output_ranges.clear();
         VmOutcome {
-            output: mem::take(&mut self.output),
+            output: self.take_output(),
             render_events: self.render_events.finish_batch(),
             registers: self.eqtb.count_values(),
             transcript: mem::take(&mut self.transcript),

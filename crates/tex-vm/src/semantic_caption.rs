@@ -59,7 +59,8 @@ impl Vm<'_> {
             .iter()
             .map(|(name, capture)| {
                 let mut visible_output_prefix = capture.text_prefix.clone();
-                visible_output_prefix.push_str(&self.captured_output_since(capture.output_start));
+                visible_output_prefix
+                    .push_str(&self.output_without_footnotes(capture.output_start));
                 VmActiveCaptionCaptureSnapshot {
                     control_sequence: self.interner.resolve(*name).unwrap_or("").to_string(),
                     marker_id: capture.marker_id,
@@ -218,7 +219,7 @@ impl Vm<'_> {
         };
         self.flush_executed_text_capture();
         let mut raw_text = capture.text_prefix.clone();
-        raw_text.push_str(&self.captured_output_since(capture.output_start));
+        raw_text.push_str(&self.output_without_footnotes(capture.output_start));
         let raw_text = raw_text.replace('[', "\u{e000}").replace(']', "\u{e001}");
         let text = crate::normalize_executed_text_with_inline_placeholders(&raw_text)
             .replace('\u{e000}', "[")

@@ -1,6 +1,7 @@
 use std::{
     collections::{BTreeSet, HashMap, VecDeque},
     mem,
+    ops::Range,
 };
 
 use camino::{Utf8Path, Utf8PathBuf};
@@ -30,6 +31,8 @@ pub(super) struct SemanticFootnoteState {
     next_marker_id: u64,
     next_note_id: FootnoteId,
     pending_mark: Option<PendingFootnoteMark>,
+    /// Where the output holds the text of footnotes.
+    output_ranges: Vec<Range<usize>>,
 }
 
 impl Default for SemanticFootnoteState {
@@ -41,6 +44,7 @@ impl Default for SemanticFootnoteState {
             next_marker_id: 0,
             next_note_id: 1,
             pending_mark: None,
+            output_ranges: Vec::new(),
         }
     }
 }
@@ -59,6 +63,7 @@ struct ActiveFootnoteCapture {
     begin_event: RenderEventEnvelope,
     event_mark: ExecutedSemanticFlowMark,
     transaction_mark: usize,
+    output_start: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -156,6 +161,7 @@ impl Vm<'_> {
                             .try_into()
                             .expect("validated footnote math event mark"),
                     ),
+                    output_start: self.output.len(),
                     transaction_mark: capture
                         .transaction_mark
                         .try_into()
@@ -257,6 +263,25 @@ impl Vm<'_> {
         self.mark_executed_inline_content();
     }
 
+    /// The output since `start` that is not the text of a footnote. Verbatim text is
+    /// protected as in [`Self::captured_output_since`].
+    pub(super) fn output_without_footnotes(&self, start: usize) -> String {
+        let mut text = String::new();
+        let mut cursor = start;
+        let ranges = &self.semantic_footnote.output_ranges;
+        for range in &ranges[ranges.partition_point(|range| range.start < start)..] {
+            text.push_str(&self.captured_output_between(cursor..range.start));
+            cursor = range.end;
+        }
+        text.push_str(&self.captured_output_since(cursor));
+        text
+    }
+
+    pub(super) fn take_output(&mut self) -> String {
+        self.semantic_footnote.output_ranges.clear();
+        mem::take(&mut self.output)
+    }
+
     pub(super) fn finish_semantic_footnote_document(&mut self) {
         self.semantic_footnote.pending_mark = None;
     }
@@ -339,6 +364,7 @@ impl Vm<'_> {
             .intern(&format!("latexd@semantic@footnote@end@{marker_id}"));
         let event_mark = self.mark_executed_semantic_flow();
         let transaction_mark = self.semantic_footnote.completed_transactions.len();
+        let output_start = self.output.len();
         self.semantic_footnote.marker_actions.insert(
             marker_name,
             ActiveFootnoteCapture {
@@ -346,6 +372,7 @@ impl Vm<'_> {
                 begin_event,
                 event_mark,
                 transaction_mark,
+                output_start,
             },
         );
         self.output.push(' ');
@@ -404,6 +431,14 @@ impl Vm<'_> {
             .push(transaction);
         self.output.push(' ');
         self.legacy_output_last_char = Some(' ');
+        let ranges = &mut self.semantic_footnote.output_ranges;
+        while ranges
+            .last()
+            .is_some_and(|range| range.start >= capture.output_start)
+        {
+            ranges.pop();
+        }
+        ranges.push(capture.output_start..self.output.len());
         self.mark_executed_inline_content();
         true
     }
