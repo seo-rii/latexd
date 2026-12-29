@@ -24,41 +24,100 @@ const profiles = new Map<string, Profile>([
 export async function makeBibliography(control: string, project: Project) {
   const start = control.indexOf("<bcf:bibdata");
   const endTag = "</bcf:section>";
-  const end = control.indexOf(endTag, start);
-  if (start < 0 || end < 0 || !globalThis.crypto?.subtle) return null;
-  const settings = control.slice(0, start) + control.slice(end + endTag.length);
+  const end = control.lastIndexOf(endTag);
+  const close = "</bcf:controlfile>\n";
+  if (start < 0 || end < start || !control.endsWith(close) || !globalThis.crypto?.subtle) return null;
+
+  // biblatex writes data lists in print order. Only collapse byte-identical
+  // copies of the pinned template, apart from their section numbers.
+  const marker = '  <bcf:datalist section="';
+  const [templates, ...lists] = control.slice(end + endTag.length, -close.length).split(marker);
+  const printed = new Set<number>();
+  let template = "";
+  for (const list of lists) {
+    const id = Number(list.slice(0, list.indexOf('"')));
+    template ||= list.slice(list.indexOf('"'));
+    if (!Number.isSafeInteger(id) || id < 0 || list !== id + template || printed.has(id)) return null;
+    printed.add(id);
+  }
+  if (!printed.size) return null;
+  const settings = control.slice(0, start) + templates + marker + "0" + template + close;
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(settings));
   const profile = profiles.get(Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join(""));
-  return profile ? numericBibliography(control.slice(start, end), project, profile) : null;
+  return profile ? numericBibliography(control.slice(start, end), project, profile, printed) : null;
 }
 
 // The variable part of the control file has a fixed grammar. No entities,
-// remote data, wildcard file names or additional reference sections.
-export function numericBibliography(citations: string, project: Project, { order, version }: Profile) {
-  const lines = citations.trim().split("\n").map((line) => line.trim());
-  const endData = lines.indexOf("</bcf:bibdata>");
-  if (lines[0] !== '<bcf:bibdata section="0">' || endData < 2
-    || lines[endData + 1] !== '<bcf:section number="0">' || lines.length < endData + 3) return null;
-
-  // A section has one key space and one resource budget. Parse each file
-  // separately so an unfinished entry cannot continue in the next file.
-  const database = new Map<string, Entry>();
-  const sources = new Set<string>();
-  let remaining = 512 * 1024;
-  for (const line of lines.slice(1, endData)) {
-    const path = /^<bcf:datasource type="file" datatype="bibtex" glob="false">([a-zA-Z0-9_./-]+\.bib)<\/bcf:datasource>$/.exec(line)?.[1];
-    if (!path || sources.has(path) || path.split("/").some((part) => !part || part === "." || part === "..")) return null;
-    sources.add(path);
-    const data = project.get(path);
-    if (!data || data.length > remaining) return null;
-    remaining -= data.length;
-    if (!readEntries(new TextDecoder().decode(data), version, database)) return null;
+// remote data or wildcard file names. The worker bounds the control to 256 KiB.
+export function numericBibliography(
+  citations: string, project: Project, { order, version }: Profile, printed?: ReadonlySet<number>
+) {
+  const blocks = citations.split("</bcf:section>").map((block) => block.trim().split("\n").map((line) => line.trim()));
+  if (blocks.length % 2 === 0) return null;
+  const sections = [blocks[0]];
+  // Each refsection returns to section zero. Its citation order continues
+  // across these boundaries even when that section has no bibliography.
+  for (let i = 1; i < blocks.length; i += 2) {
+    const resumed = blocks[i + 1];
+    if (blocks[i][0] !== `<!-- SECTION ${sections.length} -->`
+      || resumed[0] !== "<!-- SECTION 0 (cont.) -->" || resumed[1] !== '<bcf:section number="0">') return null;
+    sections.push(blocks[i].slice(1));
+    sections[0].push(...resumed.slice(2));
   }
+  if (printed && [...printed].some((id) => id >= sections.length)) return null;
 
+  // Charge each distinct database once, but bound repeated output too.
+  const cache = new Map<string, Map<string, Entry>>();
+  let remaining = 512 * 1024;
+  let records = 0;
+  let emitted = 0;
+  const output = ["% $ biblatex auxiliary file $", `% $ biblatex bbl format version ${version} $`];
+  const context = version === "3.3" ? "global//global/global/global" : "global//global/global";
+  for (const [id, lines] of sections.entries()) {
+    const endData = lines.indexOf("</bcf:bibdata>");
+    if (lines[0] !== `<bcf:bibdata section="${id}">` || endData < 1
+      || lines[endData + 1] !== `<bcf:section number="${id}">`) return null;
+    const database = new Map<string, Entry>();
+    const sources = new Set<string>();
+    for (const line of lines.slice(1, endData)) {
+      // An explicit \begin{refsection}[...] omits the glob attribute.
+      const source = /^<bcf:datasource type="file" datatype="bibtex"( glob="false")?>([a-zA-Z0-9_./-]+\.bib)<\/bcf:datasource>$/.exec(line);
+      if (!source || (!id && !source[1])) return null;
+      const path = source[2];
+      if (sources.has(path) || path.split("/").some((part) => !part || part === "." || part === "..")) return null;
+      sources.add(path);
+      let file = cache.get(path);
+      if (!file) {
+        const data = project.get(path);
+        if (!data || data.length > remaining) return null;
+        remaining -= data.length;
+        file = new Map();
+        if (!readEntries(new TextDecoder().decode(data), version, file)) return null;
+        records += file.size;
+        if (records > 256) return null;
+        cache.set(path, file);
+      }
+      for (const [key, entry] of file) {
+        if (database.has(key)) return null;
+        database.set(key, entry);
+      }
+    }
+    const entries = citedEntries(lines.slice(endData + 2), database, order);
+    if (!entries) return null;
+    if (!entries.length) continue;
+    emitted += entries.length;
+    if (emitted > 256 || (printed && !printed.has(id))) return null;
+    output.push(`\\refsection{${id}}`, `\\datalist[entry]{${order}/${context}}`,
+      ...entries.flatMap((e) => e.lines), "\\enddatalist", "\\endrefsection");
+  }
+  return emitted ? new TextEncoder().encode([...output, "\\endinput", ""].join("\n")) : null;
+}
+
+function citedEntries(lines: string[], database: Map<string, Entry>, order: Order) {
   const cited = new Map<string, Entry>();
   let lastOrder = 0;
   let lastIndex = 0;
-  for (const line of lines.slice(endData + 2)) {
+  for (const line of lines) {
     const key = /^<bcf:citekey order="(\d{1,8})" intorder="(\d{1,8})">([a-zA-Z0-9.:_-]+)<\/bcf:citekey>$/.exec(line);
     if (!key) return null;
     const [, group, index, name] = key;
@@ -76,17 +135,7 @@ export function numericBibliography(citations: string, project: Project, { order
     if (new Set(entries.map((e) => e.family)).size !== entries.length) return null;
     entries.sort((a, b) => a.family < b.family ? -1 : a.family > b.family ? 1 : 0);
   }
-  // Format 3.3 adds another name template to the data list and a fourth
-  // argument to each entry.
-  const context = version === "3.3" ? "global//global/global/global" : "global//global/global";
-  return new TextEncoder().encode([
-    "% $ biblatex auxiliary file $",
-    `% $ biblatex bbl format version ${version} $`,
-    "\\refsection{0}",
-    `\\datalist[entry]{${order}/${context}}`,
-    ...entries.flatMap((e) => e.lines),
-    "\\enddatalist", "\\endrefsection", "\\endinput", ""
-  ].join("\n"));
+  return entries;
 }
 
 // Read the entire database, including uncited entries. Fail closed on macros,

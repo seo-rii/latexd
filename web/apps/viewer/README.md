@@ -122,11 +122,16 @@ local `.bib` files. Rebuild the TeX files to include `biblatex` and `logreq`.
 The [example project](test/fixtures/biblatex) lists references from two files
 in citation order.
 
-The worker recognizes the control files of `biblatex` 3.19–3.21 with one
-reference section, the standard numeric style, and `sorting=none` or default
-`sorting=nty`. The latter requires distinct surnames for the first authors.
-List each file once and use unique citation keys across all files. Together
-they may contain up to 256 plain-text `@article` and `@book` entries in 512 KiB.
+The worker recognizes the control files of `biblatex` 3.19–3.21 with the
+standard numeric style and `sorting=none` or default `sorting=nty`.
+Each `refsection` can have its own data sources, citation order and numbering.
+Print one list per cited section with the same settings throughout. Within
+each section list each file once, use unique citation keys, and for `nty`
+use distinct surnames for the first authors. Keys can recur in other sections.
+
+The project can have up to 256 plain-text `@article` and `@book` entries in
+512 KiB across all distinct files. Up to 256 cited entries can appear across
+the lists. Each repeated entry counts once per section where it appears.
 Use one to three authors with two Latin names each (such as `Ada Bell` or
 `Bell, Ada`), a title and a four-digit year. Articles need a journal and may
 include a volume, number and page range. Books need a publisher and may

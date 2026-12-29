@@ -170,6 +170,34 @@ test.describe("with real TeX files", () => {
     await expect(first).not.toContainText("Storm Front");
   });
 
+  test("numeric refsections restart labels and resume the outer bibliography", async ({ page }) => {
+    const index = JSON.parse(await readFile(path.join(texFiles, "index.json"), "utf8"));
+    test.skip(!index.files.tex?.["biblatex.sty"], "requires biblatex");
+    await openEngine(page);
+    await page.locator('input[type="file"][webkitdirectory]').setInputFiles(
+      path.join(viewerRoot, "test/fixtures/biblatex")
+    );
+    const first = pages(page).first();
+    await expect(first).toContainText("Citations [1, 2]", { timeout: 60_000 });
+    const source = await editor(page).inputValue();
+    await replaceText(page, source.replace("Citations \\cite{smith,other}.", String.raw`Start \cite{smith}.
+\begin{refsection}[books.bib]
+Book \cite{other}.
+\printbibliography
+\end{refsection}
+\begin{refsection}
+Article \cite{smith}.
+\printbibliography
+\end{refsection}
+End \cite{other}.`));
+    await expect(first).toContainText("Start [1]");
+    await expect(first).toContainText("Book [1]");
+    await expect(first).toContainText("Article [1]");
+    await expect(first).toContainText("End [2]");
+    await expect(first).toContainText("[1] Henry Lee.");
+    await expect(first).toContainText("[2] Henry Lee.");
+  });
+
   test("deep nesting and endless macros do not stop the viewer", async ({ page }) => {
     await openEngine(page);
     const body = (text: string) => `\\documentclass{article}\\begin{document}${text}\\end{document}`;

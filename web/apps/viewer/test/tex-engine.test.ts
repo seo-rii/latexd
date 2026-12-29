@@ -157,6 +157,78 @@ test("numeric sorting and citation order span all local databases", () => {
   }
 });
 
+const refsection = (id: number, path: string, keys: string[], resume = "") => [
+  "</bcf:section>",
+  `<!-- SECTION ${id} -->`,
+  `<bcf:bibdata section="${id}">`,
+  source(path),
+  "</bcf:bibdata>",
+  `<bcf:section number="${id}">`,
+  ...keys.map((key, i) => `<bcf:citekey order="1" intorder="${i + 1}">${key}</bcf:citekey>`),
+  "</bcf:section>",
+  "<!-- SECTION 0 (cont.) -->",
+  '<bcf:section number="0">',
+  resume
+].join("\n");
+const outer = citations.slice(0, citations.indexOf("<bcf:citekey"));
+
+test("refsections restart numbering and ordering while the main section resumes", () => {
+  const project = new Map([["works.bib", bytes(works)]]);
+  const body = outer + '<bcf:citekey order="1" intorder="1">smith</bcf:citekey>'
+    + refsection(1, "works.bib", ["other", "smith"], '<bcf:citekey order="2" intorder="1">other</bcf:citekey>')
+    + refsection(2, "works.bib", ["smith"]);
+  for (const version of ["3.2", "3.3"] as const) {
+    for (const order of ["none", "nty"] as const) {
+      const result = text(numericBibliography(body, project, { version, order }, new Set([1, 2, 0]))!);
+      assert.deepEqual(result.match(/\\(?:refsection|entry)\{[^}]+\}/g), [
+        "\\refsection{0}", "\\entry{smith}", "\\entry{other}",
+        "\\refsection{1}", ...(order === "none" ? ["\\entry{other}", "\\entry{smith}"] : ["\\entry{smith}", "\\entry{other}"]),
+        "\\refsection{2}", "\\entry{smith}"
+      ]);
+      assert.equal(result.match(/\\endinput/g)?.length, 1);
+    }
+  }
+});
+
+test("section-local files can reuse keys without leaking into other sections", () => {
+  const project = new Map([["works.bib", bytes(article)], ["books.bib", bytes(book.replace("other", "smith"))]]);
+  const profile = { order: "none", version: "3.3" } as const;
+  const body = outer.replace(source("works.bib") + "\n", "")
+    + (refsection(1, "works.bib", ["smith"]) + refsection(2, "books.bib", ["smith"])).replaceAll(' glob="false"', "");
+  const result = text(numericBibliography(body, project, profile, new Set([1, 2]))!);
+  assert.deepEqual(result.match(/\\(?:refsection|field\{title\})\{[^}]+\}/g), [
+    "\\refsection{1}", "\\field{title}{On bright clouds}", "\\refsection{2}", "\\field{title}{Fresh Rain}"
+  ]);
+  assert.equal(numericBibliography(body, project, profile, new Set([1])), null);
+  assert.equal(numericBibliography(body, project, profile, new Set([1, 2, 3])), null);
+  project.set("books.bib", bytes(book));
+  assert.equal(numericBibliography(body, project, profile), null);
+});
+
+test("invalid section transitions and section-local controls reject the entire request", () => {
+  const project = new Map([["works.bib", bytes(works)]]);
+  const profile = { order: "none", version: "3.2" } as const;
+  const next = refsection(1, "works.bib", ["other"]);
+  for (const bad of [
+    next.replace('section="1"', 'section="0"'), next.replace('number="1"', 'number="2"'),
+    next.replace("SECTION 1", "SECTION 2"), next.replace("SECTION 0 (cont.)", "SECTION 1 (cont.)"),
+    next.replace('number="0"', 'number="1"'), next.slice(0, next.lastIndexOf("</bcf:section>")),
+    next.replace('glob="false"', 'glob="true"'), next.replace("works.bib", "../works.bib"),
+    next + next, next + '<bcf:citekey order="1" intorder="1">smith</bcf:citekey>'
+  ]) assert.equal(numericBibliography(citations + bad, project, profile), null);
+});
+
+test("refsections share the file budget and bound repeated output", () => {
+  const profile = { order: "none", version: "3.3" } as const;
+  const project = new Map([["works.bib", bytes(works.padEnd(512 * 1024))], ["books.bib", bytes(book)]]);
+  const make = (sections: string) => numericBibliography(outer + sections, project, profile);
+  assert.ok(make(refsection(1, "works.bib", ["smith"])));
+  assert.equal(make(refsection(1, "books.bib", ["other"])), null);
+  const full = Array.from({ length: 128 }, (_, i) => refsection(i + 1, "works.bib", ["other", "smith"])).join("");
+  assert.ok(make(full));
+  assert.equal(make(full + refsection(129, "works.bib", ["other"])), null);
+});
+
 test("the byte and entry limits apply across databases, including uncited entries", () => {
   const make = (first: string, second: string) => numericBibliography(split, new Map([
     ["works.bib", bytes(first)], ["refs/books.bib", bytes(second)]
