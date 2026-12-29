@@ -422,11 +422,14 @@ impl Worker {
         inputs.insert(toplevel.to_owned());
         let read = self.session.engine().reads.iter();
         let read = read.map(|record| (&*record.name, record.kind, record.data.is_some()));
-        for (name, kind, exists) in read.chain(self.session.bibliography_sources()) {
+        for (name, kind, exists) in read
+            .chain(self.session.bibliography_sources())
+            .chain(self.session.index_sources())
+        {
             // A file that is missing now may appear later.
             if !name.starts_with('/')
                 && let Some(path) = inner_path(name)
-                && (exists || matches!(kind, FileKind::Tex | FileKind::Bib))
+                && (exists || matches!(kind, FileKind::Tex | FileKind::Bib | FileKind::IndexStyle))
             {
                 inputs.insert(path);
             }
@@ -796,6 +799,42 @@ See section \ref{first}.
 ";
     const DATABASE: &str = "@book{knuth, author={Donald Knuth}, title={The TeXbook}, \
         publisher={Addison-Wesley}, year=1984}\n";
+
+    #[tokio::test]
+    async fn index_entries_follow_the_page_of_their_write() {
+        if !has_latex() {
+            return;
+        }
+        let source = r"\documentclass{article}
+\usepackage{makeidx}
+\makeindex
+\begin{document}
+First\index{entry}.
+\clearpage
+Second.
+\printindex
+\end{document}
+";
+        let mut project = Project::new();
+        let check = |project: &Project, build: &Build, item: &str| {
+            assert_eq!(build.external_processes, 0);
+            assert_eq!(build.diagnostics, []);
+            assert_eq!(build.pages.len(), 3);
+            let last = project.text(build, 2);
+            assert!(last.contains(item), "{last}");
+        };
+        let first = project.build(&[("main.tex", source)]).await.unwrap();
+        check(&project, &first, "entry, 1");
+        let edited = source
+            .replace(r"First\index{entry}", "First")
+            .replace("Second.", r"Second\index{entry}.");
+        let second = project.build(&[("main.tex", &edited)]).await.unwrap();
+        check(&project, &second, "entry, 2");
+        let mut fresh = Project::new();
+        let clean = fresh.build(&[("main.tex", &edited)]).await.unwrap();
+        check(&fresh, &clean, "entry, 2");
+        assert_eq!(second.pages[2].page_id, clean.pages[2].page_id);
+    }
 
     #[tokio::test]
     async fn an_edit_changes_only_its_own_page() {

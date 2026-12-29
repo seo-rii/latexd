@@ -26,8 +26,14 @@ await run("cargo", [
   "build", "--locked", "--release",
   "--manifest-path", path.join(repoRoot, "Cargo.toml"),
   "--package", "tex-engine-wasi", "--lib", "--target", "wasm32-wasip1",
-  // Bibliographies are made at most a few times in a run, but the code counts for the download.
-  "--config", 'profile.release.package.tex-bibtex.opt-level="z"'
+  // Share code across the engine and its auxiliary tools. Optimize the indexing,
+  // bibliography and imported graphic readers for download size.
+  "--config", 'profile.release.lto="thin"',
+  "--config", 'profile.release.codegen-units=1',
+  "--config", 'profile.release.package.tex-bibtex.opt-level="z"',
+  "--config", 'profile.release.package.tex-index.opt-level="z"',
+  "--config", 'profile.release.package.lopdf.opt-level="z"',
+  "--config", 'profile.release.package.image.opt-level="z"'
 ]);
 await rm(outputDir, { recursive: true, force: true });
 await mkdir(outputDir, { recursive: true });

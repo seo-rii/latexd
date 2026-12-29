@@ -5,7 +5,7 @@
 //! last snapshot that has not read beyond the first difference. Files that the
 //! document writes and reads again, such as `.aux` files, are treated in the same
 //! way: a run is repeated until they do not change any more. Between two runs the
-//! session makes the bibliographies that the document has asked for.
+//! session makes the bibliographies and indexes that the document has asked for.
 //!
 //! A run also ends early: when it reaches a state from which the last complete run
 //! went on in the same way, it takes over the rest. See [`crate::tail`].
@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use crate::bibliography::Bibliographies;
 use crate::constants::SPOTLESS;
 use crate::host::{FileKind, Host, HostFile, ReadRecord, plain_name};
+use crate::indexes::Indexes;
 use crate::origin::OriginTable;
 use crate::snapshot::Snapshot;
 use crate::state::{Config, Engine, Halt};
@@ -108,6 +109,7 @@ pub struct Session {
     /// True if the last complete run has left the file alone.
     written_once: BTreeMap<String, bool>,
     bibliographies: Bibliographies,
+    indexes: Indexes,
     /// The engine before the first line of the document.
     start: Snapshot,
     /// In the order in which the run reached them.
@@ -151,6 +153,7 @@ impl Session {
             written,
             written_once: BTreeMap::new(),
             bibliographies: Bibliographies::default(),
+            indexes: Indexes::default(),
             start,
             snapshots: Vec::new(),
             complete: 0,
@@ -185,6 +188,15 @@ impl Session {
         self.bibliographies.sources()
     }
 
+    pub(crate) fn indexes(&self) -> &Indexes {
+        &self.indexes
+    }
+
+    /// The index styles requested outside the job, including missing ones.
+    pub fn index_sources(&self) -> impl Iterator<Item = (&str, FileKind, bool)> {
+        self.indexes.sources()
+    }
+
     /// True if the last run has asked for the program Biber, which a session can not
     /// replace. Its result is for [`Self::provide`].
     pub fn needs_biber(&self) -> bool {
@@ -205,8 +217,8 @@ impl Session {
                 outcome.cancelled = true;
                 break;
             }
-            // The new files of both kinds must be there before the next run.
-            let changed = [self.keep_written_files(), self.make_bibliographies()];
+            // Make TeX's outputs available to both tools before checking convergence.
+            let changed = [self.keep_written_files(), self.make_auxiliary_files()];
             if changed == [false, false] {
                 outcome.settled = true;
                 break;
@@ -418,9 +430,8 @@ impl Session {
         changed
     }
 
-    /// Does what BibTeX would do after a run. True if the document has read another
-    /// result.
-    fn make_bibliographies(&mut self) -> bool {
+    /// Runs BibTeX and MakeIndex. True if the document has read another result.
+    fn make_auxiliary_files(&mut self) -> bool {
         let Some(host) = self.engine.host.0.as_mut() else {
             return false;
         };
@@ -437,7 +448,13 @@ impl Session {
             found
         };
         let bibliographies = &mut self.bibliographies;
-        let changes = bibliographies.update(&asked, &written, host.as_mut(), &mut is_own);
+        let mut changes = bibliographies.update(&asked, &written, host.as_mut(), &mut is_own);
+        changes.extend(self.indexes.update(
+            &asked,
+            &self.engine.outputs,
+            &self.engine.log_file,
+            host.as_mut(),
+        ));
         let mut changed = false;
         for (name, data) in changes {
             let mut written = self.written.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1263,6 +1280,124 @@ mod tests {
         document(&[40; 30])
             .replacen("\\openin2=main.aux", ignored, 1)
             .replacen("\\input part ", &request, 1)
+    }
+
+    #[test]
+    fn index_pages_follow_edits_and_a_finished_index_returns_without_entries() {
+        with_stack(|| {
+            let host = Shared::default();
+            let mut edited = session(&host);
+            let finished = r"\hrule width 7pt";
+            host.set("main.ind", finished);
+            for page in [1, 2, 1, 0] {
+                let mut text = SETUP.to_owned();
+                for _ in 0..page {
+                    text.push_str("\\hrule width 1pt\\vfill\\penalty-10000\n");
+                }
+                if page != 0 {
+                    text.push_str(
+                        r"\immediate\openout3=main.idx
+\immediate\write3{\string\indexentry{record}{\the\count0}}
+\immediate\closeout3
+",
+                    );
+                }
+                text.push_str(
+                    r"\begingroup
+\def\begin#1{}\def\end#1{}\def\item #1, #2{\hrule width #2pt}
+\input main.ind
+\endgroup\vfill\penalty-10000\end",
+                );
+                host.set("main.tex", &text);
+                let result = edited.run(&mut |_| {});
+                assert!(result.settled);
+                assert_eq!(edited.engine().errors, []);
+                let read = edited
+                    .engine()
+                    .reads
+                    .iter()
+                    .find(|r| r.name == "main.ind")
+                    .unwrap();
+                let index = std::str::from_utf8(read.data.as_ref().unwrap()).unwrap();
+                if page == 0 {
+                    assert_eq!(index, finished);
+                } else {
+                    assert!(index.contains(&format!("\\item record, {page}")), "{index}");
+                }
+                let mut clean = session(&host);
+                assert!(clean.run(&mut |_| {}).settled);
+                assert_same(&edited, &clean, "index page");
+                assert_eq!(edited.run(&mut |_| {}).passes.len(), 1);
+            }
+        });
+    }
+
+    #[test]
+    fn glossary_styles_can_be_written_by_tex_and_nomenclature_styles_can_appear() {
+        with_stack(|| {
+            let host = Shared::default();
+            let text = r#"\catcode 123=1 \catcode 125=2 \catcode 64=11
+\immediate\openout1=main.aux
+\immediate\write1{\string\@newglossary{abbrev}{alg}{acr}{acn}}
+\immediate\write1{\string\@istfilename{main.ist}}
+\immediate\write1{\string\@glsorder{letter}}
+\immediate\closeout1
+\immediate\openout1=main.ist
+\immediate\write1{delim_0 " : "}
+\immediate\closeout1
+\immediate\openout1=main.acn
+\immediate\write1{\string\indexentry{ABC}{1}}
+\immediate\closeout1
+\immediate\openout1=main.nlo
+\immediate\write1{\string\indexentry{XYZ}{2}}
+\immediate\closeout1
+\openin1=main.acr \closein1
+\openin1=main.nls \closein1
+\end"#;
+            host.set("main.tex", text);
+            host.set("main.ist", "bad style");
+            let mut session = session(&host);
+            let check = |session: &mut Session, expected: Option<&str>| {
+                assert!(session.run(&mut |_| {}).settled);
+                assert_eq!(session.engine().errors, []);
+                let written = session.written.lock().unwrap();
+                assert!(
+                    std::str::from_utf8(&written["main.acr"])
+                        .unwrap()
+                        .contains("ABC : 1")
+                );
+                assert_eq!(
+                    session.index_sources().collect::<Vec<_>>(),
+                    [("nomencl.ist", FileKind::IndexStyle, expected.is_some())]
+                );
+                match expected {
+                    Some(s) => assert!(
+                        std::str::from_utf8(&written["main.nls"])
+                            .unwrap()
+                            .contains(s)
+                    ),
+                    None => assert!(!written.contains_key("main.nls")),
+                }
+            };
+            check(&mut session, None);
+            assert!(
+                session
+                    .messages("main.tex")
+                    .iter()
+                    .any(|message| message.text.starts_with("MakeIndex: ")
+                        && message.text.contains("nomencl.ist"))
+            );
+            host.set("nomencl.ist", "delim_0 \" / \"\n");
+            check(&mut session, Some("XYZ / 2"));
+            assert!(session.messages("main.tex").is_empty());
+            host.set("nomencl.ist", "delim_0 \" + \"\nunknown value\n");
+            check(&mut session, Some("XYZ + 2"));
+            let messages = session.messages("main.tex");
+            assert_eq!(messages[0].file.as_deref(), Some("nomencl.ist"));
+            assert_eq!(messages[0].line, Some(2));
+            host.files.lock().unwrap().remove("nomencl.ist");
+            check(&mut session, None);
+        });
     }
 
     fn bibliography(session: &Session) -> Option<String> {

@@ -24,6 +24,8 @@ pub enum FileKind {
     Bst,
     /// A database of references.
     Bib,
+    /// A style for an index or glossary.
+    IndexStyle,
 }
 
 /// A file delivered by the host.

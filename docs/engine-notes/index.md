@@ -1,8 +1,7 @@
 # Indexes and glossaries: the crate `tex-index`
 
-`crates/tex-index` does what the program MakeIndex does, as a library without file access. The
-engine does not call it yet: today a document shows an index only if a finished `.ind` file comes
-with the project.
+`crates/tex-index` does what the program MakeIndex does, as a library without file access. Both
+the daemon and the browser call it when using the TeX-compatible engine.
 
 ## What works
 
@@ -20,50 +19,40 @@ with the project.
 - `scripts/compare_tex_index.py` compares it with an installed MakeIndex: recorded cases
   (`--record`), installed styles (`--styles`) and random files (`--fuzz COUNT --seed N`).
 
-## What is missing, most important first
+## In the daemon and the browser
 
-1. **The engine does not make indexes.** Nothing in `tex-engine`, `latexd` or `tex-engine-wasi` uses
-   the crate. The following is a plan; none of it has been tried.
-   - *Session.* Add a module next to `crates/tex-engine/src/bibliography.rs` with the same shape:
-     `update(...) -> Vec<Change>`, `messages()`, `sources()`. `Session::run` calls it where it calls
-     `make_bibliographies()`; the loop goes on while one of them changes a file. Keep the last
-     `Output` for each index and compare its `reads`, so that an unchanged index costs nothing.
-   - *Which indexes.* Take the written files, not the package names:
+The [session](../../crates/tex-engine/src/session.rs) runs the [index
+adapter](../../crates/tex-engine/src/indexes.rs) after each TeX pass. The adapter
+selects inputs among that pass's written files. Generated results stay in memory.
+When TeX has read a different version of a result, the session makes another pass.
 
-     | Written | Style and options | Result |
-     | --- | --- | --- |
-     | `NAME.idx` | none; for `ltxdoc` `gind.ist` | `NAME.ind` |
-     | `NAME.nlo` | `nomencl.ist` | `NAME.nls` |
-     | `NAME.glo` of `ltxdoc` | `gglo.ist` | `NAME.gls` |
-     | extensions in `\@newglossary{TYPE}{LOG}{OUT}{IN}` of the `.aux` file | style in `\@istfilename`; `-l` if `\@glsorder` is `letter` | as named there |
+| Written | Style and options | Result |
+| --- | --- | --- |
+| `NAME.idx` | Default style, or `gind.ist` for `ltxdoc` | `NAME.ind` |
+| `NAME.nlo` | `nomencl.ist` | `NAME.nls` |
+| `NAME.glo` without a glossary style | `gglo.ist` | `NAME.gls` |
+| `NAME.IN` from `\@newglossary{TYPE}{LOG}{OUT}{IN}` in `NAME.aux` | `\@istfilename` selects the style and `\@glsorder{letter}` enables `-l` | `NAME.OUT` |
 
-     A `.glo` file belongs to `glossaries` if the `.aux` file has `\@istfilename`, otherwise to
-     `ltxdoc`. If the name in `\@istfilename` ends in `.xdy`, the document wants xindy: write a
-     message, because there is no replacement for it. The table comes from the documentation of the
-     packages and has not been checked with documents.
-   - *imakeidx.* Its options (`options=-s x.ist`) are not in a file that it writes. Look for them in
-     the command that it wants to run (`\write18`) or in the text that it puts into the transcript.
-     This has not been looked at.
-   - *Finished files.* If the project has an `.ind` file and the run writes no `.idx` file, the file
-     stays as it is.
-   - *Files.* Add a `FileKind` for `.ist` files in `host.rs`, and `makeindex/` in
-     `texmf.rs::subtrees`. Styles can also be files that the document writes, as `glossaries` does,
-     so look at the written files first.
-2. **The daemon.** In `engine_backend.rs`, `collect_inputs` chains `session.bibliography_sources()`;
-   chain the sources of the indexes in the same way and watch missing styles too, as for `Tex` and
-   `Bib`. Messages need no new code in the daemon if `Session::messages` in `messages.rs` adds them
-   with the prefix `MakeIndex: `. Show places only for styles of the project: the lines of an `.idx`
-   file mean nothing to an author.
-3. **The browser module.** Reruns and messages come with the session. The new kind of file must be
-   added in `crates/tex-engine-wasi/src/files.rs` (name of the kind) and `src/bin/tex-files.rs` (list
-   of kinds). `web/scripts/tex-files.mjs` needs the directories with styles: at least
-   `makeindex/base`, `makeindex/latex` and `makeindex/nomencl`. After that, remove indexes from the
-   limits in `web/apps/viewer/README.md`.
-4. **Tests of the integration:** sessions with an index, a glossary and a nomenclature; an edit that
-   moves an entry to another page and must end with the files of a clean run; whole documents compared
-   with `pdflatex; makeindex; pdflatex`.
-5. **Rare differences from MakeIndex** (see "Known differences"). Random files still differ in 7 % of
-   the cases; the goal was none in 5000.
+The engine recognizes options such as `-s other.ist` from an `imakeidx` reminder
+or a refused `\write18` in the transcript. It accepts a single named `.idx` input
+and simple arguments separated by spaces. No shell command runs. The input
+determines the output name. Xindy styles (`.xdy`) produce a diagnostic.
+
+An unchanged request keeps the last result when all inputs read by the tool still
+agree. These include a missing style and the TeX transcript for page numbering
+options that depend on it. The document may itself write a style. Otherwise,
+the host tries the project and then `makeindex/` in the TeX trees. The daemon
+watches for newly added styles. Both frontends show MakeIndex diagnostics, with
+source positions for project styles. If an input disappears or MakeIndex cannot
+produce the result, a finished file supplied by the project is visible again.
+
+## Remaining work
+
+- Support complex quoted arguments, combined input files and custom output
+  names in package commands. A package may still print its rerun reminder.
+- Check `-i` with standard input, other locales and speed on large indexes.
+- Close the [remaining differences](#known-differences) in random files.
+  The target is no differences in 5,000 trials.
 
 ## Design decisions
 
@@ -202,7 +191,21 @@ Each was seen with random files; the seeds are those of `--fuzz`.
 
 The last two used short programs that are not in the repository.
 
-Not run: the tests of `tex-engine`, `latexd` and `tex-engine-wasi`, and
-`scripts/compare_tex_engine.py`, because none of their files were changed; a build of `tex-index` for
-WebAssembly; documents with indexes from beginning to end; `-i` with standard input against MakeIndex;
-other locales; speed on large indexes.
+## Integration checks
+
+- `cargo test -p tex-engine -p tex-engine-wasi --lib -- index glossary`
+  checks the session and browser module. It covers changed page numbers, default
+  and custom styles, fallback files, style edits, invalid paths and Xindy.
+- `cargo test -p latexd --lib engine_backend::tests::index_entries_follow_the_page_of_their_write`
+  uses the installed LaTeX format inputs and `makeidx`. The test moves an
+  entry to another page and compares the result with a fresh project.
+- A three-page article with `imakeidx`, `nomencl`, `glossaries` and acronyms
+  settled in two passes. On TeX Live 2025 with English hyphenation and
+  Computer Modern fonts, the generated `.ind`, `.nls`, `.gls` and `.acr`
+  matched the files produced by MakeIndex 2.17 byte for byte. The final
+  text and all three 72 dpi page rasters matched pdfTeX. Both programs
+  reported the three unused `lethead_` keys of `nomencl.ist`.
+- The WASI module built with Rust 1.94 ran the same article in the viewer's
+  WebAssembly adapter under Node. The text and three rasters matched pdfTeX.
+  An edit to the project style changed the index page and kept the first
+  page. The style of the nomenclature came from the packed TeX files.

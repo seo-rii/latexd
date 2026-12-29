@@ -20,13 +20,26 @@ pub struct Message {
 }
 
 impl Session {
-    /// The messages of the last run and those of the bibliographies. A message without a
-    /// file of its own gets the name `entry`.
+    /// The messages of the last run, bibliographies and indexes.
     pub fn messages(&self, entry: &str) -> Vec<Message> {
         let engine = self.engine();
         let errors = engine.errors.iter();
         let mut found: Vec<Message> = errors.map(|error| from_error(error, entry)).collect();
         found.extend(self.bibliographies().messages().map(from_bibliography));
+        for (message, in_project_style) in self.indexes().messages() {
+            found.push(Message {
+                level: match message.severity {
+                    tex_index::Severity::Warning => Level::Warning,
+                    _ => Level::Error,
+                },
+                file: message.file.clone().filter(|_| in_project_style),
+                line: message
+                    .line
+                    .filter(|_| in_project_style)
+                    .and_then(|n| n.try_into().ok()),
+                text: format!("MakeIndex: {}", message.text),
+            });
+        }
         found.extend(warnings(&String::from_utf8_lossy(&engine.log_file), entry));
         found
     }

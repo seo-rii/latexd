@@ -17,6 +17,7 @@ flate2.workspace = true
 image.workspace = true
 lopdf.workspace = true
 tex-bibtex = { path = "../tex-bibtex" }
+tex-index = { path = "../tex-index" }
 unicode-normalization = { workspace = true, optional = true }
 
 [dev-dependencies]

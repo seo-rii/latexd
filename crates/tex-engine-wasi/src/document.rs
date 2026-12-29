@@ -591,6 +591,53 @@ mod tests {
     }
 
     #[test]
+    fn an_index_uses_the_project_style_and_updates_the_preview() {
+        with_stack(|| {
+            let project = Project::default();
+            let text = r"\immediate\openout1=main.idx
+\immediate\write1{\string\indexentry{record}{1}}
+\immediate\closeout1
+\immediate\write18{makeindex -s custom.ist main.idx}
+\page{one}
+\begingroup
+\def\begin#1{}\def\end#1{}\def\item{}
+\openin1=main.ind \ifeof1 \else \closein1 \input main.ind \fi
+\endgroup\end";
+            project.set("main.tex", text.into()).unwrap();
+            let mut edited = document(&project, &Fonts::default());
+            let missing = edited.build();
+            assert!(
+                missing
+                    .diagnostics
+                    .iter()
+                    .any(|d| d.message.starts_with("MakeIndex: ")
+                        && d.message.contains("custom.ist"))
+            );
+            assert_eq!(missing.pages.len(), 1);
+            project
+                .set("custom.ist", b"delim_0 \" and \"\n".to_vec())
+                .unwrap();
+            let first = edited.build();
+            assert_eq!(first.diagnostics, []);
+            assert_eq!(first.pages.len(), 2);
+            project
+                .set("custom.ist", b"delim_0 \" on \"\n".to_vec())
+                .unwrap();
+            let second = edited.build();
+            assert!(second.settled);
+            assert_eq!(second.diagnostics, []);
+            assert_eq!(first.pages[0].id, second.pages[0].id);
+            assert_ne!(first.pages[1].id, second.pages[1].id);
+            assert!(!second.pages[0].new && second.pages[1].new);
+            let clean = document(&project, &Fonts::default()).build();
+            assert_eq!(second.pages.len(), clean.pages.len());
+            for (changed, fresh) in second.pages.iter().zip(&clean.pages) {
+                assert_eq!(changed.id, fresh.id);
+            }
+        });
+    }
+
+    #[test]
     fn a_document_for_biber_needs_a_finished_bibliography() {
         with_stack(|| {
             let project = Project::default();

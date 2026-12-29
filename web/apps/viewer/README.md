@@ -99,9 +99,15 @@ engine. After a change of the engine the viewer asks for a new `build:tex-files`
   replaced. A build may take 120 s in all.
 - A failed download of the engine's files or of PDFium is reported, and the next build tries
   again. Opening another project starts without the files that the last one has written.
+- The engine builds indexes, nomenclatures and glossaries in memory with
+  [tex-index](../../../docs/engine-notes/index.md). It reads the entries that TeX
+  writes, including custom glossaries, then reruns TeX when a result has changed.
+  Rebuild the TeX files to include the index styles of the local installation.
 
 ### Limits
 
+- Xindy styles are unsupported. For `imakeidx`, use one named index per command
+  and simple space-separated options. Shell commands remain disabled.
 - There is no Biber. Add the `.bbl` file to the project. BibTeX bibliographies are made
   from the `.bib` files, with the styles of the most common classes.
 - Links of `hyperref` work in the downloaded PDF. The preview neither draws their frames nor

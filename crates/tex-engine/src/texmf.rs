@@ -33,6 +33,7 @@ fn subtrees(kind: FileKind) -> &'static [&'static str] {
         FileKind::Image => &["tex/latex/", "tex/generic/", "tex/"],
         FileKind::Bst => &["bibtex/bst/"],
         FileKind::Bib => &["bibtex/bib/"],
+        FileKind::IndexStyle => &["makeindex/"],
     }
 }
 
