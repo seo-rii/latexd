@@ -59,7 +59,7 @@ The first LaTeX fixture requests OT1 before loading the class. With
 fontconfig index of the Latin Modern Roman directory located by kpsewhich.
 `--math` loads `unicode-math` and checks scripts, sums, fractions, radicals
 and accents across two pages. The five XDV files matched all 468, 532,
-2,800, 1,748 and 3,228 bytes respectively against TeX Live 2023. Nine INITEX programs also
+2,800, 1,748 and 3,228 bytes respectively against TeX Live 2023. Twelve INITEX programs also
 match XeTeX 0.999995, including diagnostics for invalid categories and codes.
 
 Unicode math characters can be given directly or as definitions, with
@@ -71,22 +71,30 @@ when both name the same character. `\Udelcode` stores the marker
 `1 << 30` plus `family << 21` and the character. `\Udelcodenum` reads
 and writes the full signed value. `\Udelimiter`, `\Uradical` and
 `\Umathaccent` work with TFM and native glyphs. The corresponding XeTeX names
-are aliases. These commands do not yet select OpenType assemblies.
+are aliases. The OpenType profile builds tall delimiters and radicals and
+wide upper and lower accents from the available MATH parts. All three style
+sizes accept families 0–255 in XeTeX. Tests use TFM and native fonts, including
+a supplementary character in family 255 and a scripted character in family 16.
+
+When `\XeTeXinterchartokenstate` is positive, a transition between two
+`\XeTeXcharclass` values inserts the corresponding `\XeTeXinterchartoks`
+before the right character. Class 4095 marks the edges of a run and 4096
+does not replace the previous class. A deferred character resumes once
+after the inserted tokens. Both TFM and native tests compare XDV and logs
+with XeTeX, including a transition across an ignored character, a macro,
+`\char` and local register changes.
 
 ## What is missing, most important first
 
-1. **Remaining primitives.** The main gaps are `\XeTeXinterchartoks` and
-   `\XeTeXlinebreaklocale`. Variation axes and
+1. **Remaining primitives.** `\XeTeXlinebreaklocale` is missing. Variation axes and
    AAT feature selectors are separate from the [OpenType queries](opentype.md).
-2. **Mathematics.** Noads can retain a plane and extended family, but fonts
-   are still limited to 16 families per style. The optional OpenType implementation
-   uses glyph metrics and pre-drawn variants. Assemblies are pending.
+2. **Mathematics.** Corner kerns for adjacent scripts and additional
+   combinations of OpenType math glyphs need reference checks.
 3. **Parameters without effect.** These can be set and read, but nothing uses them:
    `\XeTeXlinebreakpenalty`, `\XeTeXlinebreakskip`,
-   `\XeTeXinterchartokenstate`, `\XeTeXtracingfonts`,
+   `\XeTeXtracingfonts`,
    `\XeTeXinterwordspaceshaping`,
    `\XeTeXupwardsmode`.
-   `\XeTeXcharclass` is stored, but inserts no tokens.
 4. **Native fonts.** The optional OpenType feature shapes single-direction
    words. Language-specific breaks and mixed directions still need work.
 5. **Speed.** The additional instruction count is below 2% on the three
@@ -122,8 +130,8 @@ are aliases. These commands do not yet select OpenType assemblies.
   `xetexcodes.rs`), made from the shared list by names to change, to keep and to drop. A
   primitive that is not implemented is not in the list: "Undefined control sequence" is
   better than a wrong answer.
-- **Format files** use version 4 for the byte profile and version 6 for XeTeX.
-  `format_key` covers both lists of primitives. `Engine::from_format` takes
+- **Format files** use version 4 for the byte profile and version 8 for XeTeX.
+  `format_key` covers both versions and primitive lists. `Engine::from_format` takes
   the program from the file.
 
 ### Mathematics and planned extensions
@@ -133,8 +141,10 @@ are aliases. These commands do not yet select OpenType assemblies.
   the low 16 bits of the character in `b1` and `family | plane << 8` in `b0`; `\Umathcode`
   and `\Umathcodenum` have separate assignment and lookup semantics.
 - Native words use whatsit nodes with an index into a table of shared words.
-  Planned extensions include 3 x 256 family fonts and a sparse table by
-  pairs of classes for `\XeTeXinterchartoks`.
+- The sparse table after the character codes stores inter-character token
+  registers followed by the extra 240 fonts per style. Classic slots stay in
+  `eqtb`. Tail comparison checks the tokens by value and maps font numbers
+  across snapshots, including saved entries for active groups.
 
 ## Facts measured with xetex
 
@@ -257,6 +267,11 @@ not comparable with the preceding table.
 | Hi | 891,365,483 | 915,351,964 | 868,860,576 | 869,014,461 | −2.51% |
 | 220 paragraphs | 1,022,054,935 | 1,048,138,774 | 1,001,558,144 | 1,002,281,554 | −1.93% |
 | 2,200 paragraphs, 74 pages | 2,227,829,763 | 2,278,185,449 | 2,231,557,985 | 2,236,012,119 | +0.37% |
+
+With the 256-family and character-transition changes at `7317268d`,
+the three counts were 871,880,440 (−2.19%), 1,006,300,601 (−1.54%) and
+2,251,117,961 (+1.05%) relative to `1a8cff79`. The byte-profile format
+and both shorter PDFs still matched the optimized baseline byte for byte.
 
 The optimization in 3b63f22d reads short integers in a single checked
 slice. PDFs and transcripts were identical with and without this change

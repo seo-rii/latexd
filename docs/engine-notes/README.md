@@ -20,10 +20,11 @@ known differences of the finished parts.
    format test covers plain, OT1, TU, `fontspec` and `unicode-math`.
 2. `--features opentype` enables native fonts, queries, word nodes, XDV,
    PDF subsets, word hyphenation and previews with UTF-8 source ranges. Check more scripts,
-   language-specific breaks, character-class tokens and mixed directions.
+   language-specific breaks and mixed directions. Character-class token lists now
+   apply to both native and TFM runs.
 3. Unicode math characters and the OpenType MATH reader are available.
-   The Unicode math primitives support TFM fonts and native glyphs. Extend
-   family selection and apply assemblies and corner kerns in complex formulas.
+   All three style sizes support 256 families. The engine assembles delimiters,
+   radicals and accents. Check corner kerns in complex formulas.
 4. `\XeTeXpicfile`, `\XeTeXpdffile` and `\XeTeXpdfpagecount` have reference
    comparisons. More driver-specific specials remain.
 5. The optional `xelatex` daemon feature uses system font directories and an
