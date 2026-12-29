@@ -98,14 +98,14 @@ impl<'a> Writer<'a> {
     }
 
     /// Writes the index for sorted entries. `start_page` is the number for the counter.
-    pub fn write(mut self, entries: &'a [Entry], start_page: Option<&str>) -> Vec<u8> {
+    pub fn write(mut self, entries: &'a [Entry], start_page: Option<&[u8]>) -> Vec<u8> {
         let head = format!("Generating output file {}...", self.output_name);
         self.report.print(head.as_bytes());
         let style = self.style;
         self.put(&style.preamble);
         if let Some(page) = start_page {
             self.put_quietly(&style.setpage_prefix);
-            self.put_quietly(page.as_bytes());
+            self.put_quietly(page);
             self.put_quietly(&style.setpage_suffix);
             self.lines += style.setpage_lines;
         }

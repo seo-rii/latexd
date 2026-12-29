@@ -137,6 +137,9 @@ fn make(
         let file = read(name, FileKind::Index);
         inputs.push(file.ok_or_else(|| format!("Input index file {name} not found."))?);
     }
+    // The transcript check precedes the banner, even with an empty index.
+    let start_page = start_page(files, options, read, report)?;
+    report.print(b"This is makeindex, version 2.17 (latexd).\n");
     let mut style = style::Style::default();
     if let Some(name) = &options.style {
         let file = read(name, FileKind::Style)
@@ -175,7 +178,6 @@ fn make(
         report.print(format!("Nothing written in {}.\n", files.output).as_bytes());
     } else {
         let entries = sorted(entries, options, report);
-        let start_page = start_page(files, options, read)?;
         let writer = write::Writer::new(
             &style,
             options,
@@ -221,36 +223,66 @@ fn start_page(
     files: &Files,
     options: &Options,
     read: &mut Read<'_>,
-) -> Result<Option<String>, String> {
+    report: &mut report::Report,
+) -> Result<Option<Vec<u8>>, String> {
     let Some(start) = &options.start_page else {
         return Ok(None);
     };
     if let StartPage::Text(text) = start {
-        return Ok(Some(text.clone()));
+        return Ok(Some(text.as_bytes().to_vec()));
     }
     let input = files.inputs.first().map_or("", String::as_str);
     let name = format!("{}.log", input.strip_suffix(".idx").unwrap_or(input));
     let file =
         read(&name, FileKind::Log).ok_or_else(|| format!("Source log file {name} not found."))?;
-    Ok(last_page(&file.data).map(|last| {
-        let next = last.wrapping_add(1);
-        let next = match start {
-            StartPage::Odd if next % 2 == 0 => next + 1,
-            StartPage::Even if next % 2 != 0 => next + 1,
-            _ => next,
-        };
-        next.to_string()
-    }))
+    let Some((prefix, last)) = last_page(&file.data) else {
+        let warning = format!("Couldn't find any page number in {name}...ignored\n");
+        report.print(warning.as_bytes());
+        report.note(Severity::Warning, warning.as_bytes(), Some((&name, 0)));
+        return Ok(None);
+    };
+    let next = last.wrapping_add(1);
+    let next = match start {
+        StartPage::Odd if next % 2 == 0 => next.wrapping_add(1),
+        StartPage::Even if next % 2 != 0 => next.wrapping_add(1),
+        _ => next,
+    };
+    let mut number = next.to_string().into_bytes();
+    if let Some(byte) = prefix {
+        number.insert(0, byte);
+    }
+    Ok(Some(number))
 }
 
-/// The last number behind an opening square bracket in a transcript of TeX.
-fn last_page(log: &[u8]) -> Option<i32> {
-    // What is before the first bracket does not count.
-    let start = log.iter().position(|&byte| byte == b'[')?;
-    let mut parts = log[start + 1..].rsplit(|&byte| byte == b'[');
-    parts.find_map(|part| {
-        let part = part.trim_ascii_start();
-        let digits = part.iter().take_while(|byte| byte.is_ascii_digit()).count();
-        std::str::from_utf8(&part[..digits]).ok()?.parse().ok()
-    })
+/// The last bracket followed immediately by a digit. Only a bracket at
+/// byte zero can also introduce leading spaces and a one-byte prefix.
+fn last_page(log: &[u8]) -> Option<(Option<u8>, i32)> {
+    let mut prefix = None;
+    let part = if let Some(at) = log
+        .windows(2)
+        .rposition(|w| w[0] == b'[' && w[1].is_ascii_digit())
+    {
+        &log[at + 1..]
+    } else {
+        let mut part = log.strip_prefix(b"[")?;
+        while let Some(rest) = part.strip_prefix(b" ") {
+            part = rest;
+        }
+        let (&first, rest) = part.split_first()?;
+        if matches!(first, b'\r' | b'\n') {
+            return None;
+        }
+        if !first.is_ascii_digit() {
+            prefix = Some(first);
+            part = rest;
+        }
+        part
+    };
+    let value = part
+        .iter()
+        .take_while(|b| b.is_ascii_digit())
+        .fold(0i32, |n, b| {
+            n.wrapping_mul(10).wrapping_add(i32::from(b - b'0'))
+        });
+    Some((prefix, value))
 }

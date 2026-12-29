@@ -168,6 +168,10 @@ fn a_style_that_is_not_there() {
 }
 
 fn synthetic(options: &[&str], entries: &[u8], style: &[u8]) -> Output {
+    with_log(options, entries, style, None)
+}
+
+fn with_log(options: &[&str], entries: &[u8], style: &[u8], log: Option<&[u8]>) -> Output {
     let command = Command::parse(
         options
             .iter()
@@ -188,6 +192,7 @@ fn synthetic(options: &[&str], entries: &[u8], style: &[u8]) -> Output {
             let data = match name {
                 "sample.idx" => entries,
                 "sample.ist" => style,
+                "sample.log" => log?,
                 _ => return None,
             };
             Some(File {
@@ -241,4 +246,41 @@ fn equal_escape_and_quote_restore_both_defaults() {
     assert_eq!(out.ind, synthetic(&[], entries, b"").ind);
     assert_eq!(out.worst, Some(Severity::Error));
     assert_eq!(synthetic(&["-g"], entries, style).status(), 1);
+}
+
+#[test]
+fn page_counter_uses_the_final_numeric_marker() {
+    for (log, mode, page) in [
+        ("[12][x]\n[ 13]", "odd", "13"),
+        ("[ 8]", "any", "9"),
+        ("[a47]", "odd", "a49"),
+        ("[1] [2] [7a]", "even", "8"),
+        ("[8] [x]", "even", "10"),
+    ] {
+        let output = with_log(
+            &["-p", mode],
+            b"\\indexentry{a}{1}\n",
+            b"",
+            Some(log.as_bytes()),
+        );
+        assert_eq!(output.status(), 0);
+        assert!(lossy(&output.ind).contains(&format!("\\setcounter{{page}}{{{page}}}")));
+    }
+}
+
+#[test]
+fn page_counter_warnings_precede_the_banner_even_for_an_empty_index() {
+    for log in [b"".as_slice(), b"no page [ 9]"] {
+        let output = with_log(&["-p", "any"], b"", b"", Some(log));
+        assert_eq!(output.worst, Some(Severity::Warning));
+        assert!(output.ilg.starts_with(
+            b"Couldn't find any page number in sample.log...ignored\nThis is makeindex, version "
+        ));
+    }
+    let output = synthetic(&["-p", "any"], b"", b"");
+    assert_eq!(output.status(), 1);
+    assert_eq!(
+        output.messages[0].text,
+        "Source log file sample.log not found"
+    );
 }

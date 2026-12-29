@@ -56,16 +56,14 @@ impl Dots {
 
 impl Report {
     pub fn new(limit: usize) -> Self {
-        let mut report = Self {
+        Self {
             log: Vec::new(),
             messages: Vec::new(),
             messages_size: 0,
             limit,
             full: false,
             is_line_free: false,
-        };
-        report.print(b"This is makeindex, version 2.17 (latexd).\n");
-        report
+        }
     }
 
     fn has_room(&mut self, size: usize) -> bool {
