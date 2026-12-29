@@ -443,7 +443,7 @@ impl Engine {
             r = self.link(r);
         }
         if self.tracing_macros() > 0 {
-            self.trace_macro_call(ref_count);
+            self.trace_macro_call(ref_count)?;
         }
         let arguments = if self.info(r) == END_MATCH_TOKEN {
             Arguments::Complete { r, n: 0 }

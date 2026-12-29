@@ -34,9 +34,27 @@ function os.clock()
     return now/65536
 end
 function os.gettimeofday() return os.time()+os.clock() end
+function xpcall(fn,handler,...)
+    local function finish(ok,...)
+        if ok then return true,... end
+        local success,value=pcall(handler,(...))
+        if not success then return false,"error in error handling" end
+        return false,value
+    end
+    return finish(pcall(fn,...))
+end
+
+pdf = {}
+function pdf.getcreationdate()
+    return os.date("!D:%Y%m%d%H%M%SZ")
+end
+local hooks = {}
 tex = {luatexversion=117,luatexrevision="0"}
 setmetatable(tex,{__index=function(_,key)
-    if key == "jobname" then return _jobname end
+    if key == "jobname" then
+        if hooks[32] then return hooks[32](_jobname) end
+        return _jobname
+    end
     if key == "inputlineno" then return _line end
     if key=="catcodetable" then return _cat_table end
 end})
@@ -203,8 +221,8 @@ node.direct={
 }
 
 -- Map the supported callbacks to bits kept with the job's replay state.
-local slots = {start_page_number=1, stop_page_number=2, stop_run=4, finish_pdfpage=8, pre_dump=16}
-local hooks = {}
+local slots = {start_page_number=1, stop_page_number=2, stop_run=4, finish_pdfpage=8, pre_dump=16,
+               process_jobname=32, input_level_string=64}
 callback = {}
 function callback.register(name,fn)
     local slot = slots[name]
@@ -219,6 +237,15 @@ function callback.list()
     local result = {}
     for name,slot in pairs(slots) do result[name]=not not hooks[slot] end
     return result
+end
+function _string_callback(slot,level)
+    local value
+    if slot==32 then value=hooks[slot](_jobname)
+    else value=hooks[slot](level) end
+    if value~=nil then
+        assert(type(value)=="string","expected a callback string")
+        emit(11,value)
+    end
 end
 function _dispatch(slot,...)
     local fn = hooks[slot]

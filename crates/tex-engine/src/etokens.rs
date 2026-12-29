@@ -263,8 +263,10 @@ impl Engine {
     }
 
     /// 401
-    pub(crate) fn trace_macro_call(&mut self, ref_count: Ptr) {
+    pub(crate) fn trace_macro_call(&mut self, ref_count: Ptr) -> R {
         let level = self.input_stack.len() as i32;
+        #[cfg(feature = "luatex")]
+        let prefix = self.lua_string_callback(crate::luatex::INPUT_LEVEL_STRING, level)?;
         let too_deep = self.is_too_deep(level);
         self.begin_diagnostic();
         if !too_deep {
@@ -273,11 +275,18 @@ impl Engine {
         if self.tracing_stack_levels() > 0 {
             self.print_stack_level(level);
         }
+        #[cfg(feature = "luatex")]
+        if let Some(text) = prefix {
+            for c in text.chars() {
+                self.print_char(c as i32);
+            }
+        }
         self.print_cs(self.warning_index);
         if !too_deep {
             self.token_show(ref_count);
         }
         self.end_diagnostic(false);
+        Ok(())
     }
 
     /// `\tracingstacklevels` for the file that has just been opened.

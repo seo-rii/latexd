@@ -127,6 +127,9 @@ fn resolve(name: &str, module: bool) -> Result<String> {
         return Err("invalid Lua source name".into());
     }
     if module {
+        // TeX also accepts require("file.lua"). The extension is not
+        // another component of a dotted module name.
+        let name = name.strip_suffix(".lua").unwrap_or(name);
         if name.split('.').all(valid_component) {
             return Ok(format!("{}.lua", name.replace('.', "/")));
         }
@@ -243,6 +246,8 @@ mod tests {
     use super::{data_path, resolve};
     #[test]
     fn file_and_module_names_are_local_and_unambiguous() {
+        assert_eq!(resolve("a.b-c.lua", true).unwrap(), "a/b-c.lua");
+        assert_eq!(resolve("file.lua", true).unwrap(), "file.lua");
         assert_eq!(resolve("a.b-c", true).unwrap(), "a/b-c.lua");
         assert_eq!(resolve("./a/b.data.lua", false).unwrap(), "a/b.data.lua");
         for name in [

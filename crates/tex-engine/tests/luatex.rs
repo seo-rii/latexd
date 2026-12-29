@@ -770,3 +770,40 @@ fn quoted_byte_strings_round_trip_through_the_lua_lexer() {
     }\end"#);
     log(&e);
 }
+
+#[test]
+fn process_jobname_and_input_level_callbacks_return_strings() {
+    let e = run(r#"
+\directlua{
+  callback.register("process_jobname",function(name) return name.." job" end)
+  callback.register("input_level_string",function(level) return "TRACE"..tostring(level) end)
+  texio.write_nl("Lua name "..tex.jobname)
+}
+\message{TeX name [\jobname]}
+\def\test{123}
+\tracingonline=1 \tracingmacros=1 \message{test \test}
+\directlua{callback.register("process_jobname",nil)}
+\message{Original [\jobname]}
+\end"#);
+    let s = log(&e);
+    for marker in [
+        "Lua name check job",
+        "TeX name [check job]",
+        r"TRACE1\test",
+        "Original [check]",
+    ] {
+        assert!(s.contains(marker), "{s}");
+    }
+}
+
+#[test]
+fn protected_calls_return_values_and_pdf_dates_use_the_job_clock() {
+    let e = run(r#"\directlua{
+        local ok,v,w=xpcall(function(n) return n,n+1 end,tostring,41)
+        assert(ok and v==41 and w==42)
+        local ok,err=xpcall(function() error("problem") end,function(s) return "handled" end)
+        assert(not ok and err=="handled")
+        assert(pdf.getcreationdate()=="D:19700101000000Z")
+    }\end"#);
+    log(&e);
+}

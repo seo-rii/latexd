@@ -21,6 +21,8 @@ pub(crate) const STOP_PAGE_NUMBER: u8 = 2;
 pub(crate) const STOP_RUN: u8 = 4;
 pub(crate) const FINISH_PDFPAGE: u8 = 8;
 pub(crate) const PRE_DUMP: u8 = 16;
+pub(crate) const PROCESS_JOBNAME: u8 = 32;
+pub(crate) const INPUT_LEVEL_STRING: u8 = 64;
 
 // A deferred chunk owns an unexpanded token list like a write. Ordinary
 // writes normalize stream numbers to 0..=18 before storing their nodes.
@@ -252,7 +254,7 @@ impl Engine {
     }
 
     pub(crate) fn call_lua_slot(&mut self, slot: i32) -> R {
-        self.run_lua_call("".into(), false, "luafunction", Some(slot))
+        self.run_lua_call("".into(), false, "luafunction", Some(slot), &mut None)
     }
 
     pub(crate) fn lua_convert(&mut self, c: i32) -> R {
@@ -359,7 +361,17 @@ impl Engine {
     }
 
     fn run_named_lua(&mut self, text: std::sync::Arc<str>, callback: bool, name: &str) -> R {
-        self.run_lua_call(text, callback, name, None)
+        self.run_lua_call(text, callback, name, None, &mut None)
+    }
+
+    pub(crate) fn lua_string_callback(&mut self, slot: u8, level: i32) -> R<Option<String>> {
+        if self.lua.callbacks & slot == 0 {
+            return Ok(None);
+        }
+        let mut result = None;
+        let source = format!("_string_callback({slot},{level})");
+        self.run_lua_call(source.into(), true, "callback", None, &mut result)?;
+        Ok(result)
     }
 
     fn run_lua_call(
@@ -368,6 +380,7 @@ impl Engine {
         callback: bool,
         name: &str,
         slot: Option<i32>,
+        result_text: &mut Option<String>,
     ) -> R {
         if self.lua.scanning {
             self.print_err("Nested Lua execution during token scanning");
@@ -415,6 +428,7 @@ impl Engine {
         for event in events.iter() {
             match event {
                 Effect::Callback(..) | Effect::Bytecode(..) => {}
+                Effect::StringResult(text) => *result_text = Some(text.clone()),
                 Effect::Insert(_) => {}
                 Effect::Primitive(name, cmd, code) => {
                     let cs = self.lua_control_sequence(name.as_bytes());

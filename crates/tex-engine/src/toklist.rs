@@ -162,6 +162,12 @@ impl Engine {
                 }
             }
         }
+        #[cfg(feature = "luatex")]
+        let processed_name = if c == JOB_NAME_CODE {
+            self.lua_string_callback(crate::luatex::PROCESS_JOBNAME, 0)?
+        } else {
+            None
+        };
         let old_setting = self.selector;
         self.selector = NEW_STRING;
         let b = self.pool_ptr;
@@ -188,6 +194,12 @@ impl Engine {
                     self.print_s(" at ");
                     self.print_scaled(size);
                     self.print_s("pt");
+                }
+            }
+            #[cfg(feature = "luatex")]
+            JOB_NAME_CODE if processed_name.is_some() => {
+                for byte in processed_name.unwrap().bytes() {
+                    self.append_byte(byte);
                 }
             }
             // A name with spaces stays one name in `\input\jobname`.

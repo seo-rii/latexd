@@ -21,6 +21,7 @@ pub(super) enum Effect {
     Binding(String, i32, i32, bool),
     CatCode(i32, i32, i32, bool),
     Callback(u8, bool),
+    StringResult(String),
     Bytecode(i32, Option<Arc<str>>, bool),
     Glyph(i32, i32),
     Kern(i32),
@@ -58,7 +59,7 @@ fn invoke(
     name: &str,
     source: &str,
     slot: Option<i32>,
-    format_build: bool,
+    large_tables: bool,
 ) -> Result<()> {
     let exec = lua
         .try_enter(|ctx| {
@@ -74,7 +75,7 @@ fn invoke(
             Ok(ctx.stash(Executor::start(ctx, f.into(), ())))
         })
         .map_err(|e| e.to_string())?;
-    let (steps, memory) = if format_build { (2048, 128) } else { (128, 32) };
+    let (steps, memory) = if large_tables { (2048, 128) } else { (128, 32) };
     for _ in 0..steps {
         let done = lua.enter(|ctx| ctx.fetch(&exec).step(ctx, &mut Fuel::with(8192)));
         if lua.total_memory() > memory * 1024 * 1024 {
@@ -109,6 +110,7 @@ fn valid_dimension(v: i32) -> bool {
 struct Vm {
     lua: Lua,
     loader: Loader,
+    large_format: bool,
     buffer: Rc<RefCell<Buffer>>,
 }
 
@@ -275,9 +277,11 @@ impl Vm {
                     dst.exceeded = true;
                 } else {
                     match (field(0), field(1), field(2)) {
-                        (Some(3), Some(slot @ (1 | 2 | 4 | 8 | 16)), Some(enabled @ (0 | 1))) => {
-                            dst.events.push(Effect::Callback(slot as u8, enabled == 1))
-                        }
+                        (
+                            Some(3),
+                            Some(slot @ (1 | 2 | 4 | 8 | 16 | 32 | 64)),
+                            Some(enabled @ (0 | 1)),
+                        ) => dst.events.push(Effect::Callback(slot as u8, enabled == 1)),
                         (Some(kind @ (1 | 2)), Some(key @ 0..=65535), Some(value))
                             if value != i32::MIN
                                 && (key < 32768 || value.abs() <= crate::constants::MAX_DIMEN) =>
@@ -351,6 +355,7 @@ impl Vm {
                         dst.events.push(match kind {
                             0 | 3 | 6 | 9 => Effect::Text(text, kind % 2 != 0, kind >= 6),
                             10 => Effect::Insert(InputToken::Control(text)),
+                            11 => Effect::StringResult(text),
                             _ => Effect::Log(
                                 text,
                                 kind % 2 == 0,
@@ -391,6 +396,7 @@ impl Vm {
         execute(&mut lua, "lpeg", include_str!("peg.lua"))?;
         Ok(Self {
             lua,
+            large_format: saved.values().any(|s| s.len() >= 1024 * 1024),
             buffer,
             loader,
         })
@@ -422,7 +428,7 @@ impl Vm {
             &call.name,
             &call.text,
             call.slot,
-            call.bare && call.ini && call.callback,
+            (call.bare && call.ini && call.callback) || self.large_format,
         );
         self.loader.finish()?;
         executed?;
@@ -433,6 +439,7 @@ impl Vm {
                     e,
                     Effect::Register { .. }
                         | Effect::Log(..)
+                        | Effect::StringResult(..)
                         | Effect::Callback(..)
                         | Effect::Bytecode(..)
                 )
@@ -621,6 +628,7 @@ impl Job {
                     Effect::Insert(t) => t.size(),
                     Effect::Bytecode(_, Some(t), _) => t.len(),
                     Effect::Text(t, ..)
+                    | Effect::StringResult(t)
                     | Effect::Log(t, ..)
                     | Effect::Primitive(t, ..)
                     | Effect::Binding(t, ..) => t.len(),
