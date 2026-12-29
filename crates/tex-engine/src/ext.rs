@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use crate::constants::*;
 use crate::extcodes::*;
-use crate::host::OutFile;
+use crate::host::{OutFile, OwnFileUse, plain_name};
 use crate::state::*;
 use crate::strings::EMPTY_STRING;
 
@@ -182,6 +182,10 @@ impl Engine {
             self.pack_cur_name();
             self.show_open_name(j);
             self.outputs.remove(&self.name_of_file);
+            self.own_file_uses.push(OwnFileUse {
+                name: plain_name(&self.name_of_file).to_owned(),
+                emptied: true,
+            });
             self.write_file[j as usize] = Some(OutFile {
                 name: self.name_of_file.clone(),
                 data: Vec::new(),

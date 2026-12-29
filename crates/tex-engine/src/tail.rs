@@ -8,7 +8,8 @@
 //! equal: the engine may have allocated nodes, strings and control sequences in
 //! another order, and what it has already written may differ. [`Junction::carry_over`]
 //! then turns a later state of the earlier run into the one that the new run would
-//! reach.
+//! reach. If the job reads a file whose contents differ, the futures are the same until
+//! then.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
@@ -16,7 +17,7 @@ use std::sync::Arc;
 
 use crate::cond::line_in_condition;
 use crate::constants::*;
-use crate::host::{InFile, ReadRecord};
+use crate::host::{InFile, OutFile, ReadRecord, plain_name};
 use crate::lines::{
     Line, LinePairs, LineShift, NewText, PrintedPlace, is_line_origin, number_in_list, uses_of_file,
 };
@@ -1031,11 +1032,12 @@ impl<'a> Pair<'a> {
             after_token_org: _,
             long_help_seen: _,
             format_ident: _,
-            write_file,
+            write_file: _,
             write_open: _,
             write_loc,
 
-            outputs,
+            outputs: _,
+            own_file_uses: _,
             reads: _,
             origins: _,
             pdf: _,
@@ -1124,19 +1126,6 @@ impl<'a> Pair<'a> {
         };
         check(build, "hyphenation patterns")?;
 
-        check(outputs.len() == b.outputs.len(), "files")?;
-        for ((name, x), (other, y)) in outputs.iter().zip(&b.outputs) {
-            check(name == other && same_arc(x, y), "files")?;
-        }
-        check(write_file.len() == b.write_file.len(), "open files")?;
-        for (x, y) in write_file.iter().zip(&b.write_file) {
-            let same = match (x, y) {
-                (Some(x), Some(y)) => x.name == y.name && x.data == y.data,
-                (x, y) => x.is_none() && y.is_none(),
-            };
-            check(same, "open files")?;
-        }
-
         self.fonts = FontPairs::new(self.a, self.b, later, last, &|s, t| self.same_string(s, t))?;
         check(input_stack.len() == b.input_stack.len(), "input stack")?;
         let levels = input_stack.iter().zip(&b.input_stack);
@@ -1163,6 +1152,61 @@ impl<'a> Pair<'a> {
     }
 }
 
+/// Names of the files of the job that have other contents in the two states.
+fn changed_files(a: &Engine, b: &Engine) -> Result<Vec<String>, &'static str> {
+    let mut changed = Vec::new();
+    check(a.outputs.keys().eq(b.outputs.keys()), "files")?;
+    for ((name, x), y) in a.outputs.iter().zip(b.outputs.values()) {
+        if !same_arc(x, y) {
+            changed.push(plain_name(name).to_owned());
+        }
+    }
+    check(a.write_file.len() == b.write_file.len(), "open files")?;
+    for files in a.write_file.iter().zip(&b.write_file) {
+        match files {
+            (Some(x), Some(y)) if x.name == y.name => {
+                if x.data != y.data {
+                    changed.push(plain_name(&x.name).to_owned());
+                }
+            }
+            (None, None) => {}
+            _ => return Err("open files"),
+        }
+    }
+    let open = a.write_file.iter().flatten().map(|file| &file.name);
+    let names: Vec<&str> = a
+        .outputs
+        .keys()
+        .chain(open)
+        .map(|s| plain_name(s))
+        .collect();
+    let is_single = |name: &String| names.iter().filter(|other| *other == name).count() == 1;
+    check(changed.iter().all(is_single), "files")?;
+    Ok(changed)
+}
+
+/// True if the job has read one of `files` between the states and not emptied it before.
+fn has_read(files: &[String], before: &Snapshot, later: &Snapshot) -> bool {
+    let since = &later.rest.own_file_uses[before.rest.own_file_uses.len()..];
+    files.iter().any(|name| {
+        let first = since.iter().find(|file| file.name == *name);
+        first.is_some_and(|file| !file.emptied)
+    })
+}
+
+/// What the job has written to `name`.
+fn written<'a>(state: &'a Engine, name: &str) -> &'a [u8] {
+    let mut open = state.write_file.iter().flatten();
+    let open = open.find(|file| plain_name(&file.name) == name);
+    let mut closed = state.outputs.iter();
+    match open {
+        Some(file) => &file.data,
+        None => closed
+            .find(|(other, _)| plain_name(other) == name)
+            .map_or(&[], |(_, data)| data),
+    }
+}
+
 /// Two states with the same future: one of the present run and one of the earlier.
 pub(crate) struct Junction {
     now: Snapshot,
@@ -1174,6 +1218,13 @@ pub(crate) struct Junction {
     terminal: NewText,
     /// PDF objects that only the file shows and that differ.
     objects: Vec<usize>,
+    /// Files of the job that differ.
+    files: Vec<String>,
+    /// Closed files with their new contents.
+    closed: Vec<[Arc<[u8]>; 2]>,
+    /// So many of the later states come before a file that differs is read.
+    usable: usize,
+    whole: bool,
     /// The lengths of the files that the earlier run had read.
     lengths: Vec<usize>,
 }
@@ -1241,6 +1292,10 @@ pub(crate) fn compare(
         let present = files(record);
         check(record.is_still_valid(present.as_ref()), "file read later")?;
     }
+    let changed = changed_files(&now.rest, &before.rest)?;
+    let states = later.iter().chain([last]);
+    let same = states.take_while(|state| !has_read(&changed, before, state));
+    let same = same.count();
     Ok(Junction {
         now: now.clone(),
         before: before.clone(),
@@ -1249,6 +1304,10 @@ pub(crate) fn compare(
         log,
         terminal,
         objects,
+        files: changed,
+        closed: Vec::new(),
+        usable: same.min(later.len()),
+        whole: same > later.len(),
         lengths: earlier
             .iter()
             .zip(all)
@@ -1376,10 +1435,51 @@ impl Junction {
             }
             file.data = data;
         }
+        self.carry_over_files(later);
     }
 }
 
 impl Junction {
+    /// The number of later states, without the last one, that can be carried over.
+    pub(crate) fn usable(&self) -> usize {
+        self.usable
+    }
+
+    /// True if the last state can be carried over as well.
+    pub(crate) fn is_whole(&self) -> bool {
+        self.whole
+    }
+
+    fn carry_over_files(&mut self, later: &mut Engine) {
+        let (now, before) = (&*self.now.rest, &*self.before.rest);
+        let since = before.own_file_uses.len();
+        for name in &self.files {
+            let is_same = |other: &str| plain_name(other) == name;
+            let mut uses = later.own_file_uses[since..].iter();
+            if uses.any(|file| is_same(&file.name)) {
+                // It was emptied.
+                continue;
+            }
+            let (new, old) = (written(now, name), written(before, name).len());
+            let mut open = later.write_file.iter_mut().flatten();
+            let mut closed = later.outputs.iter_mut();
+            if let Some(file) = open.find(|file: &&mut OutFile| is_same(&file.name)) {
+                file.data.splice(..old, new.iter().copied());
+            } else if let Some((_, data)) = closed.find(|(other, _)| is_same(other)) {
+                let mut known = self.closed.iter();
+                let known = known.find(|[other, _]| Arc::ptr_eq(other, data));
+                let known = known.map(|[_, new]| new.clone());
+                let text = known.unwrap_or_else(|| {
+                    let text: Arc<[u8]> = [new, &data[old..]].concat().into();
+                    self.closed.push([data.clone(), text.clone()]);
+                    text
+                });
+                *data = text;
+            }
+        }
+        replace_start(&mut later.own_file_uses, since, &now.own_file_uses);
+    }
+
     /// An error after the junction.
     fn move_error(&self, error: &mut ErrorRecord, log: &[u8]) {
         let line = Line {

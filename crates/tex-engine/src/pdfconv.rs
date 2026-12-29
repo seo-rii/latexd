@@ -511,7 +511,7 @@ impl Engine {
     /// are as old as the job.
     fn modification_date(&mut self, name: &[u8]) -> Option<String> {
         let (name, _) = self.named_file(name)?;
-        let time = if self.own_file(&name).is_some() {
+        let time = if self.has_own_file(&name) {
             None
         } else {
             self.host.0.as_mut().and_then(|host| host.modified(&name))

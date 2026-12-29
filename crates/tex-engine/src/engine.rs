@@ -227,6 +227,7 @@ impl Engine {
             write_open: vec![false; 19],
             write_loc: 0,
             outputs: Default::default(),
+            own_file_uses: Vec::new(),
             reads: Vec::new(),
             origins: Default::default(),
             pdf: Default::default(),

@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
 use crate::constants::*;
-use crate::host::{HostSlot, InFile, OutFile, ReadRecord};
+use crate::host::{HostSlot, InFile, OutFile, OwnFileUse, ReadRecord};
 use crate::lines::{Line, LineShift, PrintedLine};
 use crate::paged::Paged;
 use crate::pdf::cache::PdfCache;
@@ -704,6 +704,8 @@ pub struct Engine {
     // --- files of the job ---
     /// Files written and closed by this job, by name.
     pub outputs: BTreeMap<String, Arc<[u8]>>,
+    /// In the order of the job.
+    pub own_file_uses: Vec<OwnFileUse>,
     /// Every file the job asked for, in order, with the answer it got.
     pub reads: Vec<ReadRecord>,
     pub origins: crate::origin::OriginTable,

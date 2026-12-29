@@ -40,7 +40,7 @@ impl Engine {
     /// the host. Every request to the host is recorded in `reads`.
     pub fn open_in(&mut self, kind: FileKind) -> Option<InFile> {
         let name = self.name_of_file.clone();
-        let own = self.own_file(&name).is_some();
+        let own = self.has_own_file(&name);
         let HostFile { path, data } = self.host_file(&name, kind)?;
         let record = if own {
             None
@@ -93,16 +93,35 @@ impl Engine {
 
     /// The contents of a file of this job. For a file that is still open, these
     /// are the bytes written so far.
-    pub(crate) fn own_file(&self, name: &str) -> Option<Arc<[u8]>> {
-        let name = name.strip_prefix("./").unwrap_or(name);
-        let same = |other: &str| other.strip_prefix("./").unwrap_or(other) == name;
-        self.write_file
-            .iter()
-            .flatten()
-            .find(|file| same(&file.name))
-            .map(|file| Arc::from(file.data.as_slice()))
-            .or_else(|| self.outputs.get(name).cloned())
-            .or_else(|| self.outputs.get(&format!("./{name}")).cloned())
+    pub(crate) fn own_file(&mut self, name: &str) -> Option<Arc<[u8]>> {
+        let name = plain_name(name);
+        let data = match self.open_own_file(name) {
+            Some(file) => Arc::from(file.data.as_slice()),
+            None => self.closed_own_file(name)?.clone(),
+        };
+        self.own_file_uses.push(OwnFileUse {
+            name: name.to_owned(),
+            emptied: false,
+        });
+        Some(data)
+    }
+
+    /// True if this job has written the file or is writing it.
+    pub(crate) fn has_own_file(&self, name: &str) -> bool {
+        let name = plain_name(name);
+        self.open_own_file(name).is_some() || self.closed_own_file(name).is_some()
+    }
+
+    fn open_own_file(&self, name: &str) -> Option<&OutFile> {
+        let mut open = self.write_file.iter().flatten();
+        open.find(|file| plain_name(&file.name) == name)
+    }
+
+    fn closed_own_file(&self, name: &str) -> Option<&Arc<[u8]>> {
+        let outputs = &self.outputs;
+        outputs
+            .get(name)
+            .or_else(|| outputs.get(&format!("./{name}")))
     }
 
     // 31

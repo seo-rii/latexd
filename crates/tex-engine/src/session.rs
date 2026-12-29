@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::bibliography::Bibliographies;
 use crate::constants::SPOTLESS;
-use crate::host::{FileKind, Host, HostFile, ReadRecord};
+use crate::host::{FileKind, Host, HostFile, ReadRecord, plain_name};
 use crate::origin::OriginTable;
 use crate::snapshot::Snapshot;
 use crate::state::{Config, Engine, Halt};
@@ -23,10 +23,6 @@ use crate::tail;
 use crate::tailfont::has_numbers_of;
 
 type Files = Arc<Mutex<BTreeMap<String, Arc<[u8]>>>>;
-
-fn plain_name(name: &str) -> &str {
-    name.strip_prefix("./").unwrap_or(name)
-}
 
 /// Gives the files that the last run wrote precedence over those of the host.
 struct WithWrittenFiles {
@@ -86,7 +82,7 @@ pub struct Pass {
     pub pages: usize,
     /// True if the run started from a snapshot.
     pub resumed: bool,
-    /// Pages at the end that were taken over from the last complete run.
+    /// Later pages that were taken over from the last complete run.
     pub kept_pages: usize,
     /// Why the last comparison with that run failed.
     pub mismatch: Option<&'static str>,
@@ -265,12 +261,12 @@ impl Session {
                 if self.engine.pdf.pages.len() > pages {
                     pages = self.engine.pdf.pages.len();
                     on_page(&self.engine);
-                    match self.take_over_the_rest(&mut files) {
-                        Ok(true) => {
-                            pass.pages = self.engine.pdf.pages.len();
-                            pass.kept_pages = pass.pages - pages;
-                            return (pass, Ok(()));
-                        }
+                    let taken_over = self.take_over_the_rest(&mut files);
+                    pass.pages = self.engine.pdf.pages.len();
+                    pass.kept_pages += pass.pages - pages;
+                    pages = pass.pages;
+                    match taken_over {
+                        Ok(true) => return (pass, Ok(())),
                         Ok(false) => {}
                         Err(difference) => pass.mismatch = Some(difference),
                     }
@@ -313,7 +309,8 @@ impl Session {
 
     /// Compares the last snapshot, taken after a new page, with that of the last
     /// complete run after the same page. If the rest of the run would be the same, ends
-    /// this one with it.
+    /// this one with it and returns true. If only some more pages would be, goes to the
+    /// end of the last one.
     fn take_over_the_rest(&mut self, files: &mut NewContents) -> Result<bool, &'static str> {
         let (Some(now), Some(end)) = (self.snapshots.last(), &mut self.end) else {
             return Ok(false);
@@ -329,25 +326,43 @@ impl Session {
         let mut present = |record: &ReadRecord| files.get(record, host.as_mut());
         let later = &self.tail[place + 1..];
         let mut junction = tail::compare(now, before, later, end, &mut present)?;
+        let whole = junction.is_whole();
+        let after = place + 1 + junction.usable();
+        if !whole && self.tail[after - 1].page_count() == pages {
+            return Err("file read soon");
+        }
         let origins = &mut self.engine.origins;
+        let renumbers = junction.renumbers_fonts();
         let mut first = place + 1;
-        if junction.renumbers_fonts() {
+        if renumbers {
             // The next comparison needs states with the same numbers, so the earlier run
             // takes over at once.
             self.snapshots.pop();
             first = place;
         }
-        for later in self.tail[first..].iter_mut().chain([&mut *end]) {
+        let mut taken: Vec<Snapshot> = self.tail.drain(..after).skip(first).collect();
+        for later in &mut taken {
             junction.carry_over(later, origins, &mut present);
         }
-        if junction.renumbers_fonts() {
-            self.snapshots.retain(|state| has_numbers_of(state, end));
+        if whole {
+            junction.carry_over(end, origins, &mut present);
         }
-        self.engine.restore(end);
-        self.snapshots.extend(self.tail.drain(..).skip(first));
-        self.complete = self.snapshots.len();
+        let last = if whole { Some(&*end) } else { taken.last() };
+        if let Some(last) = last {
+            if renumbers {
+                self.snapshots.retain(|state| has_numbers_of(state, last));
+            }
+            self.engine.restore(last);
+        }
+        self.snapshots.append(&mut taken);
+        if whole {
+            self.complete = self.snapshots.len();
+        } else if renumbers {
+            self.tail.clear();
+            (self.complete, self.end) = (0, None);
+        }
         self.thin_out();
-        Ok(true)
+        Ok(whole)
     }
 
     /// Drops the snapshots that have read something that is different now. Returns
@@ -863,6 +878,51 @@ mod tests {
                 clean.run(&mut |_| {});
                 assert_same(&edited, &clean, &format!("{typed} {later}"));
             }
+        });
+    }
+
+    #[test]
+    fn later_pages_are_kept_until_a_changed_file_of_the_job_is_read() {
+        /// Each paragraph writes its second number into a file that the end of the
+        /// document reads. Others write a file and read it at once, or twice.
+        fn document(paragraphs: &[[u32; 2]]) -> String {
+            let mut text = format!("{SETUP}\\immediate\\openout3=notes.tmp ");
+            for (index, [bars, note]) in paragraphs.iter().enumerate() {
+                text +=
+                    &format!("\\immediate\\write3{{\\noexpand\\bars {note} }}\\bars {bars} \n\n");
+                text += &match index % 20 {
+                    7 | 14 => format!(
+                        "\\immediate\\openout4=one.tmp \\immediate\\write4{{\\noexpand\\bars {note} }}\
+                         \\immediate\\closeout4 \\input one.tmp \n\n"
+                    ),
+                    17 => "\\input one.tmp \n\n".to_owned(),
+                    _ => String::new(),
+                };
+            }
+            text + "\\immediate\\closeout3 \\input notes.tmp \n\n\\bars 9 \n\n\\end\n"
+        }
+        with_stack(|| {
+            let host = Shared::default();
+            let mut random = Random::new(3);
+            let mut number = |below: i32| random.uniform(below).unsigned_abs();
+            let mut paragraphs: Vec<[u32; 2]> = (0..60).map(|_| [40, 5 + number(70)]).collect();
+            host.set("main.tex", &document(&paragraphs));
+            let mut edited = session(&host);
+            edited.run(&mut |_| {});
+            // How often pages were kept after a change of the page and of the file.
+            let mut kept = [0, 0];
+            for step in 0..30 {
+                let at = number(paragraphs.len() as i32) as usize;
+                let part = usize::from(number(3) > 0);
+                paragraphs[at][part] = [30 + number(20), 5 + number(70)][part];
+                host.set("main.tex", &document(&paragraphs));
+                let outcome = edited.run(&mut |_| {});
+                kept[part] += u32::from(outcome.passes[0].kept_pages > 0);
+                let mut clean = session(&host);
+                clean.run(&mut |_| {});
+                assert_same(&edited, &clean, &format!("step {step}, {at}"));
+            }
+            assert!(kept[0] > 5 && kept[1] > 5, "{kept:?}");
         });
     }
 

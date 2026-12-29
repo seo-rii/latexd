@@ -94,6 +94,19 @@ pub struct OutFile {
     pub data: Vec<u8>,
 }
 
+/// TeX Live finds project files through the path entry `.`.
+pub(crate) fn plain_name(name: &str) -> &str {
+    name.strip_prefix("./").unwrap_or(name)
+}
+
+/// What happened to a file of this job.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnFileUse {
+    pub name: String,
+    /// `\openout` has emptied it; otherwise its contents were read.
+    pub emptied: bool,
+}
+
 /// One request to the host. Missing files are recorded as well: creating the
 /// file later must invalidate the result.
 #[derive(Debug, Clone, PartialEq, Eq)]
