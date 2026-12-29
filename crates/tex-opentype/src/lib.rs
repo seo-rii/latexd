@@ -7,6 +7,7 @@
 
 mod face;
 mod index;
+mod math;
 mod queries;
 mod request;
 mod sfnt;
@@ -14,6 +15,7 @@ mod shape;
 
 pub use face::{Face, FontMetrics, GlyphMetrics, Instance};
 pub use index::{FontIndex, FoundFont};
+pub use math::{Math, MathAssembly, MathAxis, MathConstants, MathCorner, MathPart, MathVariant};
 pub use request::{FontPlace, FontRequest, Options, Renderer};
 pub use sfnt::Tag;
 pub use shape::{Direction, Glyph, Shaped};

@@ -59,6 +59,7 @@ impl Probe {
                 let glyphs: Vec<_> = shaped.glyphs.iter().map(|g| (g.id, g.x, g.y)).collect();
                 Ok(json!({
                     "metrics": metrics.dimensions,
+                    "math": font.math().and_then(|m| m.constants()).map(|c| c.dimensions().to_vec()),
                     "box": [shaped.width, metrics.ascent, metrics.descent],
                     "characters": boxes,
                     "glyphs": glyphs,

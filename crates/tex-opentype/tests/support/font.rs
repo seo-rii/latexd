@@ -47,6 +47,10 @@ pub fn font_data() -> Arc<[u8]> {
 }
 
 pub fn encoded_font_data(platform: u16, encoding: u16) -> Arc<[u8]> {
+    build_font(platform, encoding, None)
+}
+
+pub fn build_font(platform: u16, encoding: u16, math: Option<Vec<u8>>) -> Arc<[u8]> {
     let chars = [' ', 'A', 'f', 'x', 'א', 'ב', '–', '—', '𐀀'];
     let mut cmap = words(&[0, 1, platform, encoding, 0, 12, 12, 0]);
     cmap.extend((16 + 12 * chars.len() as u32).to_be_bytes());
@@ -91,7 +95,7 @@ pub fn encoded_font_data(platform: u16, encoding: u16) -> Arc<[u8]> {
     let mut post = words(&[2, 0]);
     post.resize(32, 0);
     post.extend(words(&[count, 0, 3, 36, 73, 91, 0, 0, 0, 0, 0]));
-    let tables = [
+    let mut tables = vec![
         (b"GPOS", layout(b"kern")),
         (b"GSUB", layout(b"liga")),
         (b"OS/2", words(&os2)),
@@ -105,6 +109,9 @@ pub fn encoded_font_data(platform: u16, encoding: u16) -> Arc<[u8]> {
         (b"name", names()),
         (b"post", post),
     ];
+    if let Some(math) = math {
+        tables.insert(2, (b"MATH", math));
+    }
     let mut file = words(&[1, 0, tables.len() as u16, 0, 0, 0]);
     let mut offset = 12 + 16 * tables.len() as u32;
     for (tag, table) in &tables {
