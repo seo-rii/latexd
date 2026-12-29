@@ -297,3 +297,57 @@ fn luadef_obeys_groups_and_protected_expansion() {
         assert!(s.contains(expected), "{expected}: {s}");
     }
 }
+
+#[test]
+fn source_requests_are_recorded_but_invalid_names_never_reach_the_host() {
+    struct Project;
+    impl Host for Project {
+        fn read(&mut self, name: &str, _: FileKind) -> Option<HostFile> {
+            let text = match name {
+                "check.tex" => {
+                    r#"\catcode123=1 \catcode125=2
+\directlua{
+    assert(loadfile("../other.lua")==nil)
+    assert(loadfile("/outside.lua")==nil)
+    assert(kpse.find_file("missing.lua")==nil)
+    local f=assert(loadfile("first.lua"))
+    assert(f()==dofile("./second.lua"))
+    package.preload.example=function() return 6 end
+    texio.write_nl("ANSWER "..(f()*require("example")))
+}
+\end"#
+                }
+                "missing.lua" => return None,
+                "first.lua" | "second.lua" => "return 7",
+                _ => panic!("unexpected input {name}"),
+            };
+            Some(HostFile {
+                path: name.into(),
+                data: text.as_bytes().into(),
+            })
+        }
+    }
+    let mut engine = Engine::initex(
+        Config {
+            program: Program::LuaTex,
+            ..Config::default()
+        },
+        Some(Box::new(Project)),
+    );
+    engine.run("check");
+    assert!(log(&engine).contains("ANSWER 42"));
+    let reads: Vec<_> = engine
+        .reads
+        .iter()
+        .map(|r| (r.name.as_str(), r.data.is_some()))
+        .collect();
+    assert_eq!(
+        reads,
+        [
+            ("check.tex", true),
+            ("missing.lua", false),
+            ("first.lua", true),
+            ("second.lua", true)
+        ]
+    );
+}

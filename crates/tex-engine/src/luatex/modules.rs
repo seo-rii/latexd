@@ -1,0 +1,147 @@
+//! The worker requests Lua files from TeX and replays the original bytes.
+use super::runtime::{Effect, Result};
+use piccolo::{Callback, CallbackReturn, Closure, Lua, Value};
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    sync::{Arc, mpsc},
+};
+
+pub(super) type Source = Arc<[u8]>;
+pub(super) type Reads = Arc<[(String, Option<Source>)]>;
+pub(super) enum Response {
+    Read(String, mpsc::SyncSender<Option<Source>>),
+    Done(Result<Arc<[Effect]>>),
+}
+pub(super) enum Files {
+    Live(mpsc::Sender<Response>),
+    Replay(Reads, usize),
+}
+impl Files {
+    fn read(&mut self, name: &str) -> Result<Option<Source>> {
+        match self {
+            Self::Live(tx) => {
+                let (answer, rx) = mpsc::sync_channel(1);
+                tx.send(Response::Read(name.into(), answer))
+                    .map_err(|_| "Lua file channel closed")?;
+                rx.recv().map_err(|_| "Lua file channel closed".into())
+            }
+            Self::Replay(reads, i) => {
+                let next = reads.get(*i);
+                *i += 1;
+                match next {
+                    Some((saved, data)) if saved == name => Ok(data.clone()),
+                    _ => Err("Lua replay changed its inputs".into()),
+                }
+            }
+        }
+    }
+}
+
+fn valid_component(s: &str) -> bool {
+    !s.is_empty()
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+fn resolve(name: &str, module: bool) -> Result<String> {
+    if name.is_empty() || name.len() > 240 {
+        return Err("invalid Lua source name".into());
+    }
+    if module {
+        if name.split('.').all(valid_component) {
+            return Ok(format!("{}.lua", name.replace('.', "/")));
+        }
+    } else {
+        let path = name.strip_prefix("./").unwrap_or(name);
+        if path.ends_with(".lua")
+            && path
+                .split('/')
+                .all(|part| part.split('.').all(valid_component))
+        {
+            return Ok(path.into());
+        }
+    }
+    Err(format!("invalid Lua source name '{name}'"))
+}
+
+#[derive(Default, Clone)]
+pub(super) struct Loader(Rc<RefCell<Option<Files>>>);
+impl Loader {
+    pub(super) fn begin(&self, files: Files) {
+        self.0.replace(Some(files));
+    }
+    pub(super) fn finish(&self) -> Result<()> {
+        if let Some(Files::Replay(reads, n)) = self.0.take()
+            && n != reads.len()
+        {
+            return Err("Lua replay changed its inputs".into());
+        }
+        Ok(())
+    }
+    fn load(&self, request: &str, mode: i64) -> Result<(String, Source)> {
+        let path = resolve(request, mode == 1)?;
+        let mut active = self.0.borrow_mut();
+        let files = active.as_mut().ok_or("no active TeX host")?;
+        if let Some(data) = files.read(&path)? {
+            return Ok((path, data));
+        }
+        if mode == 1 {
+            let init = format!("{}/init.lua", path.trim_end_matches(".lua"));
+            if let Some(data) = files.read(&init)? {
+                return Ok((init, data));
+            }
+        }
+        Err(format!("Lua source '{request}' not found"))
+    }
+
+    // mode 1: require by module name, 2: find a file, 3: compile a file.
+    pub(super) fn install(&self, lua: &mut Lua) {
+        let loader = self.clone();
+        lua.enter(|ctx| {
+            let load = Callback::from_fn(&ctx, move |ctx, _, mut stack| {
+                let mode = stack.get(1);
+                let result = match (stack.get(0), mode) {
+                    (Value::String(name), Value::Integer(m @ 1..=3)) => {
+                        loader.load(&name.to_str_lossy(), m)
+                    }
+                    _ => Err("expected a Lua source name".into()),
+                };
+                stack.clear();
+                let result = result.and_then(|(path, data)| {
+                    if matches!(mode, Value::Integer(2)) {
+                        stack.push_back(Value::String(ctx.intern(path.as_bytes())));
+                    } else {
+                        let f = Closure::load(ctx, Some(&path), data.as_ref())
+                            .map_err(|e| format!("{path}: {e}"))?;
+                        stack.push_back(Value::Function(f.into()));
+                        stack.push_back(Value::String(ctx.intern(path.as_bytes())));
+                    }
+                    Ok(())
+                });
+                if let Err(message) = result {
+                    stack.push_back(Value::Nil);
+                    stack.push_back(Value::String(ctx.intern(message.as_bytes())));
+                }
+                Ok(CallbackReturn::Return)
+            });
+            ctx.set_global("_source", load).expect("static key");
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve;
+    #[test]
+    fn file_and_module_names_are_local_and_unambiguous() {
+        assert_eq!(resolve("a.b-c", true).unwrap(), "a/b-c.lua");
+        assert_eq!(resolve("./a/b.data.lua", false).unwrap(), "a/b.data.lua");
+        for name in [
+            "", "../a.lua", "/a.lua", "a//b.lua", "a..b", "a\\b.lua", "z:", "a\0",
+        ] {
+            assert!(resolve(name, true).is_err());
+            assert!(resolve(name, false).is_err());
+        }
+        assert!(resolve("foo.tex", false).is_err());
+    }
+}

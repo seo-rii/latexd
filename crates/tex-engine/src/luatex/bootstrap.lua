@@ -176,3 +176,43 @@ function tex.enableprimitives(prefix,names)
         enable(prefix,names[i])
     end
 end
+
+-- Lua source files are opened by TeX. Module state lives for one job.
+local source = _source
+_source = nil
+local loaded, preload, loading = {}, {}, {}
+package = {loaded=loaded, preload=preload, path="?.lua;?/init.lua"}
+function require(name)
+    assert(type(name)=="string","expected a module name")
+    if loaded[name] then return loaded[name] end
+    assert(not loading[name],"recursive require of "..name)
+    local f,path = preload[name]
+    if f==nil then f,path=source(name,1) end
+    assert(f,path)
+    loading[name]=true
+    local ok,value=pcall(f,name,path)
+    loading[name]=nil
+    if not ok then error(value) end
+    if value~=nil then loaded[name]=value end
+    if loaded[name]==nil then loaded[name]=true end
+    return loaded[name]
+end
+function loadfile(path,mode,env)
+    if (mode~=nil and mode~="t" and mode~="bt") or env~=nil then
+        return nil,"only Lua text with the job environment is supported"
+    end
+    local f,message=source(path,3)
+    if f then return f end
+    return nil,message
+end
+function dofile(path)
+    local f,message=loadfile(path)
+    assert(f,message)
+    return f()
+end
+kpse = {}
+function kpse.find_file(path,kind)
+    if kind~=nil and kind~="lua" and kind~="tex" then return nil end
+    local found=source(path,2)
+    return found
+end

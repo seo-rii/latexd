@@ -1,5 +1,6 @@
 //! One interpreter per job. Engine snapshots share an immutable transcript,
 //! never a live interpreter. A resumed snapshot replays into a private VM.
+use super::modules::{Files, Loader, Reads, Response, Source};
 use piccolo::{Callback, CallbackReturn, Closure, Executor, Fuel, Lua, Table, Value};
 use std::{
     cell::RefCell,
@@ -7,7 +8,7 @@ use std::{
     sync::{Arc, mpsc},
 };
 
-type Result<T> = std::result::Result<T, String>;
+pub(super) type Result<T> = std::result::Result<T, String>;
 
 #[derive(Clone, PartialEq, Eq)]
 pub(super) enum Effect {
@@ -71,6 +72,7 @@ fn valid_dimension(v: i32) -> bool {
 
 struct Vm {
     lua: Lua,
+    loader: Loader,
     buffer: Rc<RefCell<Buffer>>,
 }
 
@@ -199,11 +201,17 @@ impl Vm {
             });
             ctx.set_global("_emit", emit).expect("static key");
         });
+        let loader = Loader::default();
+        loader.install(&mut lua);
         execute(&mut lua, "bootstrap", include_str!("bootstrap.lua"))?;
-        Ok(Self { lua, buffer })
+        Ok(Self {
+            lua,
+            buffer,
+            loader,
+        })
     }
 
-    fn run(&mut self, call: &Call) -> Result<Arc<[Effect]>> {
+    fn run(&mut self, call: &Call, files: Files) -> Result<Arc<[Effect]>> {
         self.buffer.borrow_mut().horizontal = call.horizontal;
         self.buffer.borrow_mut().font_max = call.font_max;
         self.lua.enter(|ctx| {
@@ -218,7 +226,10 @@ impl Vm {
             ctx.set_global("_jobname", ctx.intern(call.job.as_bytes()))
                 .expect("static key");
         });
-        execute(&mut self.lua, &call.name, &call.text)?;
+        self.loader.begin(files);
+        let executed = execute(&mut self.lua, &call.name, &call.text);
+        self.loader.finish()?;
+        executed?;
         let result = std::mem::take(&mut *self.buffer.borrow_mut());
         if call.callback
             && result.events.iter().any(|e| {
@@ -240,13 +251,13 @@ impl Vm {
     }
 }
 
-type Request = (Call, mpsc::SyncSender<Result<Arc<[Effect]>>>);
-type History = Arc<Vec<(Call, Arc<[Effect]>)>>;
+type Request = (Call, mpsc::Sender<Response>);
+type History = Arc<Vec<(Call, Arc<[Effect]>, Reads)>>;
 
 fn serve(history: History, rx: mpsc::Receiver<Request>) {
     let mut vm = Vm::new().and_then(|mut vm| {
-        for (call, expected) in history.iter() {
-            if vm.run(call)?.as_ref() != expected.as_ref() {
+        for (call, expected, sources) in history.iter() {
+            if vm.run(call, Files::Replay(sources.clone(), 0))?.as_ref() != expected.as_ref() {
                 return Err("Lua replay changed its output".into());
             }
         }
@@ -255,10 +266,10 @@ fn serve(history: History, rx: mpsc::Receiver<Request>) {
     drop(history);
     for (call, reply) in rx {
         let result = match &mut vm {
-            Ok(vm) => vm.run(&call),
+            Ok(vm) => vm.run(&call, Files::Live(reply.clone())),
             Err(e) => Err(e.clone()),
         };
-        if reply.send(result).is_err() {
+        if reply.send(Response::Done(result)).is_err() {
             break;
         }
     }
@@ -288,7 +299,16 @@ impl Job {
         self.history.is_empty()
     }
 
-    pub(super) fn call(&mut self, call: Call) -> Result<Arc<[Effect]>> {
+    #[cfg(test)]
+    fn call(&mut self, call: Call) -> Result<Arc<[Effect]>> {
+        self.call_with_files(call, |_| None)
+    }
+
+    pub(super) fn call_with_files(
+        &mut self,
+        call: Call,
+        mut read: impl FnMut(&str) -> Option<Source>,
+    ) -> Result<Arc<[Effect]>> {
         if call.text.len() > 256 * 1024 || self.history.len() >= 4096 {
             return Err("Lua input limit exceeded".into());
         }
@@ -306,12 +326,32 @@ impl Job {
         };
         // Drop the worker on failure so a partly evaluated chunk cannot
         // change the state observed by the next successful call.
-        let (tx, rx) = mpsc::sync_channel(1);
+        let (tx, rx) = mpsc::channel();
         worker
             .send((call.clone(), tx))
             .map_err(|_| "Lua worker stopped")?;
-        let result = rx.recv().map_err(|_| "Lua worker stopped")??;
+        let mut inputs = Vec::new();
+        let mut input_size = 0;
+        let result = loop {
+            match rx.recv().map_err(|_| "Lua worker stopped")? {
+                Response::Done(result) => break result?,
+                Response::Read(name, reply) => {
+                    if inputs.len() >= 256 {
+                        return Err("too many Lua file requests".into());
+                    }
+                    let data = read(&name);
+                    let bytes = data.as_ref().map_or(0, |d| d.len());
+                    input_size += name.len() + bytes;
+                    if bytes > 1024 * 1024 || self.size + input_size > 16 * 1024 * 1024 {
+                        return Err("Lua source limit exceeded".into());
+                    }
+                    inputs.push((name, data.clone()));
+                    reply.send(data).map_err(|_| "Lua worker stopped")?;
+                }
+            }
+        };
         let size = self.size
+            + input_size
             + call.text.len()
             + call.name.len()
             + call.job.len()
@@ -338,7 +378,7 @@ impl Job {
         }
         self.size = size;
         self.worker = Some(worker);
-        Arc::make_mut(&mut self.history).push((call, result.clone()));
+        Arc::make_mut(&mut self.history).push((call, result.clone(), inputs.into()));
         Ok(result)
     }
 }
@@ -403,5 +443,48 @@ mod tests {
             Some("Lua output limit exceeded")
         );
         assert_eq!(output(&mut job, "tex.sprint(v)", 0), "42");
+    }
+
+    #[test]
+    fn replay_uses_saved_module_inputs_including_missing_candidates() {
+        let mut job = Job::default();
+        let mut names = Vec::new();
+        job.call_with_files(chunk(r#"m=require("a.b")"#, 0), |name| {
+            names.push(name.to_owned());
+            (name == "a/b/init.lua").then(|| Source::from(&b"return {x=21}"[..]))
+        })
+        .unwrap();
+        assert_eq!(names, ["a/b.lua", "a/b/init.lua"]);
+        let mut copy = job.clone();
+        assert_eq!(
+            output(&mut copy, r#"tex.sprint(require("a.b").x)"#, 0),
+            "21"
+        );
+        assert_eq!(output(&mut job, "m.x=22 tex.sprint(m.x)", 0), "22");
+        assert_eq!(output(&mut copy, "tex.sprint(m.x)", 0), "21");
+    }
+
+    #[test]
+    fn failed_and_oversized_modules_do_not_poison_future_calls() {
+        let mut job = Job::default();
+        let load = || chunk(r#"tex.sprint(require("a"))"#, 0);
+        let result = job.call_with_files(load(), |_| Some(vec![0; 1024 * 1024 + 1].into()));
+        assert_eq!(result.err().as_deref(), Some("Lua source limit exceeded"));
+        for text in [
+            "return require('a')",
+            "not valid lua",
+            "part=1 error('oops')",
+        ] {
+            assert!(
+                job.call_with_files(load(), |_| Some(text.as_bytes().into()))
+                    .is_err()
+            );
+        }
+        let result = job
+            .call_with_files(load(), |_| {
+                Some("assert(part==nil) return 42".as_bytes().into())
+            })
+            .unwrap();
+        assert!(matches!(&result[..], [Effect::Text(value,_,_)] if value=="42"));
     }
 }

@@ -1,4 +1,5 @@
 //! Expandable primitives in the optional LuaTeX profile.
+mod modules;
 mod runtime;
 pub(crate) use runtime::Job;
 use runtime::{Call, Effect};
@@ -291,7 +292,13 @@ impl Engine {
             callback,
             job: self.job_name_text().into(),
         };
-        let events = match self.lua.call(call) {
+        let mut lua = std::mem::take(&mut self.lua);
+        let result = lua.call_with_files(call, |name| {
+            self.host_file(name, crate::FileKind::Tex)
+                .map(|file| file.data)
+        });
+        self.lua = lua;
+        let events = match result {
             Ok(events) => events,
             Err(message) => {
                 self.print_err("Lua error: ");
