@@ -11,6 +11,7 @@ import os
 import subprocess
 import tempfile
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 EPOCH = "1000000000"
 LETTERS = r'\message{letters=\the\lccode"0410,\the\catcode"AC00}'
@@ -54,9 +55,26 @@ Normal text \textit{{and italic text}}.
 """
 
 
-def run(directory: Path, command: list[str]) -> None:
+def font_config(directory: Path) -> Path:
+    """Let the reference find the exact TeX Live fonts used by the engine."""
+    result = subprocess.run(["kpsewhich", "lmroman10-regular.otf"], cwd=directory,
+                            stdout=subprocess.PIPE, check=True, timeout=30)
+    font = Path(os.fsdecode(result.stdout).strip())
+    if not font.is_absolute() or not font.is_file():
+        raise RuntimeError("kpsewhich did not locate a Latin Modern Roman file")
+    tree = ET.Element("fontconfig")
+    ET.SubElement(tree, "dir").text = str(font.parent)
+    ET.SubElement(tree, "cachedir").text = str(directory / "cache")
+    config = directory / "fonts.conf"
+    ET.ElementTree(tree).write(config, encoding="utf-8")
+    return config
+
+
+def run(directory: Path, command: list[str], fonts: Path | None = None) -> None:
     env = dict(os.environ, FORCE_SOURCE_DATE="1", SOURCE_DATE_EPOCH=EPOCH, TZ="UTC",
                MKTEXTFM="0", MKTEXFMT="0", MKTEXPK="0")
+    if fonts is not None:
+        env["FONTCONFIG_FILE"] = str(fonts)
     process = subprocess.run(command, cwd=directory, env=env, timeout=180,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if process.returncode:
@@ -81,7 +99,8 @@ def typeset(directory: Path, name: str, binary: Path | None, document: str) -> b
     run(directory, [*init, f"{name}.ini"])
     if not (directory / form).stat().st_size:
         raise RuntimeError(f"empty {form}")
-    run(directory, [*restore, "test.tex"])
+    fonts = font_config(directory) if binary is None and document == FONTSPEC else None
+    run(directory, [*restore, "test.tex"], fonts)
     log = (directory / "test.log").read_bytes()
     if b"letters=1072,11" not in log or b"2 pages" not in log:
         raise RuntimeError(f"{name} did not restore the Unicode codes or make two pages")
@@ -97,7 +116,7 @@ def main() -> None:
     parser.add_argument("--opentype", action="store_true",
                         help="also test the default LaTeX TU fonts with an opentype build")
     parser.add_argument("--fontspec", action="store_true",
-                        help="test fontspec with Latin Modern Roman in both font indexes")
+                        help="use fontspec to select the TeX Live Latin Modern family by name")
     args = parser.parse_args()
     binary = args.binary.resolve()
     cases = list(DOCUMENTS.items())
