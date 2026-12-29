@@ -1,6 +1,7 @@
 //! Runs the engine like a command line TeX, for comparison with pdfTeX.
 //!
-//! `texrun [--ini] [--fmt FILE] [--dir DIR] [--out DIR] [--epoch SECONDS] [--] LINE...`
+//! `texrun [--ini] [--fmt FILE] [--dir DIR] [--out DIR] [--epoch SECONDS]
+//! [--program pdftex|xetex] [--xdv] [--] LINE...`
 //!
 //! `LINE` is the first line of input, such as `story` or `\input plain \dump`.
 
@@ -9,7 +10,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use tex_engine::texmf::{NativeHost, Texmf};
-use tex_engine::{Config, Engine};
+use tex_engine::{Config, Engine, Program};
 
 fn main() -> ExitCode {
     // `\expandafter` chains and nested boxes recurse on the native stack.
@@ -33,6 +34,13 @@ fn run() -> ExitCode {
             "--dir" => dir = value().into(),
             "--out" => out = value().into(),
             "--epoch" => config.epoch_seconds = value().parse().unwrap_or(0),
+            "--program" => {
+                config.program = match value().as_str() {
+                    "xetex" => Program::XeTex,
+                    _ => Program::PdfTex,
+                };
+            }
+            "--xdv" => config.xdv = true,
             "--job" => config.job_name = Some(value()),
             "--" => line.extend(args.by_ref()),
             _ => line.push(arg),
@@ -68,7 +76,9 @@ fn run() -> ExitCode {
     };
     write(&format!("{job}.log"), &engine.log_file);
     if !engine.ship.dvi.is_empty() {
-        write(&format!("{job}.dvi"), &engine.ship.dvi);
+        let xetex = engine.config.program == Program::XeTex;
+        let extension = if xetex { "xdv" } else { "dvi" };
+        write(&format!("{job}.{extension}"), &engine.ship.dvi);
     }
     for (name, data) in &engine.outputs {
         write(name, data);
