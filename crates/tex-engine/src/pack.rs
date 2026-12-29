@@ -77,6 +77,13 @@ impl Engine {
                 p = word.rh();
                 continue;
             }
+            #[cfg(feature = "opentype")]
+            let word = if word.b0() == WHATSIT_NODE && word.b1() == crate::nativeword::NATIVE_WORD {
+                self.join_native_word(p)?;
+                self.mem.get(p) // Joining can change both the width and the link.
+            } else {
+                word
+            };
             match word.b0() {
                 HLIST_NODE | VLIST_NODE | RULE_NODE | UNSET_NODE => {
                     // 653

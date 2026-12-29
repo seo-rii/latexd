@@ -39,21 +39,86 @@ impl Engine {
         mut text: String,
         mut origins: Vec<u32>,
     ) -> R {
-        let Some(font) = self.fnt(f).native.clone() else {
-            return self.confusion("native font");
-        };
         // A group boundary or an assignment can interrupt scanning without
         // contributing any nodes. Kern and ligature formation continue.
         let tail = self.cur_list.tail;
         let previous = self
             .native_word(tail)
-            .filter(|word| !word.is_math && word.font == f);
+            .filter(|word| !word.is_math && word.font == f && self.link(tail + INDEX) == NULL);
         let replace = previous.is_some();
         let prefix = previous.map_or(0, |word| word.text.len());
         if let Some(previous) = previous {
             text.insert_str(0, &previous.text);
             origins.splice(0..0, previous.origins.iter().copied());
         }
+        let p =
+            self.shape_native_word(if replace { tail } else { NULL }, f, text, origins, prefix)?;
+        if !replace {
+            self.tail_append(p);
+        }
+        if self.cur_list.mode == HMODE {
+            let breaks = self.native_dash_breaks(p);
+            if !breaks.is_empty() {
+                self.cur_list.tail = self.split_native_word(p, &breaks, false)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Literal hyphens permit a break without inserting another glyph.
+    fn native_dash_breaks(&self, p: Ptr) -> Vec<(usize, usize)> {
+        let mut breaks = Vec::new();
+        if let Some(word) = self.native_word(p) {
+            let font = self.fnt(word.font);
+            let mapping = font
+                .native
+                .as_ref()
+                .and_then(|f| f.options().mapping.as_deref());
+            let dashes = self.dash_break_state() > 0;
+            let mut chars = word.text.char_indices().enumerate().peekable();
+            while let Some((i, (byte, c))) = chars.next() {
+                let mut end = (i + 1, byte + c.len_utf8());
+                let dash = if c == '-'
+                    && mapping == Some("tex-text")
+                    && chars.next_if(|(_, (_, c))| *c == '-').is_some()
+                {
+                    // Mapping contracts two or three source scalars to a dash.
+                    let em = chars.next_if(|(_, (_, c))| *c == '-').is_some();
+                    let extra = if em { 2 } else { 1 };
+                    end = (end.0 + extra, end.1 + extra);
+                    if em { '—' } else { '–' }
+                } else {
+                    c
+                };
+                if dash as i32 == font.hyphen_char || (dashes && matches!(dash, '–' | '—')) {
+                    breaks.push(end);
+                }
+            }
+        }
+        breaks
+    }
+
+    /// Keep later text out of the no-break replacement of a discretionary.
+    /// The spare half of the index word is normally NULL.
+    pub(crate) fn end_native_replacement(&mut self, p: Ptr) {
+        if self.native_word(p).is_some() {
+            self.set_link(p + INDEX, 1);
+        }
+    }
+
+    /// Shape a run in its own slot. Replacing a node keeps its links and
+    /// origins on other copies. Only newly read text can give warnings.
+    fn shape_native_word(
+        &mut self,
+        mut p: Ptr,
+        f: i32,
+        text: String,
+        origins: Vec<u32>,
+        prefix: usize,
+    ) -> R<Ptr> {
+        let Some(font) = self.fnt(f).native.clone() else {
+            return self.confusion("native font");
+        };
         if origins.len() > usize::from(u16::MAX) {
             return self.overflow("native word length", i32::from(u16::MAX));
         }
@@ -86,23 +151,126 @@ impl Engine {
             origins: origins.into(),
             glyphs: shaped.glyphs.into(),
         });
-        if replace {
-            let index = self.info(tail + INDEX) as usize;
+        if p != NULL {
+            let index = self.info(p + INDEX) as usize;
             let Some(slot) = self.native_words.get_mut(index) else {
                 return self.confusion("native word");
             };
             *slot = word;
         } else {
-            self.new_whatsit(NATIVE_WORD, WORD_SIZE);
+            p = self.get_node(WORD_SIZE);
+            self.set_type(p, WHATSIT_NODE);
+            self.set_subtype(p, NATIVE_WORD);
+            self.set_link(p, NULL);
             let index = self.native_words.push(word);
-            self.set_info(self.cur_list.tail + INDEX, index as i32);
-            self.set_link(self.cur_list.tail + INDEX, NULL);
+            self.set_info(p + INDEX, index as i32);
+            self.set_link(p + INDEX, NULL);
         }
-        let p = self.cur_list.tail;
         self.set_origin(p, first);
         self.set_width(p, shaped.width);
         self.set_height(p, height);
         self.set_depth(p, depth);
+        Ok(p)
+    }
+
+    pub(crate) fn native_hyphen(&mut self, font: i32, origin: u32) -> R<Ptr> {
+        let Some(c) = char::from_u32(self.fnt(font).hyphen_char as u32) else {
+            return Ok(NULL);
+        };
+        self.shape_native_word(NULL, font, c.to_string(), vec![origin], 0)
+    }
+
+    /// A break can cut a ligature. Each point holds a scalar index for the
+    /// source positions and a byte index for slicing the unshaped text.
+    pub(crate) fn split_native_word(
+        &mut self,
+        p: Ptr,
+        breaks: &[(usize, usize)],
+        insert_hyphen: bool,
+    ) -> R<Ptr> {
+        let Some(word) = self.native_word(p).cloned() else {
+            return self.confusion("native word");
+        };
+        let after = self.link(p);
+        let mut tail = NULL;
+        let (mut start, mut byte) = (0, 0);
+        let end = (word.origins.len(), word.text.len());
+        for (i, &(stop, offset)) in breaks.iter().chain([&end]).enumerate() {
+            if start == stop {
+                break;
+            }
+            let part = self.shape_native_word(
+                if tail == NULL { p } else { NULL },
+                word.font,
+                word.text[byte..offset].to_owned(),
+                word.origins[start..stop].to_vec(),
+                usize::MAX,
+            )?;
+            if tail != NULL {
+                self.set_link(tail, part);
+            }
+            tail = part;
+            if i < breaks.len() {
+                let disc = self.new_disc();
+                if insert_hyphen {
+                    let hyphen = self.native_hyphen(word.font, 0)?;
+                    self.set_pre_break(disc, hyphen);
+                }
+                self.set_link(tail, disc);
+                tail = disc;
+            }
+            (start, byte) = (stop, offset);
+        }
+        self.set_link(tail, after);
+        Ok(tail)
+    }
+
+    /// Now the line is known. Shape the text that survived the break as
+    /// one run, restoring kerning and ligatures across unused breaks.
+    pub(crate) fn join_native_word(&mut self, p: Ptr) -> R {
+        let Some(word) = self.native_word(p).filter(|w| !w.is_math) else {
+            return Ok(());
+        };
+        if self.link(p + INDEX) != NULL {
+            return Ok(());
+        }
+        let font = word.font;
+        let mut last = p;
+        let mut text = String::new();
+        let mut origins = Vec::new();
+        loop {
+            let mut next = self.link(last);
+            if next != NULL
+                && !self.is_char_node(next)
+                && self.type_(next) == DISC_NODE
+                && self.replace_count(next) <= 1
+            {
+                next = self.link(next);
+            }
+            if next == NULL {
+                break;
+            }
+            let Some(part) = self
+                .native_word(next)
+                .filter(|w| !w.is_math && w.font == font)
+            else {
+                break;
+            };
+            if last == p {
+                text.push_str(&word.text);
+                origins.extend_from_slice(&word.origins);
+            }
+            text.push_str(&part.text);
+            origins.extend_from_slice(&part.origins);
+            last = next;
+        }
+        if last != p {
+            self.shape_native_word(p, font, text, origins, usize::MAX)?;
+            let first = self.link(p);
+            self.set_link(p, self.link(last));
+            self.set_link(last, NULL);
+            self.flush_node_list(first);
+        }
         Ok(())
     }
 

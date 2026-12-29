@@ -122,6 +122,8 @@ impl Engine {
         }
         match self.type_(p) {
             LIGATURE_NODE => Ok(self.char_word_width(self.lig_char(p))),
+            #[cfg(feature = "opentype")]
+            WHATSIT_NODE if self.subtype(p) == crate::nativeword::NATIVE_WORD => Ok(self.width(p)),
             HLIST_NODE | VLIST_NODE | RULE_NODE | KERN_NODE => Ok(self.width(p)),
             _ => self.confusion(place),
         }

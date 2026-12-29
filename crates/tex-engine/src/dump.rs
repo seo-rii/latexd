@@ -21,10 +21,11 @@ use crate::strings::EMPTY_STRING;
 
 const MAGIC: &[u8; 8] = b"texfmt\r\n";
 
-/// Only the Unicode layout gained a packed pattern alphabet. Preserve
+/// Only the Unicode layout gained a packed pattern alphabet and a
+/// nonzero default for the native hyphenation length. Preserve
 /// existing byte formats, including the version in their cache keys.
 const VERSION: i32 = 4;
-const XETEX_VERSION: i32 = 5;
+const XETEX_VERSION: i32 = 6;
 
 fn format_version(unicode: bool) -> i32 {
     if unicode { XETEX_VERSION } else { VERSION }

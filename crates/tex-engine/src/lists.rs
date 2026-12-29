@@ -754,6 +754,12 @@ impl Engine {
         self.tail_append(p);
         if self.cur_chr == 1 {
             let f = self.cur_font();
+            #[cfg(feature = "opentype")]
+            if self.fnt(f).native.is_some() {
+                let hyphen = self.native_hyphen(f, self.cur_org)?;
+                self.set_pre_break(p, hyphen);
+                return Ok(());
+            }
             let c = self.fnt(f).hyphen_char;
             if (0..256).contains(&c) {
                 let q = self.new_character(f, c)?;
@@ -825,6 +831,8 @@ impl Engine {
             self.error()?;
         }
         if n > 0 {
+            #[cfg(feature = "opentype")]
+            self.end_native_replacement(q);
             self.cur_list.tail = q;
         }
         self.save_ptr -= 1;
@@ -838,6 +846,13 @@ impl Engine {
         let mut p = self.link(q);
         let mut n = 0;
         while p != NULL {
+            #[cfg(feature = "opentype")]
+            if self.native_word(p).is_some_and(|word| !word.is_math) {
+                q = p;
+                p = self.link(q);
+                n += 1;
+                continue;
+            }
             if !self.is_char_node(p)
                 && self.type_(p) > RULE_NODE
                 && self.type_(p) != KERN_NODE

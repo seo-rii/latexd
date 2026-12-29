@@ -121,6 +121,10 @@ impl Engine {
                 match self.type_(s) {
                     LIGATURE_NODE => first = self.lig_ptr(s),
                     KERN_NODE if self.subtype(s) == NORMAL => {}
+                    #[cfg(feature = "opentype")]
+                    WHATSIT_NODE if self.subtype(s) == crate::nativeword::NATIVE_WORD => {
+                        return self.hyphenate_native_word(s);
+                    }
                     WHATSIT_NODE => self.adv_past(s), // 1363
                     MATH_NODE if formula_boundary(self.subtype(s)).is_none() => {}
                     _ => return Ok(()),
@@ -230,6 +234,83 @@ impl Engine {
         self.hyphen.hu[k] = c;
         self.hyphen.hu_org[k] = self.origin(p);
         self.hyphen.hc[k] = self.hyph_code(c);
+    }
+
+    /// The first run of letters in a native word after glue takes part in
+    /// hyphenation. Positions count Unicode scalars, not bytes or glyphs.
+    #[cfg(feature = "opentype")]
+    fn hyphenate_native_word(&mut self, p: Ptr) -> R {
+        let Some(word) = self.native_word(p).filter(|w| !w.is_math).cloned() else {
+            return Ok(());
+        };
+        let next = self.link(p);
+        if next != NULL
+            && (self.is_char_node(next)
+                || !matches!(
+                    self.type_(next),
+                    WHATSIT_NODE
+                        | GLUE_NODE
+                        | PENALTY_NODE
+                        | INS_NODE
+                        | ADJUST_NODE
+                        | MARK_NODE
+                        | KERN_NODE
+                ))
+        {
+            // In particular, an existing discretionary takes precedence.
+            return Ok(());
+        }
+        let font = self.fnt(word.font);
+        if char::from_u32(font.hyphen_char as u32).is_none()
+            || font.native.as_ref().is_some_and(|f| f.options().vertical)
+            || word.glyphs.windows(2).any(|g| g[0].cluster > g[1].cluster)
+        {
+            return Ok(());
+        }
+        let limit = self.hyphenatable_length().clamp(0, 63) as usize;
+        let mut prefix = 0;
+        let mut letters = 0;
+        for c in word.text.chars() {
+            let lower = self.hyph_code(c as i32);
+            if lower == 0 {
+                if letters != 0 {
+                    break;
+                }
+                prefix += 1;
+                continue;
+            }
+            if letters == limit || (letters == 0 && lower != c as i32 && self.uc_hyph() <= 0) {
+                return Ok(());
+            }
+            letters += 1;
+            self.hyphen.hc[letters] = lower;
+        }
+        self.hyphen.hn = letters as i32;
+        if letters < 2 || self.hyphen.hn < self.l_hyf + self.r_hyf || !self.find_hyphens() {
+            return Ok(());
+        }
+        let mut breaks = Vec::new();
+        for (i, (offset, c)) in word
+            .text
+            .char_indices()
+            .enumerate()
+            .skip(prefix + 1)
+            .take(letters - 1)
+        {
+            if !odd(self.hyphen.hyf[i - prefix]) {
+                continue;
+            }
+            // Allow reshaping inside Latin ligatures such as ffi. Elsewhere
+            // avoid cutting a combining sequence or a complex shaping cluster.
+            if c.is_ascii_alphabetic() || word.glyphs.iter().any(|g| g.cluster as usize == offset) {
+                breaks.push((i, offset));
+            }
+        }
+        if breaks.is_empty() {
+            return Ok(());
+        }
+        self.split_native_word(p, &breaks, true)?;
+        Ok(())
     }
 }
 
@@ -1250,6 +1331,9 @@ impl TrieBuild {
 impl Engine {
     /// 928, 946, 951: initial values of the hyphenation tables.
     pub fn init_hyph_tables(&mut self) {
+        if self.unicode {
+            self.set_int_par(XETEX_HYPHENATABLE_LENGTH_CODE, 63);
+        }
         let size = HYPH_SIZE as usize + 1;
         self.hyph_exc = Arc::new(HyphExceptions {
             word: vec![0; size],

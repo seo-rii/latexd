@@ -248,6 +248,99 @@ fn words_keep_clusters_and_source_origins_across_copy_and_unboxing() {
 }
 
 #[test]
+fn native_hyphenation_uses_scalar_positions_and_preserves_sources() {
+    use tex_engine::pdf::page::PageOp;
+    let engine = run_with_output(
+        r#"
+\font\F="[triangle.ttf]"\F \hyphenchar\F=65
+\lccode65536=65536 \patterns{f𐀀1ff}
+\lefthyphenmin=2 \righthyphenmin=2 \pretolerance=-1
+\rightskip=0pt plus 1fil \linepenalty=10 \hyphenpenalty=50
+\hsize=16pt \hfuzz=100pt \hbadness=10000
+\W{\the\XeTeXhyphenatablelength}
+\shipout\vbox{\noindent\hskip0pt f𐀀ffff\par}
+\XeTeXhyphenatablelength=3
+\shipout\vbox{\noindent\hskip0pt f𐀀ffff\par}
+\end
+"#,
+        false,
+    );
+    check(&engine, &["63"]);
+    let page = engine.pdf.pages.get(0).unwrap();
+    let words = page
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            PageOp::Native(run) => Some(&run.word),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(words.len(), 2);
+    assert_eq!(words[0].text.as_ref(), "f𐀀A");
+    assert_eq!(words[1].text.as_ref(), "ffff");
+    let first = words[0].origins[0];
+    assert!(first > 0);
+    assert_eq!(&*words[0].origins, &[first, first + 1, 0]);
+    assert_eq!(words[1].origins[0], first + 5);
+    let spans = engine.source_runs(page, &|file| file.ends_with("query.tex"));
+    assert_eq!(
+        spans.iter().map(|s| s.end - s.start).collect::<Vec<_>>(),
+        [5, 4]
+    );
+    let unbroken = engine.pdf.pages.get(1).unwrap();
+    assert!(
+        unbroken
+            .ops
+            .iter()
+            .any(|op| matches!(op, PageOp::Native(run) if &*run.word.text == "f𐀀ffff"))
+    );
+}
+
+#[test]
+fn native_discretionaries_reshape_only_the_text_retained_on_each_line() {
+    use tex_engine::pdf::page::PageOp;
+    let engine = run_with_output(
+        r#"
+\font\F="[triangle.ttf]"\F \hyphenchar\F=65
+\lefthyphenmin=2 \righthyphenmin=2 \pretolerance=-1
+\rightskip=0pt plus 1fil \linepenalty=10 \hyphenpenalty=50
+\hyphenation{ff-ff-ff}
+\hsize=13pt
+\shipout\vbox{\noindent\hskip0pt ffffff\par}
+\shipout\vbox{\noindent\hskip0pt ff\-ffff\par}
+\shipout\vbox{\noindent\hskip0pt ff\discretionary{A}{f}{x}fff\par}
+\hsize=100pt
+\shipout\vbox{\noindent\hskip0pt ff\discretionary{A}{f}{x}fff ffffff\par}
+\font\M="[triangle.ttf]:mapping=tex-text"\M \hyphenchar\M=45
+\hsize=13pt \XeTeXdashbreakstate=1
+\shipout\vbox{\noindent\hskip0pt ff--ffff\par}
+\end
+"#,
+        false,
+    );
+    check(&engine, &[]);
+    let text = |page| {
+        engine
+            .pdf
+            .pages
+            .get(page)
+            .unwrap()
+            .ops
+            .iter()
+            .filter_map(|op| match op {
+                PageOp::Native(run) => Some(&*run.word.text),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    for i in 0..3 {
+        assert_eq!(text(i), ["ffA", "ffff"]);
+    }
+    assert_eq!(text(3), ["ffxfff", "ffffff"]);
+    assert_eq!(text(4), ["ff--", "ffff"]);
+}
+
+#[test]
 fn mapped_text_in_xdv_uses_the_result_of_the_mapping() {
     let engine = run(r#"
 \font\F="[triangle.ttf]:mapping=tex-text" at 10pt\F
