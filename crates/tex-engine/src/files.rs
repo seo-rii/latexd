@@ -528,6 +528,9 @@ impl Engine {
             self.begin_name();
             self.next_non_blank()?;
         }
+        if self.unicode {
+            return self.scan_expanded_name();
+        }
         loop {
             if self.cur_cmd > OTHER_CHAR || self.cur_chr > MAX_CHAR {
                 self.back_input()?;
@@ -546,6 +549,42 @@ impl Engine {
             }
             self.get_x_token()?;
         }
+        self.end_name();
+        self.name_in_progress = false;
+        Ok(())
+    }
+
+    /// A fontspec request may expand tokens that construct strings after
+    /// the font name and slash have been scanned. Keep the pending name
+    /// outside the pool until all expansions have finished. Otherwise a
+    /// nested conversion can invalidate the offsets of the area or suffix.
+    fn scan_expanded_name(&mut self) -> R {
+        let mut name = Vec::new();
+        let mut quoted = false;
+        loop {
+            if self.cur_cmd > OTHER_CHAR || self.cur_chr > MAX_CHAR {
+                self.back_input()?;
+                break;
+            }
+            if self.cur_chr == i32::from(b'"') && self.config.extended {
+                quoted = !quoted;
+            } else if self.cur_chr == i32::from(b' ')
+                && (!quoted
+                    || (self.cur_input.state != TOKEN_LIST
+                        && self.cur_input.loc > self.cur_input.limit))
+            {
+                break;
+            } else {
+                name.push(self.cur_chr);
+            }
+            self.get_x_token()?;
+        }
+        self.begin_name();
+        self.quoted_filename = true;
+        for c in name {
+            self.more_name(c);
+        }
+        self.quoted_filename = false;
         self.end_name();
         self.name_in_progress = false;
         Ok(())

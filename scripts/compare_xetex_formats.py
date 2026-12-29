@@ -42,6 +42,18 @@ A paragraph with AV office, a figure of speech. R\'esum\'e, naïve or café.
 """
 
 
+FONTSPEC = rf"""\documentclass{{article}}
+\usepackage{{fontspec}}
+\setmainfont{{Latin Modern Roman}}
+\begin{{document}}
+{LETTERS}
+Café naïve 123 office! \textbf{{An example}}. \textit{{Hello again!}}
+\newpage
+Normal text \textit{{and italic text}}.
+\end{{document}}
+"""
+
+
 def run(directory: Path, command: list[str]) -> None:
     env = dict(os.environ, FORCE_SOURCE_DATE="1", SOURCE_DATE_EPOCH=EPOCH, TZ="UTC",
                MKTEXTFM="0", MKTEXFMT="0", MKTEXPK="0")
@@ -84,13 +96,19 @@ def main() -> None:
     parser.add_argument("--binary", type=Path, default=Path("target/debug/examples/texrun"))
     parser.add_argument("--opentype", action="store_true",
                         help="also test the default LaTeX TU fonts with an opentype build")
+    parser.add_argument("--fontspec", action="store_true",
+                        help="test fontspec with Latin Modern Roman in both font indexes")
     args = parser.parse_args()
     binary = args.binary.resolve()
     cases = list(DOCUMENTS.items())
     if args.opentype:
         cases.append(("xelatex", NATIVE))
+    if args.fontspec:
+        cases.append(("xelatex", FONTSPEC))
     for name, document in cases:
         label = name + (" TU" if document == NATIVE else "")
+        if document == FONTSPEC:
+            label += " fontspec"
         with tempfile.TemporaryDirectory() as root:
             reference = typeset(Path(root) / "reference", name, None, document)
             result = typeset(Path(root) / "engine", name, binary, document)
