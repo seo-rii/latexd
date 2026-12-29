@@ -12,7 +12,7 @@ pub struct FontRequest {
     pub options: Options,
 }
 
-/// A font file, or a name to look up in a font index.
+/// A font file, or a name to look up in a [`FontIndex`](crate::FontIndex).
 #[derive(Debug, Clone, PartialEq)]
 pub enum FontPlace {
     /// `[name:index]`: a file and the number of the font in a collection.

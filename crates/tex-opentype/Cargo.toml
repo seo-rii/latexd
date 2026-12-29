@@ -7,3 +7,6 @@ description = "OpenType fonts for TeX: names, metrics, shaping, math and subsets
 
 [dependencies]
 serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
