@@ -18,7 +18,13 @@ await new Promise((resolve, reject) => {
     "wasm32-wasip1",
     "--release",
     // A compile spends little time here, but the code counts for the download.
-    ...["tex-aux", "tex-pdf", "tex-render-model"].flatMap((name) => [
+    ...[
+      "tex-aux",
+      "tex-layout",
+      "tex-pdf",
+      "tex-render-assets",
+      "tex-render-model"
+    ].flatMap((name) => [
       "--config",
       `profile.release.package.${name}.opt-level="z"`
     ])
