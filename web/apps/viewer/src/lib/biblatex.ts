@@ -6,19 +6,25 @@ type Project = ReadonlyMap<string, Uint8Array>;
 type Order = "none" | "nty";
 type Entry = { key: string; family: string; lines: string[] };
 
-// SHA-256 of the control file before <bcf:bibdata and after </bcf:section>.
-// To reproduce, use biblatex 3.19–3.21 with backend=biber,style=numeric,sorting=...
-// on an article with one local resource, \cite and \printbibliography.
-// This pins the data model, options and sorting templates independently of
-// the resource paths and citation keys.
-type Profile = { order: Order; version: "3.2" | "3.3" };
+// SHA-256 of the control file before <bcf:bibdata and the sorting templates
+// between </bcf:section> and the first datalist. Use biblatex 3.19–3.21
+// with backend=biber,style=numeric and sorting=none or nty. For mixed
+// profiles, also print a bibliography in a refcontext with the other order.
+// The lists themselves must match the version-specific strings below.
+type Profile = { order: Order; version: "3.2" | "3.3"; mixed?: boolean };
 const profiles = new Map<string, Profile>([
-  ["22b9505ab8a0c707bc20749fbba0dda5e70def2e5f131cfd38b47bf825ccdf1c", { order: "none", version: "3.2" }],
-  ["024109e5c0419876c15a6321cd0a110f2d2e8f013601e009e644ea7e1857e190", { order: "nty", version: "3.2" }],
-  ["4d82a5340f7bdf13da1cf8eec1dee96ccd8845429372b86a1c170b991c885ef5", { order: "none", version: "3.3" }],
-  ["4acf939e7016bdbb71a2d46a74ec0034693b9c74c3e5000c792084859e3c1fd6", { order: "nty", version: "3.3" }],
-  ["0779fe4bbb3c51d58274b95175fd7540396d842a89a17628d0a79fcff985f6cc", { order: "none", version: "3.3" }],
-  ["3fae28c08088b81b12a2b2972aa0497274c362cda922e42bb8af3411c0bbfa62", { order: "nty", version: "3.3" }]
+  ["ed6a42566ab323e19f7fab35c4663afd22dda9c440222d18064d51470a81a25f", { order: "none", version: "3.2" }],
+  ["8564353730d4a70cfe173e2dffb184945e4e3df169b0e12cdb7199618eb25029", { order: "none", version: "3.2", mixed: true }],
+  ["6c6d0da4d99ed1e19829cd43e5f89c1f8702fdbc78bb3929852b9e4ce47136a1", { order: "nty", version: "3.2" }],
+  ["c35079274ffdf3d07075082edef4d7dab845774608484bccba3d1d10262129a8", { order: "nty", version: "3.2", mixed: true }],
+  ["42e18a846b26b38c37f8dd2f11909fe7c39d60336ce43bfc0153018a01623e67", { order: "none", version: "3.3" }],
+  ["644968159e302a09579703b22d65ad4053bd0d8bf7f3dfecf86bb9a367e8eb24", { order: "none", version: "3.3", mixed: true }],
+  ["eac933d12cfe9ff5b64aa1f305e20c5b1982fa624befd9ac7330d5075b566956", { order: "nty", version: "3.3" }],
+  ["4e37033bcc0a0be95df7347ef0e0031f62f4d97c890001d4d589b2a1fae31d58", { order: "nty", version: "3.3", mixed: true }],
+  ["88a4eb29f65154e4d27e0f99b872596d00bd2a39f861b876b3c0053231a44e2f", { order: "none", version: "3.3" }],
+  ["07cd8be2185f4d3e9e0120a8b4f8a099d330f8df2ad42f6247b7227d1c1fffb2", { order: "none", version: "3.3", mixed: true }],
+  ["aa2e5588b1d402c54beb23fe6b07f3a18d0ad298a918741e56e7b1bdae89bda6", { order: "nty", version: "3.3" }],
+  ["21a0f0d5ab35e7abf1f072685dc4333cf5f2ef444f684161e514b050d1bd04cd", { order: "nty", version: "3.3", mixed: true }]
 ]);
 
 export async function makeBibliography(control: string, project: Project) {
@@ -28,29 +34,35 @@ export async function makeBibliography(control: string, project: Project) {
   const close = "</bcf:controlfile>\n";
   if (start < 0 || end < start || !control.endsWith(close) || !globalThis.crypto?.subtle) return null;
 
-  // biblatex writes data lists in print order. Only collapse byte-identical
-  // copies of the pinned template, apart from their section numbers.
   const marker = '  <bcf:datalist section="';
   const [templates, ...lists] = control.slice(end + endTag.length, -close.length).split(marker);
-  const printed = new Set<number>();
-  let template = "";
-  for (const list of lists) {
-    const id = Number(list.slice(0, list.indexOf('"')));
-    template ||= list.slice(list.indexOf('"'));
-    if (!Number.isSafeInteger(id) || id < 0 || list !== id + template || printed.has(id)) return null;
-    printed.add(id);
-  }
-  if (!printed.size) return null;
-  const settings = control.slice(0, start) + templates + marker + "0" + template + close;
+  if (!lists.length) return null;
+  const settings = control.slice(0, start) + templates;
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(settings));
   const profile = profiles.get(Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join(""));
-  return profile ? numericBibliography(control.slice(start, end), project, profile, printed) : null;
+  return profile ? numericBibliography(control.slice(start, end), project, profile, lists) : null;
+}
+
+// A refcontext may add a list in the other order. Accept only the exact
+// standard names and attributes, including the hash template added in 3.20.
+function listTemplate(order: Order, context: string, version: Profile["version"]) {
+  const hash = version === "3.3" ? '\n                namehashtemplatename="global"' : "";
+  return `"
+                name="${order}/${context}"
+                type="entry"
+                sortingtemplatename="${order}"
+                sortingnamekeytemplatename="global"
+                labelprefix=""
+                uniquenametemplatename="global"
+                labelalphanametemplatename="global"${hash}>
+  </bcf:datalist>
+`;
 }
 
 // The variable part of the control file has a fixed grammar. No entities,
 // remote data or wildcard file names. The worker bounds the control to 256 KiB.
 export function numericBibliography(
-  citations: string, project: Project, { order, version }: Profile, printed?: ReadonlySet<number>
+  citations: string, project: Project, { order, version, mixed }: Profile, lists?: readonly string[]
 ) {
   const blocks = citations.split("</bcf:section>").map((block) => block.trim().split("\n").map((line) => line.trim()));
   if (blocks.length % 2 === 0) return null;
@@ -64,7 +76,19 @@ export function numericBibliography(
     sections.push(blocks[i].slice(1));
     sections[0].push(...resumed.slice(2));
   }
-  if (printed && [...printed].some((id) => id >= sections.length)) return null;
+  const context = version === "3.3" ? "global//global/global/global" : "global//global/global";
+  const other = order === "none" ? "nty" : "none";
+  const standard = listTemplate(order, context, version);
+  const alternate = mixed ? listTemplate(other, context, version) : null;
+  const defaults = new Set<number>();
+  const overrides = new Set<number>();
+  for (const list of lists ?? []) {
+    const id = Number(list.slice(0, list.indexOf('"')));
+    if (!Number.isInteger(id) || id < 0 || id >= sections.length) return null;
+    const requested = list === id + standard ? defaults : alternate && list === id + alternate ? overrides : null;
+    if (!requested || requested.has(id)) return null;
+    requested.add(id);
+  }
 
   // Charge each distinct database once, but bound repeated output too.
   const cache = new Map<string, Map<string, Entry>>();
@@ -72,7 +96,6 @@ export function numericBibliography(
   let records = 0;
   let emitted = 0;
   const output = ["% $ biblatex auxiliary file $", `% $ biblatex bbl format version ${version} $`];
-  const context = version === "3.3" ? "global//global/global/global" : "global//global/global";
   for (const [id, lines] of sections.entries()) {
     const endData = lines.indexOf("</bcf:bibdata>");
     if (lines[0] !== `<bcf:bibdata section="${id}">` || endData < 1
@@ -102,18 +125,27 @@ export function numericBibliography(
         database.set(key, entry);
       }
     }
-    const entries = citedEntries(lines.slice(endData + 2), database, order);
+    const entries = citedEntries(lines.slice(endData + 2), database);
     if (!entries) return null;
     if (!entries.length) continue;
-    emitted += entries.length;
-    if (emitted > 256 || (printed && !printed.has(id))) return null;
-    output.push(`\\refsection{${id}}`, `\\datalist[entry]{${order}/${context}}`,
-      ...entries.flatMap((e) => e.lines), "\\enddatalist", "\\endrefsection");
+    if (lists && !defaults.has(id) && !overrides.has(id)) return null;
+    // Biber emits the alternate context first, then the default for citations
+    // even if the section only requests the alternate bibliography.
+    const orders: Order[] = overrides.has(id) ? [other, order] : [order];
+    emitted += orders.length * entries.length;
+    if (emitted > 256) return null;
+    output.push(`\\refsection{${id}}`);
+    for (const sorting of orders) {
+      const sorted = sorting === "nty" ? byName(entries) : entries;
+      if (!sorted) return null;
+      output.push(`\\datalist[entry]{${sorting}/${context}}`, ...sorted.flatMap((e) => e.lines), "\\enddatalist");
+    }
+    output.push("\\endrefsection");
   }
   return emitted ? new TextEncoder().encode([...output, "\\endinput", ""].join("\n")) : null;
 }
 
-function citedEntries(lines: string[], database: Map<string, Entry>, order: Order) {
+function citedEntries(lines: string[], database: Map<string, Entry>) {
   const cited = new Map<string, Entry>();
   let lastOrder = 0;
   let lastIndex = 0;
@@ -128,14 +160,14 @@ function citedEntries(lines: string[], database: Map<string, Entry>, order: Orde
     if (!entry) return null;
     cited.set(name, entry);
   }
-  const entries = [...cited.values()];
-  if (order === "nty") {
-    // With distinct, plain Latin first surnames the default name-title-year
-    // template never needs a title, year or locale-dependent tie breaker.
-    if (new Set(entries.map((e) => e.family)).size !== entries.length) return null;
-    entries.sort((a, b) => a.family < b.family ? -1 : a.family > b.family ? 1 : 0);
-  }
-  return entries;
+  return [...cited.values()];
+}
+
+function byName(entries: Entry[]) {
+  // With distinct, plain Latin first surnames the default name-title-year
+  // template never needs a title, year or locale-dependent tie breaker.
+  if (new Set(entries.map((e) => e.family)).size !== entries.length) return null;
+  return [...entries].sort((a, b) => a.family < b.family ? -1 : a.family > b.family ? 1 : 0);
 }
 
 // Read the entire database, including uncited entries. Fail closed on macros,

@@ -171,6 +171,16 @@ const refsection = (id: number, path: string, keys: string[], resume = "") => [
   resume
 ].join("\n");
 const outer = citations.slice(0, citations.indexOf("<bcf:citekey"));
+const dataLists = ({ order, version }: { order: string; version: string }, ...ids: number[]) => ids.map((id) => {
+  const suffix = version === "3.2" ? "" : "/global";
+  const attrs = [
+    `name="${order}/global//global/global${suffix}"`, 'type="entry"', `sortingtemplatename="${order}"`,
+    'sortingnamekeytemplatename="global"', 'labelprefix=""', 'uniquenametemplatename="global"',
+    'labelalphanametemplatename="global"'
+  ];
+  if (suffix) attrs.push('namehashtemplatename="global"');
+  return `${id}"\n${attrs.map((a) => " ".repeat(16) + a).join("\n")}>\n  </bcf:datalist>\n`;
+});
 
 test("refsections restart numbering and ordering while the main section resumes", () => {
   const project = new Map([["works.bib", bytes(works)]]);
@@ -179,7 +189,7 @@ test("refsections restart numbering and ordering while the main section resumes"
     + refsection(2, "works.bib", ["smith"]);
   for (const version of ["3.2", "3.3"] as const) {
     for (const order of ["none", "nty"] as const) {
-      const result = text(numericBibliography(body, project, { version, order }, new Set([1, 2, 0]))!);
+      const result = text(numericBibliography(body, project, { version, order }, dataLists({ version, order }, 1, 2, 0))!);
       assert.deepEqual(result.match(/\\(?:refsection|entry)\{[^}]+\}/g), [
         "\\refsection{0}", "\\entry{smith}", "\\entry{other}",
         "\\refsection{1}", ...(order === "none" ? ["\\entry{other}", "\\entry{smith}"] : ["\\entry{smith}", "\\entry{other}"]),
@@ -190,17 +200,62 @@ test("refsections restart numbering and ordering while the main section resumes"
   }
 });
 
+test("a refcontext in a section emits its own order and the global citation list", () => {
+  const project = new Map([["works.bib", bytes(works)]]);
+  const body = citations + refsection(1, "works.bib", ["other", "smith"]);
+  for (const version of ["3.2", "3.3"] as const) {
+    for (const order of ["none", "nty"] as const) {
+      const profile = { version, order, mixed: true };
+      const other = order === "none" ? "nty" : "none";
+      const main = dataLists(profile, 0);
+      const secondary = dataLists({ version, order: other }, 1);
+      const both = dataLists(profile, 1);
+      const make = (lists: string[]) => numericBibliography(body, project, profile, lists);
+      const data = make([...secondary, ...main]);
+      assert.ok(data);
+      assert.deepEqual(make([...both, ...secondary, ...main]), data);
+      assert.deepEqual(make([...secondary, ...both, ...main]), data);
+      const entries = (name: string) => name === "none" ? ["other", "smith"] : ["smith", "other"];
+      assert.deepEqual([...text(data).matchAll(/\\entry\{([^}]+)\}/g)].map((m) => m[1]),
+        [...entries(order), ...entries(other), ...entries(order)]);
+      assert.deepEqual([...text(data).matchAll(/\\datalist\[entry\]\{(\w+)\//g)].map((m) => m[1]),
+        [order, other, order]);
+      assert.equal(numericBibliography(body, project, { order, version }, [...secondary, ...main]), null);
+      for (const bad of [
+        ...main, secondary[0].replace('labelprefix=""', 'labelprefix="A"'),
+        secondary[0].replace(`name="${other}/`, `name="${order}/`), secondary[0].replace('1"', '01"'),
+        secondary[0].replace('type="entry"', 'type="list"')
+      ]) assert.equal(make([bad, ...main]), null);
+      assert.equal(make([...secondary, ...secondary, ...main]), null);
+    }
+  }
+});
+
+test("implicit default lists count toward the output limit and require a verified sort", () => {
+  const profile = { order: "nty", version: "3.3", mixed: true } as const;
+  const project = new Map([["works.bib", bytes(works)]]);
+  const make = (n: number) => {
+    const ids = Array.from({ length: n }, (_, i) => i + 1);
+    const body = outer + ids.map((id) => refsection(id, "works.bib", ["other", "smith"])).join("");
+    return numericBibliography(body, project, profile, dataLists({ order: "none", version: "3.3" }, ...ids));
+  };
+  assert.ok(make(64));
+  assert.equal(make(65), null);
+  project.set("works.bib", bytes(works.replace("Lee, Henry", "Henry Bell")));
+  assert.equal(make(1), null);
+});
+
 test("section-local files can reuse keys without leaking into other sections", () => {
   const project = new Map([["works.bib", bytes(article)], ["books.bib", bytes(book.replace("other", "smith"))]]);
   const profile = { order: "none", version: "3.3" } as const;
   const body = outer.replace(source("works.bib") + "\n", "")
     + (refsection(1, "works.bib", ["smith"]) + refsection(2, "books.bib", ["smith"])).replaceAll(' glob="false"', "");
-  const result = text(numericBibliography(body, project, profile, new Set([1, 2]))!);
+  const result = text(numericBibliography(body, project, profile, dataLists(profile, 1, 2))!);
   assert.deepEqual(result.match(/\\(?:refsection|field\{title\})\{[^}]+\}/g), [
     "\\refsection{1}", "\\field{title}{On bright clouds}", "\\refsection{2}", "\\field{title}{Fresh Rain}"
   ]);
-  assert.equal(numericBibliography(body, project, profile, new Set([1])), null);
-  assert.equal(numericBibliography(body, project, profile, new Set([1, 2, 3])), null);
+  assert.equal(numericBibliography(body, project, profile, dataLists(profile, 1)), null);
+  assert.equal(numericBibliography(body, project, profile, dataLists(profile, 1, 2, 3)), null);
   project.set("books.bib", bytes(book));
   assert.equal(numericBibliography(body, project, profile), null);
 });

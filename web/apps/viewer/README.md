@@ -141,13 +141,17 @@ in citation order.
 The worker recognizes the control files of `biblatex` 3.19–3.21 with the
 standard numeric style and `sorting=none` or default `sorting=nty`.
 Each `refsection` can have its own data sources, citation order and numbering.
-Print one list per cited section with the same settings throughout. Within
-each section list each file once, use unique citation keys, and for `nty`
-use distinct surnames for the first authors. Keys can recur in other sections.
+Print a bibliography for every section with citations. To change the order
+in a section, put `\printbibliography` inside `\begin{refcontext}[sorting=nty]`
+and `\end{refcontext}`, or use `sorting=none` for citation order. Both lists can
+appear in the same section. List each file once per section and use unique
+citation keys. Keys can recur in other sections. For `nty` the first authors
+must have distinct surnames, including when `nty` is the document default.
 
 The project can have up to 256 plain-text `@article` and `@book` entries in
 512 KiB across all distinct files. Up to 256 cited entries can appear across
-the lists. Each repeated entry counts once per section where it appears.
+the lists. A section with a different sort order emits both that list and
+the default list used for citations, so its entries count twice.
 Use one to three authors with two Latin names each (such as `Ada Bell` or
 `Bell, Ada`), a title and a four-digit year. Articles need a journal and may
 include a volume, number and page range. Books need a publisher and may
