@@ -45,6 +45,15 @@ pub struct PageInfo {
     pub new: bool,
 }
 
+/// The worker can supply a bibliography for a known biblatex control file.
+/// A second pass must ask for the same data before its result is accepted.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Bibliography {
+    pub file: String,
+    pub control: String,
+    pub supplied: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Report {
     /// The build has stopped at a page and goes on with the next call. Nothing else
@@ -57,6 +66,8 @@ pub struct Report {
     pub resumed_pages: usize,
     /// False if references still changed in the last run.
     pub settled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub biber: Option<Bibliography>,
 }
 
 /// What a page shows of the files of the project.
@@ -166,6 +177,7 @@ impl Document {
             passes: self.progress.passes,
             resumed_pages: 0,
             settled: false,
+            biber: None,
         }
     }
 
@@ -178,6 +190,7 @@ impl Document {
             passes: progress.passes,
             resumed_pages: progress.resumed_pages.unwrap_or(0),
             settled,
+            biber: self.bibliography(),
         }
     }
 
@@ -202,6 +215,23 @@ impl Document {
         let ids = infos.iter().map(|page| page.id.clone());
         self.pages = ids.zip(0..).collect();
         infos
+    }
+
+    fn bibliography(&self) -> Option<Bibliography> {
+        let engine = self.session.engine();
+        let job = engine.job_name_text();
+        let bytes = engine.outputs.get(&format!("{job}.bcf"))?;
+        // Bound the control data copied across the WASI interface. Empty,
+        // invalid or oversized requests retain the usual Biber warning.
+        if bytes.is_empty() || bytes.len() > 256 * 1024 {
+            return None;
+        }
+        let file = format!("{job}.bbl");
+        Some(Bibliography {
+            supplied: self.project.contains(&file),
+            file,
+            control: std::str::from_utf8(bytes).ok()?.to_owned(),
+        })
     }
 
     fn diagnostics(&self) -> Vec<Diagnostic> {
@@ -682,8 +712,17 @@ mod tests {
             assert_eq!(report.diagnostics.len(), 1);
             let expected = "the browser can not run Biber; add main.bbl to the project";
             assert_eq!(report.diagnostics[0].message, expected);
+            assert!(report.biber.is_none());
+            let text = "\\immediate\\openout1=main.bcf \\immediate\\write1{control}\\immediate\\closeout1 \\page{two}\\end\n";
+            project.set("main.tex", text.into()).unwrap();
+            let request = document.build().biber.unwrap();
+            assert_eq!(request.file, "main.bbl");
+            assert_eq!(request.control, "control\n");
+            assert!(!request.supplied);
             project.set("main.bbl", Vec::new()).unwrap();
-            assert_eq!(document.build().diagnostics, []);
+            let supplied = document.build();
+            assert_eq!(supplied.diagnostics, []);
+            assert!(supplied.biber.unwrap().supplied);
         });
     }
 

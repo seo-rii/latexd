@@ -32,7 +32,10 @@ pnpm(["run", "build"]);
 // Without a TeX installation the engine tests are skipped and say so.
 if (engine && spawnSync("kpsewhich", ["article.cls"]).status === 0) {
   script("build-tex-engine.mjs");
+  const bibliography = spawnSync("kpsewhich", ["biblatex.sty"]).status === 0
+    ? ["--document", path.join(viewerRoot, "test/fixtures/biblatex/main.tex")] : [];
   script("build-tex-files.mjs", "--only-documents",
+    ...bibliography,
     "--out", path.join(viewerRoot, "test-results-engine/texmf"));
 }
 const playwright = ["exec", "playwright", "test"];

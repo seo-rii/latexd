@@ -24,6 +24,8 @@ export type EngineReport = {
   passes: number;
   resumed_pages: number;
   settled: boolean;
+  // Private to the engine worker. The control file never goes to the UI.
+  biber?: { file: string; control: string; supplied: boolean };
 };
 
 export type EngineSourceMap = {
@@ -32,7 +34,7 @@ export type EngineSourceMap = {
   runs: [number, number, number, number, number, number, number][];
 };
 
-export type EngineBuild = Omit<EngineReport, "paused"> & {
+export type EngineBuild = Omit<EngineReport, "paused" | "biber"> & {
   // True for the first build of an engine instance.
   cold: boolean;
   engineMs: number;

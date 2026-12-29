@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
+import { makeBibliography, numericBibliography } from "../src/lib/biblatex.ts";
 import { initialCompilerChoice, rememberCompilerChoice, withoutCompilerChoice } from "../src/lib/compiler-choice.ts";
 import { engineRunAt, engineSourceSelection } from "../src/lib/engine-source.ts";
 import { drawingSize } from "../src/lib/engine-drawing.ts";
@@ -106,6 +108,62 @@ test("drawings keep the shape of the page and the limits of a bitmap", () => {
   assert.ok(strip.height <= 4096 && strip.width >= 1);
 });
 
+// --- numeric biblatex requests ---
+
+const works = readFileSync(new URL("./fixtures/biblatex/works.bib", import.meta.url), "utf8");
+const citations = [
+  '<bcf:bibdata section="0">',
+  '<bcf:datasource type="file" datatype="bibtex" glob="false">works.bib</bcf:datasource>',
+  '</bcf:bibdata>',
+  '<bcf:section number="0">',
+  '<bcf:citekey order="1" intorder="1">other</bcf:citekey>',
+  '<bcf:citekey order="1" intorder="2">smith</bcf:citekey>',
+  '<bcf:citekey order="2" intorder="1">other</bcf:citekey>'
+].join("\n");
+
+test("a numeric data list uses citation order or distinct author names", () => {
+  const project = new Map([["works.bib", bytes(works)]]);
+  const list = text(numericBibliography(citations, project, { order: "none", version: "3.2" })!);
+  assert.match(list, /bbl format version 3\.2/);
+  assert.deepEqual(list.match(/\\entry\{[^}]+\}/g), ["\\entry{other}", "\\entry{smith}"]);
+  assert.ok(list.includes("\\field{pages}{12\\bibrangedash 22}"));
+  assert.ok(list.includes("\\range{pages}{11}"));
+  assert.ok(list.includes("\\name{author}{2}"));
+  assert.ok(list.includes("\\list{publisher}{1}{{Field}}"));
+  const profile = { order: "nty", version: "3.3" } as const;
+  const sorted = text(numericBibliography(citations, project, profile)!);
+  assert.match(sorted, /bbl format version 3\.3/);
+  assert.ok(sorted.includes("\\datalist[entry]{nty/global//global/global/global}"));
+  assert.ok(sorted.includes("\\entry{smith}{article}{}{}"));
+  assert.deepEqual(sorted.match(/\\entry\{[^}]+\}/g), ["\\entry{smith}", "\\entry{other}"]);
+  project.set("works.bib", bytes(works.replace("Lee, Henry", "Henry Bell")));
+  assert.equal(numericBibliography(citations, project, profile), null);
+});
+
+test("unsupported controls, fields and resources never make a partial bibliography", async () => {
+  const project = new Map([["works.bib", bytes(works)]]);
+  const profile = { order: "none", version: "3.2" } as const;
+  assert.equal(await makeBibliography(citations + "</bcf:section>", project), null);
+  for (const bad of ["missing.bib", "../works.bib", "/works.bib", "https://example.org/works.bib"]) {
+    assert.equal(numericBibliography(citations.replace("works.bib", bad), project, profile), null);
+  }
+  for (const bad of [
+    citations.replace("smith", "absent"), citations.replace("other", "*"),
+    citations.replace('section number="0"', 'section number="1"'),
+    citations.replace('glob="false"', 'glob="true"')
+  ]) assert.equal(numericBibliography(bad, project, profile), null);
+  for (const bad of [
+    works + works, works.replace("@book", "@online"), works.replace("1998", "1998, year=2000"),
+    works.replace("1998", "1998, doi={unknown}"), works.replace("Light", "\\input data"),
+    works.replace("Field", "{Field}"), works.replace("Ada Bell", "Ada de Bell"),
+    works.replace("12--22", "22--12"), works.replace("Field", "Field and Hill"),
+    works.slice(0, works.lastIndexOf("}"))
+  ]) {
+    project.set("works.bib", bytes(bad));
+    assert.equal(numericBibliography(citations, project, profile), null);
+  }
+});
+
 // --- the worker ---
 
 const page = (id: string) => ({ id, width: 10, height: 20, new: true });
@@ -118,6 +176,7 @@ function workerFixture(build: (files: Map<string, string>, host: TexEngineHost) 
   const log: string[] = [];
   const offline = { value: false };
   const services: EngineWorkerServices = {
+    bibliography: async () => null,
     async start(_module, host) {
       log.push("start");
       const files = new Map<string, string>();
@@ -161,8 +220,76 @@ function workerFixture(build: (files: Map<string, string>, host: TexEngineHost) 
       type: "build", id, entry, removed, fresh, epochSeconds: 0,
       files: Object.fromEntries(Object.entries(files).map(([name, value]) => [name, bytes(value)]))
     });
-  return { worker, messages, log, offline, last, initialize, send };
+  return { worker, services, messages, log, offline, last, initialize, send };
 }
+
+test("the worker regenerates a derived .bbl on edits and gives a supplied file precedence", async () => {
+  const { services, initialize, send, last } = workerFixture((files) => {
+    const supplied = files.has("main.bbl");
+    return report([files.get("main.bbl") ?? "missing"], {
+      biber: { file: "main.bbl", control: files.get("main.tex")!, supplied },
+      diagnostics: supplied ? [] : [{ level: "warning", file: null, line: null, message: "add main.bbl" }]
+    });
+  });
+  let calls = 0;
+  services.bibliography = async (control, files) => {
+    calls++;
+    assert.equal(files.has("main.bbl"), false);
+    return files.has("works.bib") ? bytes(control + text(files.get("works.bib")!)) : null;
+  };
+  const built = async (id: number) => (await last("built", id) as { build: EngineBuild }).build;
+  initialize();
+  send(1, { "main.tex": "A", "works.bib": "1" });
+  const first = await built(1);
+  assert.equal(first.pages[0].id, "A1");
+  assert.equal(first.passes, 2);
+  assert.equal("biber" in first, false);
+  send(2, { "works.bib": "2" });
+  assert.equal((await built(2)).pages[0].id, "A2");
+  send(3, { "main.tex": "B" });
+  assert.equal((await built(3)).pages[0].id, "B2");
+  send(4, {}, ["works.bib"]);
+  assert.equal((await built(4)).diagnostics[0].message, "add main.bbl");
+  send(5, { "main.bbl": "provided", "works.bib": "3" });
+  assert.equal((await built(5)).pages[0].id, "provided");
+  assert.equal(calls, 4);
+  send(6, {}, ["main.bbl"]);
+  assert.equal((await built(6)).pages[0].id, "B3");
+});
+
+test("a late bibliography cannot replace a project file supplied by a newer request", async () => {
+  const { services, initialize, send, last } = workerFixture((files) =>
+    report([files.get("main.bbl") ?? "missing"], {
+      biber: { file: "main.bbl", control: "one", supplied: files.has("main.bbl") }
+    }));
+  let finish!: (result: Uint8Array) => void;
+  const started = new Promise<void>((ready) => {
+    services.bibliography = () => new Promise((resolve) => { finish = resolve; ready(); });
+  });
+  initialize();
+  send(1, { "main.tex": "A" });
+  await started;
+  send(2, { "main.bbl": "provided" });
+  finish(bytes("obsolete"));
+  await last("abandoned", 1);
+  const { build } = await last("built", 2) as { build: EngineBuild };
+  assert.equal(build.pages[0].id, "provided");
+});
+
+test("a bibliography that changes the control file is discarded without looping", async () => {
+  const { services, initialize, send, last } = workerFixture((files) => {
+    const supplied = files.has("main.bbl");
+    return report([supplied ? "stale" : "missing"], {
+      biber: { file: "main.bbl", control: supplied ? "two" : "one", supplied }
+    });
+  });
+  services.bibliography = async () => bytes("one");
+  initialize();
+  send(1, { "main.tex": "A" });
+  const { build } = await last("built", 1) as { build: EngineBuild };
+  assert.equal(build.pages[0].id, "missing");
+  assert.equal(build.passes, 3);
+});
 
 test("the worker keeps the instance and makes the PDF of a page once", async () => {
   const { worker, log, last, initialize, send } = workerFixture((files) =>

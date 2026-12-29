@@ -17,6 +17,7 @@ type Instance = Pick<TexEngineInstance, "formatKey" | "open" | "setFile" | "remo
 
 export type EngineWorkerServices = {
   start(module: WebAssembly.Module, host: TexEngineHost): Promise<Instance>;
+  bibliography(control: string, project: ReadonlyMap<string, Uint8Array>): Promise<Uint8Array | null>;
   fetchFile(url: string): Promise<Uint8Array>;
   // Returns when the file is there, not earlier.
   readFile(url: string): Uint8Array;
@@ -41,6 +42,9 @@ export class TexEngineWorker {
   // Compressed TeX files by digest.
   private readonly texFiles = new Map<string, Uint8Array>();
   private readonly project = new Map<string, Uint8Array>();
+  private revision = 0;
+  // A derived file exists only in the current WASI instance, never in the project.
+  private bibliography: string | null = null;
 
   private instance: Instance | null = null;
   // The document that the instance has open.
@@ -162,12 +166,15 @@ export class TexEngineWorker {
   // --- the engine ---
 
   private changeProject({ files, removed, fresh }: BuildRequest) {
+    this.revision++;
     if (fresh) this.entry = null;
     for (const name of removed) this.project.delete(name);
     for (const [name, data] of Object.entries(files)) this.project.set(name, data);
     const { instance } = this;
     if (!instance) return;
     try {
+      // Recompute after any edit. Project files, including a supplied .bbl, win.
+      this.removeBibliography(instance);
       for (const name of removed) instance.removeFile(name);
       for (const [name, data] of Object.entries(files)) instance.setFile(name, data);
     } catch {
@@ -179,6 +186,12 @@ export class TexEngineWorker {
   private dropInstance() {
     this.instance = null;
     this.entry = null;
+    this.bibliography = null;
+  }
+
+  private removeBibliography(instance: Instance) {
+    if (this.bibliography !== null) instance.removeFile(this.bibliography);
+    this.bibliography = null;
   }
 
   /** An instance that has the document open. */
@@ -229,16 +242,46 @@ export class TexEngineWorker {
   /** Null if the build was abandoned. */
   private async run(instance: Instance, id: number) {
     const { now, post, nextTask } = this.services;
+    const revision = this.revision;
     let engineMs = 0;
+    let passes = 0;
+    let generated: EngineReport["biber"];
+    let attempted = false;
     for (;;) {
       const start = now();
       this.sliceEnd = start + SLICE_MS;
       const report = instance.build();
       engineMs += now() - start;
-      if (!report.paused) return { report, engineMs };
+      if (!report.paused) {
+        const request = report.biber;
+        if (generated && (!request?.supplied || request.file !== generated.file
+          || request.control !== generated.control)) {
+          // The .bbl itself changed the request. Avoid a stale list or a loop.
+          this.removeBibliography(instance);
+          generated = undefined;
+          passes += report.passes;
+          continue;
+        }
+        if (!attempted && request && !request.supplied && report.settled
+          && !report.diagnostics.some((d) => d.level === "error")
+          && /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.bbl$/.test(request.file)) {
+          attempted = true;
+          const data = await this.services.bibliography(request.control, this.project);
+          if (this.abandoned >= id || this.revision !== revision) return null;
+          if (data) {
+            instance.setFile(request.file, data);
+            this.bibliography = request.file;
+            generated = request;
+            passes += report.passes;
+            continue;
+          }
+        }
+        report.passes += passes;
+        return { report, engineMs };
+      }
       post({ type: "progress", id });
       await nextTask();
-      if (this.abandoned >= id) return null;
+      if (this.abandoned >= id || this.revision !== revision) return null;
     }
   }
 

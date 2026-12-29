@@ -10,6 +10,15 @@ const scope = globalThis as unknown as {
 
 const worker = new TexEngineWorker({
   start: (module, host) => TexEngineInstance.start(module, host),
+  async bibliography(control, project) {
+    try {
+      const { makeBibliography } = await import("./biblatex");
+      return await makeBibliography(control, project);
+    } catch {
+      // Keep the engine's diagnostic asking for the finished .bbl.
+      return null;
+    }
+  },
   async fetchFile(url) {
     const response = await fetch(url, { signal: AbortSignal.timeout(120_000) });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
