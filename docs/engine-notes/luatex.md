@@ -69,6 +69,23 @@ default engine.
   The backend variables expand to assignable registers so definitions
   made with `\edef` still respect grouping. The INITEX PDF origin is zero.
 
+## External Lua modules
+
+`require("example.helper")` asks the existing TeX host for
+`example/helper.lua` and then `example/helper/init.lua`. Names use ASCII
+letters, digits, underscores and hyphens separated by dots. The native host
+checks the project before the TeX tree. A module can return a value or set
+its `package.loaded` entry. The cache and `package.preload` last for one job.
+Circular loads without a pre-populated entry are errors.
+
+`loadfile` and `dofile` accept relative `.lua` source paths under the same
+rules. `kpse.find_file` can check for those files. The interpreter has no
+native module loader, shell, environment search path or general file API.
+The engine records successful and missing reads for dependency tracking.
+A snapshot replays those reads from the original bytes. Each call permits
+256 file requests and each source file is limited to 1 MiB. Loaded sources
+count toward the job transcript budget.
+
 ## State and limits
 
 The interpreter runs on a worker created on first use. The core VM has no
@@ -93,17 +110,18 @@ Lua runtime used by TeX Live.
 ```sh
 cargo test --locked -p tex-engine --features luatex --test luatex
 cargo test --locked -p tex-engine --features luatex --lib luatex
-python3 ../latexd-tests/scripts/run_luatex_checks.py --texrun target/debug/examples/texrun --plain --dvi
+python3 ../latexd-tests/scripts/run_luatex_checks.py --texrun target/debug/examples/texrun --plain --dvi --modules
 ```
 
-On TeX Live 2023 the comparison matched eight jobs containing twelve PDF pages,
+On TeX Live 2023 the comparison matched nine jobs containing fourteen PDF pages,
 their text, writes and selected log markers. A copied box exercised
 `\latelua` on two pages after a protected `\luadef` command changed a
-register. The check also matched a separate
-188-byte DVI file. The format check builds and restores `plain.tex`
+register. The module test loaded two files and checked that both pages
+shared the same nested table. A separate 188-byte DVI file matched.
+The format check builds and restores `plain.tex`
 independently in each engine and verifies that a Lua global disappears
 while a TeX macro and register persist.
 
-The distribution's `luatex.ini` still needs the language loader and external
-modules. LuaLaTeX, `luaotfload`, broad token and node interfaces, general
-Lua module loading and browser execution are open.
+The distribution's `luatex.ini` still needs the language loader. LuaLaTeX,
+`luaotfload`, broad token and node interfaces, native libraries, broader Lua
+standard library support and browser execution are open.

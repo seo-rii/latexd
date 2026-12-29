@@ -52,7 +52,7 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("cargo test --locked -p tex-engine --features luatex --lib luatex", steps)
         self.assertIn("cargo test --locked -p tex-engine --features luatex --test luatex", steps)
         build = "cargo build --locked -p tex-engine --features luatex --example texrun"
-        check = "python3 luatex-suite/scripts/run_luatex_checks.py --texrun target/debug/examples/texrun --plain --dvi"
+        check = "python3 luatex-suite/scripts/run_luatex_checks.py --texrun target/debug/examples/texrun --plain --dvi --modules"
         self.assertLess(steps.index(build), steps.index(check))
 
     def test_xetex_program_and_opentype_math_coverage(self) -> None:
