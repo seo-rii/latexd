@@ -25,6 +25,25 @@ class CiWorkflowTests(unittest.TestCase):
 
         self.assertEqual(set(re.findall(r"scripts\.tests\.(\w+)", self.push)), modules)
 
+    def test_harness_checkout_and_reusable_jobs_share_a_single_pin(self) -> None:
+        checkout = re.findall(r"repository: seo-rii/latexd-tests\n +ref: (\S+)", self.push)
+        workflows = re.findall(r"uses: seo-rii/latexd-tests/[^@\s]+@(\S+)", self.push)
+        revisions = re.findall(r"^ +suite_ref: (\S+)", self.push, re.MULTILINE)
+
+        self.assertEqual(len(checkout), 1)
+        self.assertRegex(checkout[0], r"^[0-9a-f]{40}$")
+        self.assertEqual(workflows, checkout * 3)
+        self.assertEqual(revisions, workflows)
+
+    def test_xetex_program_and_opentype_math_coverage(self) -> None:
+        commands = re.sub(r" *\\\n +", " ", self.push)
+        for folder in ("programs/xetex", "opentype"):
+            self.assertRegex(
+                commands, r"(?m)^ +python3 scripts/compare_tex_engine\.py --program xetex "
+                rf"--binary target/debug/examples/texrun .*crates/tex-engine/tests/{folder}/\*\.tex\b")
+        self.assertRegex(
+            commands, r"(?m)^ +cargo test .* -p tex-engine --features opentype .*--test math_assembly\b")
+
     def test_every_ignored_rust_test_has_a_job(self) -> None:
         jobs = {name: None for name in re.findall(r"run_ignored_test\.py\s+(\w[\w:]+)", self.push)}
         jobs.update(re.findall(
