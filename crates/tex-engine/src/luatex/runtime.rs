@@ -17,6 +17,8 @@ pub(super) type Result<T> = std::result::Result<T, String>;
 pub(super) enum Effect {
     Text(String, bool, bool),
     Primitive(String, i32, i32),
+    Binding(String, i32, i32, bool),
+    CatCode(i32, i32, i32, bool),
     Callback(u8, bool),
     Glyph(i32, i32),
     Kern(i32),
@@ -90,6 +92,7 @@ impl Vm {
         let out = buffer.clone();
         let changes = buffer.clone();
         let aliases = buffer.clone();
+        let bindings = buffer.clone();
         lua.enter(|ctx| {
             let names = Table::new(&ctx);
             for (i, &(name, _, _)) in super::primitives()
@@ -121,6 +124,54 @@ impl Vm {
                 Ok(CallbackReturn::Return)
             });
             ctx.set_global("_enable", enable).expect("static key");
+            let bind = Callback::from_fn(&ctx, move |_, _, mut stack| {
+                let mut dst = bindings.borrow_mut();
+                if let (
+                    Value::String(name),
+                    Value::Integer(kind),
+                    Value::Integer(value),
+                    Value::Boolean(global),
+                ) = (stack.get(0), stack.get(1), stack.get(2), stack.get(3))
+                {
+                    dst.bytes += name.as_bytes().len();
+                    let limit = i64::from(i32::MAX - super::SLOT_BASE);
+                    if dst.bytes > 1024 * 1024 || dst.events.len() >= 16384 {
+                        dst.exceeded = true;
+                    } else if name.as_bytes().is_empty() || name.as_bytes().len() > 4096 {
+                        dst.invalid = true;
+                    } else {
+                        let binding = match kind {
+                            82 if (0..=0x10ffff).contains(&value) => {
+                                Some((crate::constants::CHAR_GIVEN, value as i32))
+                            }
+                            68 | 137 if (0..=limit).contains(&value) => Some((
+                                if kind == 68 {
+                                    crate::constants::EXTENSION
+                                } else {
+                                    crate::constants::CONVERT
+                                },
+                                super::SLOT_BASE + value as i32,
+                            )),
+                            _ => None,
+                        };
+                        if let Some((cmd, operand)) = binding {
+                            dst.events.push(Effect::Binding(
+                                name.to_str_lossy().into_owned(),
+                                cmd,
+                                operand,
+                                global,
+                            ));
+                        } else {
+                            dst.invalid = true;
+                        }
+                    }
+                } else {
+                    dst.invalid = true;
+                }
+                stack.clear();
+                Ok(CallbackReturn::Return)
+            });
+            ctx.set_global("_bind", bind).expect("static key");
             let put = Callback::from_fn(&ctx, move |_, _, mut stack| {
                 let mut dst = changes.borrow_mut();
                 let field = |i| match stack.get(i) {
@@ -143,6 +194,13 @@ impl Vm {
                                 value,
                                 global: kind == 2,
                             })
+                        }
+                        (Some(kind @ (4 | 5)), Some(t @ 0..=32767), Some(ch @ 0..=1114111)) => {
+                            if let Some(code @ 0..=15) = field(3) {
+                                dst.events.push(Effect::CatCode(t, ch, code, kind == 5));
+                            } else {
+                                dst.invalid = true;
+                            }
                         }
                         (Some(29), Some(font), Some(ch @ 0..=255))
                             if dst.horizontal && (0..=dst.font_max).contains(&font) =>
@@ -233,6 +291,8 @@ impl Vm {
                 registers.set(ctx, key, value).expect("numeric key");
             }
             ctx.set_global("_regs", registers).expect("static key");
+            ctx.set_global("_changes", Table::new(&ctx))
+                .expect("static key");
             ctx.set_global("_font", call.font).expect("static key");
             ctx.set_global("_jobname", ctx.intern(call.job.as_bytes()))
                 .expect("static key");
@@ -397,7 +457,10 @@ impl Job {
             + result
                 .iter()
                 .map(|e| match e {
-                    Effect::Text(t, ..) | Effect::Log(t, ..) | Effect::Primitive(t, ..) => t.len(),
+                    Effect::Text(t, ..)
+                    | Effect::Log(t, ..)
+                    | Effect::Primitive(t, ..)
+                    | Effect::Binding(t, ..) => t.len(),
                     _ => 0,
                 })
                 .sum::<usize>();

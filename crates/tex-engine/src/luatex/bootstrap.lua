@@ -290,16 +290,49 @@ function tex.hashtokens()
 end
 function tex.getcatcode(t,c)
     if c==nil then c=t t=_cat_table end
-    local code=assert(query(t,c),"invalid catcode table or character")
+    local code=assert(_changes[t*1114112+c] or query(t,c),"invalid catcode table or character")
     return code
 end
 token={}
 function token.create(name)
     assert(type(name)=="string","expected a control sequence name")
-    local t=assert(query(name),"cannot read token")
+    local t=assert(_changes[name] or query(name),"cannot read token")
     t.csname=t.cmdname=="undefined_cs" and "" or name
     return t
 end
 function token.is_defined(name)
     return token.create(name).cmdname~="undefined_cs"
+end
+
+local bind = _bind
+_bind=false
+local function define(name,n,cmd,kind,global)
+    assert(type(name)=="string" and #name>0 and #name<=4096, "invalid command name")
+    bind(name,cmd,n,global)
+    _changes[name]={command=cmd,cmdname=kind,mode=n,index=n,csname=name}
+end
+function token.set_char(name,n,flag)
+    define(name,integer(n,0,1114111),82,"char_given",flag=="global")
+end
+function token.set_lua(name,slot,...)
+    local global,protected=false,false
+    for i=1,select("#",...) do
+        local flag=select(i,...)
+        if flag=="global" then global=true
+        elseif flag=="protected" then protected=true
+        elseif flag~="" then error("unsupported token.set_lua flag") end
+    end
+    define(name,integer(slot,0,2147418111),protected and 68 or 137,
+           protected and "lua_call" or "lua_expandable_call",global)
+end
+function tex.setcatcode(a,b,c,d)
+    local global=a=="global"
+    if global then a,b,c=b,c,d end
+    if c==nil then c=b b=a a=_cat_table end
+    a=integer(a,0,32767)
+    b=integer(b,0,1114111)
+    c=integer(c,0,15)
+    assert(query(a,b),"invalid catcode table")
+    _changes[a*1114112+b]=c
+    put(global and 5 or 4,a,b,c)
 end

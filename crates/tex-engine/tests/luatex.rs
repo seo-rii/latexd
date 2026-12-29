@@ -423,3 +423,33 @@ fn ordinary_kern_and_penalty_lists_survive_math_conversion() {
 \end"#);
     log(&e);
 }
+
+#[test]
+fn lua_definitions_and_catcode_changes_respect_groups_and_errors() {
+    let e = run(r#"
+\savecatcodetable3
+{\directlua{
+    lua.get_functions_table()[17]=function(n) tex.sprint(n) end
+    token.set_lua("slot",17,"global","protected")
+    token.set_char("letter",65)
+    assert(token.is_defined("letter") and token.create("slot").command==68)
+    tex.setcatcode(64,11)
+    tex.setcatcode("global",3,33,11)
+    assert(tex.getcatcode(64)==11 and tex.getcatcode(3,33)==11)
+}
+\message{[in:\number\letter/\the\catcode64]}}
+\catcodetable3
+\message{[out:\meaning\letter/\meaning\slot/\the\catcode64/\the\catcode33]}
+\end"#);
+    let s = log(&e);
+    assert!(
+        s.contains("[in:65/11]") && s.contains("[out:undefined/luacall 17/12/11]"),
+        "{s}"
+    );
+    let e = run(r#"
+\directlua{token.set_char("letter",65,"global") tex.setcatcode("global",64,11) error("cancel")}
+\message{[after:\meaning\letter/\the\catcode64]}
+\end"#);
+    let s = String::from_utf8_lossy(&e.log_file).replace('\n', "");
+    assert!(e.history > 0 && s.contains("[after:undefined/12]"), "{s}");
+}

@@ -332,6 +332,20 @@ impl Engine {
                         self.geq_define(cs, *cmd, *code);
                     }
                 }
+                Effect::Binding(name, cmd, operand, global) => {
+                    let cs = self.lua_control_sequence(name.as_bytes());
+                    if cs == UNDEFINED_CONTROL_SEQUENCE {
+                        return self.overflow("hash size", HASH_SIZE);
+                    }
+                    if *global {
+                        self.geq_define(cs, *cmd, *operand);
+                    } else {
+                        self.eq_define(cs, *cmd, *operand)?;
+                    }
+                }
+                &Effect::CatCode(table, ch, code, global) => {
+                    self.lua_set_cat_code(table, ch, code, global)
+                }
                 &Effect::Register { key, value, global } => {
                     let address = if key < MAX_REGISTERS {
                         COUNT_BASE + key
