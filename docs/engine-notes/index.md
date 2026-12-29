@@ -147,9 +147,11 @@ produce the result, a finished file supplied by the project is visible again.
 
 - The length counts from the first byte of the item text, its line end included. After a break it is
   `indent_length` plus the bytes of `indent_space`, 18 by default.
-- Pages move to the next line if the length would be more than `line_max` (72). For the last pages of
-  an item with more than one group, `delim_t` counts too. For other groups with a suffix, the text
-  without the suffix counts if it is longer.
+- The terminator `delim_t` is printed after an item and its length counts towards the next
+  item in the same group. The count resets at a group boundary, even with no heading
+  and an empty `group_skip`. It also resets between levels of the same new entry.
+- Pages move to the next line if the length would exceed `line_max` (72). Count the printed
+  page text, including the encapsulator and any suffix that replaces the end of a range.
 
 ### The option `-p`
 
@@ -161,8 +163,6 @@ produce the result, a finished file supplied by the project is visible again.
 
 Each was seen with random files; the seeds are those of `--fuzz`.
 
-- `tikzpingus/indexstyle.ist`: `\textit{Beta}:~~{` and `\see{x}{2-53}` have 72 bytes together, and
-  MakeIndex breaks the line. The rule for `delim_t` above is not complete.
 - `-p any` with `[12] [ 13]` gives 13 in MakeIndex and 14 here, although `[ 8]` alone gives 9 there.
   TeX does not write such spaces.
 - A line end in `setpage_prefix` of a style is not counted in the lines written (seed 3).
@@ -180,12 +180,12 @@ Each was seen with random files; the seeds are those of `--fuzz`.
 
 | Check | Result |
 | --- | --- |
-| `cargo test -p tex-index` | 11 tests pass: 1 for sorting, 9 cases, 1 with 400 random changes |
+| `cargo test -p tex-index` | 12 tests pass, including 10 case tests |
 | `TEX_INDEX_FUZZ=0,20000 cargo test -p tex-index` | no panic; run before the last change to line breaks |
 | `cargo clippy -p tex-index --all-targets`, `cargo fmt --check` | no warnings from this crate |
-| Recorded cases with `compare_tex_index.py` | 8 of 8 the same |
-| `compare_tex_index.py --styles` | 210 of 215 the same (43 styles with 5 sets of options); all 5 others are `tikzpingus/indexstyle.ist` |
-| `compare_tex_index.py --fuzz 1500` | 1397 of 1500 the same (93.1 %). Others: 59 with another `.ind`, 29 with only another `.ilg`, 15 with another status. MakeIndex crashed or hung in 5, which count as the same |
+| Recorded cases with `compare_tex_index.py` | 9 of 9 the same |
+| `compare_tex_index.py --styles` | All 205 trials in a TeX Live 2023 installation and all 235 in a TeX Live 2025 installation agree, including all five option sets for `tikzpingus/indexstyle.ist` |
+| `compare_tex_index.py --fuzz 5000` | On TeX Live 2023, 4,678 agreed, 155 differed in `.ind`, 110 only in `.ilg`, and 40 in status. The script also counts 17 crashes or timeouts of MakeIndex as matches |
 | Order of two random keys, 20,000 pairs for each of ten sets of options | no difference |
 | 300 random page lists with styles | no difference |
 

@@ -79,6 +79,11 @@ fn a_style_with_all_keys() {
 }
 
 #[test]
+fn a_terminator_counts_towards_the_next_item_in_the_group() {
+    assert_eq!(check("wrap").worst, None);
+}
+
+#[test]
 fn broken_entries_and_styles() {
     let output = check("errors");
     assert_eq!(output.worst, Some(Severity::Error));

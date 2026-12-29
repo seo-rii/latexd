@@ -142,9 +142,7 @@ impl<'a> Writer<'a> {
     fn start_item(&mut self, last: Option<&Entry>, entry: &Entry) {
         let style = self.style;
         let same = last.map_or(0, |last| same_levels(last, entry));
-        if same == 0 {
-            self.heading(last, entry);
-        }
+        let new_group = same == 0 && self.start_group(last, entry);
         for level in same..LEVELS {
             if level > 0 && entry.key[level].is_empty() {
                 break;
@@ -160,14 +158,21 @@ impl<'a> Writer<'a> {
                 (2, true) if is_first => &style.item_12,
                 _ => &style.item[level],
             };
-            self.column = 0;
+            // The previous item's terminator belongs to the next line for
+            // wrapping. A group boundary or an intervening level clears it.
+            self.column = if !new_group && level == same {
+                style.delim_t.len()
+            } else {
+                0
+            };
             self.put(command);
             self.put(entry.text(level));
         }
         self.has_pages = false;
     }
 
-    fn heading(&mut self, last: Option<&Entry>, entry: &Entry) {
+    /// Start a new group if necessary, even when the style has no headings.
+    fn start_group(&mut self, last: Option<&Entry>, entry: &Entry) -> bool {
         let style = self.style;
         let start = |entry: &Entry| {
             let key = match self.options.german {
@@ -187,13 +192,13 @@ impl<'a> Writer<'a> {
                 _ => before == group,
             };
             if is_same {
-                return;
+                return false;
             }
             self.put(&style.group_skip);
         }
         let is_positive = style.headings_flag > 0;
         if style.headings_flag == 0 {
-            return;
+            return true;
         }
         self.put(&style.heading_prefix);
         match (group, is_positive) {
@@ -207,6 +212,7 @@ impl<'a> Writer<'a> {
             (Group::Letter, false) => self.put(&[letter.to_ascii_lowercase()]),
         }
         self.put(&style.heading_suffix);
+        true
     }
 
     fn start_run(&mut self, entry: &'a Entry) {
@@ -270,7 +276,7 @@ impl<'a> Writer<'a> {
                 true => b"are of different types",
                 false => b"cross chap/sec breaks",
             };
-            self.finish_run(false);
+            self.finish_run();
             let start = b"Illegal range formation: starting & ending pages ";
             self.warn(entry, &[&start[..], reason, b".\n"].concat());
             self.start_run(entry);
@@ -289,15 +295,12 @@ impl<'a> Writer<'a> {
                 self.warn(entry, &[&start[..], &entry.encap, b".\n"].concat());
             }
         } else if is_other {
-            self.put_pages(
-                &Run {
-                    first: entry,
-                    last: entry,
-                    encap: &entry.encap,
-                    is_explicit: false,
-                },
-                false,
-            );
+            self.put_pages(&Run {
+                first: entry,
+                last: entry,
+                encap: &entry.encap,
+                is_explicit: false,
+            });
             let start = b"Inconsistent page encapsulator ";
             self.warn(
                 entry,
@@ -319,7 +322,7 @@ impl<'a> Writer<'a> {
                 self.open = Some(entry);
             }
         } else {
-            self.finish_run(false);
+            self.finish_run();
             if is_same_page {
                 self.warn(
                     entry,
@@ -333,9 +336,9 @@ impl<'a> Writer<'a> {
         }
     }
 
-    fn finish_run(&mut self, is_last: bool) {
+    fn finish_run(&mut self) {
         if let Some(run) = self.run.take() {
-            self.put_pages(&run, is_last);
+            self.put_pages(&run);
         }
     }
 
@@ -348,26 +351,20 @@ impl<'a> Writer<'a> {
             ];
             self.warn(entry, &text.concat());
         }
-        self.finish_run(true);
+        self.finish_run();
         if self.has_pages {
             self.put_quietly(&self.style.delim_t);
             self.has_pages = false;
         }
     }
 
-    /// `is_last` is for the last pages of an item.
-    fn put_pages(&mut self, run: &Run<'_>, is_last: bool) {
+    fn put_pages(&mut self, run: &Run<'_>) {
         let style = self.style;
         let entry = run.first;
         let level = (0..LEVELS)
             .rev()
             .find(|&level| !entry.key[level].is_empty())
             .unwrap_or(0);
-        // What else must fit on the line. This is what MakeIndex was seen to do.
-        let mut more = match is_last && self.has_pages {
-            true => style.delim_t.len(),
-            false => 0,
-        };
         let delimiter = match self.has_pages {
             true => &style.delim_n,
             false => &style.delim[level],
@@ -386,21 +383,15 @@ impl<'a> Writer<'a> {
                 2 if !style.suffix_3p.is_empty() => &style.suffix_3p,
                 _ => &style.suffix_mp,
             };
-            let is_range = run.is_explicit || distance != 1 || !suffix.is_empty();
-            let delimiter = match is_range {
-                true => &style.delim_r,
-                false => &style.delim_n,
-            };
-            let start = text.len();
-            text.extend_from_slice(delimiter);
-            text.extend_from_slice(&last.text);
-            if !suffix.is_empty() {
-                let length = text.len();
-                text.truncate(start);
+            if suffix.is_empty() {
+                let delimiter = match run.is_explicit || distance != 1 {
+                    true => &style.delim_r,
+                    false => &style.delim_n,
+                };
+                text.extend_from_slice(delimiter);
+                text.extend_from_slice(&last.text);
+            } else {
                 text.extend_from_slice(suffix);
-                if !is_last {
-                    more = length.saturating_sub(text.len());
-                }
             }
         }
         if !run.encap.is_empty() {
@@ -413,7 +404,7 @@ impl<'a> Writer<'a> {
             ]
             .concat();
         }
-        if self.column + text.len() + more > style.line_max as usize {
+        if self.column + text.len() > style.line_max as usize {
             self.put(b"\n");
             self.column = style.indent_length as usize;
             self.put_quietly(&style.indent_space);
