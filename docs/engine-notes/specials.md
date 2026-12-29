@@ -117,7 +117,7 @@ Interfaces that others can build on:
 
 ## 4. Checks
 
-`scripts/compare_tex_engine.py --program dvipdfmx --pdf` finds no difference in `tests/specials`:
+`scripts/compare_tex_engine.py --program dvipdfmx --pdf --resolution 100` finds no difference in `tests/specials`:
 `colors.tex`, `links.tex`, `pictures.tex` (plain TeX) and, with a LaTeX format, `lcolor.tex`,
 `lhyper.tex`, `ltikz.tex`. The comparison uses 8-bit fonts and the dvipdfmx drivers of the packages.
 XeLaTeX itself with its drivers was not compared.
@@ -131,10 +131,10 @@ How to repeat the comparison:
 ```
 cargo build --release -p tex-engine --example texrun
 cd crates/tex-engine/tests/specials
-python3 ../../../../scripts/compare_tex_engine.py --program dvipdfmx --pdf \
+python3 ../../../../scripts/compare_tex_engine.py --program dvipdfmx --pdf --resolution 100 \
   --with-file s.png --with-file s144.png --with-file box.pdf colors.tex links.tex pictures.tex
 # LaTeX documents need a format that texrun has made, DIR/pdflatex.fmt:
-python3 ../../../../scripts/compare_tex_engine.py --program dvipdfmx --pdf --format pdflatex \
+python3 ../../../../scripts/compare_tex_engine.py --program dvipdfmx --pdf --resolution 100 --format pdflatex \
   --formats DIR --runs 2 --with-file s.png --with-file box.pdf lcolor.tex lhyper.tex ltikz.tex
 ```
 

@@ -47,6 +47,8 @@ pub struct OutputParams {
     pub hidden_info: i32,
     pub pages_attr: Vec<u8>,
     pub omit_info: bool,
+    /// `/Trapped /False` in the document information if it has no such entry.
+    pub trapped: bool,
     /// `D:YYYYMMDDhhmmssZ`
     pub creation_date: Option<String>,
     /// Write all objects that something refers to; pdfTeX wants to be told.
@@ -1676,7 +1678,7 @@ impl<'a> Output<'a> {
             if !has_key(&state.info, "/Creator") {
                 info.push_str("/Creator (TeX)\n");
             }
-            if !has_key(&state.info, "/Trapped") {
+            if self.document.params.trapped && !has_key(&state.info, "/Trapped") {
                 info.push_str("/Trapped /False\n");
             }
             if let Some(date) = &self.document.params.creation_date {

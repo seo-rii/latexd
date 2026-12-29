@@ -884,6 +884,7 @@ impl Engine {
             hidden_info: self.int_par(PDF_SUPPRESS_PTEX_INFO_CODE),
             pages_attr: pages_attr.map(|bytes| bytes.to_vec()).unwrap_or_default(),
             omit_info: self.int_par(PDF_OMIT_INFO_DICT_CODE) > 0,
+            trapped: true,
             creation_date: (self.int_par(PDF_INFO_OMIT_DATE_CODE) <= 0)
                 .then(|| pdf_date(self.config.epoch_seconds)),
             follow_references: false,
