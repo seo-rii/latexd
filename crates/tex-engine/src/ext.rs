@@ -304,6 +304,15 @@ impl Engine {
             #[cfg(feature = "opentype")]
             XETEX_GLYPH => self.insert_native_glyph()?,
             #[cfg(feature = "opentype")]
+            XETEX_LINEBREAK_LOCALE => {
+                self.scan_file_name()?;
+                // Global even inside a group. An empty quoted name disables
+                // the algorithm. Locale-specific tailoring is still pending.
+                self.unicode_line_breaks = [self.cur_area, self.cur_name, self.cur_ext]
+                    .iter()
+                    .any(|&s| !self.str_bytes(s).is_empty());
+            }
+            #[cfg(feature = "opentype")]
             XETEX_PIC_FILE | XETEX_PDF_FILE => self.scan_picture(self.cur_chr)?,
             RESET_TIMER_CODE => {
                 let now = self.host.0.as_mut().and_then(|host| host.elapsed_ticks());

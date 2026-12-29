@@ -113,12 +113,43 @@ impl Engine {
         }
     }
 
-    pub(crate) fn append_native_word(
-        &mut self,
-        f: i32,
-        mut text: String,
-        mut origins: Vec<u32>,
-    ) -> R {
+    pub(crate) fn append_native_word(&mut self, f: i32, text: String, origins: Vec<u32>) -> R {
+        if self.cur_list.mode != HMODE || !self.unicode_line_breaks {
+            return self.append_native_part(f, text, origins);
+        }
+        // Discover opportunities before shaping. Do not create a penalty
+        // at the end of a run, even when another run can join it later.
+        let mut breaks = unicode_linebreak::linebreaks(&text)
+            .map(|(offset, _)| offset)
+            .take_while(|&offset| offset < text.len())
+            .peekable();
+        if breaks.peek().is_none() {
+            drop(breaks);
+            return self.append_native_part(f, text, origins);
+        }
+        let (mut byte, mut scalar) = (0, 0);
+        for offset in breaks.chain([text.len()]) {
+            let part = &text[byte..offset];
+            let end = scalar + part.chars().count();
+            self.append_native_part(f, part.to_owned(), origins[scalar..end].to_vec())?;
+            if offset != text.len() {
+                let penalty = self.linebreak_penalty();
+                let skip = self.glue_par(XETEX_LINEBREAK_SKIP_CODE);
+                if penalty != 0 || skip == ZERO_GLUE {
+                    let p = self.new_penalty(penalty);
+                    self.tail_append(p);
+                }
+                if skip != ZERO_GLUE {
+                    let p = self.new_param_glue(XETEX_LINEBREAK_SKIP_CODE);
+                    self.tail_append(p);
+                }
+            }
+            (byte, scalar) = (offset, end);
+        }
+        Ok(())
+    }
+
+    fn append_native_part(&mut self, f: i32, mut text: String, mut origins: Vec<u32>) -> R {
         // A group boundary or an assignment can interrupt scanning without
         // contributing any nodes. Kern and ligature formation continue.
         let tail = self.cur_list.tail;
@@ -136,7 +167,7 @@ impl Engine {
         if !replace {
             self.tail_append(p);
         }
-        if self.cur_list.mode == HMODE {
+        if self.cur_list.mode == HMODE && !self.unicode_line_breaks {
             let breaks = self.native_dash_breaks(p);
             if !breaks.is_empty() {
                 self.cur_list.tail = self.split_native_word(p, &breaks, false)?;

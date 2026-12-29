@@ -85,6 +85,8 @@ pub const XETEX_PIC_FILE: i32 = 105;
 pub const XETEX_PDF_FILE: i32 = 106;
 #[cfg(feature = "opentype")]
 pub const XETEX_GLYPH: i32 = 107;
+#[cfg(feature = "opentype")]
+pub const XETEX_LINEBREAK_LOCALE: i32 = 108;
 
 /// The primitives of pdfTeX that XeTeX has under another name.
 const RENAMED: [(&str, &str); 16] = [
@@ -159,6 +161,8 @@ const XETEX_PRIMITIVES: &[Primitive] = &[
     ("XeTeXdefaultencoding", EXTENSION, DEFAULT_ENCODING_CODE),
     #[cfg(feature = "opentype")]
     ("XeTeXglyph", EXTENSION, XETEX_GLYPH),
+    #[cfg(feature = "opentype")]
+    ("XeTeXlinebreaklocale", EXTENSION, XETEX_LINEBREAK_LOCALE),
     #[cfg(feature = "opentype")]
     ("XeTeXpicfile", EXTENSION, XETEX_PIC_FILE),
     #[cfg(feature = "opentype")]

@@ -1,0 +1,27 @@
+% Paragraph opportunities, restricted horizontal mode, spacing and global scope.
+\catcode123=1 \catcode125=2 \catcode35=6
+\font\T="[lmroman10-regular.otf]" \T
+\showboxbreadth=200 \showboxdepth=4
+\tracinglostchars=0
+\def\test#1{\setbox0=\vbox{\hsize=200pt\noindent #1\par}\showbox0\shipout\box0}
+\test{a/b-c}
+{\XeTeXlinebreaklocale = "en" }
+\test{a/b-c}
+\test{a/{}b/c-d}
+\test{a\hbox{a/b-c}b}
+\XeTeXlinebreakskip=1pt plus2pt
+\test{é/b-c}
+\XeTeXlinebreakpenalty=38
+\test{a/b-c}
+\XeTeXlinebreaklocale "ja"
+\test{a/b-c中文def}
+\XeTeXlinebreaklocale "ko"
+\test{한글문서ABC가나다라}
+\test{한국어(한글)과A/B}
+\XeTeXlinebreaklocale "en"
+\test{a--b---c/d/e}
+\hbadness=10000
+\shipout\vbox{\hsize=25pt\rightskip=0pt plus1fil\noindent ab/cd/ef/gh/ij/kl\par}
+\XeTeXlinebreaklocale ""
+\test{a/b-c}
+\end

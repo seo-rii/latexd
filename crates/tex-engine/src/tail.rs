@@ -987,6 +987,8 @@ impl<'a> Pair<'a> {
             fonts: _,
             #[cfg(feature = "opentype")]
             native_words,
+            #[cfg(feature = "opentype")]
+            unicode_line_breaks,
             fmem_ptr: _,
             font_ptr: _,
 
@@ -1160,6 +1162,11 @@ impl<'a> Pair<'a> {
             && ship.dead_cycles == b.ship.dead_cycles
             && ship.doing_leaders == b.ship.doing_leaders;
         check(shipping, "state of \\shipout")?;
+        #[cfg(feature = "opentype")]
+        check(
+            *unicode_line_breaks == b.unicode_line_breaks,
+            "Unicode line breaking",
+        )?;
         #[cfg(feature = "opentype")]
         check(
             native_words.len() == b.native_words.len()

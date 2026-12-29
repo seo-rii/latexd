@@ -135,6 +135,22 @@ scalars. Math glyphs are excluded. Ten test pages matched 3,648 XDV bytes
 against both reference installations. English, French and German
 `\showhyphens` checks also matched in the larger installation.
 
+A nonempty `\XeTeXlinebreaklocale` enables the Unicode line breaking
+algorithm from the optional pure Rust `unicode-linebreak` crate. The
+setting is global, survives format loading, and is checked before
+reusing later pages. An empty quoted name disables it. Native runs
+in paragraphs are split before shaping, preserving UTF-8 byte origins.
+An explicit `\hbox` keeps its run intact.
+
+At an internal opportunity, insert `\XeTeXlinebreakpenalty` followed
+by `\XeTeXlinebreakskip`. Omit zero glue. Omit a zero penalty only
+when the glue itself permits the break. The test in `linebreaks.tex`
+checks logs and XDV for Latin text, punctuation and mixed Korean and
+Chinese text. The Latin Modern fixture checks node boundaries even
+for characters missing from that font. It does not verify CJK glyph
+appearance. All nonempty locale names currently select the same
+default rules. Locale tailoring and dictionary breaks are pending.
+
 ### Mathematical fonts
 
 `Face::math` returns design units and `Instance::math` scaled points.

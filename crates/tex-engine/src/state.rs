@@ -661,6 +661,9 @@ pub struct Engine {
     pub fonts: Arc<Vec<Font>>,
     #[cfg(feature = "opentype")]
     pub native_words: crate::chunked::Chunked<Arc<NativeWord>>,
+    /// A nonempty XeTeX line break locale enables Unicode break opportunities.
+    #[cfg(feature = "opentype")]
+    pub unicode_line_breaks: bool,
     pub fmem_ptr: i32,
     pub font_ptr: i32,
 

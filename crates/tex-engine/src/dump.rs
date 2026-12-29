@@ -25,7 +25,8 @@ const MAGIC: &[u8; 8] = b"texfmt\r\n";
 /// hyphenation length, inter-character tokens and extended math fonts.
 /// Keep the byte layout unchanged. Cache keys cover both versions.
 const VERSION: i32 = 4;
-const XETEX_VERSION: i32 = 8;
+// The OpenType layout also records the paragraph break mode.
+const XETEX_VERSION: i32 = if cfg!(feature = "opentype") { 9 } else { 8 };
 
 fn format_version(unicode: bool) -> i32 {
     if unicode { XETEX_VERSION } else { VERSION }
@@ -489,6 +490,8 @@ impl Engine {
             file.int(value);
         }
         if self.unicode {
+            #[cfg(feature = "opentype")]
+            file.flag(self.unicode_line_breaks);
             file.int(self.char_codes.sparse.len() as i32);
             for &(place, entry) in self.char_codes.sparse.iter() {
                 file.int(place);
@@ -506,6 +509,10 @@ impl Engine {
         }
         if self.unicode {
             use crate::charcodes::{FAMILY_BASE, FAMILY_END, INTER_CHAR_BASE};
+            #[cfg(feature = "opentype")]
+            {
+                self.unicode_line_breaks = file.flag()?;
+            }
             let count = file.int_in(0, FAMILY_END - INTER_CHAR_BASE + 1)?;
             let mut min = INTER_CHAR_BASE;
             for _ in 0..count {

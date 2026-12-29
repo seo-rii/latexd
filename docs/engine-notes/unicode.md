@@ -86,17 +86,17 @@ with XeTeX, including a transition across an ignored character, a macro,
 
 ## What is missing, most important first
 
-1. **Remaining primitives.** `\XeTeXlinebreaklocale` is missing. Variation axes and
+1. **Remaining primitives.** Variation axes and
    AAT feature selectors are separate from the [OpenType queries](opentype.md).
-2. **Mathematics.** Corner kerns for adjacent scripts and additional
-   combinations of OpenType math glyphs need reference checks.
+2. **Mathematics.** Device and variation adjustments for scripts still
+   need reference checks. See [corner kerns](opentype.md#mathematical-fonts).
 3. **Parameters without effect.** These can be set and read, but nothing uses them:
-   `\XeTeXlinebreakpenalty`, `\XeTeXlinebreakskip`,
    `\XeTeXtracingfonts`,
    `\XeTeXinterwordspaceshaping`,
    `\XeTeXupwardsmode`.
 4. **Native fonts.** The optional OpenType feature shapes single-direction
-   words. Language-specific breaks and mixed directions still need work.
+   words. With `\XeTeXlinebreaklocale`, the default Unicode rules supply
+   paragraph breaks. Locale-specific tailoring and mixed directions remain open.
 5. **Speed.** The additional instruction count is below 2% on the three
    follow-up fixtures below. Other workloads can differ.
 6. **Small differences**: two surrogates in a row (`^^^^d800^^^^dc00`) are printed as
@@ -130,7 +130,8 @@ with XeTeX, including a transition across an ignored character, a macro,
   `xetexcodes.rs`), made from the shared list by names to change, to keep and to drop. A
   primitive that is not implemented is not in the list: "Undefined control sequence" is
   better than a wrong answer.
-- **Format files** use version 4 for the byte profile and version 8 for XeTeX.
+- **Format files** use version 4 for the byte profile, version 8 for XeTeX and
+  version 9 for XeTeX with OpenType, which also stores the line break mode.
   `format_key` covers both versions and primitive lists. `Engine::from_format` takes
   the program from the file.
 

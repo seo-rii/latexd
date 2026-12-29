@@ -157,6 +157,8 @@ impl Engine {
             fonts: Arc::new(vec![Font::default()]),
             #[cfg(feature = "opentype")]
             native_words: Default::default(),
+            #[cfg(feature = "opentype")]
+            unicode_line_breaks: false,
             fmem_ptr: 0,
             font_ptr: 0,
             ship: Default::default(),

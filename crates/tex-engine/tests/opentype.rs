@@ -509,3 +509,34 @@ fn explicit_glyphs_retain_pdf_mapping_and_source_even_without_text() {
     assert_eq!(runs.len(), 1);
     assert!(runs[0].rect.left < runs[0].rect.right);
 }
+
+#[test]
+fn unicode_breaks_keep_source_offsets_and_skip_restricted_mode() {
+    let engine = run(r#"
+\font\F="[triangle.ttf]"\F
+\hsize=200pt \rightskip=0pt plus1fil \tracinglostchars=0
+{\XeTeXlinebreaklocale "ja" }
+\setbox0=\vbox{\noindent A中𐀀f\par}
+\setbox1=\hbox{A中𐀀f}
+\XeTeXlinebreaklocale ""
+\setbox2=\vbox{\noindent A中𐀀f\par}
+\W{done}
+\end
+"#);
+    check(&engine, &["done"]);
+    let words: Vec<_> = engine.native_words.iter().collect();
+    let text: Vec<&str> = words.iter().map(|word| word.text.as_ref()).collect();
+    assert_eq!(text, ["A", "中", "𐀀f", "A中𐀀f", "A中𐀀f"]);
+    let first = words[0].origins[0];
+    assert_ne!(first, 0);
+    assert_eq!(&*words[1].origins, &[first + 1]);
+    assert_eq!(&*words[2].origins, &[first + 4, first + 8]);
+}
+
+#[test]
+fn a_format_keeps_the_unicode_break_mode() {
+    let engine = run(r#"\XeTeXlinebreaklocale "en" \dump"#);
+    let restored =
+        Engine::from_format(Config::default(), None, &engine.outputs["query.fmt"]).unwrap();
+    assert!(restored.unicode_line_breaks);
+}
