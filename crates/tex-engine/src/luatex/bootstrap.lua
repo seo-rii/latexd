@@ -26,7 +26,14 @@ local function output(kind, ...)
 end
 _G=_ENV
 _VERSION="Lua 5.3"
-function os.gettimeofday() return os.time()+0.0 end
+-- Job-local, deterministic elapsed time in TeX ticks.
+local ticks=0
+function os.clock()
+    local now=ticks
+    ticks=ticks+1
+    return now/65536
+end
+function os.gettimeofday() return os.time()+os.clock() end
 tex = {luatexversion=117,luatexrevision="0"}
 setmetatable(tex,{__index=function(_,key)
     if key == "jobname" then return _jobname end
@@ -214,7 +221,18 @@ function _dispatch(slot,...)
 end
 
 local functions = {}
+-- Function and bytecode slots hold Lua functions for the current VM only.
+local bytecode={}
 lua = {get_functions_table=function() return functions end}
+lua.bytecode=setmetatable({},{
+    __index=function(_,i) return bytecode[integer(i,0,65535)] end,
+    __newindex=function(_,i,v)
+        assert(v==nil or type(v)=="function","expected function")
+        bytecode[integer(i,0,65535)]=v
+    end
+})
+function lua.getbytecode(i) return lua.bytecode[i] end
+function lua.setbytecode(i,v) lua.bytecode[i]=v end
 function _luafunction(slot)
     local fn = functions[slot]
     assert(type(fn)=="function","unregistered Lua function")
@@ -397,18 +415,46 @@ function token.scan_keyword(key)
     return result
 end
 -- Numeric token construction uses the current catcode table by default.
-local categories={"left_brace","right_brace","math_shift","tab_mark",
-                  "car_ret","mac_param","sup_mark","sub_mark","endv",
-                  "spacer","letter","other_char","par_end","stop","delim_num"}
-local commands={
-    relax=0,lua_function_call=66,lua_call=68,char_given=82,math_given=83,
-    last_item=85,toks_register=86,assign_toks=87,assign_int=88,assign_attr=89,
-    assign_dimen=90,assign_glue=91,assign_mu_glue=92,register=111,let=121,
-    def_lua_call=123,undefined_cs=133,lua_expandable_call=137,convert=142,
-    the=145,call=147,long_call=148,outer_call=149,long_outer_call=150
+-- Command IDs exposed by LuaTeX 1.17 token.commands().
+local categories={
+    [0]="relax","left_brace","right_brace","math_shift","tab_mark","car_ret",
+    "mac_param","sup_mark","sub_mark","endv","spacer","letter","other_char",
+    "par_end","stop","delim_num","char_num","math_char_num","mark","node","xray",
+    "make_box","hmove","vmove","un_hbox","un_vbox","remove_item","hskip","vskip",
+    "mskip","kern","mkern","leader_ship","halign","valign","no_align","vrule",
+    "hrule","novrule","nohrule","insert","vadjust","ignore_spaces","after_assignment",
+    "after_group","partoken_name","break_penalty","start_par","ital_corr","accent",
+    "math_accent","discretionary","eq_no","left_right","math_comp","limit_switch",
+    "above","math_style","math_choice","non_script","vcenter","case_shift","message",
+    "normal","extension","option","lua_function_call","lua_bytecode_call","lua_call",
+    "in_stream","begin_group","end_group","omit","ex_space","boundary","radical",
+    "super_sub_script","no_super_sub_script","math_shift_cs","end_cs_name","char_ghost",
+    "assign_local_box","char_given","math_given","xmath_given","last_item","toks_register",
+    "assign_toks","assign_int","assign_attr","assign_dimen","assign_glue","assign_mu_glue",
+    "assign_font_dimen","assign_font_int","assign_hang_indent","set_aux","set_prev_graf",
+    "set_page_dimen","set_page_int","set_box_dimen","set_tex_shape","set_etex_shape",
+    "def_char_code","def_del_code","extdef_math_code","extdef_del_code","def_family",
+    "set_math_param","set_font","def_font","register","assign_box_direction",
+    "assign_box_dir","assign_direction","assign_dir","combinetoks","advance","multiply",
+    "divide","prefix","let","shorthand_def","def_lua_call","read_to_cs","def","set_box",
+    "hyph_data","set_interaction","letterspace_font","expand_font","copy_font",
+    "set_font_id","undefined_cs","expand_after","no_expand","input","lua_expandable_call",
+    "lua_local_call","if_test","fi_or_else","cs_name","convert","variable","feedback",
+    "the","top_bot_mark","call","long_call","outer_call","long_outer_call","end_template",
+    "dont_expand","glue_ref","shape_ref","box_ref","data"
 }
-for i=1,15 do commands[categories[i]]=i end
+local commands={}
+for i=0,#categories do commands[categories[i]]=i end
 function token.command_id(name) return commands[name] end
+function token.commands()
+    local copy={}
+    for i=0,#categories do copy[i]=categories[i] end
+    return copy
+end
+function token.biggest_char() return 1114111 end
+function token.get_command(t) return t.command end
+function token.get_index(t) return t.index end
+function token.get_mode(t) return t.mode end
 function token.new(n,cmd)
     n=integer(n,0,1114111)
     cmd=integer(cmd,0,15)

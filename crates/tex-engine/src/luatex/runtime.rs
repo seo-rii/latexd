@@ -272,6 +272,7 @@ impl Vm {
         let loader = Loader::default();
         loader.install(&mut lua);
         execute(&mut lua, "bootstrap", include_str!("bootstrap.lua"))?;
+        execute(&mut lua, "lpeg", include_str!("peg.lua"))?;
         Ok(Self {
             lua,
             buffer,

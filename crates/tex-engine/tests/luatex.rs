@@ -559,3 +559,29 @@ fn character_tokens_and_local_let_bindings() {
         "{s}"
     );
 }
+
+#[test]
+fn lua_parsing_expressions_backtrack_and_substitute_byte_captures() {
+    let e = run(r#"
+\directlua{
+    local p=require("lpeg")
+    local sign=p.S("+-")
+    local zone=p.Cs(sign*2*p.Cc(":")*2*p.P(-1))
+    assert(zone:match("+0100")=="+01:00")
+    assert(zone:match("-0830")=="-08:30")
+    assert(zone:match("Z")==nil)
+    assert(zone:match("+01000")==nil)
+    local a,b=p.match((p.C("a")*"x"+p.C("ab"))*p.C(p.S("cd")^1),"abcd")
+    assert(a=="ab" and b=="cd")
+    local drop=p.Cg(p.P("a")*p.Cc("b"))
+    assert(p.Cs((drop+p.P(1))^0):match("back")=="bbck")
+    assert(not pcall(p.match,p.P("")^0,"stop"))
+    assert(token.commands()[109]=="set_font" and token.command_id("xmath_given")==84)
+    lua.setbytecode(3,function(i) tex.count[10]=i end)
+    assert(lua.getbytecode(3)==lua.bytecode[3] and lua.getbytecode(0)==nil)
+    lua.bytecode[3](3)
+    assert(os.clock()<os.clock())
+}
+\message{[slot \the\count10]}\end"#);
+    assert!(log(&e).contains("[slot 3]"));
+}
