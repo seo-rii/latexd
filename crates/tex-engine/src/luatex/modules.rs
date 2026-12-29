@@ -117,7 +117,7 @@ impl Loader {
         Err(format!("Lua source '{request}' not found"))
     }
 
-    // mode 1: require by module name, 2: find a file, 3: compile a file.
+    // mode 1: require by module name, 2: find a file, 3: compile, 4: read bytes.
     pub(super) fn install(&self, lua: &mut Lua) {
         let loader = self.clone();
         self.install_queries(lua);
@@ -125,14 +125,16 @@ impl Loader {
             let load = Callback::from_fn(&ctx, move |ctx, _, mut stack| {
                 let mode = stack.get(1);
                 let result = match (stack.get(0), mode) {
-                    (Value::String(name), Value::Integer(m @ 1..=3)) => {
+                    (Value::String(name), Value::Integer(m @ 1..=4)) => {
                         loader.load(&name.to_str_lossy(), m)
                     }
                     _ => Err("expected a Lua source name".into()),
                 };
                 stack.clear();
                 let result = result.and_then(|(path, data)| {
-                    if matches!(mode, Value::Integer(2)) {
+                    if matches!(mode, Value::Integer(4)) {
+                        stack.push_back(Value::String(ctx.intern(&data)));
+                    } else if matches!(mode, Value::Integer(2)) {
                         stack.push_back(Value::String(ctx.intern(path.as_bytes())));
                     } else {
                         let f = super::methods::load(ctx, &path, data.as_ref())

@@ -312,6 +312,13 @@ fn source_requests_are_recorded_but_invalid_names_never_reach_the_host() {
     assert(loadfile("../other.lua")==nil)
     assert(loadfile("/outside.lua")==nil)
     assert(kpse.find_file("missing.lua")==nil)
+    assert(io.open("../secret.lua")==nil and io.open("foo.lua","w")==nil)
+    assert(io.open("first.tex")==nil and lfs.attributes("/outside.lua")==nil)
+    assert(io.popen==nil and os.execute==nil)
+    assert(lfs.attributes("info.lua","size")==11)
+    local info=assert(io.open("data.lua","rb"))
+    assert(info:read()=="--hi" and info:read("*a")=="return 7")
+    assert(info:close() and not pcall(info.read,info))
     local f=assert(loadfile("first.lua"))
     assert(f()==dofile("./second.lua"))
     package.preload.example=function() return 6 end
@@ -320,6 +327,8 @@ fn source_requests_are_recorded_but_invalid_names_never_reach_the_host() {
 \end"#
                 }
                 "missing.lua" => return None,
+                "info.lua" => "-- just lua",
+                "data.lua" => "--hi\nreturn 7",
                 "first.lua" | "second.lua" => "return 7",
                 _ => panic!("unexpected input {name}"),
             };
@@ -348,6 +357,8 @@ fn source_requests_are_recorded_but_invalid_names_never_reach_the_host() {
         [
             ("check.tex", true),
             ("missing.lua", false),
+            ("info.lua", true),
+            ("data.lua", true),
             ("first.lua", true),
             ("second.lua", true)
         ]
@@ -509,6 +520,42 @@ fn lua_slots_consume_expanded_arguments_and_preserve_outer_edefs() {
     let s = log(&e);
     assert!(
         s.contains("[XHello-7Y]") && s.contains("[Plain rest]"),
+        "{s}"
+    );
+}
+
+#[test]
+fn character_tokens_and_local_let_bindings() {
+    let e = run(r#"
+\chardef\marker=63
+{\directlua{
+    assert(token.command_id("undefined_cs")==133)
+    assert(token.create(65).cmdname=="letter")
+    local name=token.create("marker")
+    tex.runtoks(function()
+        token.put_next(token.create("let"),name,token.create("missing"))
+    end)
+    assert(not token.is_defined("marker"))
+    assert(node.subtype("late_lua")==8)
+    local n=node.direct.new("kern")
+    node.direct.setfield(n,"kern",65536)
+    assert(node.direct.getfield(n,"kern")==65536)
+    node.direct.free(n)
+    local seq={2,3}
+    table.insert(seq,1,1)
+    assert(table.remove(seq,2)==2 and seq[2]==3)
+    table.insert(package.searchers,1,function(n)
+        if n=="custom" then return function() return 6 end end
+    end)
+    assert(require("custom")==6)
+}
+\ifx\marker\missing\message{[gone]}\fi}
+\message{[\number\marker]}
+\message{[\directlua{token.put_next(token.new(45,12),token.create(49))}]}
+\end"#);
+    let s = log(&e);
+    assert!(
+        s.contains("[gone]") && s.contains("[63]") && s.contains("[-1]"),
         "{s}"
     );
 }

@@ -143,6 +143,7 @@ impl Vm {
                         dst.invalid = true;
                     } else {
                         let binding = match kind {
+                            133 if value == 0 => Some((crate::constants::UNDEFINED_CS, 0)),
                             82 if (0..=0x10ffff).contains(&value) => {
                                 Some((crate::constants::CHAR_GIVEN, value as i32))
                             }

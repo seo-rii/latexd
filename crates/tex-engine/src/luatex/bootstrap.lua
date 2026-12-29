@@ -26,6 +26,7 @@ local function output(kind, ...)
 end
 _G=_ENV
 _VERSION="Lua 5.3"
+function os.gettimeofday() return os.time()+0.0 end
 tex = {luatexversion=117,luatexrevision="0"}
 setmetatable(tex,{__index=function(_,key)
     if key == "jobname" then return _jobname end
@@ -175,6 +176,20 @@ function node.write(head)
     end
 end
 
+-- Direct operations use the same checked Lua-owned node representation.
+function node.subtype(name)
+    return ({late_lua=8,user_defined=9})[name]
+end
+node.direct={
+    new=node.new, copy=node.copy, free=node.free, write=node.write,
+    getid=function(n) return n.id end,
+    getfield=function(n,k) return n[k] end,
+    setfield=function(n,k,v)
+        assert(k~="id" and (n[k]~=nil or k=="next" or k=="prev"),"invalid node field")
+        n[k]=v
+    end
+}
+
 -- Map the supported callbacks to bits kept with the job's replay state.
 local slots = {start_page_number=1, stop_page_number=2, stop_run=4, finish_pdfpage=8, pre_dump=16}
 local hooks = {}
@@ -222,17 +237,43 @@ function tex.enableprimitives(prefix,names)
 end
 
 -- Lua source files are opened by TeX. Module state lives for one job.
+
+function table.insert(t,pos,...)
+    local n=#t
+    if select("#",...)==0 then t[n+1]=pos return end
+    assert(pos>=1 and pos<=n+1,"position out of bounds")
+    for i=n,pos,-1 do t[i+1]=t[i] end
+    t[pos]=(...)
+end
+function table.remove(t,pos)
+    local n=#t
+    pos=pos or n
+    if n==0 and pos==0 then return nil end
+    assert(pos>=1 and pos<=n+1,"position out of bounds")
+    local value=t[pos]
+    for i=pos,n-1 do t[i]=t[i+1] end
+    t[n]=nil
+    return value
+end
+
 local source = _source
 _source = false
 local loaded, preload, loading = {}, {}, {}
 package = {loaded=loaded, preload=preload, path="?.lua;?/init.lua"}
+package.searchers={
+    function(name) return preload[name] end,
+    function(name) return source(name,1) end
+}
 function require(name)
     assert(type(name)=="string","expected a module name")
     if loaded[name] then return loaded[name] end
     assert(not loading[name],"recursive require of "..name)
-    local f,path = preload[name]
-    if f==nil then f,path=source(name,1) end
-    assert(f,path)
+    local f,path
+    for i=1,#package.searchers do
+        f,path=package.searchers[i](name)
+        if type(f)=="function" then break end
+    end
+    assert(type(f)=="function",path or "module not found")
     loading[name]=true
     local ok,value=pcall(f,name,path)
     loading[name]=false
@@ -254,6 +295,45 @@ function dofile(path)
     assert(f,message)
     return f()
 end
+-- Limit reads to the same source files as loadfile. Never export an
+-- operating-system handle, nor bypass the host's input tracking.
+io={}
+function io.open(path,mode)
+    if mode and mode~="r" and mode~="rb" then return nil,"read-only Lua sources" end
+    local bytes,err=source(path,4)
+    if bytes==nil then return nil,err end
+    local pos=1
+    local f={}
+    function f:read(format)
+        assert(bytes,"closed Lua file")
+        if format=="*a" or format=="a" then
+            local result=string.sub(bytes,pos)
+            pos=#bytes+1
+            return result
+        end
+        assert(format==nil or format=="*l" or format=="l","unsupported read format")
+        if pos>#bytes then return nil end
+        local stop=string.find(bytes,"\n",pos,true) or #bytes+1
+        local line=string.sub(bytes,pos,stop-1)
+        pos=stop+1
+        return line
+    end
+    function f:close()
+        assert(bytes,"closed Lua file")
+        bytes=nil
+        return true
+    end
+    return f
+end
+lfs={}
+function lfs.attributes(path,key)
+    local bytes,err=source(path,4)
+    if not bytes then return nil,err end
+    local attrs={mode="file",size=#bytes}
+    if key~=nil then return attrs[key] end
+    return attrs
+end
+
 kpse = {}
 function kpse.find_file(path,kind)
     if kind~=nil and kind~="lua" and kind~="tex" then return nil end
@@ -316,7 +396,26 @@ function token.scan_keyword(key)
     assert(result~=nil,"expected a nonempty ASCII keyword")
     return result
 end
+-- Numeric token construction uses the current catcode table by default.
+local categories={"left_brace","right_brace","math_shift","tab_mark",
+                  "car_ret","mac_param","sup_mark","sub_mark","endv",
+                  "spacer","letter","other_char","par_end","stop","delim_num"}
+local commands={
+    relax=0,lua_function_call=66,lua_call=68,char_given=82,math_given=83,
+    last_item=85,toks_register=86,assign_toks=87,assign_int=88,assign_attr=89,
+    assign_dimen=90,assign_glue=91,assign_mu_glue=92,register=111,let=121,
+    def_lua_call=123,undefined_cs=133,lua_expandable_call=137,convert=142,
+    the=145,call=147,long_call=148,outer_call=149,long_outer_call=150
+}
+for i=1,15 do commands[categories[i]]=i end
+function token.command_id(name) return commands[name] end
+function token.new(n,cmd)
+    n=integer(n,0,1114111)
+    cmd=integer(cmd,0,15)
+    return {command=cmd,cmdname=categories[cmd] or "relax",mode=n,index=n}
+end
 function token.create(name)
+    if type(name)=="number" then return token.new(name,tex.getcatcode(name)) end
     assert(type(name)=="string","expected a control sequence name")
     local t=assert(_changes[name] or query(name),"cannot read token")
     t.csname=t.cmdname=="undefined_cs" and "" or name
@@ -347,6 +446,34 @@ function token.set_lua(name,slot,...)
     define(name,integer(slot,0,2147418111),protected and 68 or 137,
            protected and "lua_call" or "lua_expandable_call",global)
 end
+
+-- A restricted token runner for ordinary let assignments. Definitions stay
+-- in the same pending event list as token.set_char and token.set_lua.
+local running=false
+function tex.runtoks(f)
+    assert(not running and type(f)=="function","expected a token producer")
+    running=true
+    local ok,message=pcall(f)
+    running=false
+    if not ok then error(message) end
+end
+function token.put_next(...)
+    if running then
+        local op,dst,src=...
+        assert(select("#",...)==3 and op.cmdname=="let" and op.mode==1 and
+               src and (src.command==133 or src.command==82 or
+                        src.command==68 or src.command==137),"unsupported token assignment")
+        define(dst.csname,src.mode,src.command,src.cmdname,false)
+        return
+    end
+    for i=1,select("#",...) do
+        local t=select(i,...)
+        assert(t.command==12 and t.mode~=32 or t.command==10 and t.mode==32,
+               "expected literal character tokens")
+        tex.write(utf8.char(t.mode))
+    end
+end
+
 function tex.setcatcode(a,b,c,d)
     local global=a=="global"
     if global then a,b,c=b,c,d end
