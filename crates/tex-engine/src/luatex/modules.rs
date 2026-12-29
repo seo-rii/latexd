@@ -218,7 +218,9 @@ impl Loader {
                 };
                 stack.clear();
                 let result = result.and_then(|(path, data)| {
-                    if matches!(mode, Value::Integer(4 | 6)) {
+                    if matches!(mode, Value::Integer(4)) {
+                        stack.push_back(Value::String(ctx.intern(file_source(&data))));
+                    } else if matches!(mode, Value::Integer(6)) {
                         stack.push_back(Value::String(ctx.intern(&data)));
                     } else if matches!(mode, Value::Integer(2 | 5)) {
                         stack.push_back(Value::String(ctx.intern(path.as_bytes())));

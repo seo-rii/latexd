@@ -522,8 +522,12 @@ end
 -- otherwise leave expression temporaries in omitted parameter slots.
 function loadfile(path,...)
     local mode,env=...
-    if (mode~=nil and mode~="t" and mode~="bt") or (env~=nil and env~=_G) then
-        return nil,"only Lua text with the job environment is supported"
+    if mode~=nil and mode~="t" and mode~="bt" then return nil,"expected text mode" end
+    if env~=nil and env~=_G then
+        if type(env)~="table" then return nil,"expected a table environment" end
+        local bytes,message=source(path,4)
+        if not bytes then return nil,message end
+        return load_text(bytes,path,"t",env)
     end
     local f,message=source(path,3)
     if f then return f end
@@ -542,7 +546,27 @@ function io.flush() return true end
 function io.read() return nil end
 function io.write(...)
     output(5,...)
-    return true
+    return io.stdout
+end
+local function output_stream()
+    local stream={}
+    function stream:write(...)
+        io.write(...)
+        return self
+    end
+    function stream:flush() return true end
+    function stream:setvbuf(mode)
+        -- TeX receives each write immediately.
+        if mode=="no" then return true end
+        return nil,"buffered output is unsupported"
+    end
+    return stream
+end
+io.stdout=output_stream()
+io.stderr=output_stream()
+function io.output(...)
+    assert((...)==nil,"only TeX output is supported")
+    return io.stdout
 end
 function print(...)
     local parts={}
@@ -621,6 +645,28 @@ function lfs.attributes(path,...)
 end
 
 kpse = {}
+texconfig={}
+function kpse.expand_var(input)
+    assert(type(input)=="string","expected an expansion string")
+    local parts,start={},1
+    while true do
+        local dollar=string.find(input,"$",start,true)
+        if not dollar then break end
+        parts[#parts+1]=string.sub(input,start,dollar-1)
+        local tail=string.sub(input,dollar+1)
+        local name=string.match(tail,"^{([%w_]+)}")
+        local endpos=dollar
+        if name then endpos=endpos+#name+2
+        else
+            name=string.match(tail,"^([%w_]+)")
+            if name then endpos=endpos+#name end
+        end
+        parts[#parts+1]=(name and environment[name]) or string.sub(input,dollar,endpos)
+        start=endpos+1
+    end
+    parts[#parts+1]=string.sub(input,start)
+    return table.concat(parts)
+end
 function kpse.find_file(path,...)
     local kind=...
     if kind~=nil and kind~="lua" and kind~="tex" then return nil end

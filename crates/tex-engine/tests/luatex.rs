@@ -321,7 +321,9 @@ fn source_requests_are_recorded_but_invalid_names_never_reach_the_host() {
     assert(info:close() and not pcall(info.read,info))
     local stem="first"
     assert(loadfile(stem..".lua","b")==nil)
-    assert(loadfile(stem..".lua","t",{})==nil)
+    assert(loadfile(stem..".lua","t",false)==nil)
+    local custom=assert(loadfile(stem..".lua","t",{n=12}))
+    assert(custom()==12)
     local f=assert(loadfile(stem..".lua"))
     assert(f()==dofile("./second.lua"))
     package.preload.example=function() return 6 end
@@ -332,7 +334,8 @@ fn source_requests_are_recorded_but_invalid_names_never_reach_the_host() {
                 "missing.lua" => return None,
                 "info.lua" => "-- just lua",
                 "data.lua" => "--hi\nreturn 7",
-                "first.lua" | "second.lua" => "return 7",
+                "first.lua" => "#!lua\nreturn n or 7",
+                "second.lua" => "return 7",
                 _ => panic!("unexpected input {name}"),
             };
             Some(HostFile {
@@ -362,7 +365,8 @@ fn source_requests_are_recorded_but_invalid_names_never_reach_the_host() {
             ("missing.lua", false),
             ("info.lua", true),
             ("data.lua", true),
-            ("first.lua", true),
+            ("first.lua", true), // scoped loadfile
+            ("first.lua", true), // default environment
             ("second.lua", true)
         ]
     );
@@ -932,6 +936,8 @@ fn lua_package_helpers_are_deterministic_and_local_to_one_job() {
     assert(os.execute==nil and io.popen==nil)
     os.setenv("HOME","job")
     assert(os.getenv("HOME")=="job" and os.env.HOME=="job")
+    assert(kpse.expand_var("$HOME/${HOME}/$ABSENT")=="job/job/$ABSENT")
+    assert(io.stdout:setvbuf("no") and io.output()==io.stdout and io.stderr:flush())
     assert(os.difftime(7,4)==3 and io.read()==nil)
     math.randomseed(17)
     local r=math.random()
