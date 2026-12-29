@@ -1707,6 +1707,7 @@ dependencies = [
  "tempfile",
  "tex-bibtex",
  "tex-index",
+ "tex-opentype",
  "unicode-normalization",
 ]
 

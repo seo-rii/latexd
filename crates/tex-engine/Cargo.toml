@@ -10,6 +10,8 @@ default = ["encodings"]
 # Input files in 8-bit and East Asian encodings, and normalization of input lines, for
 # the profile with Unicode characters.
 encodings = ["dep:encoding_rs", "dep:unicode-normalization"]
+# Native font loading and queries for the XeTeX profile.
+opentype = ["dep:tex-opentype"]
 
 [dependencies]
 encoding_rs = { workspace = true, optional = true }
@@ -18,6 +20,7 @@ image.workspace = true
 lopdf.workspace = true
 tex-bibtex = { path = "../tex-bibtex" }
 tex-index = { path = "../tex-index" }
+tex-opentype = { path = "../tex-opentype", optional = true }
 unicode-normalization = { workspace = true, optional = true }
 
 [dev-dependencies]

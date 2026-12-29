@@ -183,6 +183,8 @@ pub fn extended_primitives(program: Program) -> &'static [Primitive] {
                     has.then_some((name, command, operand))
                 });
             let new = XETEX_PRIMITIVES.iter().copied();
+            #[cfg(feature = "opentype")]
+            let new = new.chain(crate::nativefont::PRIMITIVES.iter().copied());
             shared.chain(new).collect()
         }),
     }

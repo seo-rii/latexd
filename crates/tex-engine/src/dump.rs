@@ -283,6 +283,14 @@ impl Engine {
             self.history = FATAL_ERROR_STOP;
             return self.jump_out();
         }
+        #[cfg(feature = "opentype")]
+        if self.fonts.iter().any(|font| font.native.is_some()) {
+            self.print_err("Can't \\dump a format with native fonts or font-mappings");
+            self.help(&["Load native fonts after reading the format."]);
+            self.error()?;
+            self.history = FATAL_ERROR_STOP;
+            return self.jump_out();
+        }
         let name = self.start_format_file();
         self.report_memory();
         self.report_fonts();
@@ -944,6 +952,8 @@ fn encode_font(file: &mut Writer, font: &Font) {
         exten_base,
         param_base,
         micro,
+        #[cfg(feature = "opentype")]
+            native: _,
     } = font;
     file.word(0, *check);
     for value in [
@@ -1005,6 +1015,8 @@ fn decode_font(file: &mut Reader, last_string: i32) -> Load<Font> {
         exten_base: file.int()?,
         param_base: file.int()?,
         used: false,
+        #[cfg(feature = "opentype")]
+        native: None,
         micro: if file.flag()? {
             Some(Arc::new(decode_micro(file)?))
         } else {

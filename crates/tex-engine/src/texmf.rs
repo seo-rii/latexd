@@ -46,6 +46,8 @@ pub struct Texmf {
     roots: Vec<PathBuf>,
     dirs: Vec<(u32, Box<str>)>,
     files: HashMap<Box<str>, Vec<u32>>,
+    #[cfg(feature = "opentype")]
+    fonts: std::sync::OnceLock<tex_opentype::FontIndex>,
 }
 
 impl Texmf {
@@ -396,6 +398,24 @@ fn same_name_in_other_case(path: &Path) -> Option<PathBuf> {
 }
 
 impl Host for NativeHost {
+    #[cfg(feature = "opentype")]
+    fn find_font(
+        &mut self,
+        place: &tex_opentype::FontPlace,
+        size: i32,
+    ) -> Option<tex_opentype::FoundFont> {
+        let index = self.texmf.fonts.get_or_init(|| {
+            let mut index = tex_opentype::FontIndex::default();
+            for (_, path) in self.texmf.list(FileKind::TrueType) {
+                if let (Some(name), Ok(file)) = (path.to_str(), std::fs::File::open(&path)) {
+                    let _ = index.add_from(name, file);
+                }
+            }
+            index
+        });
+        index.find_place(place, size)
+    }
+
     fn read(&mut self, name: &str, kind: FileKind) -> Option<HostFile> {
         let plain = Self::normalized(name);
         if let Some(data) = self.overlay.get(plain) {

@@ -2,78 +2,9 @@ use std::sync::Arc;
 
 use tex_opentype::{Direction, Face, FontRequest, GlyphMetrics, Instance, Options, Shaped};
 
-fn words(values: &[u16]) -> Vec<u8> {
-    values.iter().flat_map(|x| x.to_be_bytes()).collect()
-}
-
-/// A tiny TrueType font in a 1000-unit em. Its f overhangs its advance
-/// and its x and A have small overshoots. All outlines are triangles.
-fn font_data() -> Arc<[u8]> {
-    let chars = [' ', 'A', 'f', 'x', 'א', 'ב', '–', '—', '𐀀'];
-    let mut cmap = words(&[0, 1, 3, 10, 0, 12, 12, 0]);
-    cmap.extend((16 + 12 * chars.len() as u32).to_be_bytes());
-    cmap.extend(0u32.to_be_bytes());
-    cmap.extend((chars.len() as u32).to_be_bytes());
-    for (i, c) in chars.into_iter().enumerate() {
-        for n in [c as u32, c as u32, i as u32 + 1] {
-            cmap.extend(n.to_be_bytes());
-        }
-    }
-    let count = chars.len() as u16 + 1;
-    let mut head = [0; 27];
-    head[9] = 1000;
-    let mut hhea = [0; 18];
-    hhea[2] = 800;
-    hhea[3] = -200i16 as u16;
-    hhea[17] = count;
-    let mut os2 = [0; 48];
-    os2[0] = 2;
-    os2[43] = 440;
-    os2[44] = 700;
-    let mut loca = vec![0];
-    let mut glyf = Vec::new();
-    let mut hmtx = Vec::new();
-    for id in 0..count {
-        let (width, right, top) = match id {
-            1 => (333, 0, 0),
-            2 => (700, 680, 721),
-            3 => (300, 351, 700),
-            4 => (500, 485, 450),
-            _ => (600, 560, 660),
-        };
-        hmtx.extend(words(&[width, 0]));
-        if id != 1 {
-            glyf.extend(words(&[1, 0, 0, right, top, 2, 0]));
-            glyf.extend([0x31, 0x21, 0x01]);
-            glyf.extend(words(&[right, -(right as i16) as u16, top]));
-            glyf.push(0);
-        }
-        loca.push((glyf.len() / 2) as u16);
-    }
-    let tables = [
-        (b"OS/2", words(&os2)),
-        (b"cmap", cmap),
-        (b"glyf", glyf),
-        (b"head", words(&head)),
-        (b"hhea", words(&hhea)),
-        (b"hmtx", hmtx),
-        (b"loca", words(&loca)),
-        (b"maxp", words(&[0, 0x5000, count])),
-    ];
-    let mut file = words(&[1, 0, tables.len() as u16, 0, 0, 0]);
-    let mut offset = 12 + 16 * tables.len() as u32;
-    for (tag, table) in &tables {
-        file.extend(*tag);
-        file.extend([0; 4]);
-        file.extend(offset.to_be_bytes());
-        file.extend((table.len() as u32).to_be_bytes());
-        offset += table.len() as u32;
-    }
-    for (_, table) in tables {
-        file.extend(table);
-    }
-    file.into()
-}
+#[path = "support/font.rs"]
+mod font;
+use font::{font_data, words};
 
 fn instance(request: &str) -> Instance {
     Instance::new(
@@ -90,6 +21,15 @@ fn faces_are_shared_and_validated_before_use() {
     let data = font_data();
     assert!(Face::new(Arc::from(&data[..12]), 0).is_none());
     assert!(Face::new(data.clone(), 1).is_none());
+    let mut bad_metrics = data.to_vec();
+    let record = bad_metrics[12..]
+        .as_chunks_mut::<16>()
+        .0
+        .iter_mut()
+        .find(|entry| &entry[..4] == b"hmtx")
+        .unwrap();
+    record[8..12].copy_from_slice(&(data.len() as u32 - 1).to_be_bytes());
+    assert!(Face::new(Arc::from(bad_metrics), 0).is_none());
     let face = Face::new(data.clone(), 0).unwrap();
     assert_eq!(face.glyph_count(), 10);
     let fonts = [655360, 1310720].map(|size| Instance::new(face.clone(), size, Options::default()));

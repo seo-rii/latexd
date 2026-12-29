@@ -13,7 +13,40 @@ TrueType fonts made for the question, and reads the transcript or the XDV file.
 
 The library resolves OpenType and TrueType requests, measures glyphs, and shapes one
 directional run at a time. It includes the punctuation substitutions of `tex-text`.
-The engine still needs to load these faces and store the resulting words.
+The optional `opentype` feature in `tex-engine` adds loading, parameters and
+font queries to the XeTeX profile. The engine still needs native word nodes,
+line breaking and glyph output. Default and WASI builds leave the feature off.
+
+### Engine
+
+- A bracketed request like `\font\F="[lmroman10-regular.otf]" at 10pt` reads the
+  file through the host. The existing `FileKind::TrueType` already searches both
+  TrueType and OpenType trees. The engine records the full read for session invalidation.
+- For a name without brackets, the engine tries a TFM first. If none exists,
+  `Host::find_font` resolves a family, full or PostScript name. The default returns
+  no match. `NativeHost` builds its index lazily from the TeX trees and shares
+  it for their lifetime. Custom hosts can supply an index of system fonts.
+- Native fonts reuse the font table for `\fontname`, `\meaning`, `\fontdimen`,
+  `\hyphenchar` and `\skewchar`. Definitions with the same canonical name,
+  options and size share parameter changes. Snapshots share immutable file
+  data. A format containing a native font is rejected on `\dump`.
+- `\iffontchar` tests for a nonzero glyph, while the four `\fontchar...`
+  measures use glyph zero for a missing character. Queries include the font
+  type, character range, glyph count, character-to-glyph mapping, glyph names
+  and bounds, and the counts and tags of scripts, languages and features.
+  OpenType fonts report zero AAT/Graphite features and variations.
+- Run the engine tests with `cargo test -p tex-engine --features opentype --test opentype`.
+  These use a tiny in-memory TrueType font with triangular outlines. To compare
+  the transcript on a TeX Live installation with Latin Modern, run
+
+```sh
+cargo build -p tex-engine --features opentype --example texrun
+python3 scripts/compare_tex_engine.py --program xetex \
+  --binary "${CARGO_TARGET_DIR:-target}/debug/examples/texrun" \
+  crates/tex-engine/tests/opentype/queries.tex
+```
+
+### Library
 
 Public interface so far:
 - `FontRequest { place, options }`, `FontRequest::parse(&str) -> Option<Self>` (text without quotes).
@@ -29,7 +62,8 @@ Public interface so far:
 - `FoundFont { path, index, full_name, design_size }`; `Tag` (four bytes, `number()` for the
   primitives of XeTeX, `From<u32>`).
 - `Face::new(Arc<[u8]>, index) -> Option<Face>` validates the shared file. The face
-  exposes its data and index, glyph count, glyph names and the inverse name lookup.
+  exposes its data and index, design size, character range, glyph count,
+  glyph names, inverse name lookup, script, language and feature queries.
 - `Instance::new(face, size_sp, options)` computes `metrics()` once. The eight
   parameters have indices 0 through 7. `glyph_of(c)` maps a Unicode scalar to
   its glyph index, with zero for a missing character. `glyph(id)` gives the
@@ -84,8 +118,7 @@ checks the width, each glyph ID and every position in the XDV run.
 4. `math()`: constants, italics correction, accents, extended shapes, kern info, variants, assemblies.
 5. `embed()`: CIDFontType0C / CIDFontType2 subsets, widths, vertical metrics, descriptor, ToUnicode; check with
    mutool, pdftoppm, pdftotext.
-6. Small queries that fontspec and unicode-math need: the script/language/feature tags,
-   character range, axes (`\XeTeXOTcountscripts` ... `\XeTeXcountvariations`).
+6. Variation axes, native word nodes, glyph output and font lookup outside TeX trees.
 7. Final wasm size.
 Known gaps in what exists:
 - Type 1 fonts (.pfb, .t1) are not indexed. XeTeX finds them by name ("Bitstream Charter", "Utopia/B",
@@ -160,6 +193,10 @@ INITEX has no `\space`. A run that is stopped leaves no XDV.
 - Noto Color Emoji (only bitmaps) is not found.
 
 ### 5.3 Metrics
+- XeTeX 0.999997 lists scripts and language tags from GSUB. Language counts
+  include the GPOS entry at the same script index. Junicode and Libertinus
+  have different script orders in those tables. Feature queries resolve
+  the script by tag in each table, with GSUB features first.
 - `\fontdimen` 1 slant, 2 space, 3 = space/2, 4 = space/3, 5 x-height, 6 size, 7 = space/3,
   8 cap height. Parameters 9 to 65 have not been checked.
 - In XeTeX 0.999997, the horizontal header supplies ascent and descent unless

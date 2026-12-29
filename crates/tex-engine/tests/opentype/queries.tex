@@ -1,0 +1,29 @@
+% Compare with XeTeX on a TeX Live installation with Latin Modern.
+\catcode 123=1 \catcode 125=2
+\def\W{\immediate\write16}
+\font\T=cmr10
+\font\F="[lmroman10-regular.otf]" at 10pt\F
+\W{names: \fontname\T, \fontname\F}
+\W{types: \the\XeTeXfonttype\T, \the\XeTeXfonttype\F}
+\W{range: \the\XeTeXfirstfontchar\F, \the\XeTeXlastfontchar\F}
+\W{counts: \the\XeTeXcountglyphs\F, \the\XeTeXcountvariations\F, \the\XeTeXcountfeatures\F}
+\W{parameters: \the\fontdimen1\F, \the\fontdimen2\F, \the\fontdimen3\F, \the\fontdimen4\F}
+\W{parameters: \the\fontdimen5\F, \the\fontdimen6\F, \the\fontdimen7\F, \the\fontdimen8\F}
+\W{characters: \iffontchar\F65 yes\else no\fi, \iffontchar\F"1F600 yes\else no\fi}
+\W{glyphs: \the\XeTeXcharglyph65, \the\XeTeXglyphindex"A" , \XeTeXglyphname\F27}
+\W{metrics: \the\fontcharwd\F102, \the\fontcharht\F102, \the\fontchardp\F102, \the\fontcharic\F102}
+\W{edges: \the\XeTeXglyphbounds1 27, \the\XeTeXglyphbounds2 27, \the\XeTeXglyphbounds3 27, \the\XeTeXglyphbounds4 27}
+\W{scripts: \the\XeTeXOTcountscripts\F, \the\XeTeXOTscripttag\F2}
+\W{languages: \the\XeTeXOTcountlanguages\F "6C61746E, \the\XeTeXOTlanguagetag\F "6C61746E 0}
+\W{features: \the\XeTeXOTcountfeatures\F "6C61746E 0, \the\XeTeXOTfeaturetag\F "6C61746E 0 10}
+\fontdimen2\F=3pt
+\font\G="[lmroman10-regular.otf]" at 10pt
+\W{repeated: \ifx\F\G same\else different\fi, \the\fontdimen2\G}
+\font\H="[lmroman10-regular.otf]:extend=1.2;slant=.2" scaled 1333
+\W{scaled: \number\fontdimen6\H, \number\fontcharwd\H65}
+\font\J="[lmroman10-regular.otf]"
+\W{design: \fontname\J, \number\fontdimen6\J}
+\suppressfontnotfounderror=1
+\font\K="[missing-font.otf]"
+\W{missing: \fontname\K}
+\end

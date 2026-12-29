@@ -63,6 +63,21 @@ struct OpticalSize {
 
 const TEN_POINTS: i32 = 10 << 16;
 
+impl crate::Face {
+    /// The optical design size in TeX scaled points. File requests bypass
+    /// the name index but use the same GPOS parameters as named fonts.
+    pub fn design_size(&self) -> i32 {
+        let mut source = Source::new(Cursor::new(self.data()));
+        let size = source
+            .fonts()
+            .ok()
+            .and_then(|offsets| offsets.get(self.index() as usize).copied())
+            .and_then(|offset| source.directory(offset).ok())
+            .and_then(|directory| size_feature(&mut source, &directory).ok().flatten());
+        size.map_or(TEN_POINTS, OpticalSize::design_size)
+    }
+}
+
 impl FontIndex {
     /// Adds the fonts of a file, and says how many of them can be found by name.
     pub fn add(&mut self, path: &str, data: &[u8]) -> usize {

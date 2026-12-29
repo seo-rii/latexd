@@ -9,7 +9,7 @@ use crate::request::fixed;
 use crate::shape::Shaper;
 
 /// One face of a font file or collection. Snapshots share the file bytes.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Face {
     data: Arc<[u8]>,
     index: u32,
@@ -18,7 +18,9 @@ pub struct Face {
 impl Face {
     /// The first face of a file has index zero.
     pub fn new(data: Arc<[u8]>, index: u32) -> Option<Self> {
-        ttf::Face::parse(&data, index).ok()?;
+        // The parser can expose names and outlines even when hmtx runs
+        // past the end of the file. A usable native font needs advances.
+        ttf::Face::parse(&data, index).ok()?.tables().hmtx?;
         Some(Self { data, index })
     }
 
@@ -91,6 +93,24 @@ pub struct Instance {
     pub(crate) shaper: Arc<Shaper>,
     pub(crate) scale: Scale,
     metrics: FontMetrics,
+}
+
+// The shaping plan is a cache. The file, face number, size and options
+// completely determine an instance when comparing two engine snapshots.
+impl PartialEq for Instance {
+    fn eq(&self, other: &Self) -> bool {
+        self.size == other.size && self.options == other.options && self.face == other.face
+    }
+}
+
+impl std::fmt::Debug for Instance {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Instance")
+            .field("index", &self.face.index)
+            .field("size", &self.size)
+            .field("options", &self.options)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Instance {

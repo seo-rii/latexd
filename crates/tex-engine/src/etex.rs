@@ -15,6 +15,11 @@ impl Engine {
             let value = Quantity::from_int(XETEX_VERSION);
             return self.finish_quantity(value, INT_VAL, level, negative);
         }
+        #[cfg(feature = "opentype")]
+        if crate::nativefont::QUERIES.contains(&code) {
+            let (value, kind) = self.scan_font_query(code)?;
+            return self.finish_quantity(Quantity::from_int(value), kind, level, negative);
+        }
         if code >= MU_TO_GLUE_CODE {
             return self.scan_computed_item(code, level, negative);
         }
@@ -106,12 +111,26 @@ impl Engine {
         }
     }
 
-    /// `\fontcharwd` and its relatives: zero for a character that does not exist.
+    /// A missing character measures as glyph zero for a native font and as
+    /// zero in every dimension for a TFM font.
     fn scan_font_char(&mut self, code: i32) -> R<Scaled> {
         self.scan_font_ident()?;
         let f = self.cur_val;
         self.scan_char_num()?;
         let c = self.cur_val;
+        #[cfg(feature = "opentype")]
+        if let Some(instance) = &self.fnt(f).native {
+            let Some(c) = char::from_u32(c as u32) else {
+                return Ok(0);
+            };
+            let glyph = instance.character(c);
+            return Ok(match code {
+                FONT_CHAR_WD_CODE => glyph.width,
+                FONT_CHAR_HT_CODE => glyph.height,
+                FONT_CHAR_DP_CODE => glyph.depth,
+                _ => glyph.italic_correction,
+            });
+        }
         if !self.font_has_char(f, c) {
             return Ok(0);
         }

@@ -72,6 +72,8 @@ mod mathsub;
 mod memory;
 mod micro;
 pub mod microline;
+#[cfg(feature = "opentype")]
+mod nativefont;
 mod nest;
 mod pack;
 mod page;

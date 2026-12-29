@@ -41,6 +41,18 @@ pub trait Host {
     /// default extension added by TeX's own rules.
     fn read(&mut self, name: &str, kind: FileKind) -> Option<HostFile>;
 
+    /// Resolves a family, full or PostScript name against the host's font index.
+    /// The index is fixed for the session. The engine still reads the selected
+    /// file through `read` with `FileKind::TrueType` to track dependencies.
+    #[cfg(feature = "opentype")]
+    fn find_font(
+        &mut self,
+        _place: &tex_opentype::FontPlace,
+        _size: i32,
+    ) -> Option<tex_opentype::FoundFont> {
+        None
+    }
+
     /// Modification time as seconds since 1970, for `\pdffilemoddate`.
     fn modified(&mut self, _name: &str) -> Option<i64> {
         None

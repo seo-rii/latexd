@@ -247,6 +247,9 @@ pub struct Font {
     pub param_base: i32,
     /// Microtype data; `None` until a code is assigned.
     pub micro: Option<Arc<FontMicro>>,
+    /// Native fonts share their immutable file and shaping plan across snapshots.
+    #[cfg(feature = "opentype")]
+    pub native: Option<Arc<tex_opentype::Instance>>,
 }
 
 /// An error message, for a program that shows it to the user.

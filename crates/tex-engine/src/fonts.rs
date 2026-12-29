@@ -173,7 +173,31 @@ impl Engine {
         // 563
         self.pack_file_name(nom, aire, EMPTY_STRING);
         self.name_of_file.push_str(".tfm");
-        let file = self.open_in(FileKind::Tfm);
+        let file =
+            if self.unicode && self.name_of_file.starts_with('[') && cfg!(feature = "opentype") {
+                None
+            } else {
+                self.open_in(FileKind::Tfm)
+            };
+        #[cfg(feature = "opentype")]
+        if self.unicode && file.is_none() {
+            // A period in a filename, an option or a fractional value is
+            // part of the native font request.
+            self.pack_file_name(nom, aire, self.cur_ext);
+            let request = self.name_of_file.clone();
+            if let Some(font) = self.load_native_font(&request, s)? {
+                return Ok(font);
+            }
+            if self.suppress_font_not_found_error() > 0 {
+                return Ok(NULL_FONT);
+            }
+            let name = self.new_string(&request);
+            self.start_font_error_message(u, name, EMPTY_STRING, s);
+            self.print_s(" not loadable: Metric (TFM) file or installed font not found");
+            self.help(&["I couldn't find or read the requested font."]);
+            self.error()?;
+            return Ok(NULL_FONT);
+        }
         let loaded = match &file {
             None => Err(Reject::Bad),
             Some(file) => {
@@ -481,6 +505,8 @@ impl Engine {
             exten_base,
             param_base: param_base - 1,
             micro: None,
+            #[cfg(feature = "opentype")]
+            native: None,
         };
         let fonts = Arc::make_mut(&mut self.fonts);
         fonts.truncate(f as usize);
@@ -529,7 +555,17 @@ impl Engine {
         Ok(())
     }
 
-    /// Does the character `c` exist in the font?
+    /// The conditional accepts both kinds of font. A native glyph cannot be
+    /// represented as a character node or looked up in a TFM character table.
+    pub(crate) fn test_font_char(&self, f: i32, c: i32) -> bool {
+        #[cfg(feature = "opentype")]
+        if let Some(instance) = &self.fnt(f).native {
+            return char::from_u32(c as u32).is_some_and(|c| instance.glyph_of(c) != 0);
+        }
+        self.font_has_char(f, c)
+    }
+
+    /// Does the character `c` exist in the TFM character table?
     #[inline]
     pub(crate) fn font_has_char(&self, f: i32, c: i32) -> bool {
         let font = self.fnt(f);

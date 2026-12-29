@@ -95,6 +95,18 @@ impl Engine {
         if c == EXPANDED_CODE {
             return self.insert_expanded_text();
         }
+        #[cfg(feature = "opentype")]
+        if c == crate::nativefont::GLYPH_NAME {
+            let name = self.scan_glyph_name()?;
+            self.cur_org = org;
+            let b = self.pool_ptr;
+            for byte in name.bytes() {
+                self.append_byte(byte);
+            }
+            let tail = self.str_toks(b);
+            self.set_link(GARBAGE, tail);
+            return self.ins_list(self.link(TEMP_HEAD));
+        }
         if c == UCHARCAT_CODE {
             // Unlike a string conversion, the result is one token whose
             // category does not depend on the current category table.

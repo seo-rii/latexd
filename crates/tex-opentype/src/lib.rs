@@ -7,6 +7,7 @@
 
 mod face;
 mod index;
+mod queries;
 mod request;
 mod sfnt;
 mod shape;

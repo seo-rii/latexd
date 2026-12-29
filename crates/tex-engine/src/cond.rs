@@ -146,7 +146,7 @@ impl Engine {
                 self.scan_font_ident()?;
                 let f = self.cur_val;
                 self.scan_char_num()?;
-                self.font_has_char(f, self.cur_val)
+                self.test_font_char(f, self.cur_val)
             }
             IF_IN_CSNAME_CODE => self.in_csname > 0,
             IF_PDF_PRIMITIVE_CODE => {
