@@ -1,7 +1,7 @@
 // Selects, packs and indexes TeX files for the browser engine. The layout of the
 // index is described in apps/viewer/src/lib/tex-files.ts, which reads it.
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { constants, gzipSync } from "node:zlib";
 
@@ -60,6 +60,8 @@ export const DEFAULT_DIRECTORIES = [
   "bibtex/bst/ieeetran", "bibtex/bst/llncs", "bibtex/bst/natbib"
 ];
 
+// What `writeTexFiles` makes, finished or not.
+const PACKED_FILE = /^[0-9a-f]{32}\.bin(\.part)?$/;
 const NAME = /^[^\0-\x1f\\]+$/;
 
 /** A name inside of a tree that can not lead out of it. */
@@ -133,7 +135,9 @@ export async function writeTexFiles(out, { selected, format, formatKey }) {
     const target = path.join(directory, file);
     if (present.has(file)) return { digest, packed: (await stat(target)).size };
     const packed = gzipSync(data, { level: constants.Z_BEST_COMPRESSION });
-    await writeFile(target, packed);
+    // An interrupted run must not leave a file that looks complete.
+    await writeFile(`${target}.part`, packed);
+    await rename(`${target}.part`, target);
     return { digest, packed: packed.byteLength };
   };
 
@@ -180,7 +184,7 @@ export async function writeTexFiles(out, { selected, format, formatKey }) {
   let cold = 0;
   for (const digest of prefetch) cold += (await stat(path.join(directory, `${digest}.bin`))).size;
   for (const file of present) {
-    if (!used.has(file)) await rm(path.join(directory, file), { recursive: true });
+    if (!used.has(file) && PACKED_FILE.test(file)) await rm(path.join(directory, file));
   }
   return { sizes, prefetch: { files: prefetch.size, packed: cold } };
 }

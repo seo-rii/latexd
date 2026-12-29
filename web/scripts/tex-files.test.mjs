@@ -88,7 +88,10 @@ test("files are stored once by contents and old ones are removed", () =>
     const tree = path.join(root, "tree");
     await makeTree(tree, { "tex/x/a.sty": "same", "tex/y/a.sty": "same", "tex/y/b.sty": "other" });
     const out = path.join(root, "out");
-    await makeTree(out, { "files/stale.bin": "old" });
+    const stale = `${"a".repeat(32)}.bin`;
+    await makeTree(out, {
+      [`files/${stale}`]: "old", [`files/${stale}.part`]: "half", "files/notes.txt": "of the user"
+    });
     const file = (name, asked = false) => ({ kind: "tex", name, path: path.join(tree, name), asked });
     const input = {
       selected: [file("tex/x/a.sty"), file("tex/y/a.sty"), file("tex/y/b.sty", true)],
@@ -105,7 +108,7 @@ test("files are stored once by contents and old ones are removed", () =>
     assert.equal(index.format_key, "key");
     assert.deepEqual(
       (await readdir(path.join(out, "files"))).sort(),
-      [same, other, index.format].map((digest) => `${digest}.bin`).sort()
+      [...[same, other, index.format].map((digest) => `${digest}.bin`), "notes.txt"].sort()
     );
     const read = async (digest) =>
       gunzipSync(await readFile(path.join(out, "files", `${digest}.bin`))).toString();
