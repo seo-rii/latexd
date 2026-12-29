@@ -187,7 +187,7 @@ Each was seen with random files; the seeds are those of `--fuzz`.
 | `cargo clippy -p tex-index --all-targets`, `cargo fmt --check` | no warnings from this crate |
 | Recorded cases with `compare_tex_index.py` | 9 of 9 the same |
 | `compare_tex_index.py --styles` | All 205 trials in a TeX Live 2023 installation and all 235 in a TeX Live 2025 installation agree, including all five option sets for `tikzpingus/indexstyle.ist` |
-| `compare_tex_index.py --fuzz 5000` | On TeX Live 2023, 4,695 agreed, 155 differed in `.ind`, 93 only in `.ilg`, and 40 in status. The remaining 17 MakeIndex runs crashed or timed out. They fail the check separately from differences and never replace reference files |
+| `compare_tex_index.py --fuzz 5000` | On TeX Live 2023, 4,886 agreed at `835a7afe`, 75 differed in `.ind` and 22 only in `.ilg`. The remaining 17 MakeIndex runs crashed or timed out. They fail the check separately from differences and never replace reference files |
 | Order of two random keys, 20,000 pairs for each of ten sets of options | no difference |
 | 300 random page lists with styles | no difference |
 

@@ -202,8 +202,11 @@ Remaining differences and limits:
   reads a file of its own that has changed.
 - Both the daemon and the browser use `tex-index`. Some unusual sort and
   line-wrapping cases still differ from MakeIndex.
-- Bibliographies for BibTeX are made by `tex-bibtex`. Those for Biber need the
-  installed program in the daemon and are missing in the browser.
+- `tex-bibtex` runs BibTeX styles. The daemon uses installed Biber.
+  The browser accepts an existing `.bbl` or builds a [numeric bibliography](../web/apps/viewer/README.md)
+  for `biblatex` 3.19–3.21 with a single local database and reference section.
+  Six article and book examples matched the rendered output from Biber
+  2.19–2.21 at 120 dpi. Other styles and data still require a `.bbl`.
 - The browser reads prebuilt PK files from the project or bundle. It cannot
   generate missing bitmap fonts.
 - Papers in PostScript formats (`pstricks`) need LaTeX with `dvips`; the engine
