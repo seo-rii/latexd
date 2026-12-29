@@ -38,13 +38,14 @@ pub(crate) struct OuterBox {
 }
 
 impl Engine {
-    pub(crate) fn is_xetex(&self) -> bool {
-        self.config.program == Program::XeTex
+    /// True if pages are PDF as xdvipdfmx writes it.
+    pub(crate) fn follows_dvipdfmx(&self) -> bool {
+        self.config.program == Program::XeTex || self.config.dvipdfmx
     }
 
     /// `\pdfoutput` at the first page decides for the whole job.
     pub(crate) fn output_is_pdf(&mut self) -> R<bool> {
-        if self.is_xetex() {
+        if self.follows_dvipdfmx() {
             let wanted = !self.config.xdv;
             return Ok(*self.pdf.fixed_output.get_or_insert(wanted));
         }
@@ -117,7 +118,7 @@ impl Engine {
             let name = self.name_of_file.clone();
             self.output_file_name = self.new_string(&name);
         }
-        let place = if self.is_xetex() {
+        let place = if self.follows_dvipdfmx() {
             self.page_place_in_specials()
         } else {
             self.page_geometry(p)
@@ -154,17 +155,17 @@ impl Engine {
         self.pdf.matrix = IDENTITY;
         self.pdf.saved_matrices.clear();
         self.pdf.shipping = true;
-        if self.is_xetex() {
+        if self.follows_dvipdfmx() {
             self.begin_special_page();
         }
         let result = self.page_out(p);
         self.pdf.shipping = false;
         result?;
-        if self.is_xetex() {
+        if self.follows_dvipdfmx() {
             self.end_special_page();
         }
         let mut page = std::mem::take(&mut self.pdf.page);
-        if !self.is_xetex() {
+        if !self.follows_dvipdfmx() {
             page.group = self.write_used(&page);
         }
         self.ship.total_pages += 1;
@@ -714,7 +715,7 @@ impl Engine {
     /// `\special` in a PDF page.
     pub(crate) fn special_in_page(&mut self, p: Ptr) {
         let data = self.token_bytes(self.write_tokens(p));
-        if self.is_xetex() {
+        if self.follows_dvipdfmx() {
             return self.execute_special(&data, self.origin(p));
         }
         let starts_with = |text: &[u8], prefix: &[u8]| {
@@ -857,7 +858,7 @@ impl Engine {
     }
 
     fn output_params(&mut self) -> OutputParams {
-        if self.is_xetex() {
+        if self.follows_dvipdfmx() {
             return self.output_params_of_specials();
         }
         let byte = |value: i32, or: u8| u8::try_from(value).unwrap_or(or);
@@ -918,7 +919,7 @@ impl Engine {
             self.print_nl("No pages of output.");
             return;
         }
-        if !self.is_xetex() {
+        if !self.follows_dvipdfmx() {
             // The job ends here in any case, so a fatal error does not matter.
             let _ = self.check_pdf_version();
         }
@@ -935,7 +936,7 @@ impl Engine {
         if self.ship.total_pages != 1 {
             self.print_char(i32::from(b's'));
         }
-        if self.is_xetex() {
+        if self.follows_dvipdfmx() {
             return self.print_s(").");
         }
         self.print_s(", ");

@@ -1,0 +1,25 @@
+(./encodings.tex
+é
+Ã©
+Ã©
+é
+! Encoding mode `auto' is not valid for \XeTeXinputencoding.
+l.8 \XeTeXinputencoding "auto"
+You can't use `auto' encoding here, only for \XeTeXdefaultencoding.
+I'll ignore this and leave the current encoding unchanged.
+Unknown encoding `nonsense'; reading as raw bytes
+Ã©
+é
+é
+> 0.
+l.14 \showthe\XeTeXinputnormalization
+4096
+! Bad character class (4097).
+l.16 \XeTeXcharclass`a=4097
+A character class must be between 0 and 4096.
+I changed this one to zero.
+7
+0
+ )
+No pages of output.
+MD5 of the DVI file: none

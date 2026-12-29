@@ -1,0 +1,18 @@
+% The encoding of the input can change from line to line.
+\catcode`\{=1 \catcode`\}=2 \catcode`\^=7 \tracingonline=1
+\def\t{\immediate\write16}
+\t{é}\XeTeXinputencoding "bytes"
+\t{é}\XeTeXinputencoding "latin1"
+\t{é}\XeTeXinputencoding "utf8"
+\t{é}\XeTeXinputencoding=utf8
+\XeTeXinputencoding "auto"
+\XeTeXinputencoding "nonsense"
+\t{é}\XeTeXinputencoding "utf8"
+\XeTeXinputnormalization=2
+\t{é}\XeTeXinputnormalization=1
+\t{é}\XeTeXinputnormalization=0
+\showthe\XeTeXinputnormalization
+\XeTeXcharclass`a=4096 \t{\the\XeTeXcharclass`a}
+\XeTeXcharclass`a=4097
+{\XeTeXcharclass"4E00=7 \t{\the\XeTeXcharclass"4E00}}\t{\the\XeTeXcharclass"4E00}
+\end

@@ -1,14 +1,15 @@
-//! Runs small TeX programs and compares the transcripts with those of pdfTeX.
+//! Runs small TeX programs and compares the transcripts with those of pdfTeX and XeTeX.
 //!
 //! `scripts/compare_tex_engine.py --record tests/programs/NAME.tex` writes the
-//! expected transcript with an installed pdfTeX. The programs start without a
+//! expected transcript with an installed pdfTeX, and with `--program xetex` that of
+//! XeTeX for the programs in `tests/programs/xetex`. The programs start without a
 //! format and may use the fonts that are bundled in `tex-fonts`.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use tex_engine::{Config, Engine, FileKind, Host, HostFile, md5};
+use tex_engine::{Config, Engine, FileKind, Host, HostFile, Program, md5};
 
 struct Files {
     programs: PathBuf,
@@ -56,13 +57,15 @@ fn normalized(log: &[u8]) -> Vec<String> {
     out
 }
 
-fn run(program: &Path) -> Vec<String> {
+fn run(program: &Path, follows: Program) -> Vec<String> {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let host = Files {
-        programs: manifest.join("tests/programs"),
+        programs: program.parent().unwrap().into(),
         fonts: manifest.join("../tex-fonts/assets/classic/tfm"),
     };
     let config = Config {
+        program: follows,
+        xdv: true,
         epoch_seconds: 1_000_000_000,
         ..Config::default()
     };
@@ -81,7 +84,17 @@ fn run(program: &Path) -> Vec<String> {
 
 #[test]
 fn transcripts_and_dvi_files_equal_those_of_pdftex() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs");
+    compare_all("tests/programs", Program::PdfTex);
+}
+
+#[test]
+#[cfg(feature = "encodings")]
+fn transcripts_and_xdv_files_equal_those_of_xetex() {
+    compare_all("tests/programs/xetex", Program::XeTex);
+}
+
+fn compare_all(dir: &str, follows: Program) {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(dir);
     let mut programs: Vec<PathBuf> = std::fs::read_dir(&dir)
         .unwrap()
         .map(|entry| entry.unwrap().path())
@@ -101,7 +114,7 @@ fn transcripts_and_dvi_files_equal_those_of_pdftex() {
             let worker = std::thread::Builder::new().stack_size(64 << 20);
             let work = || {
                 while let Some(program) = programs.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    let got = run(program);
+                    let got = run(program, follows);
                     results.lock().unwrap().push((program, got));
                 }
             };

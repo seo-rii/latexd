@@ -1,0 +1,24 @@
+% Characters above 255 in the input, in names and in messages.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\^=7
+\def\t#1{\immediate\write16{[#1]}}
+\t{é 中文 😀 ^^e9 ^^^^4e2d ^^^^^^01f600 ^^^^4E2D}
+\t{\number`é, \number`中, \number`😀, \number`\中}
+\def\中{one}\def\中文{two}\catcode`中=11 \def\中文x{three}
+\t{\中 \中文x \string\中 \string\中文}
+\show\中文x
+\catcode`文=13 \def文#1{<#1>}\t{文a}\show文
+\t{\string文 \meaning中 \meaning文}
+\uccode`中=`文 \lccode`文=`中
+\uppercase{\t{中}}\lowercase{\def\x{文中}}\show\x
+\chardef\smile=`😀 \show\smile \t{\the\smile}
+{\catcode"4E00=3 \global\catcode"4E01=7 \t{\the\catcode"4E00 \the\catcode"4E01}}
+\t{\the\catcode"4E00 \the\catcode"4E01 \the\sfcode"4E00 \the\lccode"4E00}
+\t{\the\catcode"110000}
+\lccode"4E00="110000
+\escapechar=`文 \t{\string\x}\escapechar=`\\
+\t{\Uchar"1F600 \Uchar32 |\Uchar"E9}
+\t{\strcmp{é}{ê}\strcmp{\Uchar"FFFF}{\Uchar"10000}\strcmp{a}{a}}
+\t{\mdfivesum{é}}
+\t{\the\XeTeXversion\XeTeXrevision \meaning\Uchar}
+\undefined中文字中文字中文字中文字中文字中文字中文字中文字中文字中文字中文字中文字中文字中文字中文字
+\end

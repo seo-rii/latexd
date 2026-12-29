@@ -1,0 +1,63 @@
+(./runaway.tex
+Runaway argument?
+{éééééééééééééééééééééééééééééééééé\ETC.
+! Paragraph ended before \t was complete.
+<to be read again>
+                   \par
+l.4 ...ééééééééééééééééééééééééééééééééééééééé\par
+                                                  }
+I suspect you've forgotten a `}', causing me to apply this
+control sequence to too much text. How can we recover?
+My plan is to forget the whole thing and hope for the best.
+! Too many }'s.
+l.4 ...éééééééééééééééééééééééééééééééééééééé\par}
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+Runaway argument?
+{一一一一一一一一一一一一一一一一一一一一一一一\ETC.
+! Paragraph ended before \t was complete.
+<to be read again>
+                   \par
+l.5 ...一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一\par
+                                                  }
+I suspect you've forgotten a `}', causing me to apply this
+control sequence to too much text. How can we recover?
+My plan is to forget the whole thing and hope for the best.
+! Too many }'s.
+l.5 ...一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一一\par}
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+Runaway argument?
+{😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\ETC.
+! Paragraph ended before \t was complete.
+<to be read again>
+                   \par
+l.6 ...\par
+                                                  }
+I suspect you've forgotten a `}', causing me to apply this
+control sequence to too much text. How can we recover?
+My plan is to forget the whole thing and hope for the best.
+! Too many }'s.
+l.6 ...\par}
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+Runaway argument?
+{aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ETC.
+! Paragraph ended before \t was complete.
+<to be read again>
+                   \par
+l.7 ...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\par
+                                                  }
+I suspect you've forgotten a `}', causing me to apply this
+control sequence to too much text. How can we recover?
+My plan is to forget the whole thing and hope for the best.
+! Too many }'s.
+l.7 ...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\par}
+You've closed more groups than you opened.
+Such booboos are generally harmless, so keep going.
+> éa一b😀.
+l.8 \toks0={éa一b}\showthe\toks0
+                                 \end
+ )
+No pages of output.
+MD5 of the DVI file: none

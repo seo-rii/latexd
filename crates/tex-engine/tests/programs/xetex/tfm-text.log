@@ -1,0 +1,62 @@
+(./tfm-text.tex
+Missing character: There is no é ("E9) in font cmr10!
+Missing character: There is no 一 ("4E00) in font cmr10!
+Missing character: There is no Ā ("100) in font cmr10!
+Missing character: There is no 😀 ("1F600) in font cmr10!
+Missing character: There is no Ā ("100) in font cmr10!
+Missing character: There is no 一 ("4E00) in font cmr10!
+> \box0=
+\hbox(6.94444+0.0)x10.55559
+.\a ^^L (ligature fi)
+.\a a
+! OK.
+l.6 \setbox0=\hbox{Āfia一}\showbox0
+! Missing character: There is no é ("E9) in font cmr10.
+l.7 \tracinglostchars=3 \setbox0=\hbox{é
+                                        }
+[0] [0]
+4736286, 7923086
+Underfull \hbox (badness 3623) in paragraph at lines 5--13
+[]\a Text with an office, ,  and Ax.
+\hbox(6.94444+1.94444)x216.81, glue set 3.31085
+.\hbox(0.0+0.0)x10.0
+.\a T
+.\kern-0.83334
+.\a e
+.\a x
+.\a t
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\a w
+.\a i
+.\a t
+.\a h
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\a a
+.\a n
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\a o
+.\a ^^N (ligature ffi)
+.\a c
+.\a e
+.\a ,
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\a ,
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\a a
+.\a n
+.\a d
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\a A
+.\a x
+.\a .
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\glue 3.33333 plus 1.66666 minus 1.11111
+.\penalty 10000
+.\glue(\parfillskip) 0.0
+.\glue(\rightskip) 0.0
+[0] )
+Output written on tfm-text.xdv (3 pages, 452 bytes).
+MD5 of the DVI file: 6b569650f798fe0979fdc76196e15fdb

@@ -1,0 +1,13 @@
+% Text in TFM fonts: the XDV file must have the same bytes.
+\catcode`\{=1 \catcode`\}=2 \catcode`\#=6 \catcode`\$=3 \tracingonline=1
+\font\a=cmr10 \a \hsize=3in \vsize=5in \parindent=10pt
+\tracinglostchars=2 \showboxbreadth=100 \showboxdepth=100
+Text with an office, é, 一 and \char256 \char65 \Uchar"1F600 x.
+\setbox0=\hbox{Āfia一}\showbox0
+\tracinglostchars=3 \setbox0=\hbox{é}
+\shipout\vbox{\pdfpagewidth=100pt \pdfpageheight=200pt
+  \hbox{\vrule width1pt height2pt \special{a é}}}
+\pdfpagewidth=100pt \pdfpageheight=200pt
+\shipout\hbox{\pdfsavepos A}
+\immediate\write16{\the\pdflastxpos, \the\pdflastypos}
+\end

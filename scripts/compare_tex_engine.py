@@ -283,7 +283,7 @@ def run_engine(source: Path, out: Path, form: str, args: argparse.Namespace) -> 
     binary, formats = args.binary, args.formats
     command = [str(binary), "--dir", str(out), "--out", str(out), "--epoch", EPOCH]
     if args.program != "pdftex":
-        command += ["--program", "xetex"]
+        command += ["--program", args.program]
         if not args.pdf:
             command.append("--xdv")
     command += ["--ini"] if form == "none" else ["--fmt", str(formats / f"{form}.fmt")]

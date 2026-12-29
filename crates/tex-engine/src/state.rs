@@ -364,6 +364,9 @@ pub struct Config {
     pub program: Program,
     /// Write an XDV file instead of a PDF file (XeTeX).
     pub xdv: bool,
+    /// Write PDF like DVI output with xdvipdfmx after it, which executes `\special`.
+    /// XeTeX always does.
+    pub dvipdfmx: bool,
     /// Build a format (`INITEX`).
     pub ini: bool,
     /// Provide the e-TeX and pdfTeX primitives from the start.
@@ -403,6 +406,7 @@ impl Default for Config {
         Self {
             program: Program::default(),
             xdv: false,
+            dvipdfmx: false,
             ini: false,
             extended: true,
             job_name: None,

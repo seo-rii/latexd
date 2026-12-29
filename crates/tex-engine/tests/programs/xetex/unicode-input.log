@@ -1,0 +1,69 @@
+(./unicode-input.tex
+[é 中文 😀 é 中 😀 ^^^^4E2D]
+[233, 20013, 128512, 20013]
+! Use of \中 doesn't match its definition.
+<write> [\中 \中
+               文x \string \中 \string \中 文]
+...
+l.7 \t{\中 \中文x \string\中 \string\中文}
+If you say, e.g., `\def\a1{...}', then you must always
+put `1' after `\a', since control sequence names are
+made up of letters only. The macro here has not been
+followed by the required stuff, so I'm ignoring it.
+[文x \中\中文]
+> \中=macro:
+文x->three.
+l.8 \show\中
+           文x
+[<a>]
+> 文=macro:
+#1-><#1>.
+l.9 \catcode`文=13 \def文#1{<#1>}\t{文a}\show文
+! Undefined control sequence.
+<write> [\string 文 \meaning中
+                             \meaning 文]
+...
+l.10 \t{\string文 \meaning中 \meaning文}
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+[文 macro:#1-><#1>]
+[文]
+> \x=macro:
+->中中.
+l.12 ...ercase{\t{中}}\lowercase{\def\x{文中}}\show\x
+> \smile=\char"1F600.
+l.13 \chardef\smile=` \show\smile
+                                   \t{\the\smile}
+[128512]
+[37]
+[12710000]
+! Bad character code (1114112).
+<to be read again>
+                   ]
+...
+l.16 \t{\the\catcode"110000}
+A Unicode scalar value must be between 0 and "10FFFF.
+I changed this one to zero.
+[9]
+! Invalid code (1114112), should be in the range 0..1114111.
+l.17 \lccode"4E00="110000
+I'm going to use 0 instead of that illegal code value.
+[文x]
+[😀 |é]
+[-110]
+[66DDCD97CFDEABB2F6FB8A999B4BC76F]
+[0.999995\Uchar]
+! Undefined control sequence.
+l.23 \undefined中
+                文字中文字中文字中文字中文字中文字中文字中文字中文字中文字中文字中文字中文字中文字中文字
+The control sequence at the end of the top line
+of your error message was never \def'ed. If you have
+misspelled it (e.g., `\hobx'), type `I' and the correct
+spelling (e.g., `I\hbox'). Otherwise just continue,
+and I'll forget about whatever was undefined.
+[0] )
+Output written on unicode-input.xdv (1 page, 152 bytes).
+MD5 of the DVI file: 0e8933b5f3fc12a7bdda46f5d75d2f93
