@@ -315,7 +315,8 @@ impl<'a> Writer<'a> {
         let Some(run) = &mut self.run else {
             return self.first(entry);
         };
-        let is_same_page = run.last.page.parts == entry.page.parts;
+        let is_same_page = run.last.page.kinds.first() == entry.page.kinds.first()
+            && run.last.page.parts == entry.page.parts;
         let is_same_encap = run.encap == entry.encap;
         let is_next = run.last.page.is_before(&entry.page) && !self.options.no_ranges;
         if is_same_encap && (is_same_page || is_next) {

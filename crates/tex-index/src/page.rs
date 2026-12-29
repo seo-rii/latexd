@@ -122,7 +122,11 @@ impl Page {
         else {
             return false;
         };
-        self.kinds == next.kinds && start == next_start && last.wrapping_add(1) == *next_last
+        // Only the first field determines the page type. The remaining fields
+        // use their numeric values, including any overlap between kinds.
+        self.kinds.first() == next.kinds.first()
+            && start == next_start
+            && last.wrapping_add(1) == *next_last
     }
 }
 
