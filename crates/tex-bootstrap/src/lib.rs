@@ -298,13 +298,13 @@ pub const MINI_KERNEL_SOURCE: &str = r##"
 \def\;{ }
 \def\:{ }
 \def\|{|}
-\def\{{}
-\def\}{}
+\let\{\latexdleftbrace
+\let\}\latexdrightbrace
 \def\[{$}
 \def\]{$}
 \def\({}
 \def\){}
-\def\&{and}
+\let\&\latexdampersand
 \def\_{_}
 \def\bar#1{#1}
 \def\hat#1{#1}
@@ -2581,6 +2581,52 @@ Following text.
                 .contains("https://example.test/Compound%E2%80%98s-Liquidation.pdf")
         );
         assert!(build.output.contains("Following text."));
+    }
+
+    #[test]
+    fn escaped_characters_of_macro_text_are_printed() {
+        let tempdir = tempdir().expect("tempdir");
+        let root = Utf8PathBuf::from_path_buf(tempdir.path().to_path_buf()).expect("utf8 tempdir");
+        fs::write(
+            root.join("main.tex"),
+            r"\documentclass{article}
+\newcommand{\rev}[1]{#1}\newcommand{\name}{R\&D for \$7}\let\amp\&
+\begin{document}
+\section{R\&D \$1 at 5\%}
+\rev{B\&C cost \$5 of \{a\} $x$} \name{} \footnote{E\&F \$9} I\amp J
+\begin{figure}\caption{G\&H \$2 at 5\%}\end{figure}
+\begin{thebibliography}{1}\bibitem[K \& L(2020)]{k}K and L. \emph{Notes [cs]}\end{thebibliography}
+\end{document}",
+        )
+        .expect("main");
+
+        let world = ProjectWorld::load(root.clone()).expect("world");
+        let result = run_project(&world).expect("project run");
+        let mut text = String::new();
+        for event in &result.render_events {
+            match &event.event {
+                RenderEvent::Text(event) => text.push_str(&event.text),
+                RenderEvent::Space(_) => text.push(' '),
+                RenderEvent::InlineMath(math) => text.push_str(&format!("${}$", math.raw_source)),
+                RenderEvent::Heading(heading) => text.push_str(&format!("#{}# ", heading.text)),
+                RenderEvent::Caption(caption) => text.push_str(&format!("({})", caption.text)),
+                RenderEvent::BibliographyItem(item) => {
+                    text.push_str(&format!("{:?}: {}", item.label_hint, item.text));
+                }
+                _ => {}
+            }
+        }
+        for expected in [
+            "#R&D $1 at 5%#",
+            "B&C cost $5 of {a} $x$",
+            "R&D for $7",
+            "E&F $9",
+            "I&J",
+            "(G&H $2 at 5%)",
+            "Some(\"K & L(2020)\"): K and L. Notes [cs]",
+        ] {
+            assert!(text.contains(expected), "{expected} is not in {text}");
+        }
     }
 
     #[test]

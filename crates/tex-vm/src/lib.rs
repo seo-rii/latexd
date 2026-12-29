@@ -17979,6 +17979,19 @@ impl<'i> Vm<'i> {
                     }
                     None => {
                         self.capture_executed_math_control_sequence(&control_sequence);
+                        // The scanner reads escaped characters in the document. The
+                        // text of macros and footnotes comes from the execution.
+                        if let "%" | "&" | "$" | "#" | "_" | "{" | "}" = &*control_sequence
+                            && (self.is_in_macro_expansion() || self.is_in_executed_footnote())
+                        {
+                            for ch in control_sequence.chars() {
+                                self.capture_executed_text_character(
+                                    ch,
+                                    token_span.start,
+                                    token_span.end,
+                                );
+                            }
+                        }
                         self.diagnostics.push(VmDiagnostic {
                             kind: VmDiagnosticKind::UndefinedControlSequence,
                             detail: control_sequence.clone(),
@@ -18226,6 +18239,22 @@ impl<'i> Vm<'i> {
             }
             Primitive::EnsureMath => {
                 self.execute_ensuremath(source_offset_utf8, source_end_utf8, queue);
+            }
+            Primitive::EscapedCharacter(ch) => {
+                self.flush_executed_text_capture();
+                if !matches!(primitive_command_name.as_str(), "&" | "{" | "}") {
+                    // The scanner does not know a name from `\let\amp\&`.
+                    self.record_executed_inline_text_range(source_offset_utf8, source_end_utf8);
+                }
+                self.capture_executed_text_character(ch, source_offset_utf8, source_end_utf8);
+                // Headings and captions read the plain output as TeX source, where
+                // the character itself has another meaning.
+                if ch == '&' {
+                    for ch in "and".chars() {
+                        self.push_legacy_output_char(ch);
+                    }
+                }
+                self.flush_executed_text_capture();
             }
             Primitive::LegacyMathWordBoundary => {
                 self.legacy_math_pending_word_boundary = self.legacy_math_output_active;
@@ -19578,11 +19607,15 @@ impl<'i> Vm<'i> {
                 let invocation_end_utf8 = self.last_token_end_utf8.max(source_end_utf8);
                 let expanded_label = label_tokens.map(|tokens| self.fully_expand_tokens(tokens));
                 let expanded_key = self.fully_expand_tokens(key_tokens);
-                let lossy_label = expanded_label
-                    .iter()
-                    .flatten()
-                    .chain(&expanded_key)
-                    .any(|token| matches!(token.kind, TokenKind::ControlSequence { .. }));
+                let lossy_label =
+                    expanded_label
+                        .iter()
+                        .flatten()
+                        .chain(&expanded_key)
+                        .any(|token| {
+                            matches!(token.kind, TokenKind::ControlSequence { name }
+                            if !self.is_escaped_character(name))
+                        });
                 let tokens_to_source = |tokens: &[Token]| {
                     let mut source = String::new();
                     for token in tokens {
@@ -27503,6 +27536,15 @@ impl<'i> Vm<'i> {
         Some(Ok(content))
     }
 
+    fn is_escaped_character(&self, name: tex_tokens::ControlSequenceId) -> bool {
+        self.interner
+            .resolve(name)
+            .and_then(|name| self.lookup_meaning(name))
+            .is_some_and(|meaning| {
+                matches!(meaning, Meaning::Primitive(Primitive::EscapedCharacter(_)))
+            })
+    }
+
     fn tokens_to_text(&self, tokens: Vec<Token>) -> String {
         tokens
             .into_iter()
@@ -28144,6 +28186,9 @@ fn builtin_primitive(name: &str) -> Option<Primitive> {
         "]" => Some(Primitive::MathDelimiter(MathDelimiterCommand::DisplayClose)),
         "ensuremath" => Some(Primitive::EnsureMath),
         "latexdmathwordboundary" => Some(Primitive::LegacyMathWordBoundary),
+        "latexdampersand" => Some(Primitive::EscapedCharacter('&')),
+        "latexdleftbrace" => Some(Primitive::EscapedCharacter('{')),
+        "latexdrightbrace" => Some(Primitive::EscapedCharacter('}')),
         "latexdtextscriptboundary" => Some(Primitive::LegacyTextScriptBoundary),
         "def" => Some(Primitive::Def),
         "gdef" => Some(Primitive::GlobalDef),
@@ -28774,6 +28819,9 @@ fn primitive_name(primitive: Primitive) -> &'static str {
         Primitive::MathDelimiter(MathDelimiterCommand::DisplayClose) => "]",
         Primitive::EnsureMath => "ensuremath",
         Primitive::LegacyMathWordBoundary => "latexdmathwordboundary",
+        Primitive::EscapedCharacter('&') => "latexdampersand",
+        Primitive::EscapedCharacter('{') => "latexdleftbrace",
+        Primitive::EscapedCharacter(_) => "latexdrightbrace",
         Primitive::LegacyTextScriptBoundary => "latexdtextscriptboundary",
         Primitive::Def => "def",
         Primitive::GlobalDef => "gdef",

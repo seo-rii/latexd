@@ -1515,6 +1515,10 @@ impl Vm<'_> {
             && self.executed_math_capture.is_none()
     }
 
+    pub(super) fn is_in_macro_expansion(&self) -> bool {
+        !self.semantic_text.expansion_stack.is_empty()
+    }
+
     pub(super) fn current_execution_source_path(&self) -> Utf8PathBuf {
         self.source_stack
             .last()

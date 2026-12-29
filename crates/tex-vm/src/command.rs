@@ -203,6 +203,8 @@ pub(crate) enum Primitive {
     MathDelimiter(MathDelimiterCommand),
     EnsureMath,
     LegacyMathWordBoundary,
+    /// `\&`, `\{` and `\}` of the mini kernel.
+    EscapedCharacter(char),
     LegacyTextScriptBoundary,
     Def,
     GlobalDef,

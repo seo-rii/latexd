@@ -364,6 +364,10 @@ impl Vm<'_> {
         }
     }
 
+    pub(super) fn is_in_executed_footnote(&self) -> bool {
+        !self.semantic_footnote.marker_actions.is_empty()
+    }
+
     pub(super) fn execute_semantic_footnote_marker(&mut self, name: ControlSequenceId) -> bool {
         let Some(capture) = self.semantic_footnote.marker_actions.remove(&name) else {
             return false;
