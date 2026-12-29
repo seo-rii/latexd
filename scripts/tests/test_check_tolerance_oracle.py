@@ -28,7 +28,7 @@ class ToleranceOracleTests(unittest.TestCase):
         policy_test = "scripts.tests.test_check_tolerance_oracle"
         oracle = "python3 scripts/check_tolerance_oracle.py"
         artifact = "tolerance-oracle"
-        tex_install = "Install Computer Modern test fonts"
+        tex_install = 'test -n "$(kpsewhich cmr10.tfm)"'
         self.assertIn(policy_test, workflow)
         self.assertIn(oracle, workflow)
         self.assertIn(artifact, workflow)

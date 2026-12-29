@@ -368,7 +368,7 @@ class TfmValidityOracleTests(unittest.TestCase):
         policy = "scripts.tests.test_check_tfm_validity_oracle"
         oracle = "python3 scripts/check_tfm_validity_oracle.py"
         artifact = "tfm-validity-oracle"
-        tex_install = "Install Computer Modern test fonts"
+        tex_install = 'test -n "$(kpsewhich cmr10.tfm)"'
         self.assertIn(policy, workflow)
         self.assertIn(oracle, workflow)
         self.assertIn(artifact, workflow)

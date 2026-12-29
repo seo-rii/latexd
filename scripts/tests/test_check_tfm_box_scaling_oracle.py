@@ -32,7 +32,7 @@ class TfmBoxScalingOracleTests(unittest.TestCase):
         policy = "scripts.tests.test_check_tfm_box_scaling_oracle"
         oracle = "python3 scripts/check_tfm_box_scaling_oracle.py"
         artifact = "tfm-box-scaling-oracle"
-        tex_install = "Install Computer Modern test fonts"
+        tex_install = 'test -n "$(kpsewhich cmr10.tfm)"'
         rust_suite = "run: cargo test -q"
         self.assertIn(policy, workflow)
         self.assertIn(oracle, workflow)

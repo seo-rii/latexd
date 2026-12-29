@@ -28,7 +28,7 @@ class MathcodeDelcodeOracleTests(unittest.TestCase):
         policy_test = "scripts.tests.test_check_mathcode_delcode_oracle"
         oracle = "python3 scripts/check_mathcode_delcode_oracle.py"
         artifact = "mathcode-delcode-oracle"
-        tex_install = "Install Computer Modern test fonts"
+        tex_install = 'test -n "$(kpsewhich cmr10.tfm)"'
         self.assertIn(policy_test, workflow)
         self.assertIn(oracle, workflow)
         self.assertIn(artifact, workflow)

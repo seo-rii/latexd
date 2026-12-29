@@ -29,7 +29,7 @@ class LayoutIntegerParametersOracleTests(unittest.TestCase):
         policy_test = "scripts.tests.test_check_layout_integer_parameters_oracle"
         oracle = "python3 scripts/check_layout_integer_parameters_oracle.py"
         artifact = "layout-integer-parameters-oracle"
-        tex_install = "Install Computer Modern test fonts"
+        tex_install = 'test -n "$(kpsewhich cmr10.tfm)"'
         self.assertIn(policy_test, workflow)
         self.assertIn(oracle, workflow)
         self.assertIn(artifact, workflow)

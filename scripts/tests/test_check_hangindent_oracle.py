@@ -55,7 +55,7 @@ class HangIndentOracleTests(unittest.TestCase):
         policy_test = "scripts.tests.test_check_hangindent_oracle"
         oracle = "python3 scripts/check_hangindent_oracle.py"
         artifact = "hangindent-oracle"
-        tex_install = "Install Computer Modern test fonts"
+        tex_install = 'test -n "$(kpsewhich cmr10.tfm)"'
         self.assertIn(policy_test, workflow)
         self.assertIn(oracle, workflow)
         self.assertIn(artifact, workflow)
