@@ -21,7 +21,7 @@ pub(super) enum Effect {
     Binding(String, i32, i32, bool),
     Macro(String, String, i32, bool),
     CatCode(i32, i32, i32, bool),
-    Callback(u8, bool),
+    Callback(u16, bool),
     StringResult(String),
     Bytecode(i32, Option<Arc<str>>, bool),
     Glyph(i32, i32),
@@ -37,6 +37,7 @@ pub(super) struct Call {
     pub text: Arc<str>,
     pub slot: Option<i32>,
     pub bare: bool,
+    pub large_modules: bool,
     pub name: Arc<str>,
     pub job: Arc<str>,
     pub font: i32,
@@ -120,6 +121,31 @@ struct Vm {
 impl Vm {
     fn new(saved: &Slots) -> Result<Self> {
         let mut lua = Lua::core();
+        // Piccolo 0.3 may rehash dead keys when growing a full table.
+        // Its explicit reservation path compacts them before growing.
+        lua.enter(|ctx| {
+            ctx.globals()
+                .into_inner()
+                .borrow_mut(&ctx)
+                .raw_table
+                .reserve_map(512);
+            for key in ["math", "table", "string"] {
+                if let Value::Table(t) = ctx.get_global(key) {
+                    t.into_inner().borrow_mut(&ctx).raw_table.reserve_map(256);
+                }
+            }
+            let prepare = Callback::from_fn(&ctx, |ctx, _, mut stack| {
+                let value = stack.get(0);
+                if let Value::Table(t) = value
+                    && !matches!(stack.get(1), Value::Integer(_) | Value::Number(_))
+                {
+                    t.into_inner().borrow_mut(&ctx).raw_table.reserve_map(1);
+                }
+                stack.replace(ctx, value);
+                Ok(CallbackReturn::Return)
+            });
+            ctx.set_global("_prepare", prepare).expect("static key");
+        });
         super::library::install(&mut lua);
         super::data::install(&mut lua);
         let buffer = Rc::new(RefCell::new(Buffer::default()));
@@ -300,9 +326,9 @@ impl Vm {
                     match (field(0), field(1), field(2)) {
                         (
                             Some(3),
-                            Some(slot @ (1 | 2 | 4 | 8 | 16 | 32 | 64)),
+                            Some(slot @ (1 | 2 | 4 | 8 | 16 | 32 | 64 | 128 | 256 | 1024)),
                             Some(enabled @ (0 | 1)),
-                        ) => dst.events.push(Effect::Callback(slot as u8, enabled == 1)),
+                        ) => dst.events.push(Effect::Callback(slot as u16, enabled == 1)),
                         (
                             Some(kind @ (1 | 2)),
                             Some(key @ 0..=super::LAST_REGISTER_KEY),
@@ -468,6 +494,8 @@ impl Vm {
         self.lua.enter(|ctx| {
             ctx.set_global("_cat_table", call.cat_table)
                 .expect("static key");
+            ctx.set_global("_large_modules", call.large_modules)
+                .expect("static key");
             ctx.set_global("_ini", call.ini).expect("static key");
             ctx.set_global("_line", call.line).expect("static key");
             ctx.set_global("_epoch", call.epoch).expect("static key");
@@ -487,7 +515,9 @@ impl Vm {
             &call.name,
             &call.text,
             call.slot,
-            (call.bare && call.ini && call.callback) || self.large_format,
+            // Bare format builds also create large numeric tables in
+            // ordinary chunks, before the pre_dump callback is reached.
+            call.large_modules || (call.bare && call.ini) || self.large_format,
         );
         self.loader.finish()?;
         executed?;
@@ -620,7 +650,7 @@ pub(crate) struct Job {
     history: History,
     size: usize,
     worker: Option<mpsc::Sender<Request>>,
-    pub(super) callbacks: u8,
+    pub(crate) callbacks: u16,
     pub(super) dialog: Option<Box<Dialog>>,
     pub(crate) bytecode: Slots,
     pub(crate) local_slots: std::collections::BTreeSet<i32>,
@@ -796,6 +826,7 @@ mod tests {
             text: source.into(),
             slot: None,
             bare: false,
+            large_modules: false,
             name: "test".into(),
             job: "test".into(),
             font: 0,
@@ -823,6 +854,69 @@ mod tests {
             panic!("one text event expected")
         };
         text.clone()
+    }
+
+    #[test]
+    fn record_growth_after_field_removal_preserves_single_evaluation() {
+        let mut job = Job::default();
+        let source = r#"
+            local calls=0
+            local function get(t) calls=calls+1 return t,0 end
+            for i=1,50 do
+                local t={a=1,b=2,c=3,d=4,e=5,f=6,g=7}
+                t.b=nil
+                get(t).h=i
+                t.i=9
+                assert(t.a==1 and t.b==nil and t.h==i and t.i==9)
+            end
+            local mt={__newindex=function(t,k,v) rawset(t,k,v+1) end}
+            local t=setmetatable({},mt)
+            get(t).value=10
+            assert(t.value==11)
+            tex.sprint(calls)
+        "#;
+        assert_eq!(output(&mut job, source, 0), "51");
+    }
+
+    #[test]
+    fn module_budget_is_replayed_without_exposing_host_resources() {
+        let mut job = Job::default();
+        job.call(chunk(
+            "assert(status.safer_option==1 and status.shell_escape==0)",
+        ))
+        .unwrap();
+        let mut call = chunk(
+            r#"
+            assert(status.safer_option==0 and status.kpse_used==1)
+            assert(status.shell_escape==0 and not os.execute and not io.popen)
+            assert(not io.open("../outside.lua","w"))
+            os.setenv("CUSTOM","private")
+        "#,
+        );
+        call.large_modules = true;
+        job.call(call).unwrap();
+        let mut copy = job.clone();
+        assert_eq!(
+            output(&mut copy, "tex.sprint(os.getenv('CUSTOM'))", 0),
+            "private"
+        );
+    }
+
+    #[test]
+    fn larger_lpeg_capture_tables_still_limit_direct_results() {
+        let mut job = Job::default();
+        let mut call = chunk(
+            r#"
+            local p=lpeg.C(lpeg.P("a"))^0
+            local input=string.rep("a",4300)
+            local fields=lpeg.match(lpeg.Ct(p),input)
+            assert(#fields==4300 and fields[4300]=="a")
+            assert(not pcall(lpeg.match,p,input))
+        "#,
+        );
+        call.bare = true;
+        call.callback = true;
+        job.call(call).unwrap();
     }
 
     #[test]

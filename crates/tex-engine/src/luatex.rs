@@ -4,6 +4,7 @@ mod boxes;
 pub(crate) mod catcodes;
 mod compression;
 mod data;
+mod filter;
 mod font;
 #[cfg(feature = "opentype")]
 mod fontloader;
@@ -22,13 +23,16 @@ use crate::extcodes::{EXT_PRIMITIVES, Primitive, SCANNED_TEXT_NAME};
 use crate::state::*;
 use std::sync::OnceLock;
 
-pub(crate) const START_PAGE_NUMBER: u8 = 1;
-pub(crate) const STOP_PAGE_NUMBER: u8 = 2;
-pub(crate) const STOP_RUN: u8 = 4;
-pub(crate) const FINISH_PDFPAGE: u8 = 8;
-pub(crate) const PRE_DUMP: u8 = 16;
-pub(crate) const PROCESS_JOBNAME: u8 = 32;
-pub(crate) const INPUT_LEVEL_STRING: u8 = 64;
+pub(crate) const START_PAGE_NUMBER: u16 = 1;
+pub(crate) const STOP_PAGE_NUMBER: u16 = 2;
+pub(crate) const STOP_RUN: u16 = 4;
+pub(crate) const FINISH_PDFPAGE: u16 = 8;
+pub(crate) const PRE_DUMP: u16 = 16;
+pub(crate) const PROCESS_JOBNAME: u16 = 32;
+pub(crate) const INPUT_LEVEL_STRING: u16 = 64;
+pub(crate) const PRE_LINEBREAK_FILTER: u16 = 128;
+pub(crate) const HPACK_FILTER: u16 = 256;
+pub(crate) const DEFINE_FONT: u16 = 1024;
 
 // The Lua worker uses compact, disjoint keys for counts, dimensions
 // and attributes. Reads and committed writes must resolve identically.
@@ -412,7 +416,30 @@ impl Engine {
         self.run_named_lua(String::from_utf8_lossy(&source).into(), true, "latelua")
     }
 
-    pub(crate) fn lua_callback(&mut self, slot: u8) -> R<bool> {
+    pub(crate) fn lua_define_font(&mut self, size: i32) -> R<i32> {
+        use std::fmt::Write;
+        self.pack_cur_name();
+        // Encode each filename byte independently. A trailing digit or
+        // punctuation in a font specification cannot change the chunk.
+        let mut source = String::from("_define_font(\"");
+        for b in self.name_of_file.as_bytes() {
+            write!(source, "\\{b:03}").unwrap();
+        }
+        write!(source, "\",{size},{})", self.font_ptr + 1).unwrap();
+        let mut result = None;
+        self.run_lua_call(source.into(), true, "define_font", None, &mut result)?;
+        if let Some(id) = result.and_then(|s| s.parse::<i32>().ok())
+            && (0..=self.font_ptr).contains(&id)
+        {
+            return Ok(id);
+        }
+        self.print_err("Font not returned by define_font");
+        self.help(&["Return an existing font number from the Lua font callback."]);
+        self.error()?;
+        Ok(NULL_FONT)
+    }
+
+    pub(crate) fn lua_callback(&mut self, slot: u16) -> R<bool> {
         if self.lua.callbacks & slot == 0 {
             return Ok(false);
         }
@@ -436,7 +463,7 @@ impl Engine {
         self.run_lua_call(text, callback, name, None, &mut None)
     }
 
-    pub(crate) fn lua_string_callback(&mut self, slot: u8, level: i32) -> R<Option<String>> {
+    pub(crate) fn lua_string_callback(&mut self, slot: u16, level: i32) -> R<Option<String>> {
         if self.lua.callbacks & slot == 0 {
             return Ok(None);
         }
@@ -504,6 +531,7 @@ impl Engine {
         let call = Call {
             slot,
             bare: self.config.lua_bare,
+            large_modules: self.config.lua_large_modules,
             name: name.into(),
             text,
             font: self.cur_font(),

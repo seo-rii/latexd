@@ -588,7 +588,6 @@ impl Engine {
     /// 816, 827, 834, 848: gets ready to start line breaking.
     fn start_line_breaking(&mut self) -> R {
         // 816
-        self.set_link(TEMP_HEAD, self.link(self.cur_list.head));
         let tail = self.cur_list.tail;
         if self.is_char_node(tail) || self.type_(tail) != GLUE_NODE {
             let p = self.new_penalty(INF_PENALTY);
@@ -602,6 +601,9 @@ impl Engine {
         let p = self.new_param_glue(PAR_FILL_SKIP_CODE);
         self.set_link(self.cur_list.tail, p);
         self.par.fit.fill_node = p;
+        #[cfg(feature = "luatex")]
+        self.lua_list_filter(self.link(self.cur_list.head), None)?;
+        self.set_link(TEMP_HEAD, self.link(self.cur_list.head));
         let prev_graf = self.cur_list.prev_graf;
         self.hyphen.init_cur_lang = prev_graf % 0o200000;
         self.hyphen.init_l_hyf = prev_graf / 0o20000000;

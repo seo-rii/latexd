@@ -22,6 +22,16 @@ local receiver = (function(kind, library)
 end)(type, string)
 "#;
 
+// Evaluate both keys and values just once. Native array growth remains
+// available for numeric keys. Varargs also cover an empty last result.
+const ASSIGN: &[u8] = br#"
+local assign = (function(prepare)
+    return function(t, k, ...)
+        prepare(t,k)[k] = (...)
+    end
+end)(_prepare)
+"#;
+
 // Parsed separately so ordinary arithmetic in the fallback stays native.
 // Metamethods are looked up directly, first on the left, then on the right.
 // Each operator produces exactly one value, even if the method returns many.
@@ -84,9 +94,11 @@ pub(super) fn compile<'gc>(
     bytes: &[u8],
     environment: bool,
 ) -> Result<Closure<'gc>, PrototypeError> {
+    let has_goto = bytes.windows(4).any(|word| word == b"goto");
     if !environment
-        && !bytes.iter().any(|c| b":+-*/%^".contains(c))
+        && !bytes.iter().any(|c| b":+-*/%^.[".contains(c))
         && !bytes.windows(8).any(|word| word == b"function")
+        && !has_goto
     {
         return Closure::load(ctx, Some(name), bytes);
     }
@@ -97,6 +109,10 @@ pub(super) fn compile<'gc>(
         used: false,
         arithmetic: Rc::from(&b"<binary arithmetic>"[..]),
         arithmetic_used: false,
+        prepare: Rc::from(&b"<assignment receiver>"[..]),
+        has_goto,
+        guard_maps: matches!(ctx.get_global("_prepare"), piccolo::Value::Function(_)),
+        prepare_used: false,
         depth: 0,
         line: LineNumber(0),
     };
@@ -120,6 +136,7 @@ pub(super) fn compile<'gc>(
     }
     for (used, source, name) in [
         (methods.used, RECEIVER, methods.helper),
+        (methods.prepare_used, ASSIGN, methods.prepare),
         (methods.arithmetic_used, ARITHMETIC, methods.arithmetic),
     ] {
         if !used {
@@ -148,6 +165,10 @@ struct Methods {
     used: bool,
     arithmetic: Name,
     arithmetic_used: bool,
+    prepare: Name,
+    has_goto: bool,
+    guard_maps: bool,
+    prepare_used: bool,
     depth: usize,
     line: LineNumber,
 }
@@ -214,8 +235,49 @@ impl Methods {
                         }
                     }
                     self.list(&mut s.values)?;
+                    if self.guard_maps
+                        && s.values.len() == 1
+                        && matches!(s.targets.as_slice(), [AssignmentTarget::Field(..)])
+                    {
+                        self.prepare_used = true;
+                        let Some(AssignmentTarget::Field(t, field)) = s.targets.pop() else {
+                            unreachable!()
+                        };
+                        let key = match field {
+                            FieldSuffix::Named(k) => simple(SimpleExpression::String(k)),
+                            FieldSuffix::Indexed(e) => e,
+                        };
+                        let value = s.values.pop().unwrap();
+                        statement.inner = Statement::FunctionCall(FunctionCallStatement {
+                            head: SuffixedExpression {
+                                primary: PrimaryExpression::Name(self.prepare.clone()),
+                                suffixes: vec![],
+                            },
+                            call: CallSuffix::Function(vec![
+                                simple(SimpleExpression::Suffixed(t)),
+                                key,
+                                value,
+                            ]),
+                        });
+                    }
                 }
                 Statement::Label(_) | Statement::Break | Statement::Goto(_) => {}
+            }
+        }
+        // Piccolo releases hidden iterator registers after it propagates
+        // a pending goto out of a for loop. An explicit lexical scope
+        // closes those registers before an outer label resolves the jump.
+        if self.has_goto {
+            for statement in &mut block.statements {
+                if matches!(statement.inner, Statement::For(_)) {
+                    let line = statement.line_number;
+                    let for_loop = std::mem::replace(&mut statement.inner, Statement::Break);
+                    statement.inner = Statement::Do(Block {
+                        statements: vec![LineAnnotated::new(line, for_loop)],
+                        return_statement: None,
+                        closed_on: line,
+                    });
+                }
             }
         }
         if let Some(ret) = &mut block.return_statement {
@@ -410,6 +472,29 @@ mod tests {
             ctx.stash(Executor::start(ctx, f.into(), ()))
         });
         lua.execute::<()>(&exec).unwrap();
+    }
+
+    #[test]
+    fn jumping_out_of_a_loop_releases_hidden_registers() {
+        run(r#"
+            local function visit()
+                local sum = 0
+                for i=1,3 do
+                    sum=sum+i
+                    if i==2 then goto found end
+                end
+                error("missed jump")
+                ::found::
+                for k,v in pairs({a=4}) do
+                    sum=sum+v
+                    goto done
+                end
+                error("missed second jump")
+                ::done::
+                return sum
+            end
+            assert(visit()==7)
+        "#);
     }
 
     #[test]

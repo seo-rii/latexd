@@ -1028,3 +1028,85 @@ fn load_rebinds_an_environment_without_running_the_parsed_chunk() {
 \message{[scoped]}\end"#);
     assert!(log(&e).contains("[scoped]"));
 }
+
+#[test]
+fn define_font_can_select_an_existing_design_and_release_the_hook() {
+    let e = run(r#"\font\base=cmr10\relax
+\directlua{
+    local base=font.id("base")
+    callback.register("define_font",function(name,size,id)
+        assert(name=="alias-2.ttf" and size==786432 and id==base+1,name.." "..size.." "..id.." "..base)
+        return base
+    end)
+    callback.register("glyph_stream_provider",function() return "data" end)
+    assert(callback.find("glyph_stream_provider")()=="data")
+}
+\font\other=alias-2.ttf at 12pt\relax
+\directlua{
+    assert(font.id("other")==font.id("base"))
+    callback.register("define_font",false)
+    callback.register("glyph_stream_provider",nil)
+    assert(not callback.find("define_font"))
+}
+\font\last=cmr10 at 12pt\relax
+\directlua{assert(font.id("last")>font.id("base"))}\end"#);
+    log(&e);
+}
+
+#[test]
+fn hpack_filter_commits_explicit_kerns_before_measuring_the_box() {
+    let e = run(r#"\font\rm=cmr10 \rm
+\directlua{callback.register("hpack_filter",function(head,group,size,packing,dir)
+    assert(group=="hbox" and size==0 and packing=="additional" and dir=="TLT")
+    assert(head.id==29 and head.char==65 and head.font==font.current())
+    local k=head.next
+    assert(k.prev==head and k.id==13 and k.kern==65536 and k.subtype==1)
+    assert(k.next.char==66 and node.tail(head).penalty==123)
+    k.kern=196608
+    tex.count[7]=43
+    return head
+end)}
+\count7=12 {\global\setbox1=\hbox{A\kern1pt B\penalty123}
+\message{[inner=\the\count7]}}
+\message{[outer=\the\count7]}
+\directlua{callback.register("hpack_filter",false)}
+\setbox2=\hbox{A\kern1pt B\penalty123}
+\message{[\the\wd1,\the\wd2]}\end"#);
+    let s = log(&e);
+    assert!(s.contains("[inner=43]") && s.contains("[outer=12]"), "{s}");
+    assert!(s.contains("[17.58337pt,15.58337pt]"), "{s}");
+}
+
+#[test]
+fn paragraph_filter_sees_glyphs_and_changes_a_break_penalty() {
+    let e = run(r#"\font\rm=cmr10 \rm
+\directlua{callback.register("pre_linebreak_filter",function(head,group)
+    assert(group=="")
+    local letters=""
+    for g,c in node.traverse_char(head) do letters=letters..string.char(c) end
+    assert(letters=="AB")
+    for p in node.traverse_id(14,head) do
+        if p.penalty==123 then p.penalty=-10000 texio.write_nl("break here") end
+    end
+    return head
+end)}
+\hsize=30pt \rightskip=0pt plus 1fil \parfillskip=0pt plus 1fil
+\setbox0=\vbox{\noindent A\penalty123 B\par\global\count0=\prevgraf}
+\message{[lines=\the\count0]}\end"#);
+    let s = log(&e);
+    assert!(s.contains("break here") && s.contains("[lines=2]"), "{s}");
+}
+
+#[test]
+fn list_filter_rejects_unimplemented_edits() {
+    let e = run(r#"\scrollmode\font\rm=cmr10 \rm
+\directlua{callback.register("hpack_filter",function(head)
+    head.next=nil return head
+end)}
+\setbox0=\hbox{AB}\end"#);
+    let s = String::from_utf8_lossy(&e.log_file);
+    assert!(
+        e.history > 0 && s.contains("unsupported node relink"),
+        "{s}"
+    );
+}

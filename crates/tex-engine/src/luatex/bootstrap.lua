@@ -123,6 +123,8 @@ texio = {
 status = {luatex_version=117, luatex_revision="0", luatex_engine="luatex", shell_escape=0}
 setmetatable(status,{__index=function(_,key)
     if key=="ini_version" then return _ini end
+    if key=="kpse_used" then return 1 end
+    if key=="safer_option" then return _large_modules and 0 or 1 end
 end})
 
 -- Each invocation sees the registers and font at its point in the input.
@@ -324,14 +326,17 @@ node.direct={
 
 -- Map the supported callbacks to bits kept with the job's replay state.
 local slots = {start_page_number=1, stop_page_number=2, stop_run=4, finish_pdfpage=8, pre_dump=16,
-               process_jobname=32, input_level_string=64}
+               process_jobname=32, input_level_string=64,
+               pre_linebreak_filter=128, hpack_filter=256, glyph_stream_provider=512, define_font=1024}
 callback = {}
 function callback.register(name,fn)
     local slot = slots[name]
     assert(slot,"unsupported callback")
     assert(type(fn)=="function" or fn==nil or fn==false,"expected a callback")
     hooks[slot]=fn or false
-    put(3,slot,fn and 1 or 0)
+    -- Only Lua-defined fonts can request externally supplied glyph streams.
+    -- Keep the provider in Lua alongside the font resources.
+    if slot~=512 then put(3,slot,fn and 1 or 0) end
     return slot
 end
 function callback.find(name) return hooks[slots[name]] or nil end
@@ -339,6 +344,47 @@ function callback.list()
     local result = {}
     for name,slot in pairs(slots) do result[name]=not not hooks[slot] end
     return result
+end
+-- The engine sends values, never TeX addresses. Keep a pristine copy
+-- to detect list surgery or field changes we cannot commit to TeX.
+function _list_filter(slot,description,group,size,packing,direction)
+    local nodes={}
+    for i=1,#description do
+        local n={}
+        for k,v in pairs(description[i]) do n[k]=v end
+        nodes[i]=n
+        if i>1 then n.prev=nodes[i-1] n.prev.next=n end
+    end
+    local head=nodes[1]
+    local result
+    if slot==128 then result=hooks[slot](head,group)
+    else result=hooks[slot](head,group,size,packing,direction,nil) end
+    assert(result==true or result==head,"unsupported replacement node list")
+    local changes={}
+    for i=1,#nodes do
+        local n,old=nodes[i],description[i]
+        assert(n.prev==nodes[i-1] and n.next==nodes[i+1],"unsupported node relink")
+        for k,v in pairs(old) do
+            if n[k]~=v then
+                local value
+                if k=="kern" and old.id==13 then value=dim(n[k])
+                elseif k=="penalty" and old.id==14 then value=integer(n[k],-2147483647,2147483647)
+                else error("unsupported change to "..k) end
+                changes[#changes+1]=i..":"..value
+            end
+        end
+        for k in pairs(n) do
+            assert(k=="prev" or k=="next" or old[k]~=nil,"unsupported node field")
+        end
+        node.setproperty(n,nil)
+    end
+    if #changes>0 then emit(11,table.concat(changes,";")) end
+end
+function _define_font(name,size,id)
+    local f=hooks[1024](name,size,id)
+    if f==nil or f==false then return end
+    assert(type(f)=="number","expected an existing font id")
+    emit(11,tostring(integer(f,0,_fontmax)))
 end
 function _string_callback(slot,level)
     local value

@@ -433,11 +433,16 @@ impl Engine {
     // 1086
     pub fn package(&mut self, c: i32) -> R {
         let d = self.box_max_depth();
+        #[cfg(feature = "luatex")]
+        let group = self.cur_group;
         self.unsave()?;
         self.save_ptr -= 3;
         let p = self.link(self.cur_list.head);
-        let (w, m) = (self.saved(2), self.saved(1));
+        // A filter can assign registers and reuse these save-stack slots.
+        let (context, m, w) = (self.saved(0), self.saved(1), self.saved(2));
         if self.cur_list.mode == -HMODE {
+            #[cfg(feature = "luatex")]
+            self.lua_list_filter(p, Some((group, w, m)))?;
             self.cur_box = self.hpack(p, w, m)?;
         } else {
             self.cur_box = self.vpackage(p, w, m, d)?;
@@ -456,7 +461,7 @@ impl Engine {
             }
         }
         self.pop_nest();
-        self.box_end(self.saved(0))
+        self.box_end(context)
     }
 
     // 1091
@@ -480,10 +485,9 @@ impl Engine {
         let right = self.norm_min(self.right_hyphen_min());
         self.cur_list.prev_graf = (left * 0o100 + right) * 0o200000 + self.cur_lang;
         if indented {
-            let p = self.new_null_box();
+            let p = self.indent_box();
             self.cur_list.tail = p;
             self.set_link(self.cur_list.head, p);
-            self.set_width(p, self.par_indent());
         }
         if self.every_par() != NULL {
             self.begin_token_list(self.every_par(), EVERY_PAR_TEXT)?;
@@ -494,11 +498,20 @@ impl Engine {
         Ok(())
     }
 
+    fn indent_box(&mut self) -> Ptr {
+        let p = self.new_null_box();
+        self.set_width(p, self.par_indent());
+        #[cfg(feature = "luatex")]
+        if self.config.program == Program::LuaTex {
+            self.set_subtype(p, 3); // Lua's indentation box
+        }
+        p
+    }
+
     // 1093
     pub fn indent_in_hmode(&mut self) {
         if self.cur_chr > 0 {
-            let mut p = self.new_null_box();
-            self.set_width(p, self.par_indent());
+            let mut p = self.indent_box();
             if self.cur_list.mode.abs() == HMODE {
                 self.cur_list.space_factor = 1000;
             } else {

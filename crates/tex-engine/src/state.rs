@@ -408,6 +408,10 @@ pub struct Config {
     /// extension commands using tex.enableprimitives.
     #[cfg(feature = "luatex")]
     pub lua_bare: bool,
+    /// Opt into package initialization with a larger per-call VM budget.
+    /// The host still mediates file reads. Writes stay in the private cache.
+    #[cfg(feature = "luatex")]
+    pub lua_large_modules: bool,
     pub job_name: Option<String>,
     pub error_line: i32,
     pub half_error_line: i32,
@@ -451,6 +455,8 @@ impl Default for Config {
             extended: true,
             #[cfg(feature = "luatex")]
             lua_bare: false,
+            #[cfg(feature = "luatex")]
+            lua_large_modules: false,
             job_name: None,
             error_line: DEFAULT_ERROR_LINE,
             half_error_line: DEFAULT_HALF_ERROR_LINE,
