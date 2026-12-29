@@ -90,10 +90,9 @@ enum OpenBlockKind {
         has_headings: bool,
     },
     List {
-        kind: ListKind,
+        labels: ItemLabels,
         items: Vec<ListItemIr>,
         item: Option<OpenListItem>,
-        numbered_items: usize,
     },
 }
 
@@ -157,7 +156,9 @@ impl OpenBlock {
                 })
             }
             OpenBlockKind::List {
-                kind, items, item, ..
+                labels,
+                items,
+                item,
             } => {
                 *item = continued_item_source.map(|source| OpenListItem {
                     marker: String::new(),
@@ -169,7 +170,7 @@ impl OpenBlock {
                     return None;
                 }
                 IrBlock::List(ListBlock {
-                    kind: *kind,
+                    kind: labels.kind,
                     items: std::mem::take(items),
                     source,
                 })
@@ -197,8 +198,8 @@ impl OpenBlock {
                     content: Vec::new(),
                     source,
                 }),
-                OpenBlockKind::List { kind, .. } => IrBlock::List(ListBlock {
-                    kind,
+                OpenBlockKind::List { labels, .. } => IrBlock::List(ListBlock {
+                    kind: labels.kind,
                     items: Vec::new(),
                     source,
                 }),
@@ -230,8 +231,37 @@ struct ActiveFootnote {
     note_id: FootnoteId,
     marker: String,
     command: FootnoteCommandKind,
-    content: Vec<InlineNode>,
+    text: OpenText,
+    /// The open lists. A footnote has only text, so each item is a line of it.
+    lists: Vec<ItemLabels>,
     source: SourceProvenance,
+}
+
+/// Makes the labels of the items of a list.
+struct ItemLabels {
+    kind: ListKind,
+    numbered_items: usize,
+}
+
+impl ItemLabels {
+    fn new(kind: ListKind) -> Self {
+        Self {
+            kind,
+            numbered_items: 0,
+        }
+    }
+
+    /// An item with its own label does not step the counter.
+    fn next(&mut self, own: Option<&String>) -> String {
+        own.cloned().unwrap_or_else(|| match self.kind {
+            ListKind::Unordered => "-".to_string(),
+            ListKind::Ordered => {
+                self.numbered_items += 1;
+                format!("{}.", self.numbered_items)
+            }
+            ListKind::Description => String::new(),
+        })
+    }
 }
 
 struct ActiveFloat {
@@ -639,6 +669,12 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                     }));
                 }
                 RenderEvent::BeginBlock(event) => {
+                    if let tex_render_model::BlockKind::List { list_kind } = &event.block
+                        && let Some(footnote) = &mut self.active_footnote
+                    {
+                        footnote.lists.push(ItemLabels::new(*list_kind));
+                        continue;
+                    }
                     if let tex_render_model::BlockKind::Environment { name } = &event.block
                         && !matches!(name.as_str(), "algorithm" | "algorithm*")
                         && let Some((text, environments)) = self.open_abstract()
@@ -665,10 +701,9 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                         tex_render_model::BlockKind::List { list_kind } => {
                             self.open_block(
                                 OpenBlockKind::List {
-                                    kind: *list_kind,
+                                    labels: ItemLabels::new(*list_kind),
                                     items: Vec::new(),
                                     item: None,
-                                    numbered_items: 0,
                                 },
                                 &envelope.meta.source,
                             );
@@ -732,6 +767,11 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                         }
                     }
                     tex_render_model::BlockKind::List { .. } => {
+                        if let Some(footnote) = &mut self.active_footnote {
+                            footnote.lists.pop();
+                            footnote.text.paragraph_break = Some(envelope.meta.source.clone());
+                            continue;
+                        }
                         self.flush_paragraph();
                         self.close_open_block(|kind| matches!(kind, OpenBlockKind::List { .. }));
                     }
@@ -904,7 +944,8 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                         note_id: event.note_id,
                         marker,
                         command: event.command,
-                        content: Vec::new(),
+                        text: OpenText::default(),
+                        lists: Vec::new(),
                         source: envelope.meta.source.clone(),
                     });
                 }
@@ -1046,6 +1087,18 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                     });
                 }
                 RenderEvent::ListItem(event) => {
+                    if let Some(ActiveFootnote { text, lists, .. }) = &mut self.active_footnote {
+                        if let Some(labels) = lists.last_mut() {
+                            let source = envelope.meta.source.clone();
+                            text.paragraph_break = Some(source.clone());
+                            text.push(InlineNode::Text {
+                                text: labels.next(event.marker.as_ref()),
+                                source: source.clone(),
+                            });
+                            text.push(InlineNode::Space { source });
+                        }
+                        continue;
+                    }
                     self.flush_paragraph();
                     let scope = self.scope();
                     let Some(position) = self.open_blocks.iter().rposition(|block| {
@@ -1056,24 +1109,9 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                     self.close_blocks_above(position + 1);
                     let list = &mut self.open_blocks[position];
                     list.finish_item();
-                    if let OpenBlockKind::List {
-                        kind,
-                        item,
-                        numbered_items,
-                        ..
-                    } = &mut list.kind
-                    {
-                        // An item with its own label does not step the counter.
-                        let marker = event.marker.clone().unwrap_or_else(|| match kind {
-                            ListKind::Unordered => "-".to_string(),
-                            ListKind::Ordered => {
-                                *numbered_items += 1;
-                                format!("{numbered_items}.")
-                            }
-                            ListKind::Description => String::new(),
-                        });
+                    if let OpenBlockKind::List { labels, item, .. } = &mut list.kind {
                         *item = Some(OpenListItem {
-                            marker,
+                            marker: labels.next(event.marker.as_ref()),
                             text: OpenText::default(),
                             source: envelope.meta.source.clone(),
                             is_continuation: false,
@@ -1133,15 +1171,11 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
                         }));
                     }
                 }
-                RenderEvent::ParagraphBreak(_) if self.active_footnote.is_some() => {
-                    self.push_inline(
-                        InlineNode::LineBreak {
-                            source: envelope.meta.source.clone(),
-                        },
-                        envelope,
-                    );
-                }
                 RenderEvent::ParagraphBreak(_) => {
+                    if let Some(footnote) = &mut self.active_footnote {
+                        footnote.text.paragraph_break = Some(envelope.meta.source.clone());
+                        continue;
+                    }
                     let Some(text) = self.open_text() else {
                         self.flush_paragraph();
                         continue;
@@ -1618,13 +1652,7 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
 
     fn push_inline(&mut self, node: InlineNode, envelope: &RenderEventEnvelope) {
         if let Some(footnote) = &mut self.active_footnote {
-            if matches!(node, InlineNode::Space { .. })
-                && (footnote.content.is_empty()
-                    || matches!(footnote.content.last(), Some(InlineNode::Space { .. })))
-            {
-                return;
-            }
-            footnote.content.push(node);
+            footnote.text.push(node);
             return;
         }
         if let Some(text) = self.open_text() {
@@ -1671,12 +1699,11 @@ impl<'a, A: AuxView> DocumentIrBuilder<'a, A> {
             self.active_footnote = Some(footnote);
             return;
         }
-        trim_trailing_spaces(&mut footnote.content);
         self.footnotes.push(FootnoteIr {
             note_id: footnote.note_id,
             marker: footnote.marker,
             command: footnote.command,
-            content: footnote.content,
+            content: footnote.text.take(),
             source: footnote.source,
         });
     }
@@ -3314,6 +3341,13 @@ mod tests {
                 ('-', "minipage") => RenderEvent::EndLayoutContainer(EndLayoutContainerEvent {
                     name: "minipage".to_string(),
                 }),
+                ('+', "note") => RenderEvent::BeginFootnote(BeginFootnoteEvent {
+                    note_id: 1,
+                    marker: None,
+                    command: FootnoteCommandKind::Footnote,
+                    draw_reference: true,
+                }),
+                ('-', "note") => RenderEvent::EndFootnote(EndFootnoteEvent { note_id: 1 }),
                 ('+', name) => RenderEvent::BeginBlock(BeginBlockEvent { block: block(name) }),
                 ('-', name) => RenderEvent::EndBlock(EndBlockEvent { block: block(name) }),
                 ('*', label) => RenderEvent::ListItem(ListItemEvent {
@@ -3361,21 +3395,28 @@ mod tests {
                 targets: BTreeMap::new(),
             },
         );
-        describe_blocks(&document.blocks)
+        let mut outline = describe_blocks(&document.blocks);
+        for note in &document.footnotes {
+            outline += &format!(" note({})", describe_text(&note.content));
+        }
+        outline
+    }
+
+    fn describe_text(content: &[InlineNode]) -> String {
+        content
+            .iter()
+            .map(|node| match node {
+                InlineNode::Text { text, .. } => text.as_str(),
+                InlineNode::Space { .. } => " ",
+                InlineNode::LineBreak { .. } => "/",
+                InlineNode::FootnoteAnchor(_) => "^",
+                _ => "?",
+            })
+            .collect()
     }
 
     fn describe_blocks(blocks: &[IrBlock]) -> String {
-        let text = |content: &[InlineNode]| {
-            content
-                .iter()
-                .map(|node| match node {
-                    InlineNode::Text { text, .. } => text.as_str(),
-                    InlineNode::Space { .. } => " ",
-                    InlineNode::LineBreak { .. } => "/",
-                    _ => "?",
-                })
-                .collect::<String>()
-        };
+        let text = describe_text;
         blocks
             .iter()
             .map(|block| match block {
@@ -3423,6 +3464,20 @@ mod tests {
         assert_eq!(
             outline("+enumerate * +enumerate * a -enumerate * b -enumerate"),
             "list([1.]) list([1.]a) list([2.]b)"
+        );
+    }
+
+    #[test]
+    fn a_list_in_a_footnote_is_text_of_the_footnote() {
+        assert_eq!(
+            outline(
+                "+itemize * a +note b +enumerate * c *[x] d * e -enumerate f -note g * h -itemize"
+            ),
+            "list([-]a ^g [-]h) note(b/1. c/x d/2. e/f)"
+        );
+        assert_eq!(
+            outline("a +note +itemize * b -itemize -note"),
+            "p(a ^) note(- b)"
         );
     }
 

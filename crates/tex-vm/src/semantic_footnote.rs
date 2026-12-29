@@ -6,9 +6,10 @@ use std::{
 
 use camino::{Utf8Path, Utf8PathBuf};
 use tex_render_model::{
-    BeginFootnoteEvent, EndFootnoteEvent, EventBuildContext, EventProducer, EventSequence,
-    FootnoteCommandKind, FootnoteId, FootnoteMarkEvent, ProvenanceSpan, RenderEvent,
-    RenderEventEnvelope, SourceProvenance, SourceSpan, SourceSpanRole,
+    BeginBlockEvent, BeginFootnoteEvent, BlockKind, EndBlockEvent, EndFootnoteEvent,
+    EventBuildContext, EventProducer, EventSequence, FootnoteCommandKind, FootnoteId,
+    FootnoteMarkEvent, ProvenanceSpan, RenderEvent, RenderEventEnvelope, SourceProvenance,
+    SourceSpan, SourceSpanRole,
 };
 use tex_tokens::{ControlSequenceId, Token};
 
@@ -443,9 +444,62 @@ impl Vm<'_> {
         true
     }
 
+    /// Lists are found apart from the other contents of a footnote.
+    fn move_lists_into_footnotes(&mut self, transactions: &mut [Vec<RenderEventEnvelope>]) {
+        if !self
+            .render_events
+            .iter()
+            .any(|event| list_event_place(event).is_some())
+        {
+            return;
+        }
+        let mut events = self.render_events.take_events();
+        events.retain(|event| {
+            let Some(place) = list_event_place(event) else {
+                return true;
+            };
+            let sequence = event.meta.sequence;
+            let transaction = transactions.iter_mut().find(|transaction| {
+                let (Some(begin), Some(end)) = (transaction.first(), transaction.last()) else {
+                    return false;
+                };
+                let (RenderEvent::BeginFootnote(_), ProvenanceSpan::File(note)) =
+                    (&begin.event, &begin.meta.source.primary)
+                else {
+                    return false;
+                };
+                if place == note {
+                    // Both are from the same call of a macro.
+                    return (begin.meta.sequence..end.meta.sequence).contains(&sequence);
+                }
+                place.path == note.path
+                    && place.start_utf8 >= note.start_utf8
+                    && place.end_utf8 <= note.end_utf8
+            });
+            let Some(transaction) = transaction else {
+                return true;
+            };
+            let end = transaction.len() - 1;
+            let at = transaction[1..end]
+                .iter()
+                .position(|other| match &other.meta.source.primary {
+                    ProvenanceSpan::File(span) if span == place => other.meta.sequence > sequence,
+                    ProvenanceSpan::File(span) => {
+                        span.path == place.path && span.start_utf8 >= place.end_utf8
+                    }
+                    ProvenanceSpan::Generated(_) => false,
+                })
+                .map_or(end, |at| at + 1);
+            transaction.insert(at, event.clone());
+            false
+        });
+        self.render_events.replace_events(events);
+    }
+
     pub(super) fn reconcile_executed_footnote_events(&mut self) {
         let slots = mem::take(&mut self.semantic_footnote.scanner_slots);
         let mut transactions = mem::take(&mut self.semantic_footnote.completed_transactions);
+        self.move_lists_into_footnotes(&mut transactions);
         let mut deferred_removed_event_ids = BTreeSet::new();
 
         for slot in slots {
@@ -633,6 +687,22 @@ impl Vm<'_> {
             events.splice(insertion..insertion, transaction);
         }
         self.render_events.replace_events(events);
+    }
+}
+
+/// Where a list event stands in the source.
+fn list_event_place(event: &RenderEventEnvelope) -> Option<&SourceSpan> {
+    let is_of_list = match &event.event {
+        RenderEvent::ListItem(_) => true,
+        RenderEvent::BeginBlock(BeginBlockEvent { block })
+        | RenderEvent::EndBlock(EndBlockEvent { block }) => {
+            matches!(block, BlockKind::List { .. })
+        }
+        _ => false,
+    };
+    match &event.meta.source.primary {
+        ProvenanceSpan::File(span) if is_of_list => Some(span),
+        _ => None,
     }
 }
 

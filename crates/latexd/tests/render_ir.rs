@@ -3471,6 +3471,34 @@ fn footnote_bodies_are_structured_and_rendered_in_the_page_footer() {
 }
 
 #[test]
+fn a_list_in_a_footnote_stays_out_of_the_body() {
+    let source = r"\documentclass{article}\newcommand{\note}[1]{\footnote{#1}}\begin{document}
+Text\footnote{Cases:\begin{enumerate}\item one, \item two. \end{enumerate}Done.} goes on.
+\begin{itemize}\item Point\note{A \begin{itemize}\item third \end{itemize}}\end{itemize}
+\end{document}";
+    let capture = capture_internal_render_ir("main.tex", source, &SemanticAux::default());
+    let lines = |content: &[InlineNode]| {
+        let text = content.iter().map(|node| match node {
+            InlineNode::Text { text, .. } => text.as_str(),
+            InlineNode::Space { .. } => " ",
+            InlineNode::LineBreak { .. } => "/",
+            _ => "",
+        });
+        text.collect::<String>()
+    };
+    let blocks = &capture.document_ir.blocks;
+    let [IrBlock::Paragraph(paragraph), IrBlock::List(list)] = blocks.as_slice() else {
+        panic!("{blocks:?}");
+    };
+    assert_eq!(lines(&paragraph.content), "Text goes on.");
+    assert_eq!(list.items.len(), 1);
+    assert_eq!(lines(&list.items[0].content), "Point");
+    let notes = capture.document_ir.footnotes.iter();
+    let notes = notes.map(|note| lines(&note.content)).collect::<Vec<_>>();
+    assert_eq!(notes, ["Cases:/1. one,/2. two./Done.", "A/- third"]);
+}
+
+#[test]
 fn compact_ir_contains_expected_first_batch_structures() {
     let capture = capture_internal_render_ir("main.tex", COMPACT_SOURCE, &SemanticAux::default());
 

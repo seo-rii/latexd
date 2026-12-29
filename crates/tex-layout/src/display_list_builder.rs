@@ -3428,40 +3428,45 @@ fn layout_column_run(
 
         let mut lines = Vec::new();
         let mut current_line = String::new();
-        for word in text.split_whitespace() {
-            let candidate = if current_line.is_empty() {
-                word.to_string()
-            } else {
-                format!("{current_line} {word}")
-            };
-            if text_advance_pt(&candidate, &footnote_font, footnote_font_size_pt)
-                <= footnote_text_width_pt + 0.01
-            {
-                current_line = candidate;
-                continue;
+        for part in text.split('\n') {
+            for word in part.split_whitespace() {
+                let candidate = if current_line.is_empty() {
+                    word.to_string()
+                } else {
+                    format!("{current_line} {word}")
+                };
+                if text_advance_pt(&candidate, &footnote_font, footnote_font_size_pt)
+                    <= footnote_text_width_pt + 0.01
+                {
+                    current_line = candidate;
+                    continue;
+                }
+                if !current_line.is_empty() {
+                    lines.push(std::mem::take(&mut current_line));
+                }
+                if text_advance_pt(word, &footnote_font, footnote_font_size_pt)
+                    <= footnote_text_width_pt + 0.01
+                {
+                    current_line.push_str(word);
+                    continue;
+                }
+                for ch in word.chars() {
+                    let mut candidate = current_line.clone();
+                    candidate.push(ch);
+                    if !current_line.is_empty()
+                        && text_advance_pt(&candidate, &footnote_font, footnote_font_size_pt)
+                            > footnote_text_width_pt + 0.01
+                    {
+                        lines.push(std::mem::take(&mut current_line));
+                    }
+                    current_line.push(ch);
+                }
             }
             if !current_line.is_empty() {
                 lines.push(std::mem::take(&mut current_line));
             }
-            if text_advance_pt(word, &footnote_font, footnote_font_size_pt)
-                <= footnote_text_width_pt + 0.01
-            {
-                current_line.push_str(word);
-                continue;
-            }
-            for ch in word.chars() {
-                let mut candidate = current_line.clone();
-                candidate.push(ch);
-                if !current_line.is_empty()
-                    && text_advance_pt(&candidate, &footnote_font, footnote_font_size_pt)
-                        > footnote_text_width_pt + 0.01
-                {
-                    lines.push(std::mem::take(&mut current_line));
-                }
-                current_line.push(ch);
-            }
         }
-        if !current_line.is_empty() || lines.is_empty() {
+        if lines.is_empty() {
             lines.push(current_line);
         }
         let height_pt = lines.len() as f32 * footnote_line_height_pt + 2.0;
@@ -10029,10 +10034,19 @@ mod tests {
             note_id: 7,
             marker: "1".to_string(),
             command: FootnoteCommandKind::Footnote,
-            content: vec![InlineNode::Text {
-                text: "Note body.".to_string(),
-                source: source.clone(),
-            }],
+            content: vec![
+                InlineNode::Text {
+                    text: "Note body.".to_string(),
+                    source: source.clone(),
+                },
+                InlineNode::LineBreak {
+                    source: source.clone(),
+                },
+                InlineNode::Text {
+                    text: "Next line.".to_string(),
+                    source: source.clone(),
+                },
+            ],
             source,
         });
         let options = PageDisplayListOptions {
@@ -10051,16 +10065,20 @@ mod tests {
             DrawOp::TextRun(run) if run.text == "1" => Some(run),
             _ => None,
         });
-        let note = pages[0].ops.iter().find_map(|op| match op {
-            DrawOp::TextRun(run) if run.text == "Note body." => Some(run),
-            _ => None,
-        });
+        let line = |text: &str| {
+            pages[0].ops.iter().find_map(|op| match op {
+                DrawOp::TextRun(run) if run.text == text => Some(run),
+                _ => None,
+            })
+        };
 
         let marker = marker.expect("footnote reference marker");
-        let note = note.expect("footnote body");
+        let note = line("Note body.").expect("footnote body");
+        let next = line("Next line.").expect("second line of the footnote");
         assert!(marker.size_pt < 10.0);
         assert!(marker.origin.y < 10.0);
         assert!(note.origin.y > 70.0);
+        assert!(next.origin.y > note.origin.y);
         assert!(pages[0].ops.iter().any(|op| matches!(op, DrawOp::Rule(_))));
     }
 
