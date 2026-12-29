@@ -149,13 +149,32 @@ the script shifts, axis and fraction metrics, and can select larger
 delimiter variants. Native accents use the top attachment positions.
 Radical rules use the math font's thickness and clearance. The pre-display
 width calculation counts native words in the preceding line.
-Glyph assemblies, corner kern application, device and variable adjustments
-remain open.
+
+When the largest vertical variant is too small, delimiters and radical
+signs use the font's assembly. Repeat each extender equally, counting
+the full advances and the least possible overlap at each joint. A joint
+with a zero connector needs no overlap. In the vertical box the pieces
+run from top to bottom. Their ink bounds determine the natural height.
+Negative glue between pieces stretches from full overlap to the minimum
+permitted by the connectors. Each piece keeps the source position of
+the delimiter and has zero horizontal advance during shipping. A radical
+uses the underside of its rule as the reference point. If an assembly
+cannot grow to the target or needs more than 65,535 pieces, the engine
+keeps the largest complete variant.
+
+Horizontal assemblies, corner kern application, device and variable
+adjustments remain open.
 
 ## 2. Checks
 
 - Against TeX Live 2023, 57 MATH fonts at three sizes and option sets
   matched all 9,747 font parameters from 9 to 65.
+- Vertical construction checks against XeTeX 0.999995 covered 68 pages
+  each in Latin Modern Math, STIX Two Math and XITS Math. All 204 pages
+  matched byte for byte in XDV. At 120 dpi, the Latin Modern Math direct
+  PDF differed from the xdvipdfmx rendering by more than 64 gray levels
+  in one of 94,803,696 samples. The self-contained `math_assembly` tests
+  use a small font with unequal part widths and advances.
 - A separate embedding sweep of 2,288 faces embedded 2,283.
   Five were rejected by font permissions. Raster comparisons covered
   92 cases. The six-page native word fixture also passed against xdvipdfmx.

@@ -3,7 +3,55 @@
 
 use crate::constants::*;
 use crate::state::*;
-use tex_opentype::MathAxis;
+use tex_opentype::{MathAssembly, MathAxis};
+
+/// The construction runs bottom to top. Repeat all the extenders equally,
+/// so that a middle piece (for example the waist of a brace) stays centered.
+/// The least overlap gives the greatest possible length for each count.
+fn extender_count(assembly: &MathAssembly, minimum: Scaled, required: Scaled) -> Option<usize> {
+    let parts = &assembly.parts;
+    if minimum < 0
+        || parts
+            .iter()
+            .any(|p| p.full_advance <= 0 || p.start_connector < 0 || p.end_connector < 0)
+    {
+        return None;
+    }
+    // The first copy inserts two new joints, while further copies meet
+    // their own connector. A zero connector can leave no overlap at all.
+    let longest = |with_extenders: bool| {
+        let mut end = 0;
+        let mut length = 0i64;
+        for part in parts.iter().filter(|p| with_extenders || !p.extender) {
+            let overlap = minimum.min(end).min(part.start_connector);
+            length += i64::from(part.full_advance - overlap);
+            end = part.end_connector;
+        }
+        length
+    };
+    if longest(false) >= i64::from(required) {
+        return Some(0);
+    }
+    let missing = (i64::from(required) - longest(true)).max(0);
+    let mut growth = 0i64;
+    let mut extenders = 0;
+    for part in parts.iter().filter(|p| p.extender) {
+        let overlap = minimum.min(part.start_connector).min(part.end_connector);
+        growth += i64::from(part.full_advance - overlap);
+        extenders += 1;
+    }
+    if missing > 0 && growth <= 0 {
+        return None;
+    }
+    let extra = if missing == 0 {
+        0
+    } else {
+        (missing + growth - 1) / growth
+    };
+    // A malformed or extremely small font could ask for billions of
+    // nodes. Bound the expansion before allocating any TeX memory.
+    (parts.len() as i64 + extenders * extra <= i64::from(u16::MAX)).then_some(1 + extra as usize)
+}
 
 impl NativeFont {
     /// Script fonts often use the ssty feature for alternate digit and
@@ -111,7 +159,79 @@ impl Engine {
         };
         let thickness = constants.radical_rule_thickness;
         let sign = self.native_delimiter(d, self.cur_size, total + gap + thickness)?;
+        if self.type_(sign) == VLIST_NODE {
+            // The top piece meets the rule. Keep the total extent as we
+            // move the reference point to the underside of the rule.
+            self.set_depth(sign, self.height(sign) - thickness);
+            self.set_height(sign, thickness);
+        }
         Some((sign, gap, thickness))
+    }
+
+    /// Variants use their advertised advances, but the packed box uses
+    /// the actual ink height and depth of each piece. Between two pieces
+    /// negative glue starts at full overlap and stretches to the minimum.
+    fn vertical_assembly(
+        &mut self,
+        f: i32,
+        origin: u32,
+        assembly: &MathAssembly,
+        minimum: Scaled,
+        required: Scaled,
+    ) -> Option<Ptr> {
+        let repeats = extender_count(assembly, minimum, required)?;
+        let font = self.fnt(f).native.as_ref()?;
+        let mut rows = Vec::new();
+        let (mut natural, mut stretch) = (0i64, 0i64);
+        let mut connector = 0;
+        for part in assembly.parts.iter().rev() {
+            let metric = font.glyph(part.id);
+            let count = if part.extender { repeats } else { 1 };
+            for _ in 0..count {
+                let overlap = part.end_connector.min(connector);
+                let extra = (overlap - minimum).max(0);
+                natural += i64::from(metric.height) + i64::from(metric.depth) - i64::from(overlap);
+                stretch += i64::from(extra);
+                rows.push((part.id, metric, overlap, extra));
+                connector = part.start_connector;
+            }
+        }
+        let add = (i64::from(required) - natural).clamp(0, stretch);
+        let height = natural + add;
+        if !(1..=i64::from(MAX_DIMEN)).contains(&height) {
+            return None;
+        }
+        let width = rows.first()?.1.width;
+        let b = self.new_null_box();
+        self.set_type(b, VLIST_NODE);
+        self.set_height(b, height as Scaled);
+        self.set_width(b, width);
+        if add > 0 {
+            self.set_glue_sign(b, STRETCHING);
+            self.set_glue_set(b, add as f64 / stretch as f64);
+        }
+        let mut tail = NULL;
+        for (id, metric, overlap, extra) in rows {
+            let glyph = self.single_native_glyph(f, None, id, origin);
+            self.set_height(glyph, metric.height);
+            self.set_depth(glyph, metric.depth);
+            self.set_width(glyph, 0);
+            if tail == NULL {
+                self.set_list_ptr(b, glyph);
+            } else if overlap == 0 {
+                self.set_link(tail, glyph);
+            } else {
+                let spec = self.new_spec(ZERO_GLUE);
+                self.set_width(spec, -overlap);
+                self.set_stretch(spec, extra);
+                let glue = self.new_glue(spec);
+                self.set_glue_ref_count(spec, NULL);
+                self.set_link(tail, glue);
+                self.set_link(glue, glyph);
+            }
+            tail = glyph;
+        }
+        Some(b)
     }
 
     pub(crate) fn native_delimiter(&mut self, d: Ptr, size: i32, required: Scaled) -> Option<Ptr> {
@@ -127,11 +247,25 @@ impl Engine {
             return None;
         }
         if let Some(math) = font.math() {
+            let base = id;
+            let mut fits = false;
             for variant in math.variants(id, MathAxis::Vertical) {
                 id = variant.id;
                 if variant.advance >= required {
+                    fits = true;
                     break;
                 }
+            }
+            if !fits
+                && required > 0
+                && let Some(recipe) = math.assembly(base, MathAxis::Vertical)
+                && let Some(minimum) = math.min_connector_overlap()
+                && let Some(b) =
+                    self.vertical_assembly(f, self.origin(d), &recipe, minimum, required)
+            {
+                let center = self.half(self.height(b)) - self.axis_height(size);
+                self.set_shift_amount(b, center);
+                return Some(b);
             }
         }
         let glyph = self.math_glyph(f, c, id, self.origin(d));

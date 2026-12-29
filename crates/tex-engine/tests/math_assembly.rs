@@ -1,0 +1,169 @@
+//! Vertical MATH constructions. The triangle font has deliberately different
+//! ink bounds, part advances, connector lengths and horizontal widths.
+
+#![cfg(feature = "opentype")]
+
+#[allow(dead_code)]
+#[path = "../../tex-opentype/tests/support/font.rs"]
+mod font;
+
+use std::sync::Arc;
+
+use font::{build_font, words};
+use tex_engine::pdf::page::PageOp;
+use tex_engine::texmf::{NativeHost, Texmf};
+use tex_engine::{Config, Engine, Program};
+
+fn construction(extender: u16, end_connector: u16, middle: bool) -> Arc<[u8]> {
+    let mut table = words(&[1, 0, 10, 0, 224, 70, 50, 1300, 2000]);
+    for index in 14..=64 {
+        let value = match index {
+            59 | 60 => 50, // radical clearances
+            61 => 40,      // rule thickness
+            _ => 0,
+        };
+        table.extend(words(&[value, 0]));
+    }
+    table.extend(words(&[60]));
+    // A single vertical construction for glyph 4 with two pre-drawn sizes.
+    table.extend(words(&[
+        50, 12, 0, 1, 0, 18, 1, 1, 4, 12, 2, 4, 680, 7, 1000,
+    ]));
+    table.extend(words(&[33, 0, if middle { 5 } else { 3 }]));
+    table.extend(words(&[2, 0, 100, 1000, 0]));
+    table.extend(words(&[3, 120, end_connector, extender, 1]));
+    if middle {
+        table.extend(words(&[5, 100, 100, 1000, 0]));
+        table.extend(words(&[4, 130, 120, extender, 1]));
+    }
+    table.extend(words(&[9, 100, 0, 1000, 0]));
+    build_font(3, 10, Some(table))
+}
+
+fn run(font: Arc<[u8]>, cases: &str, xdv: bool) -> Box<Engine> {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    std::fs::write(root.join("test.ttf"), font).unwrap();
+    let preamble = r#"\catcode123=1 \catcode125=2 \catcode35=6 \catcode36=3
+\font\M="[test.ttf]:script=math" at 10pt
+\def\set#1{\textfont#1=\M \scriptfont#1=\M \scriptscriptfont#1=\M }
+\set0\set2\set3
+\delimiterfactor=1000 \delimitershortfall=0pt
+\immediate\openout1=sizes.dat
+\def\bar#1{\hbox{\vrule width2pt height#1pt depth3pt}}
+\def\test#1{\setbox0=\hbox{$#1$}\immediate\write1{\number\wd0,\number\ht0,\number\dp0}\shipout\box0}
+\def\pair#1{\test{\left\Udelimiter4 0 120 \bar{#1}\right\Udelimiter5 0 120 }}
+"#;
+    std::fs::write(root.join("test.tex"), format!("{preamble}{cases}\n\\end\n")).unwrap();
+    let config = Config {
+        program: Program::XeTex,
+        ini: true,
+        xdv,
+        ..Config::default()
+    };
+    let host = NativeHost::new(root, Arc::new(Texmf::default()));
+    let mut engine = Engine::initex(config, Some(Box::new(host)));
+    engine.run("test.tex");
+    assert_eq!(
+        engine.history,
+        0,
+        "{}",
+        String::from_utf8_lossy(&engine.log_file)
+    );
+    engine
+}
+
+fn ids(engine: &Engine) -> Vec<u16> {
+    // One XDV glyph with zero pen advance and zero offsets in its run.
+    let prefix = [253, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+    engine
+        .ship
+        .dvi
+        .windows(17)
+        .filter(|item| item.starts_with(&prefix))
+        .map(|item| u16::from_be_bytes([item[15], item[16]]))
+        .collect()
+}
+
+const CASES: &str = r"\pair{5}\pair{6}\pair{6.5}\pair{10.7}\pair{19}
+\test{\Uradical0 120 {\bar{30}}}";
+
+#[test]
+fn vertical_variants_grow_into_assemblies_with_bounded_overlap() {
+    let engine = run(construction(1000, 130, false), CASES, true);
+    // XeTeX 0.999995. The first request fits the last full glyph. The
+    // next two need no repeat and exercise maximum and partial overlap.
+    assert_eq!(
+        &*engine.outputs["sizes.dat"],
+        b"917504,327680,216269\n\
+        917504,419758,419759\n\
+        917504,425984,425984\n\
+        917504,701235,649135\n\
+        917504,1245184,862127\n\
+        524288,2051276,196608\n"
+    );
+    assert_eq!(
+        ids(&engine),
+        [
+            7, 7, // pre-drawn pair
+            9, 2, 9, 2, // maximum overlap
+            9, 2, 9, 2, // partial overlap
+            9, 3, 2, 9, 3, 2, // one extender
+            9, 3, 3, 2, 9, 3, 3, 2, // two extenders
+            9, 3, 3, 2, // radical
+        ]
+    );
+}
+
+#[test]
+fn parts_stack_vertically_in_the_page_and_in_the_preview() {
+    let mut engine = run(construction(1000, 130, false), CASES, false);
+    let page = engine.pdf.pages.get(2).unwrap();
+    let pieces: Vec<_> = page
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            PageOp::Native(placed) => {
+                assert!(placed.word.origins[0] > 0);
+                Some((placed.h, placed.v, placed.word.glyphs[0].id))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(pieces.len(), 4);
+    for pair in pieces.chunks_exact(2) {
+        assert_eq!((pair[0].2, pair[1].2), (9, 2));
+        assert_eq!(pair[0].0, pair[1].0);
+        assert_eq!(pair[1].1 - pair[0].1, 419430);
+    }
+    assert_eq!(pieces[2].0 - pieces[0].0, 8 * 65536);
+    let files = engine.single_page_files(&[2, 5], "test.pdf");
+    for bytes in files {
+        let doc = lopdf::Document::load_mem(&bytes).unwrap();
+        let pages = doc.get_pages();
+        assert_eq!(pages.len(), 1);
+        let stream = doc.get_page_content(pages[&1]);
+        assert_eq!(String::from_utf8_lossy(&stream).matches(" Tj").count(), 4);
+    }
+}
+
+#[test]
+fn brace_extenders_repeat_equally_and_one_sided_connectors_need_no_overlap() {
+    let brace = run(construction(1000, 130, true), r"\pair{25}", true);
+    let side = [9, 4, 4, 5, 3, 3, 2];
+    assert_eq!(ids(&brace), side.repeat(2));
+    // Only the bottom joint overlaps. Three extenders already reach
+    // 49.5 pt, even though four would be needed with two-sided connectors.
+    let bar = run(construction(1000, 0, false), r"\pair{24.625}", true);
+    assert_eq!(ids(&bar), [9, 3, 3, 3, 2].repeat(2));
+}
+
+#[test]
+fn non_growing_and_oversized_recipes_fall_back() {
+    // A degenerate extender makes no progress. A tiny one exceeds the
+    // part count bound. Both retain the largest complete variant.
+    for advance in [50, 51] {
+        let engine = run(construction(advance, 130, false), r"\pair{1000}", true);
+        assert_eq!(ids(&engine), [7, 7]);
+    }
+}

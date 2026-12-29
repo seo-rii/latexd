@@ -428,6 +428,48 @@ impl Engine {
         self.ship.dvi_f = f;
     }
 
+    /// A native word advances along a line. A piece of a vertical math
+    /// construction has zero horizontal advance and is placed by the vlist.
+    #[cfg(feature = "opentype")]
+    fn native_out(&mut self, p: Ptr) -> R {
+        let Some(word) = self.native_word(p).cloned() else {
+            return self.confusion("native word");
+        };
+        if self.pdf.shipping {
+            use crate::pdf::page::{PageOp, PlacedWord};
+            let Some(font) = self.fnt(word.font).native.clone() else {
+                return self.confusion("native font");
+            };
+            let actual_text = self.generate_actual_text() > 0;
+            self.pdf.page.ops.push(PageOp::Native(PlacedWord {
+                h: self.ship.cur_h,
+                v: self.ship.cur_v,
+                word,
+                font,
+                actual_text,
+            }));
+            self.ship.dvi_v = self.ship.cur_v;
+        } else {
+            self.synch_h();
+            self.synch_v();
+            if word.font != self.ship.dvi_f {
+                if self
+                    .fnt(word.font)
+                    .native
+                    .as_ref()
+                    .is_some_and(|f| f.path.len() > 255)
+                {
+                    return self.overflow("XDV font path length", 255);
+                }
+                self.change_dvi_font(word.font);
+            }
+            self.xdv_glyphs(self.width(p), &word)?;
+        }
+        self.move_h(self.width(p));
+        self.ship.dvi_h = self.ship.cur_h;
+        Ok(())
+    }
+
     /// 619
     pub fn hlist_out(&mut self) -> R {
         let mut cur_g = 0;
@@ -485,43 +527,7 @@ impl Engine {
                 }
                 #[cfg(feature = "opentype")]
                 WHATSIT_NODE if self.subtype(p) == crate::nativeword::NATIVE_WORD => {
-                    let Some(word) = self.native_word(p).cloned() else {
-                        return self.confusion("native word");
-                    };
-                    if self.pdf.shipping {
-                        use crate::pdf::page::{PageOp, PlacedWord};
-                        let Some(font) = self.fnt(word.font).native.clone() else {
-                            return self.confusion("native font");
-                        };
-                        let actual_text = self.generate_actual_text() > 0;
-                        self.pdf.page.ops.push(PageOp::Native(PlacedWord {
-                            h: self.ship.cur_h,
-                            v: self.ship.cur_v,
-                            word,
-                            font,
-                            actual_text,
-                        }));
-                        self.move_h(self.width(p));
-                        self.ship.dvi_h = self.ship.cur_h;
-                        self.ship.dvi_v = self.ship.cur_v;
-                    } else {
-                        self.synch_h();
-                        self.synch_v();
-                        if word.font != self.ship.dvi_f {
-                            if self
-                                .fnt(word.font)
-                                .native
-                                .as_ref()
-                                .is_some_and(|f| f.path.len() > 255)
-                            {
-                                return self.overflow("XDV font path length", 255);
-                            }
-                            self.change_dvi_font(word.font);
-                        }
-                        self.xdv_glyphs(self.width(p), &word)?;
-                        self.move_h(self.width(p));
-                        self.ship.dvi_h = self.ship.cur_h;
-                    }
+                    self.native_out(p)?;
                 }
                 #[cfg(feature = "opentype")]
                 WHATSIT_NODE
@@ -728,6 +734,13 @@ impl Engine {
                 RULE_NODE => {
                     let rule_ht = self.height(p).wrapping_add(self.depth(p));
                     self.vlist_rule(p, this_box, rule_ht);
+                }
+                #[cfg(feature = "opentype")]
+                WHATSIT_NODE if self.subtype(p) == crate::nativeword::NATIVE_WORD => {
+                    self.move_v(self.height(p));
+                    self.native_out(p)?;
+                    self.move_v(self.depth(p));
+                    self.ship.cur_h = left_edge;
                 }
                 WHATSIT_NODE
                     if self.pdf.shipping
