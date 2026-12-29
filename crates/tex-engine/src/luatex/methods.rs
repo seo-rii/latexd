@@ -1,6 +1,7 @@
 //! Piccolo has string functions, but indexing a string is not supported.
 //! Lower method receivers in the parsed chunk. Keep the method operation for
 //! tables, including its lookup order and single evaluation of the receiver.
+//! Binary arithmetic also needs explicit table metamethod dispatch.
 use piccolo::compiler::{
     LineNumber, compile_chunk, interning::BasicInterner, parse_chunk, parser::*,
 };
@@ -9,8 +10,8 @@ use std::rc::Rc;
 
 type Name = Rc<[u8]>;
 
-// This helper is a lexical local. Its actual name cannot occur as a Lua
-// identifier. It closes over the libraries before the chunk declares locals.
+// Helpers are lexical locals with names that cannot occur as Lua identifiers.
+// They capture the libraries before the chunk declares its own locals.
 const RECEIVER: &[u8] = br#"
 local receiver = (function(kind, library)
     return function(value, key)
@@ -21,12 +22,55 @@ local receiver = (function(kind, library)
 end)(type, string)
 "#;
 
+// Parsed separately so ordinary arithmetic in the fallback stays native.
+// Metamethods are looked up directly, first on the left, then on the right.
+// Each operator produces exactly one value, even if the method returns many.
+const ARITHMETIC: &[u8] = br#"
+local arithmetic = (function(kind, meta, get)
+    local function lookup(value, key)
+        if kind(value) == "table" then
+            local mt = meta(value)
+            if mt then return get(mt, key) end
+        end
+    end
+    return function(a, b, key)
+        local f = lookup(a, key)
+        if f == nil then f = lookup(b, key) end
+        if f ~= nil then
+            local result = f(a, b)
+            return result
+        end
+        if key == "__mul" then return a * b end
+        if key == "__add" then return a + b end
+        if key == "__sub" then return a - b end
+        if key == "__div" then return a / b end
+        if key == "__pow" then return a ^ b end
+        if key == "__mod" then return a % b end
+        return a // b
+    end
+end)(type, getmetatable, rawget)
+"#;
+
+fn metamethod(op: BinaryOperator) -> Option<&'static [u8]> {
+    use BinaryOperator::*;
+    Some(match op {
+        Add => b"__add",
+        Sub => b"__sub",
+        Mul => b"__mul",
+        Div => b"__div",
+        Mod => b"__mod",
+        Pow => b"__pow",
+        IDiv => b"__idiv",
+        _ => return None,
+    })
+}
+
 pub(super) fn load<'gc>(
     ctx: Context<'gc>,
     name: &str,
     bytes: &[u8],
 ) -> Result<Closure<'gc>, PrototypeError> {
-    if !bytes.contains(&b':') {
+    if !bytes.iter().any(|c| b":+-*/%^".contains(c)) {
         return Closure::load(ctx, Some(name), bytes);
     }
     let mut names = BasicInterner::default();
@@ -34,17 +78,25 @@ pub(super) fn load<'gc>(
     let mut methods = Methods {
         helper: Rc::from(&b"<method receiver>"[..]),
         used: false,
+        arithmetic: Rc::from(&b"<binary arithmetic>"[..]),
+        arithmetic_used: false,
         depth: 0,
         line: LineNumber(0),
     };
     methods.block(&mut chunk.block)?;
-    if methods.used {
-        let helper = parse_chunk(RECEIVER, &mut names)?;
+    for (used, source, name) in [
+        (methods.used, RECEIVER, methods.helper),
+        (methods.arithmetic_used, ARITHMETIC, methods.arithmetic),
+    ] {
+        if !used {
+            continue;
+        }
+        let helper = parse_chunk(source, &mut names)?;
         let mut declaration = helper.block.statements.into_iter().next().unwrap();
         let Statement::LocalStatement(local) = &mut declaration.inner else {
             unreachable!()
         };
-        local.names[0] = methods.helper;
+        local.names[0] = name;
         chunk.block.statements.insert(0, declaration);
     }
     let compiled = compile_chunk(&chunk, names)?;
@@ -60,6 +112,8 @@ pub(super) fn load<'gc>(
 struct Methods {
     helper: Name,
     used: bool,
+    arithmetic: Name,
+    arithmetic_used: bool,
     depth: usize,
     line: LineNumber,
 }
@@ -144,6 +198,20 @@ impl Methods {
     fn expr(&mut self, expr: &mut Expression<Name>) -> ResultOfVisit {
         use HeadExpression::{Simple, UnaryOperator};
         use SimpleExpression::{Function, Suffixed, TableConstructor};
+        // The parser represents left-associative sequences as a flat tail.
+        // Limit the extra nesting before building any helper calls.
+        let outer = self.depth;
+        self.depth += expr
+            .tail
+            .iter()
+            .filter(|(op, _)| metamethod(*op).is_some())
+            .count();
+        if self.depth > 64 {
+            return Err(ParseError {
+                kind: ParseErrorKind::RecursionLimit,
+                line_number: self.line,
+            });
+        }
         match &mut *expr.head {
             UnaryOperator(_, value) => self.expr(value)?,
             Simple(Function(f)) => self.block(&mut f.body)?,
@@ -163,9 +231,27 @@ impl Methods {
             }
             Simple(_) => {}
         }
-        for (_, value) in &mut expr.tail {
-            self.expr(value)?;
+        for (op, mut rhs) in std::mem::take(&mut expr.tail) {
+            self.expr(&mut rhs)?;
+            if let Some(key) = metamethod(op) {
+                self.depth -= 1;
+                self.arithmetic_used = true;
+                // The trailing key adjusts both operands to one value and
+                // keeps the original left-to-right evaluation order.
+                let lhs = std::mem::replace(expr, simple(SimpleExpression::Nil));
+                *expr = simple(Suffixed(SuffixedExpression {
+                    primary: PrimaryExpression::Name(self.arithmetic.clone()),
+                    suffixes: vec![SuffixPart::Call(CallSuffix::Function(vec![
+                        lhs,
+                        rhs,
+                        simple(SimpleExpression::String(Rc::from(key))),
+                    ]))],
+                }));
+            } else {
+                expr.tail.push((op, rhs));
+            }
         }
+        debug_assert_eq!(self.depth, outer);
         Ok(())
     }
 
@@ -228,10 +314,6 @@ impl Methods {
                         suffixes: Vec::new(),
                     },
                 );
-                let simple = |value| Expression {
-                    head: Box::new(HeadExpression::Simple(value)),
-                    tail: Vec::new(),
-                };
                 head.suffixes
                     .push(SuffixPart::Call(CallSuffix::Function(vec![
                         simple(SimpleExpression::Suffixed(original)),
@@ -241,6 +323,13 @@ impl Methods {
             }
         };
         self.list(args)
+    }
+}
+
+fn simple(value: SimpleExpression<Name>) -> Expression<Name> {
+    Expression {
+        head: Box::new(HeadExpression::Simple(value)),
+        tail: Vec::new(),
     }
 }
 
@@ -259,21 +348,64 @@ mod tests {
     }
 
     #[test]
+    fn arithmetic_uses_raw_methods_and_single_values() {
+        run(r#"
+            local trace = ""
+            local mt = { __mul = function(a,b) return a.x*b.x, 999 end }
+            local function term(x)
+                trace = trace .. x
+                return setmetatable({x=x},mt), 999
+            end
+            local a,b = term(2) * term(3)
+            assert(trace=="23" and a==6 and b==nil)
+            local t=setmetatable({},{__add=function(a,b) return a+8 end})
+            local u=setmetatable({},{__add=function() return 4 end})
+            local type,rawget,getmetatable=0,0,0
+            assert(3+t==11 and u+t==4)
+            assert(1+2*3-4==3 and 3-2-1==0 and 2^3^2==512)
+            assert(21/7==3 and 7//3==2 and 7%3==1)
+            assert(true or t*t)
+            assert(not pcall(function() return {}+1 end))
+        "#);
+    }
+
+    #[test]
+    fn operators_compose_and_retain_precedence() {
+        run(r#"
+            local mt = {}
+            local function atom(s) return setmetatable({s=s},mt) end
+            function mt.__mul(x,y) return atom(x.s..y.s) end
+            function mt.__add(x,y) return atom(x.s.."|"..y.s) end
+            function mt.__pow(x,y) return atom(x.s..y) end
+            function mt.__div(x,y) return y(x.s) end
+            local a,b,c=atom("a"),atom("b"),atom("c")
+            local p = a + b * c^2
+            assert(p.s=="a|bc2")
+            assert((p / function(s) return s:upper() end)=="A|BC2")
+        "#);
+    }
+
+    #[test]
     fn deeply_nested_chains_are_rejected_before_compiling() {
         let calls = ":upper()".repeat(33);
-        let source = format!(r#"return (("a"){calls}){calls}"#);
         let mut lua = Lua::core();
-        lua.enter(|ctx| {
-            assert!(matches!(
-                load(ctx, "depth", source.as_bytes()),
-                Err(piccolo::PrototypeError::Parser(
-                    piccolo::compiler::ParseError {
-                        kind: piccolo::compiler::ParseErrorKind::RecursionLimit,
-                        ..
-                    }
-                ))
-            ));
-        });
+        for source in [
+            format!(r#"return (("a"){calls}){calls}"#),
+            format!("return a{}", " * b".repeat(65)),
+            format!(r#"return (("a"){calls}){}"#, " * b".repeat(32)),
+        ] {
+            lua.enter(|ctx| {
+                assert!(matches!(
+                    load(ctx, "depth", source.as_bytes()),
+                    Err(piccolo::PrototypeError::Parser(
+                        piccolo::compiler::ParseError {
+                            kind: piccolo::compiler::ParseErrorKind::RecursionLimit,
+                            ..
+                        }
+                    ))
+                ));
+            });
+        }
     }
 
     #[test]
