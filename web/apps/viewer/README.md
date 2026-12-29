@@ -92,54 +92,65 @@ engine. After a change of the engine the viewer asks for a new `build:tex-files`
 - The text of a drawn page, as PDFium reads it, follows the picture for screen readers. A
   click on a page selects the source of the text there.
 - New text does not end the worker, unlike with `latexd-wasi`. A new worker would have to
-  typeset the whole document, which took 1.8 to 3 s for the article below against 0.1 to
-  0.5 s for an edit. A build that newer text has overtaken is still shown if it ends within
+  typeset the whole document, which took 2 to 3 s for the article below against 0.1 to
+  0.2 s for an edit. A build that newer text has overtaken is still shown if it ends within
   a second. After that it stops at the next page, and the next build uses its snapshots.
 - A worker that does not answer for 3 s then, for example in an endless macro, is
   replaced. A build may take 120 s in all.
+- A failed download of the engine's files or of PDFium is reported, and the next build tries
+  again. Opening another project starts without the files that the last one has written.
 
 ### Limits
 
 - There is no Biber. Add the `.bbl` file to the project. BibTeX bibliographies are made
   from the `.bib` files, with the styles of the most common classes.
+- Links of `hyperref` work in the downloaded PDF. The preview neither draws their frames nor
+  follows them.
+- The editor does not move the preview to the text at the cursor.
 - Shell escape, PostScript, SVG and other files that pdfTeX does not read are not supported.
 - TeX needs the stack of the browser. In a worker of Chromium 159 these were the largest
   tested depths that worked: 2000 nested boxes or `\left...\right`, 1000 superscripts or
   `minipage`s, 800 nested `\number`s, 700 fractions, 500 `tabular`s. Plain groups have no
   such limit. Deeper nesting ends in a message, and the next build starts a new instance.
-- The article below uses 370 MB of memory, and one with 200 pages 900 MB.
+- The module needs 270 MB of memory once the format is loaded, 510 MB for the article below
+  and 880 MB for a generated article with 204 pages. The memory of a module never shrinks.
+  The whole browser process of the page had 0.8 GB for the article below, and 1.35 GB after
+  100 edits and a look at half of the pages.
 - The viewer page still preloads the default compiler (1.6 MB).
 
 ### Sizes and times
 
 | What | Bytes | Compressed |
 | --- | ---: | ---: |
-| Engine | 2,701,488 | 924,465 (gzip), 677,170 (Brotli) |
+| Engine | 2,842,367 | 974,040 (gzip), 710,226 (Brotli) |
 | LaTeX format | 6,914,067 | 1,160,952 |
 | Index of the files | 309,473 | 125,592 |
 | 115 files loaded before the first build | | 1,123,931 |
-| All files of the default selection | 74 MB | 42 MB |
+| All files of the default selection | 71 MB | 42 MB |
 | PDFium, for the first drawing | 5,298,237 | 2,485,980 |
 
 `benchmarks/tex-engine-cost-budget.json` limits the size of the engine. The default page
 grows by 3 kB (gzip) for the choice.
 
-Times are from Chromium 159 on a shared machine with 4 cores and a load of 12 to 14, so they
-are rough. The document is a generated article with 31 pages, 36 sections, formulas,
-references and a table of contents. An edit changes a word of a paragraph. "Shown" is the
-time from the input until the page is on the screen, as `latexdPreviewLatency()` reports it.
-Medians of 15 edits:
+Times are from Chromium 159 on a shared machine with 4 cores and a load of about 18, so they
+are rough. The document is a generated article with 32 pages, 28 sections, formulas,
+references and a table of contents. An edit adds a letter to a word of a paragraph. "Shown"
+is the time from the input until the page is on the screen, as `latexdPreviewLatency()`
+reports it. Medians of 15 edits:
 
 | Build | Until pages are known | Shown | CPU time of the engine in Node.js |
 | --- | ---: | ---: | ---: |
-| Starter document, from an empty cache on the same machine | | 1.6 to 2.2 s | |
-| The whole article | 1.8 to 3.0 s | | 1.5 to 2.4 s |
-| Edit on page 2 | 474 ms | 767 ms | 125 ms |
-| Edit on page 16 | 370 ms | 613 ms | 67 ms |
-| Edit on page 30 | 56 ms | 323 ms | 11 ms |
+| Starter document, from an empty cache on the same machine | | 1.8 to 2.3 s | |
+| Edit on page 2 | 176 ms | 443 ms | 52 ms |
+| Edit on page 16 | 166 ms | 420 ms | 48 ms |
+| Edit on page 31 | 166 ms | 467 ms | 49 ms |
 
-`latexd-wasi` typesets the same article as 28 pages and shows an edit after 1.2 s at any
-place. Its pages come from another layout, so this is no comparison of equal work.
+These edits change one page. An edit that moves later pages typesets those as well, which
+took up to 3 s here. The first build of the article took 2 to 3 s in the engine.
+
+`latexd-wasi` typesets the same article as 29 pages and showed the same edits after about
+3.1 s at the same load. Its pages come from another layout, so this is no comparison of
+equal work.
 
 ### Tests
 
