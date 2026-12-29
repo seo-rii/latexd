@@ -435,6 +435,18 @@ impl Engine {
         let Some(word) = self.native_word(p).cloned() else {
             return self.confusion("native word");
         };
+        #[cfg(feature = "luatex")]
+        if self.config.program == Program::LuaTex && !self.pdf.shipping {
+            // Ordinary DVI has no native glyph opcode. Don't finalize the
+            // partially written page as if its missing text were intentional.
+            self.ship.dvi.clear();
+            self.ship.total_pages = 0;
+            self.ship.cur_s = -1;
+            self.normalize_selector()?;
+            self.print_err("LuaTeX OpenType fonts require PDF output (\\outputmode=1)");
+            self.help(&[]);
+            return self.succumb(None);
+        }
         if self.pdf.shipping {
             use crate::pdf::page::{PageOp, PlacedWord};
             let Some(font) = self.fnt(word.font).native.clone() else {

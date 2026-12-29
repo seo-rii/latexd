@@ -901,10 +901,7 @@ impl Engine {
             self.scan_optional_equals()?;
             self.scan_file_name()?;
             let s = self.scan_font_size()?;
-            match self.find_loaded_font(s) {
-                Some(f) => f,
-                None => self.read_font_info(u, self.cur_name, self.cur_area, s)?,
-            }
+            self.load_font_definition(u, s)?
         } else {
             self.derived_font(command, u)?
         };
@@ -949,6 +946,22 @@ impl Engine {
         }
         self.name_in_progress = false;
         Ok(s)
+    }
+
+    fn load_font_definition(&mut self, u: i32, s: Scaled) -> R<i32> {
+        // TFM lookup ignores the extension, both in memory and on disk.
+        // Explicit LuaTeX font requests must bypass both lookups.
+        #[cfg(all(feature = "luatex", feature = "opentype"))]
+        if self.config.program == Program::LuaTex {
+            self.pack_cur_name();
+            if crate::nativefont::explicit_lua_font(&self.name_of_file) {
+                return self.read_native_font(u, s);
+            }
+        }
+        match self.find_loaded_font(s) {
+            Some(f) => Ok(f),
+            None => self.read_font_info(u, self.cur_name, self.cur_area, s),
+        }
     }
 
     /// 1260: the internal number of the font `cur_name` in `cur_area` with size `s`,

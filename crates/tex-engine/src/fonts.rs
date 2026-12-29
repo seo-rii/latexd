@@ -183,19 +183,7 @@ impl Engine {
             // A period in a filename, an option or a fractional value is
             // part of the native font request.
             self.pack_file_name(nom, aire, self.cur_ext);
-            let request = self.name_of_file.clone();
-            if let Some(font) = self.load_native_font(&request, s)? {
-                return Ok(font);
-            }
-            if self.suppress_font_not_found_error() > 0 {
-                return Ok(NULL_FONT);
-            }
-            let name = self.new_string(&request);
-            self.start_font_error_message(u, name, EMPTY_STRING, s);
-            self.print_s(" not loadable: Metric (TFM) file or installed font not found");
-            self.help(&["I couldn't find or read the requested font."]);
-            self.error()?;
-            return Ok(NULL_FONT);
+            return self.read_native_font(u, s);
         }
         let loaded = match &file {
             None => Err(Reject::Bad),
@@ -237,6 +225,25 @@ impl Engine {
                 ]);
             }
         }
+        self.error()?;
+        Ok(NULL_FONT)
+    }
+
+    /// The full request, including any extension and features, has already
+    /// been packed into name_of_file.
+    #[cfg(feature = "opentype")]
+    pub(crate) fn read_native_font(&mut self, u: i32, s: Scaled) -> R<i32> {
+        let request = self.name_of_file.clone();
+        if let Some(font) = self.load_native_font(&request, s)? {
+            return Ok(font);
+        }
+        if self.suppress_font_not_found_error() > 0 {
+            return Ok(NULL_FONT);
+        }
+        let name = self.new_string(&request);
+        self.start_font_error_message(u, name, EMPTY_STRING, s);
+        self.print_s(" not loadable: Metric (TFM) file or installed font not found");
+        self.help(&["I couldn't find or read the requested font."]);
         self.error()?;
         Ok(NULL_FONT)
     }

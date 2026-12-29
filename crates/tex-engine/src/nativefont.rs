@@ -1,4 +1,4 @@
-//! OpenType font definitions and expandable queries of the XeTeX profile.
+//! Native OpenType font definitions and the expandable queries of XeTeX.
 
 use std::sync::Arc;
 
@@ -58,11 +58,102 @@ impl std::ops::Deref for NativeFont {
     }
 }
 
+/// Split off options after a LuaTeX filename. A Windows drive prefix is
+/// part of the path. Bracketed paths may contain a collection index.
+#[cfg(feature = "luatex")]
+fn lua_font_file(text: &str) -> Option<(&str, &str)> {
+    let file = text.strip_prefix("file:");
+    let text = file.unwrap_or(text);
+    if let Some(rest) = text.strip_prefix('[') {
+        return rest.split_once(']');
+    }
+    let drive = matches!(
+        text.as_bytes(),
+        [b'a'..=b'z' | b'A'..=b'Z', b':', b'/' | b'\\', ..]
+    );
+    let start = if drive { 2 } else { 0 };
+    let end = text[start..].find(':').map_or(text.len(), |i| start + i);
+    let (name, suffix) = text.split_at(end);
+    let extension = name.rsplit_once('.').map(|(_, ext)| ext);
+    if file.is_some()
+        || extension.is_some_and(|ext| {
+            ["otf", "ttf", "ttc", "otc"]
+                .iter()
+                .any(|e| ext.eq_ignore_ascii_case(e))
+        })
+    {
+        Some((name, suffix))
+    } else {
+        None
+    }
+}
+
+#[cfg(feature = "luatex")]
+pub(crate) fn explicit_lua_font(text: &str) -> bool {
+    text.starts_with("name:")
+        || text.starts_with('[')
+        || text.starts_with("file:")
+        || lua_font_file(text).is_some()
+}
+
+/// Translate the lookup convention and TeX punctuation option, keeping
+/// script, language and layout features in the shared OpenType parser.
+#[cfg(feature = "luatex")]
+fn lua_font_request(text: &str) -> Option<FontRequest> {
+    let mut request = if let Some(name) = text.strip_prefix("name:") {
+        FontRequest::parse(name)?
+    } else if let Some((path, suffix)) = lua_font_file(text) {
+        if path.contains(']') || (!suffix.is_empty() && !suffix.starts_with([':', '/'])) {
+            return None;
+        }
+        // Always supply an index so the drive colon isn't mistaken for one.
+        let (path, index) = match path.rsplit_once(':') {
+            Some((path, digits)) if digits.bytes().all(|b| b.is_ascii_digit()) => {
+                (path, digits.parse::<u32>().ok()?)
+            }
+            _ => (path, 0),
+        };
+        FontRequest::parse(&format!("[{path}:{index}]{suffix}"))?
+    } else if text.starts_with('[') || text.starts_with("file:") {
+        return None;
+    } else {
+        FontRequest::parse(text)?
+    };
+    let opts = &mut request.options;
+    // These modes use the same native OpenType shaper. Report unsupported
+    // modes and non-OpenType shapers with the other unhandled options.
+    opts.unknown
+        .retain(|item| !matches!(item.as_str(), "mode=node" | "mode=harf"));
+    if let Some(shaper) = &opts.shaper
+        && shaper != "ot"
+    {
+        opts.unknown.push(format!("shaper={shaper}"));
+    }
+    if let Some(renderer) = opts.renderer
+        && renderer != tex_opentype::Renderer::OpenType
+    {
+        opts.unknown.push(format!("{renderer:?}"));
+    }
+    opts.features.retain(|&(tag, value)| {
+        if tag != Tag(*b"tlig") {
+            return true;
+        }
+        opts.mapping = (value != 0).then(|| "tex-text".to_owned());
+        false
+    });
+    Some(request)
+}
+
 impl Engine {
     /// Resolve bracketed files directly and names through the host. Opening
     /// the file here ensures that a second run sees an edit to its contents.
     pub(crate) fn load_native_font(&mut self, text: &str, s: i32) -> R<Option<i32>> {
-        let Some(request) = FontRequest::parse(text) else {
+        let request = match self.config.program {
+            #[cfg(feature = "luatex")]
+            Program::LuaTex => lua_font_request(text),
+            _ => FontRequest::parse(text),
+        };
+        let Some(request) = request else {
             return Ok(None);
         };
         let (path, index, name) = match &request.place {
@@ -76,7 +167,11 @@ impl Engine {
                 let Some(found) = found else {
                     return Ok(None);
                 };
-                let name = found.full_name + &request.options.suffix;
+                let name = match self.config.program {
+                    #[cfg(feature = "luatex")]
+                    Program::LuaTex => text.to_owned(),
+                    _ => found.full_name + &request.options.suffix,
+                };
                 (found.path, found.index, name)
             }
         };
@@ -112,6 +207,17 @@ impl Engine {
         let Some(face) = Face::new(file.data, index) else {
             return Ok(None);
         };
+        #[cfg(feature = "luatex")]
+        if self.config.program == Program::LuaTex {
+            for option in &request.options.unknown {
+                self.print_nl("LuaTeX warning: unsupported OpenType option ");
+                self.print_bytes(option.as_bytes());
+                self.print_s(" in font ");
+                self.print_bytes(name.as_bytes());
+                self.print_ln();
+                self.note_warning();
+            }
+        }
         let dsize = face.design_size();
         let size = self.native_size(dsize, s);
         let instance = Instance::new(face, size, request.options);

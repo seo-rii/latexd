@@ -1,0 +1,131 @@
+//! Standalone LuaTeX font requests, with no Lua packages or system fonts.
+
+#![cfg(all(feature = "luatex", feature = "opentype"))]
+
+#[path = "../../tex-opentype/tests/support/font.rs"]
+mod font;
+
+use std::sync::Arc;
+use tex_engine::pdf::page::PageOp;
+use tex_engine::texmf::{NativeHost, Texmf};
+use tex_engine::{Config, Engine, FileKind, Program};
+use tex_opentype::Tag;
+
+fn run(body: &str) -> Box<Engine> {
+    let root = tempfile::tempdir().unwrap();
+    let tree = root.path().join("texmf");
+    let fonts = tree.join("fonts/truetype/test");
+    std::fs::create_dir_all(&fonts).unwrap();
+    std::fs::write(fonts.join("triangle.ttf"), font::font_data()).unwrap();
+    std::fs::write(root.path().join("regular.otf"), font::font_data()).unwrap();
+    std::fs::write(
+        root.path().join("triangle.tfm"),
+        include_bytes!("../../tex-fonts/assets/classic/tfm/cmr10.tfm"),
+    )
+    .unwrap();
+    let source = format!("\\catcode123=1 \\catcode125=2 \\scrollmode\n{body}\n");
+    std::fs::write(root.path().join("query.tex"), source).unwrap();
+    let host = NativeHost::new(root.path(), Arc::new(Texmf::open([tree])));
+    let config = Config {
+        program: Program::LuaTex,
+        ini: true,
+        ..Config::default()
+    };
+    let mut engine = Engine::initex(config, Some(Box::new(host)));
+    engine.run("query.tex");
+    engine
+}
+
+#[test]
+fn lua_names_preserve_features_and_shape_native_pdf_text() {
+    let e = run(r#"
+\outputmode=1
+\font\F="name:Triangle Regular:mode=node;script=latn;language=en;+tlig;+liga;-kern" at 10pt
+\font\G="name:Triangle Regular:mode=node;script=latn;language=en;+tlig;+liga;-kern" scaled 1000
+\font\H="name:Triangle Regular:mode=harf;-tlig"
+\F\shipout\hbox{A---𐀀}
+\end"#);
+    assert_eq!(e.history, 0, "{}", String::from_utf8_lossy(&e.log_file));
+    assert_eq!(e.font_ptr, 2);
+    let font = e.fnt(1).native.as_ref().unwrap();
+    let options = font.options();
+    assert_eq!(options.script, Some(Tag(*b"latn")));
+    assert_eq!(options.language.as_deref(), Some("en"));
+    assert_eq!(options.features, [(Tag(*b"liga"), 1), (Tag(*b"kern"), 0)]);
+    assert_eq!(font.mapped_text("---"), "—");
+    assert_eq!(e.fnt(2).native.as_ref().unwrap().mapped_text("---"), "---");
+    let page = e.pdf.pages.get(0).unwrap();
+    let glyphs = page
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            PageOp::Native(run) => Some(&run.word),
+            _ => None,
+        })
+        .flat_map(|word| word.glyphs.iter().map(|g| g.id))
+        .collect::<Vec<_>>();
+    assert_eq!(glyphs, [2, 8, 9]);
+    let doc = lopdf::Document::load_mem(&e.outputs["query.pdf"]).unwrap();
+    let fonts = doc.get_page_fonts(doc.get_pages()[&1]).unwrap();
+    let font = fonts.values().next().unwrap();
+    assert_eq!(font.get(b"Subtype").unwrap().as_name().unwrap(), b"Type0");
+    assert!(font.has(b"ToUnicode"));
+    assert!(e.ship.dvi.is_empty());
+}
+
+#[test]
+fn lua_files_bypass_tfm_lookup_and_reuse_even_with_the_same_basename() {
+    let e = run(r#"
+\font\A=triangle
+\font\B=triangle.ttf
+\font\C="file:regular:extend=1.25"
+\font\D="[regular.otf:0]:+liga"
+\font\E="file:triangle.ttf:script=latn"
+\immediate\openout1=names.txt
+\immediate\write1{\fontname\B,\fontname\C}
+\end"#);
+    assert_eq!(e.history, 0, "{}", String::from_utf8_lossy(&e.log_file));
+    assert_eq!(e.font_ptr, 5);
+    assert!(e.fnt(1).native.is_none());
+    for i in 2..=5 {
+        assert!(e.fnt(i).native.is_some());
+    }
+    assert_eq!(e.fnt(3).native.as_ref().unwrap().options().extend, 81920);
+    assert_eq!(
+        std::str::from_utf8(&e.outputs["names.txt"]).unwrap().trim(),
+        r#""triangle.ttf","file:regular:extend=1.25""#
+    );
+    let tfms = e
+        .reads
+        .iter()
+        .filter(|r| r.kind == FileKind::Tfm)
+        .map(|r| r.name.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(tfms, ["triangle.tfm"]);
+}
+
+#[test]
+fn lua_unsupported_options_are_reported() {
+    let e = run(r#"\font\F="file:regular.otf:mode=unknown;shaper=graphite2" \end"#);
+    let log = String::from_utf8_lossy(&e.log_file).replace('\n', "");
+    assert_eq!(e.history, 1, "{log}");
+    assert!(
+        log.contains("unsupported OpenType option mode=unknown"),
+        "{log}"
+    );
+    assert!(
+        log.contains("unsupported OpenType option shaper=graphite2"),
+        "{log}"
+    );
+}
+
+#[test]
+fn lua_dvi_rejects_native_glyphs_without_publishing_an_incomplete_page() {
+    let e = run(r#"\outputmode=0 \font\F="[triangle.ttf]" \F\shipout\hbox{A}\end"#);
+    let log = String::from_utf8_lossy(&e.log_file).replace('\n', "");
+    assert_eq!(e.history, 3, "{log}");
+    assert!(log.contains("OpenType fonts require PDF output"), "{log}");
+    assert!(e.ship.dvi.is_empty());
+    assert_eq!(e.ship.total_pages, 0);
+    assert!(!e.outputs.contains_key("query.pdf"));
+}
