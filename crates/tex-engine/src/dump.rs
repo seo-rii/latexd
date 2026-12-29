@@ -179,8 +179,28 @@ impl<'a> Reader<'a> {
         Err(DAMAGED)
     }
 
+    #[inline]
     fn int(&mut self) -> Load<i32> {
-        let value = u32::try_from(self.natural()?).map_err(|_| DAMAGED)?;
+        // Nearly every memory word uses only one to three bytes per half.
+        // Check the slice once and leave longer and truncated inputs to the
+        // full decoder. In particular, do not lose its u32 overflow check.
+        let value = match self.bytes {
+            &[a, b, c, ..] if c < 128 || b < 128 || a < 128 => {
+                let (bytes, n) = if a < 128 {
+                    (1, u32::from(a))
+                } else if b < 128 {
+                    (2, u32::from(a & 127) | u32::from(b) << 7)
+                } else {
+                    (
+                        3,
+                        u32::from(a & 127) | u32::from(b & 127) << 7 | u32::from(c) << 14,
+                    )
+                };
+                self.bytes = &self.bytes[bytes..];
+                n
+            }
+            _ => u32::try_from(self.natural()?).map_err(|_| DAMAGED)?,
+        };
         Ok((value >> 1) as i32 ^ -((value & 1) as i32))
     }
 
@@ -1101,6 +1121,34 @@ mod tests {
         assert!(r.bytes.is_empty());
         assert_eq!(r.int(), Err(DAMAGED));
         assert_eq!(r.flag(), Err(DAMAGED));
+    }
+
+    #[test]
+    fn short_integers_keep_the_next_value_and_reject_truncation() {
+        for bits in [6, 13, 20, 27] {
+            for value in [(1 << bits) - 1, 1 << bits, -(1 << bits), -(1 << bits) - 1] {
+                let mut file = Writer::default();
+                file.int(value);
+                for end in 0..file.bytes.len() {
+                    assert_eq!(
+                        Reader {
+                            bytes: &file.bytes[..end]
+                        }
+                        .int(),
+                        Err(DAMAGED)
+                    );
+                }
+                assert_eq!(reader(&file).int(), Ok(value));
+                file.int(i32::MIN);
+                let mut r = reader(&file);
+                assert_eq!(r.int(), Ok(value));
+                assert_eq!(r.int(), Ok(i32::MIN));
+                assert!(r.bytes.is_empty());
+            }
+        }
+        let mut file = Writer::default();
+        file.natural(1 << 32);
+        assert_eq!(reader(&file).int(), Err(DAMAGED));
     }
 
     #[test]
