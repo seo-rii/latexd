@@ -655,6 +655,43 @@ mod tests {
     }
 
     #[test]
+    fn a_combined_index_can_be_requested_in_memory() {
+        with_stack(|| {
+            let project = Project::default();
+            let text = r#"\immediate\openout1=a.idx
+\immediate\write1{\string\indexentry{record}{1}}
+\immediate\closeout1
+\immediate\openout1=b.idx
+\immediate\write1{\string\indexentry{record}{9}}
+\immediate\closeout1
+\immediate\write18{makeindex -o "all.ind" a.idx b.idx}
+\page{one}
+\begingroup
+\def\begin#1{}\def\end#1{}\def\item{}
+\openin1=all.ind \ifeof1 \else \closein1 \input all.ind \fi
+\endgroup\end"#;
+            project.set("main.tex", text.into()).unwrap();
+            let mut edited = document(&project, &Fonts::default());
+            let first = edited.build();
+            assert_eq!(first.diagnostics, []);
+            assert_eq!(first.pages.len(), 2);
+            project
+                .set("main.tex", text.replace("{9}", "{8}").into())
+                .unwrap();
+            let second = edited.build();
+            assert!(second.settled);
+            assert_eq!(second.diagnostics, []);
+            assert_eq!(first.pages[0].id, second.pages[0].id);
+            assert_ne!(first.pages[1].id, second.pages[1].id);
+            let clean = document(&project, &Fonts::default()).build();
+            assert_eq!(second.pages.len(), clean.pages.len());
+            for (changed, fresh) in second.pages.iter().zip(&clean.pages) {
+                assert_eq!(changed.id, fresh.id);
+            }
+        });
+    }
+
+    #[test]
     fn an_index_uses_the_project_style_and_updates_the_preview() {
         with_stack(|| {
             let project = Project::default();
