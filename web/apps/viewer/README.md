@@ -68,13 +68,22 @@ Choose **TeX engine (experiment)** under **Compiler** in the editor, or open the
 ### TeX files
 
 `build:tex-files` copies files of the local TeX installation. The result is git-ignored and
-must not be committed. The licenses of the copied files apply when you publish them. The
-script reads the system trees only, never the tree in a home directory, and leaves out links
-that lead out of the trees. Options:
+must not be committed. The licenses of the copied files apply when you publish them.
+The script searches system trees by default and leaves out links that lead out of the trees.
 
+- `--tree DIRECTORY` sets the trees to search. Repeat it in lookup order and include
+  the installation trees needed to build the format.
 - `--add DIRECTORY` adds a directory below a tree, such as `tex/latex/acmart`.
 - `--document FILE` adds what a document of yours needs.
 - `--only-documents` takes only what documents need.
+
+For a font without an outline map entry, supply its `.tfm` metrics and the prebuilt
+PK bitmap for the requested size. At design size and the default resolution, the
+engine looks for `NAME.600pk`. A file in the project takes priority. To include a
+tree copy, use `--document FILE` with a document that uses the font, or add its
+directory explicitly, for example `--add fonts/pk/ljfour/public/cm`. The packer
+leaves out the rest of the printer cache. Neither the packer nor the browser runs
+`mktexpk` for missing bitmaps.
 
 Files are stored compressed under the digest of their contents. `index.json` maps kinds and
 names to digests, so a missing file costs no request. The worker loads the format and the

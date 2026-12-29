@@ -87,7 +87,10 @@ export async function selectFiles(listing, { directories = [], onlyAsked = false
     ? entry.slice(0, -1)
     : entry.replace(/\/*$/, "/"));
   const trees = new Map();
-  const files = listing.files.filter(([, name]) => isTreeName(name));
+  // A printer's cache may contain logs and other files alongside the fonts.
+  // The engine asks for the exact resolution, as in cmtt10.600pk.
+  const files = listing.files.filter(([kind, name]) => isTreeName(name) && (kind !== "pk"
+    || (name.startsWith("fonts/pk/") && /^.+\.[1-9][0-9]*pk$/.test(path.posix.basename(name)))));
   for (const [, name, file] of files) {
     const tree = file.slice(0, -name.length);
     if (!trees.has(tree)) trees.set(tree, await realpath(tree));

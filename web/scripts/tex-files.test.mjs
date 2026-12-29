@@ -83,6 +83,28 @@ test("font maps keep the fonts that are there", () => {
   );
 });
 
+test("only requested or explicitly selected PK resolutions are packed", () =>
+  inTemporaryDirectory(async (root) => {
+    const tree = path.join(root, "tree");
+    const directory = "fonts/pk/ljfour/public/cm";
+    const names = ["cmtt10.600pk", "cmtt10.300pk", "cmtt10.log", "cmtt10.pk", "cmtt10.0pk"]
+      .map((name) => directory + "/" + name);
+    names.push("tex/latex/cmtt10.600pk");
+    await makeTree(tree, Object.fromEntries(names.map((name) => [name, name])));
+    const listing = { files: names.map((name) => listed(tree, "pk", name)), asked: [] };
+    assert.deepEqual((await selectFiles(listing, { directories: DEFAULT_DIRECTORIES })).selected, []);
+    listing.asked.push(path.join(tree, names[0]));
+    const asked = await selectFiles(listing, { onlyAsked: true });
+    assert.deepEqual(asked.selected.map(({ name }) => name), [names[0]]);
+    const { selected } = await selectFiles(listing, { directories: ["fonts/pk", "tex/latex"] });
+    assert.deepEqual(selected.map(({ name }) => name), names.slice(0, 2));
+    const out = path.join(root, "out");
+    await writeTexFiles(out, { selected, format: Buffer.from("format"), formatKey: "key" });
+    const index = JSON.parse(await readFile(path.join(out, "index.json"), "utf8"));
+    assert.deepEqual(Object.keys(index.files.pk), ["cmtt10.600pk", "cmtt10.300pk"]);
+    assert.deepEqual(index.prefetch, [index.files.pk["cmtt10.600pk"][1]]);
+  }));
+
 test("files are stored once by contents and old ones are removed", () =>
   inTemporaryDirectory(async (root) => {
     const tree = path.join(root, "tree");

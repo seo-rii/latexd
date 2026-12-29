@@ -18,10 +18,11 @@ const turn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 const index: TexFileIndex = {
   version: 1, format_key: "key", format: digest("0"),
-  dirs: ["tex/latex/base", "tex/latex/other/base", "fonts/tfm/cm"],
+  dirs: ["tex/latex/base", "tex/latex/other/base", "fonts/tfm/cm", "fonts/pk/ljfour/public/cm"],
   files: {
     tex: { "a.sty": [0, digest("a"), 1, digest("b")] },
-    tfm: { "cmr10.tfm": [2, digest("c")] }
+    tfm: { "cmr10.tfm": [2, digest("c")] },
+    pk: { "cmr10.600pk": [3, digest("d")] }
   },
   prefetch: [digest("a")]
 };
@@ -32,6 +33,11 @@ test("TeX files are found by kind, name and the end of the directory", () => {
   assert.equal(found("image", "a.sty")?.digest, digest("a"));
   assert.equal(found("tex", "other/base/a.sty")?.digest, digest("b"));
   assert.equal(found("tfm", "a.sty"), null);
+  assert.deepEqual(found("pk", "cmr10.600pk"), {
+    path: "/texmf/fonts/pk/ljfour/public/cm/cmr10.600pk", digest: digest("d")
+  });
+  assert.equal(found("pk", "cmr10.300pk"), null);
+  assert.equal(found("tex", "cmr10.600pk"), null);
   // `se` is only a part of a directory name.
   assert.equal(found("tex", "se/a.sty"), null);
   for (const name of ["", "../base/a.sty", "/a.sty", "base//a.sty", "./a.sty", "base\\a.sty", "a.sty\0",

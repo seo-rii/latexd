@@ -308,12 +308,21 @@ mod tests {
         pauses: Arc<AtomicUsize>,
     }
 
+    // A short PK packet for a single row of black pixels in "A".
+    fn bitmap(width: u8) -> Vec<u8> {
+        let mut data = vec![247, 89, 0];
+        data.extend([0; 16]);
+        data.extend([224, 9, b'A', 0, 0, 0, width, width, 1, 0, 0, 255, 245]);
+        data
+    }
+
     impl Outside for Fonts {
         fn tex_file(&mut self, name: &str, kind: FileKind) -> Option<HostFile> {
             let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tex-fonts/assets/classic");
             let data = match (name, kind) {
                 ("format.tex", _) => FORMAT.as_bytes().to_vec(),
                 ("pdftex.map", _) => b"cmr10 CMR10 <cmr10.pfb\n".to_vec(),
+                ("cmmi10.300pk", FileKind::Bitmap) => bitmap(2),
                 (_, FileKind::Tfm) => std::fs::read(assets.join("tfm").join(name)).ok()?,
                 (_, FileKind::Type1) => std::fs::read(assets.join("type1").join(name)).ok()?,
                 _ => return None,
@@ -380,6 +389,31 @@ mod tests {
             .map(|word| format!("\\page{{{word}}}\n"))
             .collect();
         format!("{pages}\\end\n").into_bytes()
+    }
+
+    #[test]
+    fn bitmap_fonts_in_the_project_override_the_same_resolution_in_a_tree() {
+        with_stack(|| {
+            let project = Project::default();
+            let main = br"\pdfcompresslevel=0 \pdfobjcompresslevel=0
+\font\bitmap=cmmi10 at 5pt \bitmap \page{A}\end";
+            project.set("main.tex", main.to_vec()).unwrap();
+            project.set("cmmi10.600pk", bitmap(1)).unwrap();
+            for width in [2, 4] {
+                if width == 4 {
+                    project.set("cmmi10.300pk", bitmap(width)).unwrap();
+                }
+                let mut document = document(&project, &Fonts::default());
+                let report = document.build();
+                assert_eq!(report.pages.len(), 1);
+                let preview = document.page_files(&[report.pages[0].id.clone()]).unwrap();
+                for data in [&preview[0], &document.pdf().unwrap()] {
+                    let pdf = String::from_utf8_lossy(data);
+                    assert!(pdf.contains("/Subtype /Type3"));
+                    assert!(pdf.contains(&format!("BI /W {width} /H 1 /IM true")));
+                }
+            }
+        });
     }
 
     #[test]

@@ -20,9 +20,8 @@ use tex_engine::{Config, Engine, FileKind, Host, HostFile};
 use tex_engine_wasi::files::kind_name;
 
 const STACK_BYTES: usize = 256 << 20;
-/// Kinds that a document can ask for. Images are found like TeX input, and bitmap
-/// fonts are made for one user and one printer.
-const KINDS: [FileKind; 10] = [
+/// Kinds that a document can ask for. Images are found like TeX input.
+const KINDS: [FileKind; 11] = [
     FileKind::Tex,
     FileKind::Tfm,
     FileKind::VirtualFont,
@@ -30,6 +29,7 @@ const KINDS: [FileKind; 10] = [
     FileKind::Encoding,
     FileKind::Type1,
     FileKind::TrueType,
+    FileKind::Bitmap,
     FileKind::Bst,
     FileKind::Bib,
     FileKind::IndexStyle,
@@ -143,21 +143,34 @@ fn make_format(texmf: &Arc<Texmf>, out: &Path) -> Result<Arc<[u8]>, String> {
 struct Recorder {
     host: NativeHost,
     texmf: Arc<Texmf>,
+    directory: PathBuf,
     asked: Arc<Mutex<BTreeSet<PathBuf>>>,
+}
+
+impl Recorder {
+    fn remember(&self, path: PathBuf) {
+        let mut asked = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
+        asked.insert(path);
+    }
 }
 
 impl Host for Recorder {
     fn read(&mut self, name: &str, kind: FileKind) -> Option<HostFile> {
         if kind == FileKind::Bitmap {
-            // The host would make the font.
-            self.texmf.find(name, kind)?;
+            // We only need the name for the bundle. Reading a stale ls-R entry
+            // through NativeHost could start mktexpk even after a successful lookup.
+            if let Some(path) = self.texmf.find(name, kind)
+                && !self.directory.join(name).is_file()
+            {
+                self.remember(path);
+            }
+            return None;
         }
         let file = self.host.read(name, kind)?;
         if let Some(path) = self.texmf.find(name, kind)
             && path.as_os_str() == &*file.path
         {
-            let mut asked = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
-            asked.insert(path);
+            self.remember(path);
         }
         Some(file)
     }
@@ -179,6 +192,7 @@ fn typeset(
     let host = Recorder {
         host: NativeHost::new(directory, texmf.clone()),
         texmf: texmf.clone(),
+        directory: directory.to_owned(),
         asked: asked.clone(),
     };
     let options = SessionOptions::default();
