@@ -991,6 +991,8 @@ impl<'a> Pair<'a> {
             native_words,
             #[cfg(feature = "opentype")]
             unicode_line_breaks,
+            #[cfg(feature = "opentype")]
+            line_break_style,
             fmem_ptr: _,
             font_ptr: _,
 
@@ -1169,7 +1171,8 @@ impl<'a> Pair<'a> {
         check(shipping, "state of \\shipout")?;
         #[cfg(feature = "opentype")]
         check(
-            *unicode_line_breaks == b.unicode_line_breaks,
+            *unicode_line_breaks == b.unicode_line_breaks
+                && *line_break_style == b.line_break_style,
             "Unicode line breaking",
         )?;
         #[cfg(feature = "opentype")]

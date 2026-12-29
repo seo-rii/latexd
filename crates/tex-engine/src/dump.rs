@@ -500,7 +500,12 @@ impl Engine {
         }
         if self.unicode {
             #[cfg(feature = "opentype")]
-            file.flag(self.unicode_line_breaks);
+            // The old flag's values still denote off and strict respectively.
+            file.bytes.push(if self.unicode_line_breaks {
+                self.line_break_style as u8
+            } else {
+                0
+            });
             file.int(self.char_codes.sparse.len() as i32);
             for &(place, entry) in self.char_codes.sparse.iter() {
                 file.int(place);
@@ -520,7 +525,17 @@ impl Engine {
             use crate::charcodes::{FAMILY_BASE, FAMILY_END, INTER_CHAR_BASE};
             #[cfg(feature = "opentype")]
             {
-                self.unicode_line_breaks = file.flag()?;
+                use crate::nativeword::BreakStyle;
+                let mode = file.raw(1)?[0];
+                self.unicode_line_breaks = mode != 0;
+                self.line_break_style = match mode {
+                    0 | 1 => BreakStyle::Strict,
+                    2 => BreakStyle::Kana,
+                    3 => BreakStyle::CjkNormal,
+                    4 => BreakStyle::Loose,
+                    5 => BreakStyle::CjkLoose,
+                    _ => return Err(DAMAGED),
+                };
             }
             let count = file.int_in(0, FAMILY_END - INTER_CHAR_BASE + 1)?;
             let mut min = INTER_CHAR_BASE;

@@ -307,10 +307,12 @@ impl Engine {
             XETEX_LINEBREAK_LOCALE => {
                 self.scan_file_name()?;
                 // Global even inside a group. An empty quoted name disables
-                // the algorithm. Locale-specific tailoring is still pending.
+                // the algorithm. XeTeX reads the locale from the name part.
                 self.unicode_line_breaks = [self.cur_area, self.cur_name, self.cur_ext]
                     .iter()
                     .any(|&s| !self.str_bytes(s).is_empty());
+                self.line_break_style =
+                    crate::nativeword::BreakStyle::for_locale(&self.str_text(self.cur_name));
             }
             #[cfg(feature = "opentype")]
             XETEX_PIC_FILE | XETEX_PDF_FILE => self.scan_picture(self.cur_chr)?,

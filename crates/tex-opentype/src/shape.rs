@@ -125,8 +125,31 @@ impl Instance {
         }
         let face = hb::Face::from_face(parsed);
         let mut buffer = hb::UnicodeBuffer::new();
-        if self.options.mapping.as_deref() == Some("tex-text") {
-            tex_text(text, |ch, offset| buffer.add(ch, offset));
+        let mapped = self.options.mapping.as_deref() == Some("tex-text");
+        let selector = |ch| matches!(ch, '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}');
+        if mapped || (!text.is_ascii() && text.chars().any(selector)) {
+            // A supported base consumes an unrecognized variation selector.
+            // Keep real cmap 14 sequences together for the shaper, and keep
+            // original offsets even when an unsupported selector disappears.
+            let mut previous = None;
+            let mut add = |ch, offset| {
+                let base = previous.replace(ch);
+                if selector(ch)
+                    && let Some(base) = base
+                    && face.glyph_index(base).is_some()
+                    && face.glyph_variation_index(base, ch).is_none()
+                {
+                    return;
+                }
+                buffer.add(ch, offset);
+            };
+            if mapped {
+                tex_text(text, add);
+            } else {
+                for (offset, ch) in text.char_indices() {
+                    add(ch, offset as u32);
+                }
+            }
         } else {
             buffer.push_str(text);
         }

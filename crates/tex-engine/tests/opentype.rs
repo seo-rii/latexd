@@ -534,6 +534,85 @@ fn unicode_breaks_keep_source_offsets_and_skip_restricted_mode() {
 }
 
 #[test]
+fn line_break_locales_distinguish_kana_and_punctuation() {
+    // XeTeX 0.999995. In all modes the wide opening bracket stays
+    // with the following kana, and may start a line after Latin text.
+    let strict = "A|「ぁっ」|中ッ|中々|文〜|語・|文？";
+    let regular = "A|「ぁ|っ」|中|ッ|中々|文〜|語・|文？";
+    for (locale, expected) in [
+        ("ja", regular),
+        ("ko_KR", regular),
+        ("en", strict),
+        ("zh", strict),
+        ("ja-JP-u-lb-strict", strict),
+        ("ja@lb=normal", "A|「ぁ|っ」|中|ッ|中々|文|〜|語・|文？"),
+        (
+            "zh-Hans-u-lb-loose",
+            "A|「ぁ|っ」|中|ッ|中|々|文|〜|語|・|文|？",
+        ),
+        ("en@lb=loose", "A|「ぁ|っ」|中|ッ|中|々|文〜|語・|文？"),
+        ("", "A「ぁっ」中ッ中々文〜語・文？"),
+    ] {
+        let engine = run(&format!(
+            r#"
+\font\F="[triangle.ttf]"\F
+\hsize=200pt \rightskip=0pt plus1fil \tracinglostchars=0
+{{\XeTeXlinebreaklocale "{locale}" }}
+\setbox0=\vbox{{\noindent A「ぁっ」中ッ中々文〜語・文？\par}}
+\W{{done}}\end"#
+        ));
+        check(&engine, &["done"]);
+        let text: Vec<_> = engine
+            .native_words
+            .iter()
+            .map(|w| w.text.as_ref())
+            .collect();
+        assert_eq!(text.join("|"), expected, "{locale}");
+    }
+}
+
+#[test]
+fn a_format_keeps_the_break_style_and_utf8_origins() {
+    let engine = run(r#"\XeTeXlinebreaklocale "ja@lb=loose" \dump"#);
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("triangle.ttf"), font::font_data()).unwrap();
+    std::fs::write(
+        root.path().join("check.tex"),
+        r#"
+\font\F="[triangle.ttf]"\F
+\hsize=300pt \rightskip=0pt plus1fil \tracinglostchars=0
+\setbox0=\vbox{\noindent A𛅐ぁ゙っカA「猫」B(犬)A〈猫〉B字‐A‐語1％2＄3\par}
+\end"#,
+    )
+    .unwrap();
+    let host = NativeHost::new(root.path(), Arc::new(Texmf::default()));
+    let mut restored = Engine::from_format(
+        Config::default(),
+        Some(Box::new(host)),
+        &engine.outputs["query.fmt"],
+    )
+    .unwrap();
+    restored.run("check.tex");
+    assert_eq!(
+        restored.history,
+        0,
+        "{}",
+        String::from_utf8_lossy(&restored.log_file)
+    );
+    let words: Vec<_> = restored.native_words.iter().collect();
+    let text: Vec<&str> = words.iter().map(|w| w.text.as_ref()).collect();
+    assert_eq!(
+        text.join("|"),
+        "A|𛅐|ぁ゙|っ|カ|A|「猫」|B(犬)A|〈猫〉|B|字|‐A‐|語|1|％2＄|3"
+    );
+    let first = words[0].origins[0];
+    assert_ne!(first, 0);
+    assert_eq!(&*words[1].origins, &[first + 1]);
+    assert_eq!(&*words[2].origins, &[first + 5, first + 8]);
+    assert_eq!(&*words[3].origins, &[first + 11]);
+}
+
+#[test]
 fn a_format_keeps_the_unicode_break_mode() {
     let engine = run(r#"\XeTeXlinebreaklocale "en" \dump"#);
     let restored =

@@ -132,6 +132,50 @@ fn shaping_keeps_original_byte_offsets_across_mapping_and_direction() {
 }
 
 #[test]
+fn unsupported_selectors_keep_the_base_and_following_offsets() {
+    for name in ["Example", "Example:mapping=tex-text"] {
+        let font = instance(name);
+        let shaped = font.shape("A\u{fe0f}x\u{e0100}f", Direction::Auto);
+        assert_eq!(shaped.width, font.shape("Axf", Direction::Auto).width);
+        let ids: Vec<_> = shaped.glyphs.iter().map(|g| (g.id, g.cluster)).collect();
+        assert_eq!(ids, [(2, 0), (4, 4), (3, 9)]);
+        // An isolated selector or one after a missing base keeps the
+        // default ignorable glyph. Other invisible controls do too.
+        assert_eq!(font.shape("\u{fe0f}", Direction::Auto).glyphs.len(), 1);
+        assert_eq!(font.shape("Z\u{fe0f}", Direction::Auto).glyphs.len(), 2);
+        assert_eq!(font.shape("A\u{200d}", Direction::Auto).glyphs.len(), 2);
+    }
+}
+
+#[test]
+fn a_font_can_supply_an_explicit_variation_glyph() {
+    // Add a format 14 subtable mapping A with VS16 to glyph 4. Leave
+    // the ordinary format 12 map, including A to glyph 2, intact.
+    let mut data = font_data().to_vec();
+    let at = data.windows(4).position(|w| w == b"cmap").unwrap();
+    let start = u32::from_be_bytes(data[at + 8..at + 12].try_into().unwrap()) as usize;
+    let len = u32::from_be_bytes(data[at + 12..at + 16].try_into().unwrap()) as usize;
+    let mut cmap = words(&[0, 2, 0, 5, 0, 20, 3, 10, 0, 50]);
+    cmap.extend(words(&[14, 0, 30, 0, 1]));
+    cmap.extend([0, 0xfe, 0x0f]);
+    cmap.extend(words(&[0, 0, 0, 21, 0, 1]));
+    cmap.extend([0, 0, 65, 0, 4]);
+    cmap.extend(&data[start + 12..start + len]);
+    let offset = data.len() as u32;
+    data[at + 8..at + 12].copy_from_slice(&offset.to_be_bytes());
+    data[at + 12..at + 16].copy_from_slice(&(cmap.len() as u32).to_be_bytes());
+    data.extend(cmap);
+    let font = Instance::new(
+        Face::new(data.into(), 0).unwrap(),
+        655360,
+        Options::default(),
+    );
+    let run = font.shape("A\u{fe0f}A\u{fe0e}A", Direction::Auto);
+    let ids: Vec<_> = run.glyphs.iter().map(|g| (g.id, g.cluster)).collect();
+    assert_eq!(ids, [(4, 0), (2, 4), (2, 8)]);
+}
+
+#[test]
 fn spacing_and_width_transform_use_different_units() {
     let font = instance("Example:extend=1.2;letterspace=3;slant=.25;embolden=1");
     assert_eq!(font.metrics().dimensions[..2], [16384, 281542]);

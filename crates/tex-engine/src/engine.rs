@@ -161,6 +161,8 @@ impl Engine {
             native_words: Default::default(),
             #[cfg(feature = "opentype")]
             unicode_line_breaks: false,
+            #[cfg(feature = "opentype")]
+            line_break_style: Default::default(),
             fmem_ptr: 0,
             font_ptr: 0,
             ship: Default::default(),

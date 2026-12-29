@@ -669,6 +669,8 @@ pub struct Engine {
     /// A nonempty XeTeX line break locale enables Unicode break opportunities.
     #[cfg(feature = "opentype")]
     pub unicode_line_breaks: bool,
+    #[cfg(feature = "opentype")]
+    pub(crate) line_break_style: crate::nativeword::BreakStyle,
     pub fmem_ptr: i32,
     pub font_ptr: i32,
 

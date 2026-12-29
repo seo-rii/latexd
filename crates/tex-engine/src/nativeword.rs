@@ -6,6 +6,9 @@ use tex_opentype::{Direction, Glyph};
 use crate::constants::*;
 use crate::state::*;
 
+mod linebreak;
+pub(crate) use linebreak::BreakStyle;
+
 /// The whatsit subtype between language changes and the PDF extensions.
 pub(crate) const NATIVE_WORD: i32 = 5;
 /// Header, width, depth, height, index in the table of native words.
@@ -119,16 +122,12 @@ impl Engine {
         }
         // Discover opportunities before shaping. Do not create a penalty
         // at the end of a run, even when another run can join it later.
-        let mut breaks = unicode_linebreak::linebreaks(&text)
-            .map(|(offset, _)| offset)
-            .take_while(|&offset| offset < text.len())
-            .peekable();
-        if breaks.peek().is_none() {
-            drop(breaks);
+        let breaks = self.line_break_style.opportunities(&text);
+        if breaks.is_empty() {
             return self.append_native_part(f, text, origins);
         }
         let (mut byte, mut scalar) = (0, 0);
-        for offset in breaks.chain([text.len()]) {
+        for offset in breaks.into_iter().chain([text.len()]) {
             let part = &text[byte..offset];
             let end = scalar + part.chars().count();
             self.append_native_part(f, part.to_owned(), origins[scalar..end].to_vec())?;
