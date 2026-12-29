@@ -11,19 +11,20 @@ type Result<T> = std::result::Result<T, String>;
 
 #[derive(Clone, PartialEq, Eq)]
 pub(super) enum Effect {
-    Text(String),
+    Text(String, bool, bool),
     Callback(u8, bool),
     Glyph(i32, i32),
     Kern(i32),
     Penalty(i32),
     Glue(i32, i32, i32),
-    Log(String, bool),
+    Log(String, bool, i32),
     Register { key: i32, value: i32, global: bool },
 }
 
 #[derive(Clone)]
 pub(super) struct Call {
     pub text: Arc<str>,
+    pub name: Arc<str>,
     pub job: Arc<str>,
     pub registers: Arc<[(i32, i32)]>,
     pub font: i32,
@@ -32,10 +33,10 @@ pub(super) struct Call {
     pub callback: bool,
 }
 
-fn execute(lua: &mut Lua, source: &str) -> Result<()> {
+fn execute(lua: &mut Lua, name: &str, source: &str) -> Result<()> {
     let exec = lua
         .try_enter(|ctx| {
-            let f = Closure::load(ctx, Some("directlua"), source.as_bytes())?;
+            let f = Closure::load(ctx, Some(name), source.as_bytes())?;
             Ok(ctx.stash(Executor::start(ctx, f.into(), ())))
         })
         .map_err(|e| e.to_string())?;
@@ -148,8 +149,16 @@ impl Vm {
                     } else {
                         let text = bytes.to_str_lossy().into_owned();
                         dst.events.push(match kind {
-                            0 => Effect::Text(text),
-                            _ => Effect::Log(text, kind == 2),
+                            0 | 3 | 6 | 9 => Effect::Text(text, kind % 2 != 0, kind >= 6),
+                            _ => Effect::Log(
+                                text,
+                                kind % 2 == 0,
+                                match kind {
+                                    4 | 5 => crate::constants::TERM_ONLY,
+                                    7 | 8 => crate::constants::LOG_ONLY,
+                                    _ => crate::constants::TERM_AND_LOG,
+                                },
+                            ),
                         });
                     }
                 }
@@ -158,7 +167,7 @@ impl Vm {
             });
             ctx.set_global("_emit", emit).expect("static key");
         });
-        execute(&mut lua, include_str!("bootstrap.lua"))?;
+        execute(&mut lua, "bootstrap", include_str!("bootstrap.lua"))?;
         Ok(Self { lua, buffer })
     }
 
@@ -177,7 +186,7 @@ impl Vm {
             ctx.set_global("_jobname", ctx.intern(call.job.as_bytes()))
                 .expect("static key");
         });
-        execute(&mut self.lua, &call.text)?;
+        execute(&mut self.lua, &call.name, &call.text)?;
         let result = std::mem::take(&mut *self.buffer.borrow_mut());
         if call.callback
             && result.events.iter().any(|e| {
@@ -272,13 +281,14 @@ impl Job {
         let result = rx.recv().map_err(|_| "Lua worker stopped")??;
         let size = self.size
             + call.text.len()
+            + call.name.len()
             + call.job.len()
             + std::mem::size_of_val(call.registers.as_ref())
             + std::mem::size_of_val(result.as_ref())
             + result
                 .iter()
                 .map(|e| match e {
-                    Effect::Text(t) | Effect::Log(t, _) => t.len(),
+                    Effect::Text(t, ..) | Effect::Log(t, ..) => t.len(),
                     _ => 0,
                 })
                 .sum::<usize>();

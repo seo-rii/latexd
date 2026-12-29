@@ -165,3 +165,33 @@ fn callbacks_observe_page_and_job_boundaries() {
     let s = log(&e);
     assert!(s.contains("sequence:ABCAB"), "{s}");
 }
+
+#[test]
+fn named_chunks_functions_and_output_streams() {
+    let e = run(r#"
+\directlua name {init} {lua.get_functions_table()[27]=function(n) tex.sprint("F("..n..")") end}
+\directlua 12 {texio.write_nl("term","TERMONLY"); texio.write_nl("log","LOGONLY");texio.write_nl("안녕λ")}
+\message{[call:\luafunction27]}
+\message{[print:\directlua{tex.print({"a","b"})}]}
+\message{[mix:\directlua{tex.print("a");tex.print("b");tex.sprint("c");tex.print("d");tex.sprint("e")}]}
+\message{[유니코드:\directlua{tex.sprint("안녕λ")}]}
+\catcode33=0
+\message{[literal:\directlua{tex.sprint(-2,string.char(33),"relax"); tex.sprint("x")}]}
+\end"#);
+    let s = log(&e);
+    for expected in [
+        "[call:F(27)]",
+        "[print:a b]",
+        "[mix:a b cd e]",
+        "[유니코드:안녕λ]",
+        "[literal:!relaxx]",
+        "LOGONLY안녕λ",
+    ] {
+        assert!(s.contains(expected), "{expected}: {s}");
+    }
+    let term = String::from_utf8_lossy(&e.term_out);
+    assert!(
+        !s.contains("TERMONLY") && term.contains("TERMONLY") && !term.contains("LOGONLY"),
+        "{s} / {term}"
+    );
+}

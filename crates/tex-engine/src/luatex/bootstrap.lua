@@ -28,26 +28,29 @@ tex = {}
 setmetatable(tex,{__index=function(_,key)
     if key == "jobname" then return _jobname end
 end})
-function tex.sprint(...)
-    output(0,...)
-end
-function tex.print(...)
-    for i = 1,select("#",...) do
-        if i > 1 then emit(0," ") end
-        local v = select(i,...)
-        output(0,v)
-    end
-end
-local function log(kind,first,...)
-    if first == "term and log" or first == "log" or first == "term" then
-        output(kind,...)
+local function print_text(kind,...)
+    local table_number = ...
+    if type(table_number) == "number" and select("#",...) > 1 then
+        assert(table_number==-2 or table_number==-1 or table_number==0,
+               "unsupported catcode table")
+        if table_number==-2 then kind=kind+6 end
+        output(kind,select(2,...))
     else
-        output(kind,first,...)
+        output(kind,...)
     end
+end
+function tex.sprint(...) print_text(0,...) end
+function tex.print(...) print_text(3,...) end
+
+local function log(nl,first,...)
+    if first=="term" then output(nl and 4 or 5,...)
+    elseif first=="log" then output(nl and 8 or 7,...)
+    elseif first=="term and log" then output(nl and 2 or 1,...)
+    else output(nl and 2 or 1,first,...) end
 end
 texio = {
-    write = function(...) log(1,...) end,
-    write_nl = function(...) log(2,...) end
+    write = function(...) log(false,...) end,
+    write_nl = function(...) log(true,...) end
 }
 status = {luatex_version=117, luatex_revision="0"}
 
@@ -149,4 +152,12 @@ end
 function _dispatch(slot,...)
     local fn = hooks[slot]
     if fn then fn(...) end
+end
+
+local functions = {}
+lua = {get_functions_table=function() return functions end}
+function _luafunction(slot)
+    local fn = functions[slot]
+    assert(type(fn)=="function","unregistered Lua function")
+    fn(slot)
 end

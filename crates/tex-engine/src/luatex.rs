@@ -16,8 +16,9 @@ pub(crate) const FINISH_PDFPAGE: u8 = 8;
 const DIRECT: i32 = 200;
 const ESCAPE: i32 = 201;
 const REVISION: i32 = 202;
+const FUNCTION: i32 = 203;
 pub(crate) const VERSION_CODE: i32 = 200;
-pub(crate) const CONVERSIONS: &[i32] = &[DIRECT, ESCAPE, REVISION];
+pub(crate) const CONVERSIONS: &[i32] = &[DIRECT, ESCAPE, REVISION, FUNCTION];
 
 pub(crate) fn primitives() -> &'static [Primitive] {
     static TABLE: OnceLock<Vec<Primitive>> = OnceLock::new();
@@ -35,6 +36,7 @@ pub(crate) fn primitives() -> &'static [Primitive] {
         );
         p.extend([
             ("directlua", CONVERT, DIRECT),
+            ("luafunction", CONVERT, FUNCTION),
             ("luaescapestring", CONVERT, ESCAPE),
             ("luatexrevision", CONVERT, REVISION),
             ("luatexversion", LAST_ITEM, VERSION_CODE),
@@ -53,11 +55,37 @@ pub(crate) fn primitives() -> &'static [Primitive] {
 impl Engine {
     pub(crate) fn lua_convert(&mut self, c: i32) -> R {
         let org = self.cur_org;
+        if c == FUNCTION {
+            self.scan_int()?;
+            let slot = self.cur_val;
+            self.cur_org = org;
+            return self.run_lua(format!("_luafunction({slot})").into(), false);
+        }
+        let mut name = None;
         let source = if c == REVISION {
             Vec::from(&b"0"[..])
         } else {
             // A conversion may be nested in another token list, e.g. an edef.
             let outer = (self.scanner_status, self.warning_index, self.def_ref);
+            if c == DIRECT {
+                if self.scan_keyword("name")? {
+                    let label = self.scan_pdf_text()?;
+                    name = Some(String::from_utf8_lossy(&label).into_owned());
+                } else {
+                    loop {
+                        self.get_x_token()?;
+                        if self.cur_cmd != SPACER {
+                            break;
+                        }
+                    }
+                    let number = self.cur_cmd != LEFT_BRACE;
+                    self.back_input()?;
+                    if number {
+                        self.scan_int()?;
+                        name = Some(self.cur_val.to_string());
+                    }
+                }
+            }
             let text = self.scan_pdf_text();
             (self.scanner_status, self.warning_index, self.def_ref) = outer;
             text?.to_vec()
@@ -80,7 +108,11 @@ impl Engine {
             self.set_link(GARBAGE, tail);
             return self.ins_list(self.link(TEMP_HEAD));
         }
-        self.run_lua(String::from_utf8_lossy(&source).into(), false)
+        self.run_named_lua(
+            String::from_utf8_lossy(&source).into(),
+            false,
+            name.as_deref().unwrap_or("directlua"),
+        )
     }
 
     pub(crate) fn lua_callback(&mut self, slot: u8) -> R<bool> {
@@ -99,6 +131,10 @@ impl Engine {
     }
 
     fn run_lua(&mut self, text: std::sync::Arc<str>, callback: bool) -> R {
+        self.run_named_lua(text, callback, "directlua")
+    }
+
+    fn run_named_lua(&mut self, text: std::sync::Arc<str>, callback: bool, name: &str) -> R {
         // A snapshot can replay Lua without access to the live engine, including
         // registers local to a group now closed. Store only nonzero values.
         let mut registers = Vec::new();
@@ -113,6 +149,7 @@ impl Engine {
             }
         }
         let call = Call {
+            name: name.into(),
             text,
             registers: registers.into(),
             font: self.cur_font(),
@@ -125,12 +162,17 @@ impl Engine {
             Ok(events) => events,
             Err(message) => {
                 self.print_err("Lua error: ");
-                self.print_s(&message);
+                for c in message.chars() {
+                    self.print_char(c as i32);
+                }
                 self.help(&["Check the expanded Lua chunk."]);
                 return self.error();
             }
         };
-        let mut input = String::new();
+        // Adjacent sprint fragments share a line. A print ends the line
+        // only when followed by another fragment in the same invocation.
+        let mut fragments: Vec<(bool, String)> = Vec::new();
+        let mut newline = false;
         for event in events.iter() {
             match event {
                 Effect::Callback(..) => {}
@@ -169,12 +211,45 @@ impl Engine {
                     self.set_glue_ref_count(spec, NULL);
                     self.tail_append(p);
                 }
-                Effect::Text(text) => input.push_str(text),
-                Effect::Log(text, true) => self.print_nl(text),
-                Effect::Log(text, false) => self.print_s(text),
+                Effect::Text(text, line, literal) => {
+                    if fragments.last().is_none_or(|(mode, _)| mode != literal) {
+                        fragments.push((*literal, String::new()));
+                    }
+                    let input = &mut fragments.last_mut().unwrap().1;
+                    if newline {
+                        input.push(' ');
+                    }
+                    input.push_str(text);
+                    newline = *line;
+                }
+                Effect::Log(text, nl, destination) => {
+                    let previous = self.selector;
+                    self.selector = previous & *destination;
+                    if *nl {
+                        self.print_nl("");
+                    }
+                    for c in text.chars() {
+                        self.print_char(c as i32);
+                    }
+                    self.selector = previous;
+                }
             }
         }
-        if !input.is_empty() {
+        // Inputs form a stack. The first fragment must be read first.
+        for (literal, input) in fragments.into_iter().rev() {
+            if input.is_empty() {
+                continue;
+            }
+            if literal {
+                let start = self.pool_ptr;
+                for byte in input.bytes() {
+                    self.append_byte(byte);
+                }
+                let tail = self.str_toks(start);
+                self.set_link(GARBAGE, tail);
+                self.ins_list(self.link(TEMP_HEAD))?;
+                continue;
+            }
             // Read printed characters with the current catcodes, including
             // inside an expansion. There is no physical file or final newline.
             self.begin_file_reading()?;
