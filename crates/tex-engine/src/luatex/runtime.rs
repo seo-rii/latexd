@@ -342,3 +342,66 @@ impl Job {
         Ok(result)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn chunk(source: &str, value: i32) -> Call {
+        Call {
+            text: source.into(),
+            name: "test".into(),
+            job: "test".into(),
+            registers: Arc::from([(12, value)]),
+            font: 0,
+            font_max: 0,
+            horizontal: false,
+            callback: false,
+        }
+    }
+
+    fn output(job: &mut Job, source: &str, value: i32) -> String {
+        let events = job.call(chunk(source, value)).unwrap();
+        let [Effect::Text(text, _, _)] = events.as_ref() else {
+            panic!("one text event expected")
+        };
+        text.clone()
+    }
+
+    #[test]
+    fn snapshot_replay_uses_original_registers_and_independent_closures() {
+        let mut original = Job::default();
+        let init = r#"
+          local x = tex.count[12]
+          function step()
+            x = x + tex.count[12]
+            tex.sprint(x)
+          end
+          callback.register("stop_run",function() texio.write_nl(x) end)
+        "#;
+        original.call(chunk(init, 7)).unwrap();
+        let mut copy = original.clone();
+        assert_eq!(output(&mut original, "step()", 1), "8");
+        assert_eq!(output(&mut copy, "step()", 4), "11");
+        copy.call(chunk(r#"callback.register("stop_run",nil)"#, 0))
+            .unwrap();
+        assert_eq!(copy.callbacks, 0);
+        assert_eq!(original.callbacks, super::super::STOP_RUN);
+        let mut second = copy.clone();
+        assert_eq!(output(&mut second, "step()", 3), "14");
+        assert_eq!(output(&mut original, "step()", 9), "17");
+        assert_eq!(output(&mut copy, "step()", 5), "16");
+    }
+
+    #[test]
+    fn output_limit_discards_partial_events_and_mutations() {
+        let mut job = Job::default();
+        job.call(chunk("v=42", 0)).unwrap();
+        let source = r#"v=7 local s="a" for i=1,16 do s=s..s end for i=1,17 do tex.sprint(s) end"#;
+        assert_eq!(
+            job.call(chunk(source, 0)).err().as_deref(),
+            Some("Lua output limit exceeded")
+        );
+        assert_eq!(output(&mut job, "tex.sprint(v)", 0), "42");
+    }
+}
