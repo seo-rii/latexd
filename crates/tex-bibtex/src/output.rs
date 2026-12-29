@@ -12,18 +12,28 @@ const SHORTEST: usize = 3;
 pub struct Output<'a> {
     file: &'a mut Vec<u8>,
     line: Vec<u8>,
+    limit: usize,
+    /// Something did not fit.
+    full: bool,
 }
 
 impl<'a> Output<'a> {
-    pub fn new(file: &'a mut Vec<u8>) -> Self {
+    pub fn new(file: &'a mut Vec<u8>, limit: usize) -> Self {
         Self {
             file,
             line: Vec::new(),
+            limit,
+            full: false,
         }
     }
 
-    pub fn size(&self) -> usize {
-        self.file.len() + self.line.len()
+    pub fn is_full(&self) -> bool {
+        self.full
+    }
+
+    fn has_room(&mut self, size: usize) -> bool {
+        self.full |= self.file.len() + self.line.len() + size > self.limit;
+        !self.full
     }
 
     /// Length of the line that is not written yet.
@@ -32,6 +42,9 @@ impl<'a> Output<'a> {
     }
 
     pub fn write(&mut self, text: &[u8]) {
+        if !self.has_room(text.len()) {
+            return;
+        }
         self.line.extend_from_slice(text);
         let mut start = 0;
         while self.line.len() - start > WIDTH
@@ -56,6 +69,9 @@ impl<'a> Output<'a> {
     }
 
     pub fn new_line(&mut self) {
+        if !self.has_room(1) {
+            return;
+        }
         self.finish_line(0..self.line.len());
         self.line.clear();
     }

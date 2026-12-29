@@ -252,3 +252,22 @@ fn many_short_messages() {
     assert_fatal_message(&output, "messages", "The output is longer than");
     assert!(output.messages.len() < 1_000_000);
 }
+
+#[test]
+fn texts_that_are_too_long_for_the_output() {
+    // The text has 524288 bytes, which is not too much for the memory.
+    let text = "\"xy\" {i #18 <} {duplicate$ * i #1 + 'i :=} while$";
+    for (code, message) in [
+        ("write$", "The output is longer"),
+        ("top$", "The output is longer"),
+        ("warning$", "The output is longer"),
+        ("chr.to.int$", "The output is longer"),
+        ("duplicate$ *", "The strings need more"),
+        ("#1 \"{ff}{ll}{ff}\" format.name$", "The strings need more"),
+    ] {
+        let code = format!("INTEGERS {{i}} FUNCTION {{x}} {{ {text} {code} }} READ EXECUTE {{x}}");
+        let output = run_style(&code);
+        assert_fatal(&output, &code, message);
+        assert!(output.bbl.len() + output.blg.len() < LIMITS.output + 1000);
+    }
+}

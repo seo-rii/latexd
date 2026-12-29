@@ -71,7 +71,7 @@ impl<'a> Machine<'a> {
             after_colon: false,
             separators: Vec::new(),
             last_list: None,
-            output: Output::new(bbl),
+            output: Output::new(bbl, limits.output),
             entries: Vec::new(),
             order: Vec::new(),
             integers,
@@ -122,7 +122,9 @@ impl<'a> Machine<'a> {
                 entry,
                 stack: Vec::new(),
                 frames: Vec::new(),
+                too_large: false,
             };
+            run.add_steps(1);
             run.call(function);
             run.finish()?;
         }
@@ -143,6 +145,8 @@ struct Run<'r, 'a> {
     entry: Option<usize>,
     stack: Vec<Value>,
     frames: Vec<Frame>,
+    /// There was no memory for a text.
+    too_large: bool,
 }
 
 impl Run<'_, '_> {
@@ -203,23 +207,28 @@ impl Run<'_, '_> {
         if self.frames.len() > MAX_FRAMES {
             return Err(Stop::Calls(MAX_FRAMES));
         }
-        let stack = self.stack.len() * size_of::<Value>();
-        if self.machine.heap.live() + stack > limits.memory {
+        if self.too_large || !self.has_memory(0) {
             return Err(Stop::Memory(limits.memory));
         }
-        if self.machine.output.size() > limits.output {
+        if self.machine.output.is_full() {
             return Err(Stop::Output(limits.output));
         }
         self.report.check_size()
     }
 
+    fn has_memory(&self, more: usize) -> bool {
+        let stack = self.stack.len() * size_of::<Value>();
+        let used = (self.machine.heap.live() + stack).saturating_add(more);
+        used <= self.machine.limits.memory
+    }
+
     /// Looking at all characters of a text takes time.
     fn charge(&mut self, length: usize) {
-        self.add_steps(length as u64 / 16);
+        self.add_steps(length as u64 / 8);
     }
 
     fn charge_copy(&mut self, length: usize) {
-        self.add_steps(length as u64 / 128);
+        self.add_steps(length as u64 / 32);
     }
 
     fn add_steps(&mut self, count: u64) {
@@ -261,7 +270,7 @@ impl Run<'_, '_> {
         self.entry.map(|entry| &mut self.machine.entries[entry])
     }
 
-    fn push_text(&mut self, text: impl Into<Box<[u8]>>) {
+    fn push_text(&mut self, text: impl Into<Vec<u8>>) {
         let text = self.machine.heap.text(text);
         self.charge_copy(text.len());
         self.stack.push(Value::String(text));
@@ -508,11 +517,21 @@ impl Run<'_, '_> {
 
     fn join(&mut self) {
         let [right, left] = self.pop_many();
-        let text = self.text(&right).and_then(|right| {
-            let left = self.text(&left)?;
-            Some([&left[..], &right[..]].concat())
-        });
-        self.push_text(text.unwrap_or_default());
+        let text = match (self.text(&right), left) {
+            (None, _) => None,
+            (Some(right), Value::String(left)) => {
+                self.too_large = !self.has_memory(left.len() + right.len());
+                let copied = if left.is_shared() { left.len() } else { 0 };
+                self.charge_copy(copied + right.len());
+                (!self.too_large).then(|| left.joined(&right))
+            }
+            (Some(_), left) => {
+                self.mismatch(&left, "a string");
+                None
+            }
+        };
+        let text = text.unwrap_or_else(|| self.machine.heap.text(&b""[..]));
+        self.stack.push(Value::String(text));
     }
 
     fn assign(&mut self) -> Option<()> {
@@ -664,7 +683,10 @@ impl Run<'_, '_> {
         let number = self.integer(&number)?;
         let list = self.text(&list)?;
         let names = self.find_name(&list, number);
-        self.add_steps((names.name_length() as u64 + 1) * (format.len() as u64 + 1) / 16);
+        // Each part of the format can have the whole name.
+        let size = (names.name_length() + 1).saturating_mul(format.len() + 1);
+        self.charge(size);
+        self.too_large = !self.has_memory(size);
         if self.check_limits().is_err() {
             return None;
         }

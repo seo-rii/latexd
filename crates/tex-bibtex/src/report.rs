@@ -40,6 +40,8 @@ pub struct Report {
     warnings: usize,
     errors: usize,
     limit: usize,
+    /// Something did not fit.
+    full: bool,
 }
 
 /// Where something happened.
@@ -65,13 +67,20 @@ impl Report {
             warnings: 0,
             errors: 0,
             limit,
+            full: false,
         };
         report.line(b"This is BibTeX, Version 0.99d (latexd)");
         report
     }
 
+    fn has_room(&mut self, size: usize) -> bool {
+        let used = self.log.len().saturating_add(self.messages_size);
+        self.full |= used.saturating_add(size) > self.limit;
+        !self.full
+    }
+
     pub fn print(&mut self, text: &[u8]) {
-        if self.check_size().is_ok() {
+        if self.has_room(text.len()) {
             self.log.extend_from_slice(text);
         }
     }
@@ -83,14 +92,14 @@ impl Report {
 
     /// The messages must not grow without end.
     pub fn check_size(&self) -> Result<(), Stop> {
-        if self.log.len().saturating_add(self.messages_size) > self.limit {
-            return Err(Stop::Output(self.limit));
+        match self.full {
+            true => Err(Stop::Output(self.limit)),
+            false => Ok(()),
         }
-        Ok(())
     }
 
     fn note(&mut self, severity: Severity, text: &[u8], place: Place<'_>) {
-        if self.check_size().is_err() {
+        if !self.has_room(size_of::<Message>() + text.len()) {
             return;
         }
         let (file, line) = match place {
@@ -195,8 +204,11 @@ impl Report {
                 Stop::Memory(limit) => format!("The strings need more than {limit} bytes"),
                 Stop::Output(limit) => format!("The output is longer than {limit} bytes"),
             };
-            self.limit = usize::MAX;
+            (self.limit, self.full) = (usize::MAX, false);
             self.note(Severity::Fatal, text.as_bytes(), Place::None);
+            if !self.log.ends_with(b"\n") {
+                self.line(b"");
+            }
             self.line(text.as_bytes());
         }
         let summary = match (result.is_err(), self.errors, self.warnings) {

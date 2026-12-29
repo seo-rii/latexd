@@ -140,7 +140,7 @@ fn run_changed(seed: u64, cases: &[[Vec<u8>; 3]]) {
         let other = &cases[random.below(cases.len())][random.below(3)];
         change(&mut files[random.below(3)], other, &mut random);
     }
-    let files = files.map(|data| Arc::<[u8]>::from(data));
+    let files = files.map(Arc::<[u8]>::from);
     let mut read = |_: &str, kind| {
         let index = match kind {
             FileKind::Aux => 0,
