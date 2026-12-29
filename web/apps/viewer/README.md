@@ -117,21 +117,23 @@ engine. After a change of the engine the viewer asks for a new `build:tex-files`
 
 The TeX engine runs BibTeX styles in the browser. For a project using
 `biblatex` with `backend=biber`, a project-supplied `.bbl` takes precedence.
-Without one, the worker can build a numeric bibliography from a single local
-`.bib` file. Rebuild the TeX files to include `biblatex` and `logreq`.
-The [example project](test/fixtures/biblatex) uses citation order.
+Without one, the worker can build a numeric bibliography from one or more
+local `.bib` files. Rebuild the TeX files to include `biblatex` and `logreq`.
+The [example project](test/fixtures/biblatex) lists references from two files
+in citation order.
 
 The worker recognizes the control files of `biblatex` 3.19–3.21 with one
 reference section, the standard numeric style, and `sorting=none` or default
 `sorting=nty`. The latter requires distinct surnames for the first authors.
-It accepts up to 256 plain-text `@article` and `@book` entries in 512 KiB.
+List each file once and use unique citation keys across all files. Together
+they may contain up to 256 plain-text `@article` and `@book` entries in 512 KiB.
 Use one to three authors with two Latin names each (such as `Ada Bell` or
 `Bell, Ada`), a title and a four-digit year. Articles need a journal and may
 include a volume, number and page range. Books need a publisher and may
 include a location. Use ASCII text without TeX markup.
 
 The worker reads the citations TeX actually wrote, makes an in-memory
-`.bbl` and reruns TeX. Editing the database or document discards this file.
+`.bbl` and reruns TeX. Editing any database or the document discards this file.
 It never launches Biber. For other styles, options, database syntax, or
 unresolved citations, supply a finished `.bbl` as the diagnostic requests.
 

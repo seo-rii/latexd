@@ -110,16 +110,21 @@ test("drawings keep the shape of the page and the limits of a bitmap", () => {
 
 // --- numeric biblatex requests ---
 
-const works = readFileSync(new URL("./fixtures/biblatex/works.bib", import.meta.url), "utf8");
+const article = readFileSync(new URL("./fixtures/biblatex/works.bib", import.meta.url), "utf8");
+const book = readFileSync(new URL("./fixtures/biblatex/books.bib", import.meta.url), "utf8");
+const works = article + "\n" + book;
+const source = (path: string) =>
+  `<bcf:datasource type="file" datatype="bibtex" glob="false">${path}</bcf:datasource>`;
 const citations = [
   '<bcf:bibdata section="0">',
-  '<bcf:datasource type="file" datatype="bibtex" glob="false">works.bib</bcf:datasource>',
+  source("works.bib"),
   '</bcf:bibdata>',
   '<bcf:section number="0">',
   '<bcf:citekey order="1" intorder="1">other</bcf:citekey>',
   '<bcf:citekey order="1" intorder="2">smith</bcf:citekey>',
   '<bcf:citekey order="2" intorder="1">other</bcf:citekey>'
 ].join("\n");
+const split = citations.replace(source("works.bib"), [source("works.bib"), source("refs/books.bib")].join("\n"));
 
 test("a numeric data list uses citation order or distinct author names", () => {
   const project = new Map([["works.bib", bytes(works)]]);
@@ -138,6 +143,54 @@ test("a numeric data list uses citation order or distinct author names", () => {
   assert.deepEqual(sorted.match(/\\entry\{[^}]+\}/g), ["\\entry{smith}", "\\entry{other}"]);
   project.set("works.bib", bytes(works.replace("Lee, Henry", "Henry Bell")));
   assert.equal(numericBibliography(citations, project, profile), null);
+});
+
+test("numeric sorting and citation order span all local databases", () => {
+  const single = new Map([["works.bib", bytes(works)]]);
+  const project = new Map([["works.bib", bytes(article)], ["refs/books.bib", bytes(book)]]);
+  for (const version of ["3.2", "3.3"] as const) {
+    for (const order of ["none", "nty"] as const) {
+      const expected = numericBibliography(citations, single, { order, version });
+      assert.ok(expected);
+      assert.deepEqual(numericBibliography(split, project, { order, version }), expected);
+    }
+  }
+});
+
+test("the byte and entry limits apply across databases, including uncited entries", () => {
+  const make = (first: string, second: string) => numericBibliography(split, new Map([
+    ["works.bib", bytes(first)], ["refs/books.bib", bytes(second)]
+  ]), { order: "none", version: "3.2" });
+  const padded = article.padEnd(512 * 1024 - book.length);
+  assert.ok(make(padded, book));
+  assert.equal(make(padded, book + " "), null);
+  const extra = Array.from({ length: 254 }, (_, i) => article.replace("smith", "unused" + i)).join("\n");
+  assert.ok(make(article + extra, book));
+  assert.equal(make(article + extra, book + book.replace("other", "extra")), null);
+  assert.equal(make(article + article.replace("smith", "unused"), book + book.replace("other", "unused")), null);
+  assert.equal(make(article + book.slice(0, 10), book.slice(10)), null);
+});
+
+test("a second data source must be distinct, local and valid even if it is not cited", () => {
+  const project = new Map([["works.bib", bytes(works)], ["refs/books.bib", bytes("")]]);
+  const make = (control: string) => numericBibliography(control, project, { order: "none", version: "3.2" });
+  assert.ok(make(split));
+  for (const bad of [
+    split.replace("refs/books.bib", "missing.bib"),
+    split.replace(source("refs/books.bib"), source("refs/books.bib") + "\n" + source("refs/books.bib")),
+    split.replace(source("refs/books.bib"), source("refs/books.bib").replace('type="file"', 'type="remote"')),
+    split.replace(source("refs/books.bib"), source("refs/books.bib").replace('glob="false"', 'glob="true"')),
+    split.replace("</bcf:bibdata>", '</bcf:bibdata>\n<bcf:bibdata section="0">\n</bcf:bibdata>'),
+    citations.replace(source("works.bib") + "\n", "")
+  ]) assert.equal(make(bad), null);
+  for (const path of ["https://example.org/books.bib", "//remote/books.bib", "./books.bib", "refs/../books.bib"]) {
+    project.set(path, bytes(""));
+    assert.equal(make(split.replace("refs/books.bib", path)), null);
+  }
+  project.set("refs/books.bib", bytes(book));
+  assert.equal(make(split), null);
+  project.set("refs/books.bib", bytes("@invalid"));
+  assert.equal(make(split), null);
 });
 
 test("unsupported controls, fields and resources never make a partial bibliography", async () => {

@@ -148,7 +148,7 @@ test.describe("with real TeX files", () => {
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
   });
 
-  test("a numeric bibliography follows edits and drops unsupported entries", async ({ page }) => {
+  test("a numeric bibliography follows edits in a second resource and drops unsupported entries", async ({ page }) => {
     const index = JSON.parse(await readFile(path.join(texFiles, "index.json"), "utf8"));
     test.skip(!index.files.tex?.["biblatex.sty"], "requires biblatex");
     await openEngine(page);
@@ -159,11 +159,12 @@ test.describe("with real TeX files", () => {
     await expect(first).toContainText("Citations [1, 2]", { timeout: 60_000 });
     await expect(first).toContainText("Ada Bell and Robin Lane");
     await expect(first).toContainText("Henry Lee. Fresh Rain.");
-    await page.getByRole("combobox", { name: "LaTeX file" }).selectOption("works.bib");
+    await page.getByRole("combobox", { name: "LaTeX file" }).selectOption("books.bib");
     const bibliography = await editor(page).inputValue();
     await replaceText(page, bibliography.replace("Fresh Rain", "Storm Front"));
     await expect(first).toContainText("Storm Front");
     await expect(first).not.toContainText("Fresh Rain");
+    await expect(first).toContainText("Ada Bell and Robin Lane");
     await replaceText(page, bibliography.replace("@book", "@misc"));
     await expect(preview(page)).toContainText("add main.bbl to the project");
     await expect(first).not.toContainText("Storm Front");

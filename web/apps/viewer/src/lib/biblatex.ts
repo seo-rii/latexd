@@ -10,7 +10,7 @@ type Entry = { key: string; family: string; lines: string[] };
 // To reproduce, use biblatex 3.19–3.21 with backend=biber,style=numeric,sorting=...
 // on an article with one local resource, \cite and \printbibliography.
 // This pins the data model, options and sorting templates independently of
-// the resource path and citation keys.
+// the resource paths and citation keys.
 type Profile = { order: Order; version: "3.2" | "3.3" };
 const profiles = new Map<string, Profile>([
   ["22b9505ab8a0c707bc20749fbba0dda5e70def2e5f131cfd38b47bf825ccdf1c", { order: "none", version: "3.2" }],
@@ -36,19 +36,29 @@ export async function makeBibliography(control: string, project: Project) {
 // remote data, wildcard file names or additional reference sections.
 export function numericBibliography(citations: string, project: Project, { order, version }: Profile) {
   const lines = citations.trim().split("\n").map((line) => line.trim());
-  if (lines[0] !== '<bcf:bibdata section="0">' || lines[2] !== "</bcf:bibdata>"
-    || lines[3] !== '<bcf:section number="0">' || lines.length < 5) return null;
-  const source = /^<bcf:datasource type="file" datatype="bibtex" glob="false">([a-zA-Z0-9_./-]+\.bib)<\/bcf:datasource>$/.exec(lines[1]);
-  if (!source || source[1].split("/").some((part) => !part || part === "." || part === "..")) return null;
-  const data = project.get(source[1]);
-  if (!data || data.length > 512 * 1024) return null;
-  const database = readEntries(new TextDecoder().decode(data), version);
-  if (!database) return null;
+  const endData = lines.indexOf("</bcf:bibdata>");
+  if (lines[0] !== '<bcf:bibdata section="0">' || endData < 2
+    || lines[endData + 1] !== '<bcf:section number="0">' || lines.length < endData + 3) return null;
+
+  // A section has one key space and one resource budget. Parse each file
+  // separately so an unfinished entry cannot continue in the next file.
+  const database = new Map<string, Entry>();
+  const sources = new Set<string>();
+  let remaining = 512 * 1024;
+  for (const line of lines.slice(1, endData)) {
+    const path = /^<bcf:datasource type="file" datatype="bibtex" glob="false">([a-zA-Z0-9_./-]+\.bib)<\/bcf:datasource>$/.exec(line)?.[1];
+    if (!path || sources.has(path) || path.split("/").some((part) => !part || part === "." || part === "..")) return null;
+    sources.add(path);
+    const data = project.get(path);
+    if (!data || data.length > remaining) return null;
+    remaining -= data.length;
+    if (!readEntries(new TextDecoder().decode(data), version, database)) return null;
+  }
 
   const cited = new Map<string, Entry>();
   let lastOrder = 0;
   let lastIndex = 0;
-  for (const line of lines.slice(4)) {
+  for (const line of lines.slice(endData + 2)) {
     const key = /^<bcf:citekey order="(\d{1,8})" intorder="(\d{1,8})">([a-zA-Z0-9.:_-]+)<\/bcf:citekey>$/.exec(line);
     if (!key) return null;
     const [, group, index, name] = key;
@@ -81,8 +91,7 @@ export function numericBibliography(citations: string, project: Project, { order
 
 // Read the entire database, including uncited entries. Fail closed on macros,
 // duplicate fields or keys, nested markup and unknown record syntax.
-function readEntries(text: string, version: Profile["version"]) {
-  const entries = new Map<string, Entry>();
+function readEntries(text: string, version: Profile["version"], entries: Map<string, Entry>): boolean {
   let at = 0;
   function take(pattern: RegExp) {
     pattern.lastIndex = at;
@@ -93,23 +102,23 @@ function readEntries(text: string, version: Profile["version"]) {
   take(/\s*/y);
   while (at < text.length) {
     const header = take(/@(article|book)\s*\{\s*([a-z0-9.:_-]{1,128})\s*,\s*/iy);
-    if (!header || entries.size >= 256 || entries.has(header[2])) return null;
+    if (!header || entries.size >= 256 || entries.has(header[2])) return false;
     const fields = new Map<string, string>();
     while (!take(/\}\s*/y)) {
       const field = take(/([a-z]+)\s*=\s*(?:\{([^{}]{1,512})\}|"([^"]{1,512})"|(\d+))\s*/iy);
-      if (!field) return null;
+      if (!field) return false;
       const name = field[1].toLowerCase().replace(/^journal$/, "journaltitle");
       const value = (field[2] ?? field[3] ?? field[4]).trim();
       // These values will be read by TeX. Never copy TeX control characters.
-      if (fields.has(name) || !/^[a-zA-Z0-9][a-zA-Z0-9 .,:!?()'-]*$/.test(value)) return null;
+      if (fields.has(name) || !/^[a-zA-Z0-9][a-zA-Z0-9 .,:!?()'-]*$/.test(value)) return false;
       fields.set(name, value);
-      if (!take(/,\s*/y) && text[at] !== "}") return null;
+      if (!take(/,\s*/y) && text[at] !== "}") return false;
     }
     const entry = formatEntry(header[1].toLowerCase(), header[2], fields, version);
-    if (!entry) return null;
+    if (!entry) return false;
     entries.set(entry.key, entry);
   }
-  return entries;
+  return true;
 }
 
 function formatEntry(

@@ -204,9 +204,9 @@ Remaining differences and limits:
   line-wrapping cases still differ from MakeIndex.
 - `tex-bibtex` runs BibTeX styles. The daemon uses installed Biber.
   The browser accepts an existing `.bbl` or builds a [numeric bibliography](../web/apps/viewer/README.md)
-  for `biblatex` 3.19–3.21 with a single local database and reference section.
-  Six article and book examples matched the rendered output from Biber
-  2.19–2.21 at 120 dpi. Other styles and data still require a `.bbl`.
+  for `biblatex` 3.19–3.21 with local databases and one reference section.
+  A two-database example matched Biber 2.19–2.21 at 120 dpi in all 12 trials
+  across two sorting options and an edit to the second database. Other styles and data still require a `.bbl`.
 - The browser reads prebuilt PK files from the project or bundle. It cannot
   generate missing bitmap fonts.
 - Papers in PostScript formats (`pstricks`) need LaTeX with `dvips`; the engine
