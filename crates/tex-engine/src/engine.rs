@@ -20,6 +20,8 @@ impl Engine {
             unicode: config.program != Program::PdfTex,
             #[cfg(feature = "luatex")]
             lua: Default::default(),
+            #[cfg(feature = "luatex")]
+            last_named_cs: None,
             config: Arc::new(config),
             host: HostSlot(host),
             pdf_cache: PdfCache::default(),

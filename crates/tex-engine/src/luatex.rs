@@ -153,6 +153,7 @@ pub(crate) fn primitives() -> &'static [Primitive] {
             ("initcatcodetable", EXTENSION, catcodes::INIT),
             ("savecatcodetable", EXTENSION, catcodes::SAVE),
             ("directlua", CONVERT, DIRECT),
+            ("lastnamedcs", CS_NAME, 1),
             ("latelua", EXTENSION, LATE_CODE),
             ("luafunction", CONVERT, FUNCTION),
             ("luadef", SHORTHAND_DEF, LUA_DEF),

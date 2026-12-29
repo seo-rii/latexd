@@ -908,6 +908,16 @@ impl Engine {
         }
         if self.config.extended {
             for &(name, command, operand) in extended_primitives(self.config.program) {
+                // Keep the internal assignable PDF registers even when the
+                // format will explicitly enable the public extension names.
+                #[cfg(feature = "luatex")]
+                if self.config.program == Program::LuaTex
+                    && self.config.lua_bare
+                    && name != "directlua"
+                    && !name.contains(' ')
+                {
+                    continue;
+                }
                 self.primitive(name, command, operand);
                 if (command, operand) == (NO_EXPAND, PDF_PRIMITIVE_CODE) {
                     // The mark in front of a primitive that cannot be expanded.

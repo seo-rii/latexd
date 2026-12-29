@@ -225,6 +225,15 @@ impl Engine {
             ASSIGN_INT if v == super::catcodes::SELECT => {
                 Token::new("assign_int", 88, 333348, None)
             }
+            CS_NAME => simple("cs_name", 141, v),
+            ASSIGN_INT if v == INT_BASE + PDF_OUTPUT_CODE => {
+                Token::new("assign_int", 88, 333355, None)
+            }
+            EXTENSION if v == super::PDF_EXTENSION => simple("extension", 64, 13),
+            EXTENSION if v == super::LATE_CODE => simple("normal", 63, 4),
+            CONVERT if v == super::PDF_VARIABLE => simple("variable", 143, 34),
+            CONVERT if v == super::REVISION => simple("convert", 142, 27),
+            CONVERT if v == super::ESCAPE => simple("convert", 142, 13),
             CONVERT if v == super::DIRECT => simple("convert", 142, 1),
             CONVERT if v == super::FUNCTION => simple("convert", 142, 2),
             CONVERT if v >= super::SLOT_BASE => {

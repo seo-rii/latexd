@@ -652,3 +652,30 @@ fn tokens_compare_by_identity_or_character_and_category() {
 \end"#);
     log(&e);
 }
+
+#[test]
+fn bare_ini_enables_its_own_extensions_and_preserves_last_named_cs() {
+    let source = r#"\catcode123=1 \catcode125=2
+\directlua{
+    assert(not token.is_defined("outputmode") and not token.is_defined("ifcsname"))
+    tex.enableprimitives("",{"ifcsname","lastnamedcs","pdfvariable","outputmode"})
+}
+\def\first{yes}\def\second{ok}
+\message{[\csname first\endcsname/\lastnamedcs]}
+\ifcsname second\endcsname\message{[\expandafter\string\lastnamedcs]}\fi
+\outputmode=1 \pdfvariable minorversion=5
+\message{[\the\outputmode/\the\pdfvariable minorversion]}
+\end"#;
+    let config = Config {
+        program: Program::LuaTex,
+        lua_bare: true,
+        ..Config::default()
+    };
+    let mut e = Engine::initex(config, Some(Box::new(Files(source.into()))));
+    e.run("bare");
+    let s = log(&e);
+    assert!(
+        s.contains("[yes/yes]") && s.contains(r"[\second]") && s.contains("[1/5]"),
+        "{s}"
+    );
+}

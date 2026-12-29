@@ -165,6 +165,14 @@ impl Engine {
                 }
                 Ok(())
             }
+            #[cfg(feature = "luatex")]
+            CS_NAME if self.cur_chr == 1 && self.config.program == crate::Program::LuaTex => {
+                if let Some(cs) = self.last_named_cs {
+                    self.cur_tok = cs + CS_TOKEN_FLAG;
+                    self.back_input()?;
+                }
+                Ok(())
+            }
             CS_NAME => self.manufacture_control_sequence(),
             CONVERT => self.conv_toks(),
             THE => self.ins_the_toks(),
@@ -337,6 +345,10 @@ impl Engine {
         let name = self.scan_control_sequence_name()?;
         self.no_new_control_sequence = false;
         self.cur_cs = self.find_control_sequence(name.length);
+        #[cfg(feature = "luatex")]
+        if self.config.program == crate::Program::LuaTex {
+            self.last_named_cs = Some(self.cur_cs);
+        }
         self.no_new_control_sequence = true;
         if self.eq_type(self.cur_cs) == UNDEFINED_CS {
             self.eq_define(self.cur_cs, RELAX, NO_CHAR)?;

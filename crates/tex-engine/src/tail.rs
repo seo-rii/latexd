@@ -842,6 +842,8 @@ impl<'a> Pair<'a> {
             unicode: _,
             #[cfg(feature = "luatex")]
             lua,
+            #[cfg(feature = "luatex")]
+            last_named_cs,
             host: _,
             pdf_cache: _,
             // The tables are not in `rest`.
@@ -1103,7 +1105,10 @@ impl<'a> Pair<'a> {
         check(Arc::ptr_eq(config, &b.config), "configuration")?;
         // A VM may retain closures and mutable tables after the last call.
         #[cfg(feature = "luatex")]
-        check(lua.unused() && b.lua.unused(), "Lua state")?;
+        check(
+            lua.unused() && b.lua.unused() && *last_named_cs == b.last_named_cs,
+            "Lua state",
+        )?;
         same_fields!(
             a,
             b,

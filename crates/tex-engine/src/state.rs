@@ -404,6 +404,10 @@ pub struct Config {
     pub ini: bool,
     /// Provide the e-TeX and pdfTeX primitives from the start.
     pub extended: bool,
+    /// Start Lua INITEX with directlua only. The format enables its own
+    /// extension commands using tex.enableprimitives.
+    #[cfg(feature = "luatex")]
+    pub lua_bare: bool,
     pub job_name: Option<String>,
     pub error_line: i32,
     pub half_error_line: i32,
@@ -445,6 +449,8 @@ impl Default for Config {
             dvipdfmx: false,
             ini: false,
             extended: true,
+            #[cfg(feature = "luatex")]
+            lua_bare: false,
             job_name: None,
             error_line: DEFAULT_ERROR_LINE,
             half_error_line: DEFAULT_HALF_ERROR_LINE,
@@ -474,6 +480,8 @@ pub struct Engine {
     pub unicode: bool,
     #[cfg(feature = "luatex")]
     pub(crate) lua: crate::luatex::Job,
+    #[cfg(feature = "luatex")]
+    pub(crate) last_named_cs: Option<Ptr>,
     pub host: HostSlot,
     /// Results of the PDF writer for its next files.
     pub pdf_cache: PdfCache,

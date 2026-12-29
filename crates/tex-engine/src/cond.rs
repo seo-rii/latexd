@@ -206,6 +206,10 @@ impl Engine {
     fn test_control_sequence_name(&mut self) -> R<bool> {
         let name = self.scan_control_sequence_name()?;
         let cs = self.find_control_sequence(name.length);
+        #[cfg(feature = "luatex")]
+        if self.config.program == crate::Program::LuaTex {
+            self.last_named_cs = Some(cs);
+        }
         Ok(self.eq_type(cs) != UNDEFINED_CS)
     }
 
