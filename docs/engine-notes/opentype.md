@@ -25,7 +25,7 @@ leave the feature off.
 - For a name without brackets, the engine tries a TFM first. If none exists,
   `Host::find_font` resolves a family, full or PostScript name. The default returns
   no match. `NativeHost` builds its index lazily from the TeX trees and shares
-  it for their lifetime. Custom hosts can supply an index of system fonts.
+  it for their lifetime. The daemon also adds the system directories.
 - Native fonts reuse the font table for `\fontname`, `\meaning`, `\fontdimen`,
   `\hyphenchar` and `\skewchar`. Definitions with the same canonical name,
   options and size share parameter changes. Snapshots share immutable file
@@ -107,7 +107,49 @@ spacing, extension and slant. The text is `AVoffice`. Each `boxes` trial
 compares the word box and nine individual characters. The `shape` trial
 checks the width, each glyph ID and every position in the XDV run.
 
+### Word breaks
+
+Automatic hyphenation uses the first letter run of up to 63 Unicode
+scalars after glue. The run must be horizontal with ascending clusters.
+Explicit breaks, literal hyphens and `tex-text` dashes can also split a
+word. Shaping is repeated on the chosen parts at packing time so a ligature
+can re-form across an unchosen break. Source positions refer to the input
+scalars. Math glyphs are excluded. Ten test pages matched 3,648 XDV bytes
+against both reference installations. English, French and German
+`\showhyphens` checks also matched in the larger installation.
+
+### Mathematical fonts
+
+`Face::math` returns design units and `Instance::math` scaled points.
+The table provides constants, glyph italic corrections, top accent positions,
+kern tables, extended shapes, horizontal and vertical variants and assemblies.
+`tex-engine` sets `\fontdimen` 9 through 65 from the constants. Entry 9
+contains 65. Entries 10, 11 and 65 are percentages. Horizontal extension
+does not change these parameters. In formulas the engine reads the MATH
+constants directly, as packages can overwrite the equivalent classic
+font parameters. It places individual glyphs and script alternates, uses
+the script shifts, axis and fraction metrics, and can select larger
+delimiter variants. Native accents use the top attachment positions.
+Radical rules use the math font's thickness and clearance. The pre-display
+width calculation counts native words in the preceding line.
+Glyph assemblies, corner kern application, device and variable adjustments
+remain open.
+
 ## 2. Checks
+
+- Against TeX Live 2023, 57 MATH fonts at three sizes and option sets
+  matched all 9,747 font parameters from 9 to 65.
+- A separate embedding sweep of 2,288 faces embedded 2,283.
+  Five were rejected by font permissions. Raster comparisons covered
+  92 cases. The six-page native word fixture also passed against xdvipdfmx.
+- The two-page `unicode-math` fixture matched the reference XDV. Comparing
+  the direct PDF with the XDV rendered through xdvipdfmx at 120 dpi found
+  no grayscale differences above 64 levels.
+- The default TU article in `compare_xetex_formats.py` matched all 2,800
+  XDV bytes. At 100 dpi in grayscale, its first PDF page matched exactly.
+  On page two, 120 of 967,590 samples differed by at most 64 levels. Poppler
+  extracted `ff` in place of the single U+FB00 ligature in the reference.
+  XDV equality does not imply identical PDF streams or extracted text.
 
 - Engine comparison with XeTeX 0.999997 on TeX Live 2025/Debian. In a
   local sweep of 1,975 OpenType and 313 TrueType files, 11,440 query groups
@@ -145,12 +187,12 @@ checks the width, each glyph ID and every position in the XDV run.
 2. Compare the shaping backends on the same inputs (section 4). Graphite,
    explicit shaper selection and arbitrary language tag conversions are open.
 3. A TECkit reader for user-supplied mappings (section 5.6).
-4. `math()`: constants, italics correction, accents, extended shapes, kern info, variants, assemblies.
-5. `embed()`: CIDFontType0C / CIDFontType2 subsets, widths, vertical metrics, descriptor, ToUnicode; check with
-   mutool, pdftoppm, pdftotext.
-6. Variation axes, explicit glyph nodes, native-word hyphenation, interword
-   shaping, mixed directions and font lookup outside TeX trees.
-7. Final wasm size.
+4. OpenType math layout, device and variable font adjustments.
+5. Vertical fonts, CFF2 and vertical PDF metrics.
+6. Variation axes, explicit glyph insertion, interword
+   shaping, mixed directions and additional fontconfig rules.
+7. Size of a future browser module with these optional features.
+
 Known gaps in what exists:
 - Type 1 fonts (.pfb, .t1) are not indexed. XeTeX finds them by name ("Bitstream Charter", "Utopia/B",
   "Nimbus Roman" -> X11/Type1/NimbusRoman-Regular.pfb).

@@ -46,48 +46,51 @@ It builds and reloads the installed plain and LaTeX formats.
 
 ## Checking the installed formats
 
-    cargo build -p tex-engine --example texrun
-    python3 scripts/compare_xetex_formats.py
+    cargo build -p tex-engine --features opentype --example texrun
+    python3 scripts/compare_xetex_formats.py --opentype --fontspec --math
 
 The script builds plain and LaTeX with each engine, starts a fresh process with
 each saved format and checks the Cyrillic lowercase and Hangul category codes.
 Both two-page XDV files matched the local reference byte for byte with TeX Live
 2023 and again with TeX Live 2025 including 51 additional language definitions.
-The LaTeX fixture requests OT1 before loading the class. It tests TFM paragraphs
-and math. It does not exercise the default OpenType setup.
-The seven INITEX programs match XeTeX 0.999995, including the error transcripts
-for character categories and math codes.
+The first LaTeX fixture requests OT1 before loading the class. With
+`--opentype` the script adds default TU fonts, accents, a ligature and math.
+`--fontspec` tests family selection by name. The reference uses a private
+fontconfig index of the Latin Modern Roman directory located by kpsewhich.
+`--math` loads `unicode-math` and checks scripts, sums, fractions, radicals
+and accents across two pages. The five XDV files matched all 468, 532,
+2,800, 1,748 and 3,228 bytes respectively against TeX Live 2023. Nine INITEX programs also
+match XeTeX 0.999995, including diagnostics for invalid categories and codes.
+
+Unicode math characters can be given directly or as definitions, with
+separate class, family and character fields or a signed packed integer.
+This covers `\Umathchar`, `\Umathcharnum`, `\Umathchardef`, `\Umathcharnumdef`
+and their XeTeX aliases, including scripts and the value read by `\the`.
+A Unicode definition remains distinct from a classic `\mathchardef` even
+when both name the same character. `\Udelcode` stores the marker
+`1 << 30` plus `family << 21` and the character. `\Udelcodenum` reads
+and writes the full signed value. `\Udelimiter`, `\Uradical` and
+`\Umathaccent` work with TFM and native glyphs. The corresponding XeTeX names
+are aliases. These commands do not yet select OpenType assemblies.
 
 ## What is missing, most important first
 
-1. **Remaining primitives.** Undefined at present:
-   - mathematics: `\Umathchar`, `\Umathcharnum`, `\Umathcharnumdef`, `\Umathchardef`,
-     `\Udelcode`, `\Udelcodenum`, `\Udelimiter`,
-     `\Uradical`, `\Umathaccent` and their nine `\XeTeX...` synonyms;
-   - `\XeTeXinterchartoks`; `\XeTeXlinebreaklocale`;
-   - questions to fonts: `\XeTeXfonttype`, `\XeTeXcountglyphs`, `\XeTeXcharglyph`,
-     `\XeTeXglyphindex`, `\XeTeXglyphname`, `\XeTeXglyphbounds`, `\XeTeXfirstfontchar`,
-     `\XeTeXlastfontchar`, `\XeTeXglyph`, `\XeTeXcountvariations`, `\XeTeXvariation`
-     (also `min`, `max`, `default`, `name`), `\XeTeXfindvariationbyname`,
-     `\XeTeXcountfeatures`, `\XeTeXfeaturecode`, `\XeTeXfeaturename`,
-     `\XeTeXfindfeaturebyname`, `\XeTeXisexclusivefeature`, `\XeTeXcountselectors`,
-     `\XeTeXselectorcode`, `\XeTeXselectorname`, `\XeTeXfindselectorbyname`,
-     `\XeTeXisdefaultselector`, `\XeTeXOTcountscripts`, `\XeTeXOTcountlanguages`,
-     `\XeTeXOTcountfeatures`, `\XeTeXOTscripttag`, `\XeTeXOTlanguagetag`,
-     `\XeTeXOTfeaturetag`;
-   - pictures: `\XeTeXpicfile`, `\XeTeXpdffile`, `\XeTeXpdfpagecount`.
+1. **Remaining primitives.** The main gaps are `\XeTeXinterchartoks` and
+   `\XeTeXlinebreaklocale`. Explicit glyph insertion, variation axes and
+   AAT feature selectors are separate from the [OpenType queries](opentype.md).
 2. **Mathematics.** Noads can retain a plane and extended family, but fonts
-   are still limited to 16 families with TFM metrics. OpenType MATH layout is pending.
+   are still limited to 16 families per style. The optional OpenType implementation
+   uses glyph metrics and pre-drawn variants. Assemblies are pending.
 3. **Parameters without effect.** These can be set and read, but nothing uses them:
-   `\XeTeXlinebreakpenalty`, `\XeTeXlinebreakskip`, `\XeTeXuseglyphmetrics`,
-   `\XeTeXinterchartokenstate`, `\XeTeXdashbreakstate`, `\XeTeXtracingfonts`,
-   `\XeTeXinterwordspaceshaping`, `\XeTeXgenerateactualtext`,
-   `\XeTeXhyphenatablelength`, `\XeTeXupwardsmode`, `\suppressfontnotfounderror`.
+   `\XeTeXlinebreakpenalty`, `\XeTeXlinebreakskip`,
+   `\XeTeXinterchartokenstate`, `\XeTeXtracingfonts`,
+   `\XeTeXinterwordspaceshaping`,
+   `\XeTeXupwardsmode`.
    `\XeTeXcharclass` is stored, but inserts no tokens.
-4. **Native fonts.** `\font` knows TFM files only. There is no separate place yet for
-   `"[file]"` and names of system fonts.
-5. **Speed of the pdfTeX profile**: 3 % more instructions than before the change of the
-   tokens; the goal was 2 %. See below.
+4. **Native fonts.** The optional OpenType feature shapes single-direction
+   words. Language-specific breaks and mixed directions still need work.
+5. **Speed.** The additional instruction count is below 2% on the three
+   follow-up fixtures below. Other workloads can differ.
 6. **Small differences**: two surrogates in a row (`^^^^d800^^^^dc00`) are printed as
    two characters; xetex prints the character U+10000. Characters above 0xFFFF do not fit
    into character nodes; that has no effect with TFM fonts, which lack them.
@@ -242,11 +245,22 @@ measurements had 6.076 s and 4.592 s for the format, 1.463 s and 1.421 s for the
 Of the instructions, 23.3 million come from the new tokens, all of them in the loading of
 the format; the rest comes from the Unicode profile.
 
-Not run or not measured:
+### Follow-up on byte-profile startup
 
-- the size of the WebAssembly module with `encoding_rs` and `unicode-normalization`
-  (`tex-engine-wasi` leaves the feature `encodings` out);
-- the speed of the XeTeX profile;
-- a round trip of a XeTeX format through a file: there is only the unit test of the runs
-  of codes;
-- sessions, snapshots and source positions with UTF-8 documents.
+Cachegrind instruction counts with Rust 1.94.0, one build per revision.
+The fixtures were made for this comparison. Their absolute counts are
+not comparable with the preceding table.
+
+| LaTeX input | Before 21-bit tokens (1a8cff79) | Wide tokens (8d64ffb9) | Fast integer reader on 8d64ffb9 | e475df55 | Change vs first |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Hi | 891,365,483 | 915,351,964 | 868,860,576 | 869,014,461 | −2.51% |
+| 220 paragraphs | 1,022,054,935 | 1,048,138,774 | 1,001,558,144 | 1,002,281,554 | −1.93% |
+| 2,200 paragraphs, 74 pages | 2,227,829,763 | 2,278,185,449 | 2,231,557,985 | 2,236,012,119 | +0.37% |
+
+The optimization in 3b63f22d reads short integers in a single checked
+slice. PDFs and transcripts were identical with and without this change
+at the same base. The final recheck compared the format and the first
+two PDFs byte for byte. The new transcript lists map and font files.
+The 74-page fixture was rechecked for instruction count only.
+XeTeX speed and the cost of adding optional encodings and OpenType to
+the browser module are still unmeasured.

@@ -20,7 +20,7 @@ the browser. The reference is the installed `xetex` 0.999995 with `xdvipdfmx`.
 Everything the 8-bit profile does today must stay the same to the byte: TRIP test,
 `tests/programs.rs`, `scripts/compare_tex_engine.py`, format files, speed within 2 %.
 Code that brings in the OpenType libraries stands behind the cargo feature `opentype` of
-`tex-engine` (default on), so that the browser module for 8-bit documents can leave it out.
+`tex-engine` (default off), so that the browser module for 8-bit documents can leave it out.
 
 ## Characters
 
@@ -75,21 +75,30 @@ impl Instance {
     pub fn glyph_of(&self, c: char) -> u16;
     pub fn math(&self) -> Option<Math<'_>>;             // constants, italics correction, accent position, kerns, variants, assembly
 }
-/// For the PDF writer: a subset as CIDFontType0C or CIDFontType2 with widths and descriptor.
-pub fn embed(face: &Face, glyphs: &BTreeSet<u16>) -> Result<EmbeddedFont, String>;
 ```
 
 ## Host
 
-`Host` finds fonts: by file name through `Host::read` with a new `FileKind::OpenType`
-(kpathsea formats `opentype` and `truetype`, and the project directory), by name through a
-new method with a default that finds nothing. The daemon answers from an index of the system
-font directories.
+`Host::read` uses `FileKind::TrueType` for both OpenType and TrueType.
+`Host::find_font` has a default returning no match. With the `opentype`
+feature, `NativeHost` indexes the TeX trees lazily. The daemon adds the
+platform's font directories via `Texmf::with_system_fonts`. Named fonts
+still pass through the ordinary host read and dependency check.
+
+Build `latexd` with `--features xelatex` and run it with `--compiler-bin engine`.
+A `% !TEX program = xelatex` or `xetex` directive in the opening
+comments of the main source selects `xelatex.ini`. Both values select LaTeX.
+Only the first program directive counts. Other values and documents without
+a directive select pdfLaTeX. No command is executed from the directive.
+Changing the choice discards the old session. Format caches and page
+identifiers are separate. A corrupt or wrong-profile cache is rebuilt.
+The default viewer and daemon build have no implicit XeLaTeX switch.
 
 ## Output
 
-- The XeTeX profile writes PDF directly from the page model (`pdf/page.rs`); there is a new
-  `PageOp` for glyph runs with font, glyph ids, positions, text and origins.
+- The XeTeX profile writes PDF directly from the page model (`pdf/page.rs`); `PageOp::Native` holds
+  positioned runs. The PDF writer builds Type 0 resources for each document
+  and its individual preview pages. The viewer uses the existing PDF canvas.
 - `\special` is interpreted like xdvipdfmx does (`pdf:`, `x:`, `color`, `papersize`, ...)
   instead of `\pdfliteral` and the other pdfTeX primitives, which this profile does not have.
 - With `Config` asking for DVI, the profile writes an XDV file equal to that of

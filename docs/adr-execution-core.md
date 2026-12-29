@@ -69,8 +69,8 @@ Both can be selected explicitly; the daemon uses the new core with
 | M15 document fidelity | Real classes, line and page breaking |
 
 M14.4 (OpenType math) is not finished. A second profile of the engine follows XeTeX.
-It reads and stores Unicode text and executes `\special`, but it cannot make the LaTeX format
-yet and has no OpenType fonts.
+The optional profile restores XeLaTeX, shapes native text, reads OpenType MATH
+constants and embeds fonts. Full Unicode math layout is still open.
 [The engine notes](engine-notes/README.md) have the design and the state.
 
 ## Gates
@@ -93,7 +93,31 @@ yet and has no OpenType fonts.
 | 4 | Holds for the edits below. | `cargo run --release -p tex-engine --example editrun -- --fmt FORMAT MAIN.tex` |
 | 5 | Open. The engine is a second WASM file with its own size budget. Whether that is the agreed new budget, and whether the default changes, is a decision of the maintainers. | `node web/scripts/build-tex-engine.mjs` |
 
-### The 100-paper corpus
+### Browser and daemon checks
+
+With Rust 1.94.0 the gzip sizes were 1,648,132 of 1,650,000 bytes for the
+default module (`a598fdf9`) and 1,079,836 of 1,100,000 for the engine
+(`e475df55`). The optional XeLaTeX implementation runs in the daemon.
+Chromium exercised an explicitly selected two-page XeLaTeX document with
+`fontspec` after the session lookup fix (`03a33bb0`). An edit to page two
+kept the first page's identity and content. PDF export worked before and
+after the edit.
+
+### Recheck with complete page sets
+
+With `latexd` `8a8f37a6` and `latexd-tests` `b787c10c` under TeX Live 2023,
+the development run found 88 equal page sets covering 2,881 pages. Ten
+runs produced no PDF on either side and two produced only an engine PDF.
+The holdout totals were 24 equal sets covering 438 pages and six without
+PDFs on both sides. Neither set had a page difference or timeout. All
+279 development edits and 87 holdout edits agreed with clean builds.
+The stricter harness counts transcripts and auxiliary files separately.
+These matched on 80 and 89 development runs respectively, and on 29 and
+27 holdout runs. The development check covered 92 pages with a second
+renderer. The earlier results below used a different installation and
+comparison harness.
+
+### The 100-paper corpus (earlier run)
 
 pdfTeX (TeX Live 2023) and the engine typeset the same sources three times, with
 the same `.bbl` files. Pages are compared at 50 dpi: a dark pixel in one picture
@@ -106,7 +130,7 @@ without ink within one pixel in the other is a difference.
 | 1 | 1912.01703 needs `minted` with shell escape. Both programs stop after 100 errors with the same transcript. pdfTeX then writes no PDF, the engine writes the three finished pages. |
 | 1 | hep-ph/0603175: pdfTeX ends with a fatal error about a link. The engine reports it and goes on, see below. |
 
-The last run with `latexd-tests` had 2881 pages from both programs and no difference. It took
+That run with `latexd-tests` had 2881 pages from both programs and no difference. It took
 264 s with pdfTeX and 263 s with the engine, on a machine with other work.
 
 ### Edits of the same papers
@@ -161,15 +185,14 @@ Choices:
   on, and the limit is 1000 errors.
 - Object numbers, the names in font descriptors and the banner differ.
 
-Not done:
+Remaining differences and limits:
 
-- Article threads are shown in box displays but not written.
-- `\pdfsnapy` does not move lines.
-- `\mag` has no effect on PDF output.
+- The [pdfTeX notes](engine-notes/pdftex.md) cover magnification, article
+  threads, grid snapping, font logs, PDF statistics and space handling.
+  Virtual fonts need more space comparisons. The timer advances by a
+  deterministic host-configured step to keep replay reproducible.
 - In the PDF files, slanted and extended fonts share one font with a text matrix,
   and included PDF files keep their own fonts.
-- `\pdfspacefont` is stored only, and `\pdfelapsedtime` is always 0.
-- The transcript does not name the map file and the font files that were used.
 - After an edit, the rest of the document is typeset again when PDF objects other
   than links were added or removed, or when lines were added or removed and a macro
   in the rest does more with a line number of that file than to store or report it.
@@ -177,10 +200,11 @@ Not done:
   expansion needs does not count), because `\font` defines a control sequence and the
   states differ from there on. Pages are kept only up to the place where the document
   reads a file of its own that has changed.
-- `tex-index` replaces MakeIndex, apart from rare differences, but no caller uses it yet, so
-  indexes are missing.
+- Both the daemon and the browser use `tex-index`. Some unusual sort and
+  line-wrapping cases still differ from MakeIndex.
 - Bibliographies for BibTeX are made by `tex-bibtex`. Those for Biber need the
   installed program in the daemon and are missing in the browser.
-- The browser has no bitmap (PK) fonts.
+- The browser reads prebuilt PK files from the project or bundle. It cannot
+  generate missing bitmap fonts.
 - Papers in PostScript formats (`pstricks`) need LaTeX with `dvips`; the engine
   writes PDF or DVI only.
