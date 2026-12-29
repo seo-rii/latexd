@@ -8,7 +8,7 @@ pub struct Source<'a> {
 }
 
 pub fn is_white(byte: u8) -> bool {
-    matches!(byte, b' ' | b'\t' | b'\n' | b'\r')
+    matches!(byte, b' ' | b'\t' | b'\n')
 }
 
 impl<'a> Source<'a> {

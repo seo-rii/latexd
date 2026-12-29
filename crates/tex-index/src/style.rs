@@ -178,6 +178,19 @@ impl Style {
     /// Reads a style file. What it does not mention stays.
     pub fn read(&mut self, name: &str, data: &[u8], report: &mut Report) {
         report.print(format!("Scanning style file {name}").as_bytes());
+        // CRLF is a single line end, also inside quoted attributes. A lone
+        // carriage return is data, even in the middle of a specifier.
+        let normalized;
+        let data = if data.windows(2).any(|pair| pair == b"\r\n") {
+            normalized = data
+                .iter()
+                .enumerate()
+                .filter_map(|(i, &b)| (b != b'\r' || data.get(i + 1) != Some(&b'\n')).then_some(b))
+                .collect::<Vec<_>>();
+            normalized.as_slice()
+        } else {
+            data
+        };
         let mut scanner = Scanner {
             name,
             source: Source::new(data),
@@ -267,6 +280,18 @@ impl Scanner<'_> {
             self.error_and_skip(&[b"Unknown specifier ", key, b".\n"].concat());
             return;
         };
+        self.source.take_until(|byte| !is_white(byte));
+        // A comment instead of a quoted attribute keeps its old value.
+        // The assignment still counts. The next line starts a new key.
+        if self.source.peek() == Some(b'%')
+            && matches!(
+                slot,
+                Slot::Char(_) | Slot::Text(_) | Slot::SetPage(_) | Slot::Precedence
+            )
+        {
+            self.report.dot();
+            return;
+        }
         let is_good = match slot {
             Slot::Char(place) => self.char().map(|value| *place = value).is_some(),
             Slot::Text(place) => self.text().map(|value| *place = value).is_some(),
@@ -339,7 +364,6 @@ impl Scanner<'_> {
     }
 
     fn number(&mut self) -> Option<i32> {
-        self.skip_white();
         let is_negative = self.source.peek() == Some(b'-');
         if matches!(self.source.peek(), Some(b'-' | b'+')) {
             self.source.advance();
@@ -359,7 +383,6 @@ impl Scanner<'_> {
     }
 
     fn open(&mut self, delimiter: u8) -> bool {
-        self.skip_white();
         let found = self.source.peek() == Some(delimiter);
         match found {
             true => self.source.advance(),
