@@ -68,6 +68,7 @@ pub struct PdfOutput {
     pub data: Vec<u8>,
     pub warnings: Vec<String>,
     pub(crate) counts: ObjectCounts,
+    pub(crate) font_files: Vec<String>,
 }
 
 /// A font dictionary: one for each TFM name.
@@ -616,10 +617,12 @@ impl<'a> Output<'a> {
                 .push(format!("(font): Font {tfm} has no font program"));
         }
         let trailer = self.write_catalog(tree);
+        let font_files = self.font_files();
         let (data, counts) = self.writer.finish_with_counts(&trailer);
         PdfOutput {
             data,
             counts,
+            font_files,
             warnings: self.warnings,
         }
     }
@@ -1368,6 +1371,30 @@ impl<'a> Output<'a> {
             }
             _ => {}
         }
+    }
+
+    /// List the files that supplied glyphs, ordered by base name. A slanted
+    /// or extended face is a separate entry even when the PDF shares its data.
+    fn font_files(&self) -> Vec<String> {
+        let mut files = BTreeMap::new();
+        for font in &self.uses {
+            let program = &font.program;
+            let entry = &program.entry;
+            let path = &program.path;
+            let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+            let key = (name, entry.slant.to_bits(), entry.extend.to_bits());
+            files.entry(key).or_insert_with(|| {
+                let path = crate::state::Engine::shown_path(path);
+                if program.bitmap.is_some() {
+                    format!(" <{path}>")
+                } else if entry.full {
+                    format!("<<{path}>>")
+                } else {
+                    format!("<{path}>")
+                }
+            });
+        }
+        files.into_values().collect()
     }
 
     fn write_fonts(&mut self) {

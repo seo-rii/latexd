@@ -588,6 +588,20 @@ impl ImageInfo {
         if gray { &["/ImageB"] } else { &["/ImageC"] }
     }
 
+    /// A font dictionary in an included page can trigger the first map read.
+    pub(crate) fn has_page_fonts(&self) -> bool {
+        let Some(document) = &self.document else {
+            return false;
+        };
+        let Some(&id) = document.get_pages().get(&(self.page as u32)) else {
+            return false;
+        };
+        page_entry(document, id, b"Resources")
+            .and_then(|resources| resources.as_dict().ok()?.get(b"Font").ok())
+            .and_then(|fonts| document.dereference(fonts).ok()?.1.as_dict().ok())
+            .is_some_and(|fonts| !fonts.is_empty())
+    }
+
     pub fn odd_resources(&self) -> Vec<(String, &'static str)> {
         let entries = self.document.as_ref().and_then(|document| {
             let id = *document.get_pages().get(&(self.page as u32))?;

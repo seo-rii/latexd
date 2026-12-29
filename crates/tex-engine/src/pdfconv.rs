@@ -340,6 +340,7 @@ impl Engine {
         if font == NULL_FONT {
             return Ok((0, 0));
         }
+        self.use_pdf_font(font);
         let file = |f: i32| {
             let font = self.fnt(f);
             (self.str_bytes(font.area), self.str_bytes(font.name))

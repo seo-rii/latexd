@@ -459,8 +459,7 @@ impl Engine {
                     Some(mode @ ('+' | '-' | '=')) => (mode, text[1..].trim_start()),
                     _ => (' ', text.as_str()),
                 };
-                let change = (code == PDF_MAP_FILE_CODE, mode, rest.to_owned());
-                self.pdf.map_changes.push(change);
+                self.change_pdf_map(code == PDF_MAP_FILE_CODE, mode, rest);
             }
             PDF_FONT_ATTR_CODE => {
                 self.scan_font_ident()?;

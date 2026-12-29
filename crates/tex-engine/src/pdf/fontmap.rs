@@ -1,6 +1,6 @@
 //! `pdftex.map`: which font program belongs to a TFM file.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 /// One entry of a font map.
@@ -21,7 +21,64 @@ pub struct FontMapEntry {
 pub struct FontMap {
     text: Arc<str>,
     lines: Arc<HashMap<Box<str>, (u32, u32)>>,
-    changes: HashMap<String, Option<FontMapEntry>>,
+    pub(super) changes: BTreeMap<String, Option<FontMapEntry>>,
+}
+
+impl PartialEq for FontMap {
+    fn eq(&self, other: &Self) -> bool {
+        // The line index is derived from the text, which snapshots share.
+        (Arc::ptr_eq(&self.text, &other.text) || self.text == other.text)
+            && self.changes == other.changes
+    }
+}
+
+/// pdfTeX reads the map when a command first needs it. This state belongs
+/// to one job, including which entries and encodings have already been used.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct JobMap {
+    pub map: FontMap,
+    pub suppress_default: bool,
+    pub used: BTreeSet<String>,
+    pub encodings: BTreeSet<String>,
+}
+
+impl JobMap {
+    /// Apply one item when it is read. The command can change entries up to
+    /// their first use. Warnings must appear at this point in the transcript.
+    pub fn change(&mut self, mode: char, line: &str, quiet: bool) -> Option<String> {
+        let line = line.trim();
+        if is_comment(line) {
+            return None;
+        }
+        let name = line.split_whitespace().next()?;
+        if matches!(mode, '+' | ' ') && self.map.lookup(name).is_some() {
+            return (!quiet)
+                .then(|| format!("fontmap entry for `{name}' already exists, duplicates ignored"));
+        }
+        if matches!(mode, '=' | '-') && self.used.contains(name) {
+            return Some(format!(
+                "fontmap entry for `{name}' has been used, replace/delete not allowed"
+            ));
+        }
+        let entry = if mode == '-' {
+            None
+        } else {
+            let entry = parse_line(line)?;
+            for (key, value, limit) in [
+                ("SlantFont", entry.slant, 1.0),
+                ("ExtendFont", entry.extend, 2.0),
+            ] {
+                if value.abs() > limit {
+                    return Some(format!(
+                        "invalid entry for `{name}': {key} value too big: {value}"
+                    ));
+                }
+            }
+            Some(entry)
+        };
+        self.map.changes.insert(name.to_owned(), entry);
+        None
+    }
 }
 
 fn is_comment(line: &str) -> bool {
@@ -48,7 +105,7 @@ impl FontMap {
         Self {
             text,
             lines: Arc::new(lines),
-            changes: HashMap::new(),
+            changes: BTreeMap::new(),
         }
     }
 

@@ -4,11 +4,18 @@ What the engine still lacks compared with pdfTeX 1.40.25, and the rules for it. 
 from published manuals and black-box runs of the installed program, never from its sources.
 
 The PDF writer produces the same object structure as pdfTeX, and a tool compares PDF files object
-by object. **Interword spaces, the clock and file names in the
-transcript have no code yet.** Their rules are below.
+by object. **Interword spaces and the clock still need implementation.**
+Their rules are below.
 
 ## Done
 
+* Font map and file names: pdfTeX loads its default map on demand and applies
+  `\pdfmapfile` and `\pdfmapline` immediately. The transcript lists maps,
+  encodings and embedded font files, including full fonts and subsets. A
+  deferred preview skips the final file list. `pdf_map.tex` checks the timing
+  of duplicate, replacement, invalid entry and missing file warnings. The
+  offline file test uses bundled fonts and an in-memory encoding so paths
+  in the reference installation are unnecessary.
 * Grid snapping: `\pdfsnaprefpoint` survives page boundaries. Vertical boxes honor
   `\pdfsnapy` and `\pdfsnapycomp` at shipout. Consecutive compensations share one
   lookahead and account for the glue set in the enclosing box. A zero-width grid is
@@ -64,19 +71,18 @@ cargo test -p tex-engine --test programs
 
 ## Missing, in order of priority
 
-1. **transcript**: map, encoding and font file names.
-2. **interword spaces.** Nodes exist, shipping ignores them.
-3. **clock.** `\pdfelapsedtime` is 0 (`pdfconv.rs`, `pdf_quantity`), `\pdfresettimer`
+1. **interword spaces.** Nodes exist, shipping ignores them.
+2. **clock.** `\pdfelapsedtime` is 0 (`pdfconv.rs`, `pdf_quantity`), `\pdfresettimer`
    does nothing (`ext.rs`, `RESET_TIMER_CODE`).
-4. Record a program with all names of primitives.
-5. Not looked at yet: `\pdfcolorstack` page modes, `\pdfrefximage` and `\pdfannot` in
+3. Record a program with all names of primitives.
+4. Not looked at yet: `\pdfcolorstack` page modes, `\pdfrefximage` and `\pdfannot` in
    leaders, `\pdfmatch` flags, `\pdfescape*`, `\pdfgentounicode` with ligatures,
    `\pdfomitinfodict`, `\pdfinfoomitdate`, `\pdfmajorversion`, compression of imported objects,
    `\pdfpxdimen`, `\letterspacefont`, `\pdfcopyfont`, autoexpand, `\pdfadjustinterwordglue`,
    `\pdfprependkern`, `\knbscode` etc., `\pdfuniqueresname`, `\pdfxformname`, `\pdfximagebbox`,
    `\pdfpagesattr`, `\pdfpkmode`. Transcript programs for some of them exist already
    (`ls crates/tex-engine/tests/programs`); the PDF side was never compared.
-6. Small known differences, see "Open differences found on the way".
+5. Small known differences, see "Open differences found on the way".
 
 ## Design decisions
 
@@ -94,13 +100,14 @@ cargo test -p tex-engine --test programs
 * **Included PDF files keep their own fonts.** pdfTeX replaces embedded Type 1 fonts that its map
   knows by its own font objects. Not imitated: it needs the map and the font while including and
   changes nothing visible.
+* Font maps belong to a job. Engine snapshots share the map until the next change.
+  Tail reuse checks the map, fixed entries and encodings already reported. Page
+  identities include effective overrides in sorted order. The DVI driver still
+  handles its own map changes when it writes PDF.
 * Planned, not written:
   * Clock: `Config` gets a deterministic clock that advances by a fixed step at each look (so that
     loops which wait end), optionally replaced by a method of `Host`. Counters live in `PdfState`;
     the tail comparison accepts different counters only if the tail did not read the clock.
-  * Font map: keep the map in the engine state and process items at once (warnings appear at the
-    item), not at the end; `write_pdf` returns the font files for the list at the end. `tail.rs`
-    needs a rule for encodings that were already named. Skip the end list when `defer_pdf` is on.
 
 ## Facts from black-box probes
 

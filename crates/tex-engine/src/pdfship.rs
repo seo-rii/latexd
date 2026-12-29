@@ -9,7 +9,7 @@ use crate::constants::*;
 use crate::extcodes::*;
 use crate::host::FileKind;
 use crate::micro::per_mille;
-use crate::pdf::fontmap::FontMap;
+use crate::pdf::fontmap::{FontMap, JobMap};
 use crate::pdf::identity::PageDigests;
 use crate::pdf::image::{GroupKind, ImageInfo, ImageKind};
 use crate::pdf::output::{
@@ -301,6 +301,9 @@ impl Engine {
         }
         self.print_s(" <");
         self.print_s(&info.path);
+        if !self.follows_dvipdfmx() && self.pdf.job_map.is_none() && info.has_page_fonts() {
+            self.pdf_map(false);
+        }
         // Samples of 16 bits need PDF 1.5.
         let deep = info.kind == ImageKind::Png && info.color_depth > 8;
         let version = (self.pdf_major_version(), self.pdf_minor_version());
@@ -955,7 +958,16 @@ impl Engine {
         let output = write_pdf(&document, map, self.pdf_cache.clone(), host.as_deref_mut());
         self.pdf_cache.end_round();
         self.host.0 = host;
-        for warning in &output.warnings {
+        let mut warnings = output.warnings.iter().peekable();
+        while let Some(warning) = warnings.next_if(|text| !text.starts_with("(thread)")) {
+            self.print_pdf_warning(warning);
+        }
+        if !self.follows_dvipdfmx() && !self.config.defer_pdf {
+            for path in &output.font_files {
+                self.print_s(path);
+            }
+        }
+        for warning in warnings {
             self.print_pdf_warning(warning);
         }
         let length = output.data.len();
@@ -1062,8 +1074,88 @@ impl Engine {
         }
     }
 
-    /// The default map file with the changes of `\pdfmapfile` and `\pdfmapline`.
+    /// Only the first map command can suppress the default map.
+    fn pdf_map(&mut self, suppress_default: bool) -> &mut JobMap {
+        if self.pdf.job_map.is_none() {
+            let mut job = JobMap {
+                suppress_default,
+                ..JobMap::default()
+            };
+            if !suppress_default && let Some(file) = self.host_file("pdftex.map", FileKind::FontMap)
+            {
+                self.print_s(&format!("{{{}}}", file.path));
+                job.map = self.pdf_cache.font_map(file.data);
+            }
+            self.pdf.job_map = Some(Arc::new(job));
+        }
+        Arc::make_mut(self.pdf.job_map.as_mut().unwrap())
+    }
+
+    pub(crate) fn use_pdf_font(&mut self, font: i32) {
+        if self.follows_dvipdfmx() || self.pdf_output() <= 0 || self.fnt(font).used {
+            return;
+        }
+        let name = self.output_font(font).tfm;
+        self.fnt_mut(font).used = true;
+        let job = self.pdf_map(false);
+        if job.used.insert(name.clone())
+            && let Some(encoding) = job.map.lookup(&name).and_then(|entry| entry.encoding_file)
+            && job.encodings.insert(encoding.clone())
+            && let Some(file) = self.host_file(&encoding, FileKind::Encoding)
+        {
+            self.print_s(&format!("{{{}}}", file.path));
+        }
+    }
+
+    pub(crate) fn change_pdf_map(&mut self, is_file: bool, mode: char, item: &str) {
+        if self.follows_dvipdfmx() {
+            self.pdf.map_changes.push((is_file, mode, item.to_owned()));
+            return;
+        }
+        let quiet = self.pdf_suppress_warning_dup_map() > 0;
+        let job = self.pdf_map(mode == ' ');
+        if item.is_empty() {
+            return;
+        }
+        if !is_file {
+            if let Some(warning) = job.change(mode, item, quiet) {
+                self.program_warning(&warning, ": ");
+            }
+            return;
+        }
+        let file = self.host_file(item, FileKind::FontMap).or_else(|| {
+            if item.ends_with(".map") {
+                None
+            } else {
+                self.host_file(&format!("{item}.map"), FileKind::FontMap)
+            }
+        });
+        let Some(file) = file else {
+            self.program_warning(&format!("(file {item}): cannot open font map file"), " ");
+            return;
+        };
+        self.print_s(&format!("{{{}", file.path));
+        let name = if !item.ends_with(".map") && file.path.ends_with(".map") {
+            format!("{item}.map")
+        } else {
+            item.to_owned()
+        };
+        for line in String::from_utf8_lossy(&file.data).lines() {
+            if let Some(warning) = self.pdf_map(false).change(mode, line, quiet) {
+                self.program_warning(&format!("(file {name}): {warning}"), " ");
+            }
+        }
+        self.print_s("}");
+    }
+
+    /// The DVI driver defers map changes until the PDF is written.
     fn font_map(&mut self) -> FontMap {
+        if let Some(job) = &self.pdf.job_map {
+            return job.map.clone();
+        }
+        if !self.follows_dvipdfmx() && self.pdf.map_changes.is_empty() {
+            return FontMap::default();
+        }
         let changes = std::mem::take(&mut self.pdf.map_changes);
         // An entry without `+`, `-` or `=` replaces the default file.
         let keep_default = changes.iter().all(|&(_, mode, _)| mode != ' ');

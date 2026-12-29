@@ -89,13 +89,18 @@ impl Description {
 impl<'a> PageDigests<'a> {
     pub fn new(document: &'a Document<'a>) -> Self {
         let state = document.state;
-        let common = format!(
+        let mut common = format!(
             "{:?} {} {} {:?}",
             state.map_changes,
             document.params.decimal_digits,
             document.params.to_unicode,
             document.params.pages_attr,
         );
+        if let Some(job) = &state.job_map
+            && (job.suppress_default || !job.map.changes.is_empty())
+        {
+            common.push_str(&format!(" {} {:?}", job.suppress_default, job.map.changes));
+        }
         Self {
             document,
             common: md5(common.as_bytes()),

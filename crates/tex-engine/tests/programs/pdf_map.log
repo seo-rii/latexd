@@ -1,0 +1,14 @@
+(./pdf_map.tex first
+pdfTeX warning: pdftex: fontmap entry for `cmr10' already exists, duplicates ig
+nored
+duplicate silent font=1
+pdfTeX warning: pdftex: fontmap entry for `cmr10' has been used, replace/delete
+ not allowed
+pdfTeX warning: pdftex: fontmap entry for `cmr10' has been used, replace/delete
+ not allowed
+pdfTeX warning: pdftex: invalid entry for `wide': ExtendFont value too big: 2.5
+pdfTeX warning: pdftex: invalid entry for `lean': SlantFont value too big: 1.5
+pdfTeX warning: pdftex (file missing-pdf-test.map): cannot open font map file
+done )
+No pages of output.
+MD5 of the DVI file: none

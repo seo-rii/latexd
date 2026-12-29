@@ -300,8 +300,10 @@ pub struct PdfState {
     pub trailer: Vec<u8>,
     pub trailer_id: Option<Bytes>,
 
-    /// `\pdfmapfile` and `\pdfmapline`, in order: mode character, file or line.
+    /// Map items for the DVI driver, in order: mode character, file or line.
     pub map_changes: Vec<(bool, char, String)>,
+    /// Changes made by `\pdfmapfile` or `\pdfmapline` are not part of a format.
+    pub(crate) job_map: Option<Arc<crate::pdf::fontmap::JobMap>>,
     pub glyph_to_unicode: Arc<BTreeMap<String, String>>,
     pub font_objects: BTreeMap<i32, i32>,
     pub font_attrs: BTreeMap<i32, Bytes>,
@@ -370,6 +372,7 @@ impl Default for PdfState {
             trailer: Vec::new(),
             trailer_id: None,
             map_changes: Vec::new(),
+            job_map: None,
             glyph_to_unicode: Arc::default(),
             font_objects: BTreeMap::new(),
             font_attrs: BTreeMap::new(),

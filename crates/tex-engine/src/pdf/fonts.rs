@@ -86,6 +86,8 @@ pub struct BitmapFont {
 /// A font program with its encoding.
 #[derive(Debug, Clone)]
 pub struct FontProgram {
+    /// Resolved by the host when the font was read, for the transcript.
+    pub path: Arc<str>,
     pub entry: FontMapEntry,
     pub type1: Option<Arc<Type1Font>>,
     /// Whole contents of a font that is not Type 1.
@@ -257,7 +259,8 @@ impl<'a> FontSet<'a> {
     }
 
     fn bitmap_font(&mut self, name: &str, size: i32) -> Option<FontProgram> {
-        let chars = bitmap::parse(&self.read(name, FileKind::Bitmap)?)?;
+        let file = self.host.as_mut()?.read(name, FileKind::Bitmap)?;
+        let chars = bitmap::parse(&file.data)?;
         let points = f64::from(size) / 65536.0;
         let bitmap = BitmapFont {
             name: name.to_owned(),
@@ -265,6 +268,7 @@ impl<'a> FontSet<'a> {
             chars,
         };
         Some(FontProgram {
+            path: file.path,
             entry: FontMapEntry {
                 extend: 1.0,
                 ..FontMapEntry::default()
@@ -285,9 +289,11 @@ impl<'a> FontSet<'a> {
             .and_then(|name| self.encoding(&name));
         let is_type1 = file.ends_with(".pfb") || file.ends_with(".pfa");
         if is_type1 {
-            let type1 = self.type1_font(&file)?;
+            let source = self.host.as_mut()?.read(&file, FileKind::Type1)?;
+            let type1 = self.cache.type1(&file, source.data)?;
             let encoding = encoding.unwrap_or_else(|| Arc::new(type1.encoding.clone()));
             return Some(FontProgram {
+                path: source.path,
                 entry,
                 type1: Some(type1),
                 other: None,
@@ -295,20 +301,16 @@ impl<'a> FontSet<'a> {
                 encoding,
             });
         }
-        let data = self.read(&file, FileKind::TrueType)?;
+        let source = self.host.as_mut()?.read(&file, FileKind::TrueType)?;
         let encoding = encoding.unwrap_or_else(|| Arc::new(vec![None; 256]));
         Some(FontProgram {
+            path: source.path,
             entry,
             type1: None,
-            other: Some(data),
+            other: Some(source.data),
             bitmap: None,
             encoding,
         })
-    }
-
-    fn type1_font(&mut self, file: &str) -> Option<Arc<Type1Font>> {
-        let data = self.read(file, FileKind::Type1)?;
-        self.cache.type1(file, data)
     }
 
     fn encoding(&mut self, file: &str) -> Option<Arc<Vec<Option<String>>>> {

@@ -381,6 +381,9 @@ impl Engine {
     #[inline(always)]
     fn char_out(&mut self, f: i32, c: i32, p: Ptr) {
         if self.pdf.shipping {
+            if !self.fnt(f).used && !self.follows_dvipdfmx() {
+                self.use_pdf_font(f);
+            }
             let (h, v) = (self.ship.cur_h, self.ship.cur_v);
             let origin = self.origin(p);
             self.pdf.page.push_char(f, c as u8, h, v, origin);

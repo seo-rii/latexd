@@ -1,0 +1,20 @@
+% The first item replaces the default map. A resource request fixes that entry.
+\catcode123=1 \catcode125=2 \pdfoutput=1
+\font\f=cmr10
+\pdfmapline{cmr10 CMR10 <cmr10.pfb}
+\message{first}
+\pdfmapline{+cmr10 CMR10 <cmr10.pfb}
+\message{duplicate}
+\pdfsuppresswarningdupmap=1
+\pdfmapline{cmr10 CMR10 <cmr10.pfb}
+\message{silent}
+\pdfsuppresswarningdupmap=0
+\pdfmapline{=cmr10 CMR10 <cmr10.pfb}
+\message{font=\pdffontname\f}
+\pdfmapline{-cmr10}
+\pdfmapline{=cmr10 CMR10 <<cmr10.pfb}
+\pdfmapline{+wide Wide "2.5 ExtendFont" <wide.pfb}
+\pdfmapline{+lean Lean "1.5 SlantFont" <lean.pfb}
+\pdfmapfile{+missing-pdf-test.map}
+\message{done}
+\end

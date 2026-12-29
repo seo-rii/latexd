@@ -92,6 +92,53 @@ fn run(program: &Path, follows: Program) -> Vec<String> {
 }
 
 #[test]
+fn font_files_are_reported_in_their_pdftex_order() {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let page = manifest.join("tests/programs/pdf/pdf_font.tex");
+    let engine = execute(&page, Program::PdfTex);
+    let log = String::from_utf8_lossy(&engine.log_file);
+    assert!(log.contains("[0{pdftex.map}]"), "{log}");
+    assert_eq!(log.matches("<./cmr10.pfb>").count(), 1);
+    assert!(log.contains("10 PDF objects out of 1000"), "{log}");
+
+    // This map has no prefix, so the default map is never read. A shared
+    // encoding is reported on first use. The first font is embedded in full.
+    struct Maps(Files);
+    impl Host for Maps {
+        fn read(&mut self, name: &str, kind: FileKind) -> Option<HostFile> {
+            let data = match name {
+                "custom.map" => {
+                    b"cmr7 CMR7 <caps.enc <<cmr7.pfb\ncmr10 CMR10 <caps.enc <cmr10.pfb\n".to_vec()
+                }
+                "caps.enc" => format!("/Caps [{}] def", "/A ".repeat(256)).into_bytes(),
+                _ => return self.0.read(name, kind),
+            };
+            Some(HostFile {
+                path: name.into(),
+                data: data.into(),
+            })
+        }
+    }
+    let host = Maps(Files {
+        programs: manifest.join("tests/programs"),
+        fonts: manifest.join("../tex-fonts/assets/classic"),
+    });
+    let mut engine = Engine::initex(Config::default(), Some(Box::new(host)));
+    let input = concat!(
+        r"\catcode123=1 \catcode125=2 \pdfoutput=1 \font\a=cmr7 \font\b=cmr10 ",
+        r"\pdfmapfile{custom}\shipout\hbox{\a A\b A}\end"
+    );
+    let status = engine.run(input);
+    let log = String::from_utf8_lossy(&engine.log_file);
+    assert_eq!(status, 0, "{log}");
+    let log = String::from_utf8_lossy(&engine.term_out).replace('\n', "");
+    assert!(!log.contains("{pdftex.map}"), "{log}");
+    assert!(log.contains("{custom.map}"), "{log}");
+    assert_eq!(log.matches("{caps.enc}").count(), 1, "{log}");
+    assert!(log.contains("<./cmr10.pfb><<./cmr7.pfb>>"), "{log}");
+}
+
+#[test]
 fn pdf_objects_equal_those_of_pdftex() {
     let programs = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs");
     let mut files = Vec::new();
