@@ -881,6 +881,78 @@ mod tests {
     }
 
     #[test]
+    fn a_local_font_copy_can_keep_later_pages() {
+        fn document(edit: &str, last: &str) -> String {
+            let pages = "\\shipout\\hbox{Later}\n".repeat(8);
+            format!(
+                "\\catcode`\\{{=1 \\catcode`\\}}=2 \\pdfoutput=1\n\
+                 \\font\\F=cmr10 \\F \\shipout\\hbox{{First}}\n\
+                 \\shipout\\hbox{{{edit}Edited}}\n{pages}{last}\n{pages}\\end\n"
+            )
+        }
+        fn compare(edited: &mut Session, clean: &mut Session) {
+            assert_same(edited, clean, "local font copy");
+            let pages = (0..clean.engine().pdf.pages.len()).collect::<Vec<_>>();
+            assert_eq!(
+                edited.engine_mut().page_digests(&pages),
+                clean.engine_mut().page_digests(&pages)
+            );
+            let (a, b) = (edited.engine(), clean.engine());
+            for (one, two) in a.pdf.pages.iter().zip(b.pdf.pages.iter()) {
+                assert_eq!(a.source_runs(one, &|_| true), b.source_runs(two, &|_| true));
+            }
+            assert_eq!((a.font_ptr, a.fmem_ptr), (b.font_ptr, b.fmem_ptr));
+            let id = crate::constants::FONT_ID_BASE + a.font_ptr;
+            assert_eq!(a.eqtb.get(id), b.eqtb.get(id));
+            assert_eq!(a.hash.get(id), b.hash.get(id));
+        }
+        with_stack(|| {
+            let host = Shared::default();
+            let data = include_bytes!("../../tex-fonts/assets/classic/tfm/cmr10.tfm");
+            host.files
+                .lock()
+                .unwrap()
+                .insert("cmr10.tfm".into(), Arc::from(&data[..]));
+            let copy = "\\pdfcopyfont\\Q=\\F \\Q ";
+            for (edit, last, keeps) in [
+                (copy, "", true),
+                ("\\global\\pdfcopyfont\\Q=\\F \\Q ", "", false),
+                ("\\font\\Q=cmr10 at 12pt \\Q ", "", false),
+                (copy, "\\font\\Z=cmr10 at 12pt", false),
+                (copy, "\\fontdimen12\\F=5pt", false),
+                (copy, "\\tracingstats=1", false),
+            ] {
+                host.set("main.tex", &document("", last));
+                let mut edited = session(&host);
+                edited.run(&mut |_| {});
+                assert!(edited.engine().errors.is_empty());
+                host.set("main.tex", &document(edit, last));
+                let outcome = edited.run(&mut |_| {});
+                let pass = &outcome.passes[0];
+                // The input stack still contains the edited line at the second shipout.
+                assert_eq!(
+                    pass.kept_pages,
+                    if keeps { 15 } else { 0 },
+                    "{edit} {last}: {pass:?}"
+                );
+                let mut clean = session(&host);
+                clean.run(&mut |_| {});
+                compare(&mut edited, &mut clean);
+                if keeps {
+                    assert!(edited.engine().errors.is_empty());
+                    // Resume in the kept tail. The extra font and its metrics must still exist.
+                    host.set("main.tex", &document(edit, "\\shipout\\hbox{Changed}"));
+                    let outcome = edited.run(&mut |_| {});
+                    assert!(outcome.passes[0].reused_pages > 2);
+                    let mut clean = session(&host);
+                    clean.run(&mut |_| {});
+                    compare(&mut edited, &mut clean);
+                }
+            }
+        });
+    }
+
+    #[test]
     fn the_end_is_kept_after_the_first_and_the_last_error() {
         with_stack(|| {
             let host = Shared::default();

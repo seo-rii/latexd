@@ -3,8 +3,8 @@
 //! With font expansion, a changed line may need an instance of a font that the earlier
 //! run has made later or never. Then the fonts that follow have other numbers and other
 //! places in the font memory. So [`FontPairs`] tells which font of one state is which
-//! one of the other, and adds the instances that only the new run has made to the later
-//! states of the earlier run.
+//! one of the other, and adds instances and local copies that only the new run has
+//! made to the later states of the earlier run.
 
 use std::sync::Arc;
 
@@ -32,19 +32,84 @@ pub(crate) struct FontPairs {
     writes: SharedWrites<Word>,
 }
 
-/// An instance that only the new run has made.
+/// A font that only the new run has made.
 struct AddedFont {
     number: i32,
-    base: i32,
+    origin: AddedOrigin,
     font: Font,
     /// The font data from `start` on.
     start: i32,
     data: Vec<Word>,
 }
 
+#[derive(Clone, Copy)]
+enum AddedOrigin {
+    Instance(i32),
+    LocalCopy { text: i32, id: EqEntry },
+}
+
 impl AddedFont {
     fn end(&self) -> i32 {
         self.start + self.data.len() as i32
+    }
+
+    /// An extra \pdfcopyfont after all the other fonts. The caller checks that the
+    /// other numbers agree. The ordinary state comparison still checks the meaning
+    /// of the control sequence, its save stack, boxes, marks and PDF resources.
+    fn local_copy(
+        a: &Snapshot,
+        b: &Snapshot,
+        last: &Snapshot,
+        same_string: &dyn Fn(i32, i32) -> bool,
+    ) -> Option<Self> {
+        let (x, y, end) = (&a.rest, &b.rest, &last.rest);
+        let number = x.font_ptr;
+        let copy = font(a, number)?;
+        let range = data_range(copy);
+        let text = a.hash.get(FONT_ID_BASE + number).text;
+        let id = a.eqtb.get(FONT_ID_BASE + number);
+        let plain_copy = FontMicro {
+            is_copy: true,
+            ..FontMicro::default()
+        };
+        if copy.micro.as_deref() != Some(&plain_copy)
+            || i32::from(id.level) <= LEVEL_ONE
+            || id.equiv != number
+            || range != (y.fmem_ptr..x.fmem_ptr)
+        {
+            return None;
+        }
+        // No later allocation may occupy this slot. A format dump, the final
+        // statistics and a Lua callback could observe the changed font count.
+        if x.config.program != Program::PdfTex
+            || !x.config.defer_pdf
+            || end.format_ident != y.format_ident
+            || end.font_ptr != y.font_ptr
+            || end.fmem_ptr != y.fmem_ptr
+            || last.eqtb.get(INT_BASE + TRACING_STATS_CODE).equiv > 0
+        {
+            return None;
+        }
+        // Keep only names already available at the same string numbers. A later
+        // \font lookup must still find the original before it reaches the copy.
+        let known = [copy.name, copy.area, text]
+            .into_iter()
+            .all(|s| s < y.str_ptr && same_string(s, s));
+        let original = (NULL_FONT + 1..=y.font_ptr).any(|k| {
+            font(b, k).is_some_and(|f| {
+                (f.name, f.area, f.size, f.dsize) == (copy.name, copy.area, copy.size, copy.dsize)
+            })
+        });
+        (known && original).then(|| Self {
+            number,
+            origin: AddedOrigin::LocalCopy { text, id },
+            font: Font {
+                glue: NULL,
+                ..copy.clone()
+            },
+            start: range.start,
+            data: range.map(|at| a.font_info.get(at)).collect(),
+        })
     }
 }
 
@@ -247,6 +312,17 @@ impl FontPairs {
                 continue;
             }
             let Some((base, ratio)) = instance(a, i) else {
+                if i == top
+                    && top == other_top + 1
+                    && added.is_empty()
+                    && left.is_empty()
+                    && (NULL_FONT..=other_top).all(|k| numbers[k as usize] == k)
+                    && let Some(copy) = AddedFont::local_copy(a, b, last, same_string)
+                {
+                    numbers[i as usize] = i;
+                    added.push(copy);
+                    continue;
+                }
                 return Err("font");
             };
             let base = numbers[base as usize];
@@ -376,7 +452,7 @@ impl FontPairs {
         };
         Ok(AddedFont {
             number,
-            base,
+            origin: AddedOrigin::Instance(base),
             font,
             start,
             data,
@@ -397,7 +473,7 @@ impl FontPairs {
         self.numbers.is_empty()
     }
 
-    /// Adds the instances of the new run to a later state of the earlier run.
+    /// Adds the fonts of the new run to a later state of the earlier run.
     pub fn add_to(&mut self, later: &mut Snapshot) {
         let missing: Vec<&AddedFont> = self
             .added
@@ -408,14 +484,20 @@ impl FontPairs {
             return;
         }
         for added in &missing {
-            let (from, to) = (FONT_ID_BASE + added.base, FONT_ID_BASE + added.number);
-            let text = later.hash.get(from).text;
+            let to = FONT_ID_BASE + added.number;
+            let (text, id) = match added.origin {
+                AddedOrigin::Instance(base) => {
+                    let from = FONT_ID_BASE + base;
+                    (later.hash.get(from).text, later.eqtb.get(from))
+                }
+                AddedOrigin::LocalCopy { text, id } => (text, id),
+            };
             let entry = HashEntry {
                 text,
                 ..later.hash.get(to)
             };
             later.hash.set(to, entry);
-            later.eqtb.set(to, later.eqtb.get(from));
+            later.eqtb.set(to, id);
             self.writes
                 .write(&mut later.font_info, added.start, &added.data);
         }
@@ -434,7 +516,9 @@ impl FontPairs {
                         table.resize(number + 1, unused_font());
                     }
                     table[number] = added.font.clone();
-                    if let Some(micro) = &mut table[added.base as usize].micro {
+                    if let AddedOrigin::Instance(base) = added.origin
+                        && let Some(micro) = &mut table[base as usize].micro
+                    {
                         Arc::make_mut(micro).instances.push(added.number);
                     }
                 }
