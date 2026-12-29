@@ -265,6 +265,9 @@ pub struct NativeFont {
 #[cfg(feature = "opentype")]
 #[derive(Debug, PartialEq)]
 pub struct NativeWord {
+    /// Math characters already carry the chosen glyph. Text shaping must
+    /// never substitute or merge them with neighbouring atoms.
+    pub is_math: bool,
     pub font: i32,
     pub text: Arc<str>,
     pub origins: Arc<[u32]>,

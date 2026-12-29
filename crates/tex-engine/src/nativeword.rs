@@ -10,7 +10,7 @@ use crate::state::*;
 pub(crate) const NATIVE_WORD: i32 = 5;
 /// Header, width, depth, height, index in the table of native words.
 pub(crate) const WORD_SIZE: i32 = 5;
-const INDEX: i32 = 4;
+pub(crate) const INDEX: i32 = 4;
 
 const XDV_NATIVE_FONT_DEF: i32 = 252;
 const XDV_GLYPHS: i32 = 253;
@@ -45,7 +45,9 @@ impl Engine {
         // A group boundary or an assignment can interrupt scanning without
         // contributing any nodes. Kern and ligature formation continue.
         let tail = self.cur_list.tail;
-        let previous = self.native_word(tail).filter(|word| word.font == f);
+        let previous = self
+            .native_word(tail)
+            .filter(|word| !word.is_math && word.font == f);
         let replace = previous.is_some();
         let prefix = previous.map_or(0, |word| word.text.len());
         if let Some(previous) = previous {
@@ -78,6 +80,7 @@ impl Engine {
         };
         let first = origins[0];
         let word = Arc::new(NativeWord {
+            is_math: false,
             font: f,
             text: text.into(),
             origins: origins.into(),
@@ -171,7 +174,7 @@ impl Engine {
     }
 
     pub(crate) fn xdv_glyphs(&mut self, width: i32, word: &NativeWord) -> R {
-        if self.generate_actual_text() > 0 {
+        if !word.is_math && self.generate_actual_text() > 0 {
             let Some(font) = self.fnt(word.font).native.clone() else {
                 return self.confusion("native font");
             };

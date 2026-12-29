@@ -75,6 +75,8 @@ pub mod microline;
 #[cfg(feature = "opentype")]
 mod nativefont;
 #[cfg(feature = "opentype")]
+mod nativemath;
+#[cfg(feature = "opentype")]
 mod nativeword;
 mod nest;
 mod pack;

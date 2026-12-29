@@ -169,7 +169,7 @@ jobs:
       - name: Check XeTeX formats and OpenType font support
         run: |
           cargo build --locked -p tex-engine --features opentype --example texrun
-          python3 scripts/compare_xetex_formats.py --opentype --fontspec
+          python3 scripts/compare_xetex_formats.py --opentype --fontspec --math
           cargo test --locked -q -p tex-engine --features opentype --test opentype --test native_embedding --test pictures
           cargo test --locked -q -p latexd --features xelatex --lib engine_backend::tests
 

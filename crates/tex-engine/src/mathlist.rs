@@ -102,6 +102,29 @@ impl Engine {
         Ok(x)
     }
 
+    fn math_italic(&self) -> i32 {
+        #[cfg(feature = "opentype")]
+        if let Some(font) = &self.fnt(self.cur_f).native {
+            return char::from_u32(self.cur_c as u32)
+                .and_then(|c| font.math()?.italic_correction(font.math_glyph_id(c)))
+                .unwrap_or(0);
+        }
+        self.char_italic(self.cur_f, self.cur_i)
+    }
+
+    fn math_character_node(&mut self, origin: u32) -> R<Ptr> {
+        #[cfg(feature = "opentype")]
+        if let Some(font) = &self.fnt(self.cur_f).native {
+            let Some(c) = char::from_u32(self.cur_c as u32) else {
+                return self.confusion("math character");
+            };
+            return Ok(self.math_glyph(self.cur_f, c, font.math_glyph_id(c), origin));
+        }
+        let p = self.new_character(self.cur_f, self.cur_c)?;
+        self.set_origin(p, origin);
+        Ok(p)
+    }
+
     // 722
     pub fn fetch(&mut self, a: Ptr) -> R {
         let family = self.fam(a) & 255;
@@ -132,6 +155,18 @@ impl Engine {
             self.set_math_type(a, EMPTY);
         } else {
             let font = self.fnt(self.cur_f);
+            #[cfg(feature = "opentype")]
+            if let Some(native) = &font.native {
+                // No ligature, kern or TFM successor program for this glyph.
+                let missing =
+                    char::from_u32(self.cur_c as u32).is_none_or(|c| native.glyph_of(c) == 0);
+                self.cur_i = NULL_CHARACTER;
+                if missing {
+                    self.char_warning(self.cur_f, self.cur_c)?;
+                    self.set_math_type(a, EMPTY);
+                }
+                return Ok(());
+            }
             self.cur_i = if self.cur_c >= font.bc && self.cur_c <= font.ec {
                 self.char_info(self.cur_f, self.cur_c)
             } else {
@@ -431,7 +466,7 @@ impl Engine {
                     self.set_character(self.nucleus(q), c);
                 }
             }
-            delta = self.char_italic(self.cur_f, self.cur_i);
+            delta = self.math_italic();
             let x = self.clean_box(self.nucleus(q), self.cur_style)?;
             if self.math_type(self.subscr(q)) != EMPTY && self.subtype(q) != LIMITS {
                 self.set_width(x, self.width(x) - delta);
@@ -607,7 +642,10 @@ impl Engine {
     pub fn make_scripts(&mut self, q: Ptr, delta: Scaled) -> R {
         let (mut shift_up, mut shift_down) = (0, 0);
         let p = self.new_hlist(q);
-        if !self.is_char_node(p) {
+        let character = self.is_char_node(p);
+        #[cfg(feature = "opentype")]
+        let character = character || (p != NULL && self.native_word(p).is_some_and(|w| w.is_math));
+        if !character {
             let z = self.hpack_natural(p)?;
             let t = if self.cur_style < SCRIPT_STYLE {
                 SCRIPT_SIZE
@@ -943,10 +981,9 @@ impl Engine {
             MATH_CHAR | MATH_TEXT_CHAR => {
                 // 755
                 self.fetch(nucleus)?;
-                if self.char_exists(self.cur_i) {
-                    delta = self.char_italic(self.cur_f, self.cur_i);
-                    let p = self.new_character(self.cur_f, self.cur_c)?;
-                    self.set_origin(p, self.origin(nucleus));
+                if self.math_type(nucleus) != EMPTY {
+                    delta = self.math_italic();
+                    let p = self.math_character_node(self.origin(nucleus))?;
                     if self.math_type(nucleus) == MATH_TEXT_CHAR && self.space(self.cur_f) != 0 {
                         delta = 0;
                     }

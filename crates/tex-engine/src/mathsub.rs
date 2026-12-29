@@ -59,7 +59,30 @@ impl Engine {
     // 700
     /// Parameter `n` of the symbol font (family 2) of the given size.
     fn mathsy(&self, n: i32, size: i32) -> Scaled {
-        self.font_param(n, self.fam_fnt(2 + size))
+        let f = self.fam_fnt(2 + size);
+        #[cfg(feature = "opentype")]
+        if n >= 8
+            && let Some(c) = self.math_constants(f)
+        {
+            // Packages may also fill classic TFM slots in this font.
+            // Native math uses the values in the MATH table itself.
+            return match n {
+                8 => c.fraction_numerator_display_style_shift_up,
+                9 => c.fraction_numerator_shift_up,
+                10 => c.stack_top_shift_up,
+                11 => c.fraction_denominator_display_style_shift_down,
+                12 => c.fraction_denominator_shift_down,
+                13 | 14 => c.superscript_shift_up,
+                15 => c.superscript_shift_up_cramped,
+                16 | 17 => c.subscript_shift_down,
+                18 => c.superscript_baseline_drop_max,
+                19 => c.subscript_baseline_drop_min,
+                20 | 21 => c.delimited_sub_formula_min_height,
+                22 => c.axis_height,
+                _ => self.font_param(n, f),
+            };
+        }
+        self.font_param(n, f)
     }
 
     pub(crate) fn math_x_height(&self, size: i32) -> Scaled {
@@ -133,7 +156,20 @@ impl Engine {
     // 701
     /// Parameter `n` of the extension font (family 3) of the current size.
     fn mathex(&self, n: i32) -> Scaled {
-        self.font_param(n, self.fam_fnt(3 + self.cur_size))
+        let f = self.fam_fnt(3 + self.cur_size);
+        #[cfg(feature = "opentype")]
+        if let Some(c) = self.math_constants(f) {
+            return match n {
+                8 => c.fraction_rule_thickness,
+                9 => c.upper_limit_gap_min,
+                10 => c.lower_limit_gap_min,
+                11 => c.upper_limit_baseline_rise_min,
+                12 => c.lower_limit_baseline_drop_min,
+                13 => c.math_leading,
+                _ => self.font_param(n, f),
+            };
+        }
+        self.font_param(n, f)
     }
 
     pub(crate) fn default_rule_thickness(&self) -> Scaled {
@@ -211,6 +247,10 @@ impl Engine {
 
     // 706
     pub fn var_delimiter(&mut self, d: Ptr, s: i32, v: Scaled) -> Ptr {
+        #[cfg(feature = "opentype")]
+        if let Some(b) = self.native_delimiter(d, s, v) {
+            return b;
+        }
         let mut f = NULL_FONT;
         let mut c = MIN_QUARTERWORD;
         let mut w = 0;

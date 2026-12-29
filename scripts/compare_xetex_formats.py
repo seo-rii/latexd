@@ -55,6 +55,18 @@ Normal text \textit{{and italic text}}.
 """
 
 
+MATH = rf"""\documentclass{{article}}
+\usepackage{{unicode-math}}
+\begin{{document}}
+{LETTERS}
+An equation $x+y=2$ and $\alpha+\beta = \gamma$.
+Powers $x^2 + y_1 = z^3$.
+\newpage
+A ratio $\frac{{1}}{{2}}$ and some symbols $\left( x \right) + \sum_{{i=1}}^n i$.
+\end{{document}}
+"""
+
+
 def font_config(directory: Path) -> Path:
     """Let the reference find the exact TeX Live fonts used by the engine."""
     result = subprocess.run(["kpsewhich", "lmroman10-regular.otf"], cwd=directory,
@@ -117,6 +129,8 @@ def main() -> None:
                         help="also test the default LaTeX TU fonts with an opentype build")
     parser.add_argument("--fontspec", action="store_true",
                         help="use fontspec to select the TeX Live Latin Modern family by name")
+    parser.add_argument("--math", action="store_true",
+                        help="compare Unicode math in a two-page article")
     args = parser.parse_args()
     binary = args.binary.resolve()
     cases = list(DOCUMENTS.items())
@@ -124,10 +138,14 @@ def main() -> None:
         cases.append(("xelatex", NATIVE))
     if args.fontspec:
         cases.append(("xelatex", FONTSPEC))
+    if args.math:
+        cases.append(("xelatex", MATH))
     for name, document in cases:
         label = name + (" TU" if document == NATIVE else "")
         if document == FONTSPEC:
             label += " fontspec"
+        if document == MATH:
+            label += " unicode-math"
         with tempfile.TemporaryDirectory() as root:
             reference = typeset(Path(root) / "reference", name, None, document)
             result = typeset(Path(root) / "engine", name, binary, document)
