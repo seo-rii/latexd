@@ -12,6 +12,9 @@ use crate::files::{AfterPage, Project, ProjectHost, inner_name};
 const SP_PER_PT: f64 = 65536.0 * 72.27 / 72.0;
 /// Runs until the written files must have settled, over all parts of a build.
 const MAX_PASSES: usize = 5;
+/// Fewer than on a computer: a snapshot of a long document takes 3 MB, and those of
+/// two runs exist at the same time.
+const MAX_SNAPSHOTS: usize = 96;
 
 /// What the engine needs from the program around it.
 pub trait Outside: Send {
@@ -116,6 +119,7 @@ impl Document {
         };
         let options = SessionOptions {
             passes: MAX_PASSES,
+            snapshots: MAX_SNAPSHOTS,
             ..SessionOptions::default()
         };
         let session = Session::new(config, Some(format), Box::new(host), &first_line, options)?;
