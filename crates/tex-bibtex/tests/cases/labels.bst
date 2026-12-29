@@ -8,10 +8,8 @@ ENTRY
 STRINGS { list last.label next.suffix longest }
 INTEGERS { index count width counter }
 
-FUNCTION {not} { { #0 } { #1 } if$ }
-
 FUNCTION {field.or.empty}
-{ duplicate$ empty$ { pop$ "" } 'skip$ if$ }
+{ duplicate$ missing$ { pop$ "" } 'skip$ if$ }
 
 FUNCTION {comma}
 { duplicate$ empty$
@@ -25,7 +23,7 @@ FUNCTION {format.names}
   list num.names$ 'count :=
   #1 'index :=
   ""
-  { index count > not }
+  { index count #1 + < }
     { list index "{ff~}{vv~}{ll}{, jj}" format.name$
       duplicate$ "others" =
         { pop$ " et~al." * }

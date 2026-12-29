@@ -6,14 +6,18 @@ use crate::program::{Kind, Op, Program};
 use crate::report::Report;
 use crate::source::Source;
 
-/// Goes to the next word, over comments and line ends. False at the end of the file.
+/// Goes to the next word, over comments and line ends. False at the end of the file; the
+/// last line stays then, but without its comment.
 pub fn skip_white(source: &mut Source) -> bool {
     loop {
         source.skip_white();
         match source.peek() {
-            Some(byte) if byte != b'%' => return true,
-            _ if !source.next_line() => return false,
-            _ => {}
+            Some(b'%') => source.line.truncate(source.at),
+            Some(_) => return true,
+            None => {}
+        }
+        if !source.next_line() {
+            return false;
         }
     }
 }

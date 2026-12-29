@@ -240,6 +240,6 @@ ptr=2, stack=
 ---the literal stack isn't empty for entry first
 while executing---line 89 of file mistakes.bst
 Illegal end of style file in command: iterate---line 91 of file mistakes.bst
- : iterate
- :        
+ : iterate 
+ :         
 (There were 104 error messages)

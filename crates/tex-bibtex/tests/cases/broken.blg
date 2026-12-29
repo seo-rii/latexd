@@ -123,18 +123,18 @@ A bad cross reference---entry "orphan"
 refers to entry "nobody", which doesn't exist
 Warning--I didn't find a database entry for "late"
 `title' is a missing field, not a string, for entry no-comma
-while executing---line 153 of file labels.bst
+while executing---line 151 of file labels.bst
 Warning--no publisher in no-comma
 Warning--no publisher in no.end
 `title' is a missing field, not a string, for entry no.equals
-while executing---line 153 of file labels.bst
+while executing---line 151 of file labels.bst
 Warning--no publisher in no.equals
 `title' is a missing field, not a string, for entry no.value
-while executing---line 153 of file labels.bst
+while executing---line 151 of file labels.bst
 Warning--no publisher in no.value
 Warning--no publisher in one
 `title' is a missing field, not a string, for entry unbalanced
-while executing---line 153 of file labels.bst
+while executing---line 151 of file labels.bst
 Warning--no publisher in unbalanced
 Warning--no publisher in wrong.end
 (There were 29 error messages)
