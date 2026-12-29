@@ -274,6 +274,12 @@ the three counts were 872,015,199 (−2.17%), 1,006,329,600 (−1.54%) and
 2,251,291,347 (+1.05%) relative to `1a8cff79`. The byte-profile format
 and both shorter PDFs still matched the optimized baseline byte for byte.
 
+With the optional Lua profile disabled at `989244c6`, the same fixtures
+took 871,391,151, 1,005,613,132 and 2,250,524,338 instructions, respectively.
+The largest increase over `1a8cff79` was 1.02%. With the same font map
+location and existing auxiliary files, the format and all three PDFs and
+logs matched the previous run byte for byte.
+
 The optimization in 3b63f22d reads short integers in a single checked
 slice. PDFs and transcripts were identical with and without this change
 at the same base. The final recheck compared the format and the first

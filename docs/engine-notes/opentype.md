@@ -148,8 +148,22 @@ when the glue itself permits the break. The test in `linebreaks.tex`
 checks logs and XDV for Latin text, punctuation and mixed Korean and
 Chinese text. The Latin Modern fixture checks node boundaries even
 for characters missing from that font. It does not verify CJK glyph
-appearance. All nonempty locale names currently select the same
-default rules. Locale tailoring and dictionary breaks are pending.
+appearance.
+
+The OpenType profile tailors break opportunities for small kana, selected
+wide brackets, punctuation and numeric symbols. Japanese and Korean defaults
+permit additional kana breaks. Chinese and English default to strict behavior.
+ICU-style `@lb=` and BCP 47 `-u-lb-` keywords select strict, normal or loose
+rules. The setting survives a format round trip. Old modes 0 and 1 still
+mean disabled and strict. Rebuild an old format to pick up a tailored locale.
+General ICU equivalence and dictionary-based breaks remain open.
+
+Shaping keeps recognized variation sequences together. When a font contains
+the base glyph but lacks a requested variation, the selector is omitted
+without changing the byte offsets of subsequent input. In a TeX Live 2023
+comparison, XDV matched for 40 mixed-script paragraphs, 24 Japanese and
+Chinese paragraphs in Droid Sans Fallback, 8 variation mapping examples and
+45 other selector and default-ignorable tests.
 
 ### Korean paragraph regression
 

@@ -12,7 +12,8 @@ known differences of the finished parts.
 | [opentype.md](opentype.md) | `crates/tex-opentype` | Names, metrics, single-direction shaping, MATH data, XDV and PDF embedding. Optional engine feature |
 | [specials.md](specials.md) | `\special` as in xdvipdfmx, pictures | `pdf:`, `x:`, `color`, page size, XeTeX picture primitives. Gaps include tpic and PostScript |
 | [pdftex.md](pdftex.md) | Rare features of pdfTeX | Magnification, font logs, statistics, threads, snapping, spaces and a deterministic timer |
-| [index.md](index.md) | `crates/tex-index` | The daemon and browser call the library. Rare ordering and wrapping differences remain |
+| [index.md](index.md) | `crates/tex-index` | Daemon and browser integration. All 97 previous differences replayed successfully |
+| [luatex.md](luatex.md) | Optional native LuaTeX profile | INITEX, plain format reload, Lua, basic nodes, callbacks, DVI and PDF |
 
 ## Order of work for the XeTeX profile
 
@@ -32,8 +33,9 @@ known differences of the finished parts.
    explicit main-file directive. Automatic inference from other configuration
    files and diagnostics remains open. Keep the default engine unchanged.
 
-LuaTeX documents still need a Lua interpreter and the node and callback
-interfaces. No automatic fallback to a different profile is enabled.
+The native `luatex` feature supports the [documented subset](luatex.md).
+LuaLaTeX formats, external modules and general node filters still need work.
+Profile selection remains explicit.
 
 ## Rules
 
