@@ -148,6 +148,36 @@ test.describe("with real TeX files", () => {
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
   });
 
+  test("the browser generates a PK from a generic font on demand", async ({ page }) => {
+    const index = JSON.parse(await readFile(path.join(texFiles, "index.json"), "utf8"));
+    const gf = index.files.pk?.["cmtt10.600gf"]?.[1];
+    test.skip(!gf, "requires METAFONT and cmtt10.mf");
+    expect(index.files.pk["cmtt10.600pk"]).toBeUndefined();
+    await openEngine(page);
+    await replaceText(page, String.raw`\pdfobjcompresslevel=0 \pdfcompresslevel=0
+\documentclass{article}
+\pdfmapline{-cmtt10}
+\begin{document}
+\pagestyle{empty}
+\font\bitmap=cmtt10 \bitmap AAAAA
+\end{document}`);
+    await expect(page.locator('[data-page-rendered="true"]')).toHaveCount(1);
+    await expect(preview(page)).toContainText("0 diagnostics");
+    // Page numbers are disabled, so the only ink comes from the bitmap.
+    const hasInk = await pages(page).locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
+      const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext("2d")!;
+      copy.drawImage(canvas, 0, 0);
+      const pixels = copy.getImageData(0, 0, canvas.width, canvas.height).data;
+      return pixels.some((value, i) => i % 4 === 0 && value < 128 && pixels[i + 3] > 0);
+    });
+    expect(hasInk).toBe(true);
+    const downloading = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download PDF" }).click();
+    const pdf = await readFile(await (await downloading).path(), "latin1");
+    expect(pdf).toContain("/Subtype /Type3");
+    expect(pdf).toMatch(/BI \/W [1-9]\d* \/H [1-9]\d* \/IM true/);
+  });
+
   test("a numeric bibliography follows edits in a second resource and drops unsupported entries", async ({ page }) => {
     const index = JSON.parse(await readFile(path.join(texFiles, "index.json"), "utf8"));
     test.skip(!index.files.tex?.["biblatex.sty"], "requires biblatex");

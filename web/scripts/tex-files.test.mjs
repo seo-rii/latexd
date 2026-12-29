@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { gunzipSync } from "node:zlib";
 import {
-  DEFAULT_DIRECTORIES, isTreeName, reduceFontMap, selectFiles, writeTexFiles
+  DEFAULT_DIRECTORIES, addMetafonts, isTreeName, reduceFontMap, selectFiles, writeTexFiles
 } from "./tex-files.mjs";
 
 async function inTemporaryDirectory(work) {
@@ -83,11 +83,11 @@ test("font maps keep the fonts that are there", () => {
   );
 });
 
-test("only requested or explicitly selected PK resolutions are packed", () =>
+test("only requested or explicitly selected PK and GF resolutions are packed", () =>
   inTemporaryDirectory(async (root) => {
     const tree = path.join(root, "tree");
     const directory = "fonts/pk/ljfour/public/cm";
-    const names = ["cmtt10.600pk", "cmtt10.300pk", "cmtt10.log", "cmtt10.pk", "cmtt10.0pk"]
+    const names = ["cmtt10.600pk", "cmtt10.300pk", "cmtt10.720gf", "cmtt10.log", "cmtt10.pk", "cmtt10.0pk", "cmtt10.gf"]
       .map((name) => directory + "/" + name);
     names.push("tex/latex/cmtt10.600pk");
     await makeTree(tree, Object.fromEntries(names.map((name) => [name, name])));
@@ -97,12 +97,35 @@ test("only requested or explicitly selected PK resolutions are packed", () =>
     const asked = await selectFiles(listing, { onlyAsked: true });
     assert.deepEqual(asked.selected.map(({ name }) => name), [names[0]]);
     const { selected } = await selectFiles(listing, { directories: ["fonts/pk", "tex/latex"] });
-    assert.deepEqual(selected.map(({ name }) => name), names.slice(0, 2));
+    assert.deepEqual(selected.map(({ name }) => name), names.slice(0, 3));
     const out = path.join(root, "out");
     await writeTexFiles(out, { selected, format: Buffer.from("format"), formatKey: "key" });
     const index = JSON.parse(await readFile(path.join(out, "index.json"), "utf8"));
-    assert.deepEqual(Object.keys(index.files.pk), ["cmtt10.600pk", "cmtt10.300pk"]);
+    assert.deepEqual(Object.keys(index.files.pk), ["cmtt10.600pk", "cmtt10.300pk", "cmtt10.720gf"]);
     assert.deepEqual(index.prefetch, [index.files.pk["cmtt10.600pk"][1]]);
+  }));
+
+test("explicit METAFONT requests prepare one GF per resolution and keep existing files", () =>
+  inTemporaryDirectory(async (root) => {
+    const selected = [{ kind: "pk", name: "fonts/pk/cmtt10.600pk" }];
+    const requests = [];
+    const run = async (program, args, { cwd }) => {
+      assert.equal(program, "mf");
+      const request = path.basename(cwd);
+      const dpi = request.split(".")[1];
+      requests.push(request);
+      assert.equal(args.at(-1), `\\mode:=ljfour; mag:=${dpi}/600; nonstopmode; input cmtt10.mf`);
+      await makeTree(cwd, { [`${request}gf`]: "gf", "cmtt10.tfm": "tfm" });
+    };
+    await addMetafonts(root, selected, ["cmtt10.300", "cmtt10.300", "cmtt10.600", "cmtt10.720"], run);
+    assert.deepEqual(requests, ["cmtt10.300", "cmtt10.720"]);
+    assert.deepEqual(selected.map(({ name }) => path.basename(name)), [
+      "cmtt10.600pk", "cmtt10.300gf", "cmtt10.tfm", "cmtt10.720gf"
+    ]);
+    for (const name of ["../cm.600", "foo;bar.600", "bar 10.300", "-x.600", "cm.0", "cm.2401", "cm.600pk"]) {
+      await assert.rejects(addMetafonts(root, selected, [name], run), /Expected --metafont/);
+    }
+    assert.deepEqual(requests, ["cmtt10.300", "cmtt10.720"]);
   }));
 
 test("files are stored once by contents and old ones are removed", () =>

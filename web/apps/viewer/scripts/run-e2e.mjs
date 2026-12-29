@@ -34,8 +34,10 @@ if (engine && spawnSync("kpsewhich", ["article.cls"]).status === 0) {
   script("build-tex-engine.mjs");
   const bibliography = spawnSync("kpsewhich", ["biblatex.sty"]).status === 0
     ? ["--document", path.join(viewerRoot, "test/fixtures/biblatex/main.tex")] : [];
+  const bitmap = ["cmtt10.mf", "mf.base"].every((file) => spawnSync("kpsewhich", [file]).status === 0)
+    && spawnSync("mf", ["--version"]).status === 0 ? ["--metafont", "cmtt10.600"] : [];
   script("build-tex-files.mjs", "--only-documents",
-    ...bibliography,
+    ...bibliography, ...bitmap,
     "--out", path.join(viewerRoot, "test-results-engine/texmf"));
 }
 const playwright = ["exec", "playwright", "test"];

@@ -1,7 +1,7 @@
 // Builds the TeX files of the browser engine from the local TeX installation.
 //
 //   node scripts/build-tex-files.mjs [--add DIRECTORY]... [--document FILE]...
-//     [--only-documents] [--tree DIRECTORY]... [--out DIRECTORY] [--tool FILE]
+//     [--only-documents] [--tree DIRECTORY]... [--metafont NAME.DPI]... [--out DIRECTORY] [--tool FILE]
 //
 // The result is for local use: it is git-ignored and must not be committed.
 import { spawn } from "node:child_process";
@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { DEFAULT_DIRECTORIES, selectFiles, writeTexFiles } from "./tex-files.mjs";
+import { DEFAULT_DIRECTORIES, addMetafonts, selectFiles, writeTexFiles } from "./tex-files.mjs";
 
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(webRoot, "..");
@@ -19,6 +19,7 @@ const sample = path.join(webRoot, "scripts/tex-files-sample.tex");
 const { values } = parseArgs({
   options: {
     add: { type: "string", multiple: true, default: [] },
+    metafont: { type: "string", multiple: true, default: [] },
     document: { type: "string", multiple: true, default: [] },
     "only-documents": { type: "boolean", default: false },
     tree: { type: "string", multiple: true, default: [] },
@@ -62,6 +63,7 @@ try {
     directories: [...DEFAULT_DIRECTORIES, ...values.add],
     onlyAsked: values["only-documents"]
   });
+  await addMetafonts(work, selected, values.metafont);
   const out = path.resolve(values.out);
   await mkdir(out, { recursive: true });
   const { sizes, prefetch } = await writeTexFiles(out, {

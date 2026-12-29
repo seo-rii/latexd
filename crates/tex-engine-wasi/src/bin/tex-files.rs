@@ -159,10 +159,17 @@ impl Host for Recorder {
         if kind == FileKind::Bitmap {
             // We only need the name for the bundle. Reading a stale ls-R entry
             // through NativeHost could start mktexpk even after a successful lookup.
-            if let Some(path) = self.texmf.find(name, kind)
-                && !self.directory.join(name).is_file()
-            {
-                self.remember(path);
+            let gf = name.strip_suffix("pk").map(|base| format!("{base}gf"));
+            for candidate in std::iter::once(name).chain(gf.as_deref()) {
+                if self.directory.join(candidate).is_file() {
+                    break;
+                }
+                if let Some(path) = self.texmf.find(candidate, kind)
+                    && path.is_file()
+                {
+                    self.remember(path);
+                    break;
+                }
             }
             return None;
         }

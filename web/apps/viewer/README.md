@@ -75,15 +75,31 @@ The script searches system trees by default and leaves out links that lead out o
   the installation trees needed to build the format.
 - `--add DIRECTORY` adds a directory below a tree, such as `tex/latex/acmart`.
 - `--document FILE` adds what a document of yours needs.
-- `--only-documents` takes only what documents need.
+- `--only-documents` limits tree selection to what documents need.
+- `--metafont NAME.DPI` runs the installed METAFONT in `ljfour` mode for one
+  explicitly requested font and packs its GF bitmap and any missing TFM metrics.
+  Repeat the option for each resolution. Use an alphanumeric name starting with
+  a letter and a resolution from 72 to 2400 dpi.
 
-For a font without an outline map entry, supply its `.tfm` metrics and the prebuilt
-PK bitmap for the requested size. At design size and the default resolution, the
-engine looks for `NAME.600pk`. A file in the project takes priority. To include a
-tree copy, use `--document FILE` with a document that uses the font, or add its
-directory explicitly, for example `--add fonts/pk/ljfour/public/cm`. The packer
-leaves out the rest of the printer cache. Neither the packer nor the browser runs
-`mktexpk` for missing bitmaps.
+This example prepares a 10 pt font at its design size and at 12 pt.
+
+```sh
+pnpm -C web build:tex-files --metafont cmtt10.600 --metafont cmtt10.720
+```
+
+For a classic font without an outline map entry the browser first looks for a
+finished PK, then generates one in memory from a GF at the exact resolution.
+At design size and the default resolution the files are `NAME.tfm` and either
+`NAME.600pk` or `NAME.600gf`. These files can also be included in the project.
+For the same file name, the project wins. To include files from a tree, use
+`--document FILE` or add a directory such as `--add fonts/pk/ljfour/public/cm`.
+The packer leaves out the rest of the printer cache. A document never starts
+`mf` or `mktexpk`. The browser does not interpret `.mf` source.
+
+GF conversion supports up to 256 character codes. Each file is limited to
+4 MiB, each glyph to 4096 pixels on a side and all glyphs together to
+16,777,216 pixels before trimming. A project bitmap change invalidates the
+cached preview even if the TFM metrics stay the same.
 
 Files are stored compressed under the digest of their contents. `index.json` maps kinds and
 names to digests, so a missing file costs no request. The worker loads the format and the

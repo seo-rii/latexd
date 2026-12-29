@@ -1,8 +1,10 @@
 // Selects, packs and indexes TeX files for the browser engine. The layout of the
 // index is described in apps/viewer/src/lib/tex-files.ts, which reads it.
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { promisify } from "node:util";
 import { constants, gzipSync } from "node:zlib";
 
 export const INDEX_VERSION = 1;
@@ -90,7 +92,7 @@ export async function selectFiles(listing, { directories = [], onlyAsked = false
   // A printer's cache may contain logs and other files alongside the fonts.
   // The engine asks for the exact resolution, as in cmtt10.600pk.
   const files = listing.files.filter(([kind, name]) => isTreeName(name) && (kind !== "pk"
-    || (name.startsWith("fonts/pk/") && /^.+\.[1-9][0-9]*pk$/.test(path.posix.basename(name)))));
+    || (name.startsWith("fonts/pk/") && /^.+\.[1-9][0-9]*(?:pk|gf)$/.test(path.posix.basename(name)))));
   for (const [, name, file] of files) {
     const tree = file.slice(0, -name.length);
     if (!trees.has(tree)) trees.set(tree, await realpath(tree));
@@ -115,6 +117,45 @@ export async function selectFiles(listing, { directories = [], onlyAsked = false
     }
   }
   return { selected, outside };
+}
+
+/**
+ * Rasterize only fonts named explicitly by the person building the bundle.
+ * A document cannot start an external program or supply METAFONT commands.
+ * The viewer turns each GF into PK on first use.
+ */
+export async function addMetafonts(work, selected, requests, run = promisify(execFile)) {
+  const present = new Set(selected.map(({ name }) => path.posix.basename(name)));
+  for (const request of new Set(requests)) {
+    const match = /^([a-zA-Z][a-zA-Z0-9]{0,62})\.([1-9][0-9]{1,3})$/.exec(request);
+    if (!match || Number(match[2]) < 72 || Number(match[2]) > 2400) {
+      throw new Error("Expected --metafont NAME.DPI with an alphanumeric font name and 72 to 2400 dpi");
+    }
+    const [, name, dpi] = match;
+    const gf = `${request}gf`;
+    const haveBitmap = present.has(gf) || present.has(`${request}pk`);
+    if (haveBitmap && present.has(`${name}.tfm`)) continue;
+    const cwd = path.join(work, request);
+    await mkdir(cwd);
+    await run("mf", [
+      "-interaction=nonstopmode", "-halt-on-error",
+      `\\mode:=ljfour; mag:=${dpi}/600; nonstopmode; input ${name}.mf`
+    ], {
+      cwd, timeout: 60_000, windowsHide: true,
+      env: {
+        ...process.env, MKTEXMF: "0", openin_any: "p", openout_any: "p",
+        SOURCE_DATE_EPOCH: process.env.SOURCE_DATE_EPOCH ?? "946684800", FORCE_SOURCE_DATE: "1"
+      }
+    });
+    for (const [kind, file] of [["pk", gf], ["tfm", `${name}.tfm`]]) {
+      if (present.has(file) || (kind === "pk" && haveBitmap)) continue;
+      const source = path.join(cwd, file);
+      const size = (await stat(source)).size;
+      if (!size || size > 4 * 1024 * 1024) throw new Error(`Invalid size for ${file}`);
+      selected.push({ kind, name: `fonts/${kind}/metafont/${file}`, path: source, asked: false });
+      present.add(file);
+    }
+  }
 }
 
 /** The entries of a font map for fonts that are there. `pdftex.map` has 5 MB. */
