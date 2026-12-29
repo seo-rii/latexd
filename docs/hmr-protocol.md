@@ -190,6 +190,10 @@ from that path. The immutable full-PDF URL remains usable: requesting
 from `rev-<rev>/pdf-export.json` on demand. Existing external compiler PDFs are served
 directly. CLI/oracle compilation keeps eager exports unless it opts into preview mode.
 
+With `--compiler-bin engine` the engine itself writes the whole document, right after it has
+handed over the pages. Requests for that file wait until it is complete. The export from the
+pages remains for a daemon that was stopped in between.
+
 Concurrent downloads share one export job. Its revision pin outlives cancelled requests;
 the resulting file is synced and renamed atomically, and failed exports never publish a
 partial file. Export preserves each page's content, inherited geometry/resources, and

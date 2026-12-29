@@ -9,7 +9,7 @@ use std::{
     fs,
     process::{Command, Stdio},
     sync::{
-        Arc,
+        Arc, Mutex, PoisonError,
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
@@ -30,6 +30,7 @@ use tex_engine::{
 use crate::{
     compiler::{ArtifactSourceSpan, ArtifactSyncSpan, PageArtifactMeta, PageSyncMapArtifact},
     page_anchors::{EnginePage, collect_engine},
+    pdf_export::write_recipe,
     viewer_prefixed_path,
 };
 
@@ -50,6 +51,9 @@ pub(crate) struct Job {
     pub build_root: Utf8PathBuf,
     /// Texts of the project files, for navigation hints.
     pub sources: BTreeMap<Utf8PathBuf, String>,
+    /// Answer when the pages are there, and write the file of the whole document then.
+    /// See [`finish_writing`].
+    pub pages_first: bool,
 }
 
 #[derive(Debug, Default)]
@@ -78,6 +82,37 @@ pub(crate) struct Build {
     pub phases: Vec<(&'static str, Duration)>,
 }
 
+/// Files of whole documents that an engine thread has announced and not written yet.
+static ANNOUNCED: Mutex<BTreeSet<Utf8PathBuf>> = Mutex::new(BTreeSet::new());
+
+struct Announced(Utf8PathBuf);
+
+impl Announced {
+    fn new(path: &Utf8Path) -> Self {
+        let mut announced = ANNOUNCED.lock().unwrap_or_else(PoisonError::into_inner);
+        announced.insert(path.to_owned());
+        Self(path.to_owned())
+    }
+}
+
+impl Drop for Announced {
+    fn drop(&mut self) {
+        let mut announced = ANNOUNCED.lock().unwrap_or_else(PoisonError::into_inner);
+        announced.remove(&self.0);
+    }
+}
+
+/// Waits for the file of a whole document if an engine thread is about to write it.
+pub(crate) async fn finish_writing(path: &Utf8Path) {
+    let is_announced = || {
+        let announced = ANNOUNCED.lock().unwrap_or_else(PoisonError::into_inner);
+        announced.contains(path)
+    };
+    while is_announced() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
 /// No build if the owner of the stop flag has ended the run.
 type Reply = tokio::sync::oneshot::Sender<Result<Option<Build>>>;
 
@@ -98,11 +133,28 @@ impl EngineBackend {
             .spawn(move || {
                 let mut worker = None;
                 for (job, reply) in received {
-                    let result = run_job(&mut worker, &name, &stop_run, &job);
+                    let mut result = run_job(&mut worker, &name, &stop_run, &job);
+                    let mut later = None;
+                    if let (Ok(Some(build)), Some(worker)) = (&mut result, &mut worker) {
+                        // Without the engine the file can be made from the pages.
+                        if job.pages_first
+                            && write_recipe(&job.build_root, job.rev, &build.pdf_path, &build.pages)
+                                .is_ok()
+                        {
+                            later = Some(Announced::new(&build.pdf_path));
+                        } else if let Err(error) = worker.write_pdf(build) {
+                            result = Err(error);
+                        }
+                    }
                     if result.is_err() {
                         worker = None;
                     }
                     let _ = reply.send(result);
+                    if let (Some(Announced(path)), Some(worker)) = (&later, &mut worker)
+                        && let Err(error) = worker.write_pdf_file(path)
+                    {
+                        tracing::warn!(%error, %path, "the whole document was not written");
+                    }
                 }
             })
             .context("failed to start the engine thread")?;
@@ -268,6 +320,20 @@ impl Worker {
         clock.phase("source_map");
         let stem = job.toplevel.file_stem().unwrap_or("main");
         build.pdf_path = rev_dir.join(format!("{stem}.pdf"));
+        build.phases = clock.phases;
+        Ok(Some(build))
+    }
+
+    fn write_pdf(&mut self, build: &mut Build) -> Result<()> {
+        let mut clock = Clock::new();
+        self.write_pdf_file(&build.pdf_path)?;
+        clock.phase("full_pdf");
+        build.phases.append(&mut clock.phases);
+        Ok(())
+    }
+
+    /// Writes the pages of the last run to a file, with the links between them.
+    fn write_pdf_file(&mut self, path: &Utf8Path) -> Result<()> {
         let engine = self.session.engine_mut();
         engine.write_pdf_file();
         let name = format!("{}.pdf", engine.job_name_text());
@@ -275,10 +341,8 @@ impl Worker {
             .outputs
             .remove(&name)
             .context("the engine did not write a PDF file")?;
-        fs::write(&build.pdf_path, &data)?;
-        clock.phase("full_pdf");
-        build.phases = clock.phases;
-        Ok(Some(build))
+        replace_file(path, &data)?;
+        Ok(())
     }
 
     /// Writes the files of the run, for Biber and for a look at them.
@@ -696,6 +760,7 @@ mod tests {
                 rev: self.rev,
                 build_root: self.root().join("build"),
                 sources,
+                pages_first: true,
             };
             EngineBackend::for_document(&mut self.slot, "main.tex".into(), &self.stop)?
                 .build(job, self.time_limit)
@@ -747,7 +812,12 @@ See section \ref{first}.
         let text = project.text(&first, 3);
         assert!(text.contains("Addison-Wesley"), "{text}");
         assert!(first.inputs.contains(&"refs.bib".into()));
-        assert!(first.pdf_path.is_file());
+        // The preview is published before the file of the whole document is there.
+        let build_root = project.root().join("build");
+        assert!(crate::pdf_export::validated_recipe(&build_root, &first.pdf_path).unwrap());
+        finish_writing(&first.pdf_path).await;
+        let whole = lopdf::Document::load(&first.pdf_path).unwrap();
+        assert_eq!(whole.get_pages().len(), 4);
 
         let edited = DOCUMENT.replace("Some words.", "Some other words.");
         let files = [("main.tex", edited.as_str()), ("refs.bib", DATABASE)];

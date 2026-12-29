@@ -1455,8 +1455,9 @@ impl CompilerDriver {
         self
     }
 
-    /// True if `PreviewSession::stop` ends a compile that is running.
-    pub(crate) fn can_stop(&self) -> bool {
+    /// True if `PreviewSession::stop` ends a compile that is running, and if a preview
+    /// is ready before the file of the whole document.
+    pub(crate) fn is_engine(&self) -> bool {
         self.compiler_bin.as_deref() == Some(engine_backend::NAME)
     }
 
@@ -1485,6 +1486,7 @@ impl CompilerDriver {
                 &capture.sources,
                 &mut session.engine,
                 &session.stop,
+                true,
             )
             .await;
         }
@@ -1548,7 +1550,8 @@ impl CompilerDriver {
     ) -> Result<CompileOutcome, CompileFailure> {
         if self.compiler_bin.as_deref() == Some(engine_backend::NAME) {
             let sources = BTreeMap::new();
-            return compile_with_engine(&request, &sources, &mut None, &Arc::default()).await;
+            return compile_with_engine(&request, &sources, &mut None, &Arc::default(), false)
+                .await;
         }
         let previous_revision_limit = previous_rev.map_or(request.rev, |rev| rev.saturating_add(1));
         let mut trace = crate::compile_trace::TraceClock::new(
@@ -3693,12 +3696,14 @@ impl CompilerDriver {
     }
 }
 
-/// Compiles with the engine thread in `slot`, which is started if necessary.
+/// Compiles with the engine thread in `slot`, which is started if necessary. With
+/// `pages_first` the thread writes the file of the whole document after the answer.
 async fn compile_with_engine(
     request: &CompileRequest,
     sources: &BTreeMap<Utf8PathBuf, String>,
     slot: &mut Option<EngineBackend>,
     stop: &Arc<AtomicBool>,
+    pages_first: bool,
 ) -> Result<CompileOutcome, CompileFailure> {
     let mut trace = crate::compile_trace::TraceClock::new(engine_backend::NAME);
     let fail = |error: anyhow::Error| CompileFailure {
@@ -3716,6 +3721,7 @@ async fn compile_with_engine(
         rev: request.rev,
         build_root: request.build_root.clone(),
         sources: sources.clone(),
+        pages_first,
     };
     let engine = EngineBackend::for_document(slot, &request.toplevel, stop).map_err(fail)?;
     let result = engine.build(job, EXTERNAL_COMMAND_TIMEOUT).await;
@@ -3739,7 +3745,7 @@ async fn compile_with_engine(
     trace.trace.kept_tail_pages = build.kept_pages;
     trace.trace.tail_mismatch = build.tail_mismatch.map(Into::into);
     trace.trace.external_processes = build.external_processes;
-    trace.trace.full_pdf_exports = 1;
+    trace.trace.full_pdf_exports = usize::from(!pages_first);
     let build_meta = BuildMeta {
         trace: trace.finish(),
         aux_sensitive: false,

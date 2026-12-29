@@ -300,6 +300,7 @@ pub(crate) async fn ensure_pdf(build_root: &Utf8Path, target: &Utf8Path) -> Resu
         .context("invalid PDF export revision")?
         .parse::<u64>()?;
     let pin = crate::preview_leases::pin_job(build_root, rev).await;
+    crate::engine_backend::finish_writing(target).await;
     if target.is_file() {
         return Ok(());
     }

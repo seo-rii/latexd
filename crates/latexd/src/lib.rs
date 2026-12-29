@@ -1363,7 +1363,7 @@ impl AppState {
             let outcome = loop {
                 tokio::select! {
                     outcome = &mut compile => break outcome,
-                    Some(paths) = rebuild_rx.recv(), if self.compiler.can_stop() && !superseded => {
+                    Some(paths) = rebuild_rx.recv(), if self.compiler.is_engine() && !superseded => {
                         pending.extend(paths);
                         superseded = self.has_newer_inputs(&project_revision, &pending).await;
                         stop.store(superseded, AtomicOrdering::Relaxed);
@@ -1485,7 +1485,7 @@ impl AppState {
                             continue;
                         }
                     }
-                    if outcome.pdf_path.is_file() {
+                    if outcome.pdf_path.is_file() && !self.compiler.is_engine() {
                         let latest_pdf_path = self.artifacts_root.join("latest.pdf");
                         if let Err(error) = tokio::fs::copy(
                             outcome.pdf_path.as_std_path(),
@@ -2081,6 +2081,9 @@ async fn revision_artifact(
         .build_root
         .join(format!("rev-{rev}"))
         .join(relative_path);
+    if artifact_path.extension() == Some("pdf") {
+        engine_backend::finish_writing(&artifact_path).await;
+    }
     if artifact_path.extension() == Some("pdf") && !artifact_path.is_file() {
         match pdf_export::validated_recipe(&state.build_root, &artifact_path) {
             Ok(true) => {
