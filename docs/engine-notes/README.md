@@ -13,7 +13,7 @@ known differences of the finished parts.
 | [specials.md](specials.md) | `\special` as in xdvipdfmx, pictures | `pdf:`, `x:`, `color`, page size, XeTeX picture primitives. Gaps include tpic and PostScript |
 | [pdftex.md](pdftex.md) | Rare features of pdfTeX | Magnification, font logs, statistics, threads, snapping, spaces and a deterministic timer |
 | [index.md](index.md) | `crates/tex-index` | Daemon and browser integration. All 97 previous differences replayed successfully |
-| [luatex.md](luatex.md) | Optional native LuaTeX profile | INITEX, plain format reload, Lua, basic nodes, callbacks, DVI and PDF |
+| [luatex.md](luatex.md) | Optional native LuaTeX profile | INITEX, `luatex.ini` and `lualatex.ini` reload, external modules, token scanners, basic nodes, DVI and PDF |
 
 ## Order of work for the XeTeX profile
 
@@ -34,8 +34,10 @@ known differences of the finished parts.
    files and diagnostics remains open. Keep the default engine unchanged.
 
 The native `luatex` feature supports the [documented subset](luatex.md).
-LuaLaTeX formats, external modules and general node filters still need work.
-Profile selection remains explicit.
+The installed `ltluatex` and `expl3` modules run over a restored plain format.
+The distribution's `lualatex.ini` boots in a fresh process. Both article
+checks use the kernel's OT1 fallback. `luaotfload` and general node filters
+still need work. Profile selection remains explicit.
 
 ## Rules
 
