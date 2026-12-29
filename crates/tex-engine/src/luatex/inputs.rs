@@ -6,7 +6,23 @@ use crate::{Engine, FileKind, constants::*};
 use std::sync::Arc;
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum InputToken {
+    Character(i32, i32),
+    Control(String),
+}
+
+impl InputToken {
+    pub(super) fn size(&self) -> usize {
+        match self {
+            Self::Character(..) => 0,
+            Self::Control(name) => name.len(),
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Query {
+    Insert(Arc<[InputToken]>),
     File(String),
     Token(String),
     Names,
@@ -116,6 +132,13 @@ impl Engine {
         halt: &mut Option<crate::state::Halt>,
     ) -> Result<Reply> {
         Ok(match q {
+            Query::Insert(tokens) => {
+                self.lua_insert_tokens(tokens.iter()).map_err(|e| {
+                    *halt = Some(e);
+                    "TeX token insertion failed"
+                })?;
+                Reply::Found(true)
+            }
             Query::File(name) => Reply::File(self.host_file(name, FileKind::Tex).map(|f| f.data)),
             Query::Names => {
                 let mut names = Vec::new();
@@ -250,7 +273,11 @@ impl Engine {
 }
 
 impl super::modules::Loader {
-    pub(super) fn install_queries(&self, lua: &mut piccolo::Lua) {
+    pub(super) fn install_queries(
+        &self,
+        lua: &mut piccolo::Lua,
+        pending: impl Fn() -> Vec<InputToken> + 'static,
+    ) {
         use piccolo::{Callback, CallbackReturn, Table, Value};
         let loader = self.clone();
         lua.enter(|ctx| {
@@ -280,6 +307,27 @@ impl super::modules::Loader {
                 };
                 stack.clear();
                 if let Some(q) = request {
+                    // A scanner in this same Lua invocation must see earlier
+                    // put_next batches. Flush only before a consuming query.
+                    if matches!(
+                        q,
+                        Query::ScanString
+                            | Query::ScanToken(_)
+                            | Query::ScanInteger
+                            | Query::ScanKeyword(_)
+                    ) {
+                        let tokens = pending();
+                        if !tokens.is_empty()
+                            && !matches!(
+                                loader.lookup(Query::Insert(tokens.into())),
+                                Ok(Reply::Found(true))
+                            )
+                        {
+                            return Err(piccolo::Error::from(Value::String(
+                                ctx.intern_static(b"cannot insert TeX tokens"),
+                            )));
+                        }
+                    }
                     match loader.lookup(q) {
                         Ok(Reply::Token(t)) => {
                             let value = Table::new(&ctx);

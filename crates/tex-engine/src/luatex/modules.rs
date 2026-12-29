@@ -204,7 +204,6 @@ impl Loader {
     // Modes 5 and 6 only find and read TeX data and never compile it.
     pub(super) fn install(&self, lua: &mut Lua) {
         let loader = self.clone();
-        self.install_queries(lua);
         lua.enter(|ctx| {
             let load = Callback::from_fn(&ctx, move |ctx, _, mut stack| {
                 let mode = stack.get(1);

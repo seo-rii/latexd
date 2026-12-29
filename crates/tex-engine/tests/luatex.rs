@@ -682,3 +682,22 @@ fn bare_ini_enables_its_own_extensions_and_preserves_last_named_cs() {
         "{s}"
     );
 }
+
+#[test]
+fn scanners_can_consume_tokens_pushed_by_the_current_lua_function() {
+    let e = run(r#"
+\catcode35=6 \def\drop#1{}
+\edef\result{\directlua{
+    token.put_next(token.create("drop"))
+    token.put_next({token.create("expandafter"),token.create("relax")})
+    assert(token.scan_token().csname=="relax")
+    token.put_next(token.new(55,12))
+    token.put_next(token.new(51,12))
+    local value=token.scan_int()
+    tex.sprint(value)
+}{ignored}X}
+\message{[\result]}
+\end"#);
+    let s = log(&e);
+    assert!(s.contains("[37X]"), "{s}");
+}

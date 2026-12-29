@@ -1,6 +1,6 @@
 //! One interpreter per job. Engine snapshots share an immutable transcript,
 //! never a live interpreter. A resumed snapshot replays into a private VM.
-use super::inputs::{Query, Reply};
+use super::inputs::{InputToken, Query, Reply};
 #[cfg(test)]
 use super::modules::Source;
 use super::modules::{Files, Loader, Reads, Response};
@@ -16,8 +16,7 @@ pub(super) type Result<T> = std::result::Result<T, String>;
 #[derive(Clone, PartialEq, Eq)]
 pub(super) enum Effect {
     Text(String, bool, bool),
-    Character(i32, i32),
-    Control(String),
+    Insert(InputToken),
     Primitive(String, i32, i32),
     Binding(String, i32, i32, bool),
     CatCode(i32, i32, i32, bool),
@@ -85,6 +84,8 @@ fn invoke(lua: &mut Lua, name: &str, source: &str, slot: Option<i32>) -> Result<
 #[derive(Default)]
 struct Buffer {
     events: Vec<Effect>,
+    flushed: usize,
+    callback: bool,
     bytes: usize,
     exceeded: bool,
     invalid: bool,
@@ -131,7 +132,7 @@ impl Vm {
                 {
                     let mut dst = aliases.borrow_mut();
                     dst.bytes += prefix.as_bytes().len() + name.as_bytes().len();
-                    if dst.bytes > 1024 * 1024 || dst.events.len() >= 16384 {
+                    if dst.bytes > 1024 * 1024 || dst.events.len() + dst.flushed >= 16384 {
                         dst.exceeded = true;
                     } else {
                         let mut alias = prefix.to_str_lossy().into_owned();
@@ -154,7 +155,7 @@ impl Vm {
                 {
                     dst.bytes += name.as_bytes().len();
                     let limit = i64::from(i32::MAX - super::SLOT_BASE);
-                    if dst.bytes > 1024 * 1024 || dst.events.len() >= 16384 {
+                    if dst.bytes > 1024 * 1024 || dst.events.len() + dst.flushed >= 16384 {
                         dst.exceeded = true;
                     } else if name.as_bytes().is_empty() || name.as_bytes().len() > 4096 {
                         dst.invalid = true;
@@ -198,7 +199,7 @@ impl Vm {
                     Value::Integer(v) => i32::try_from(v).ok(),
                     _ => None,
                 };
-                if dst.events.len() >= 16384 {
+                if dst.events.len() + dst.flushed >= 16384 {
                     dst.exceeded = true;
                 } else {
                     match (field(0), field(1), field(2)) {
@@ -232,7 +233,8 @@ impl Vm {
                             Some(cmd @ (1..=4 | 6..=8 | 10..=12)),
                             Some(ch @ 0..=1114111),
                         ) => {
-                            dst.events.push(Effect::Character(cmd, ch));
+                            dst.events
+                                .push(Effect::Insert(InputToken::Character(cmd, ch)));
                         }
                         (Some(13), Some(w), _) if valid_dimension(w) => {
                             dst.events.push(Effect::Kern(w))
@@ -270,13 +272,13 @@ impl Vm {
                 let mut dst = out.borrow_mut();
                 if let (Value::Integer(kind), Value::String(bytes)) = (stack.get(0), stack.get(1)) {
                     dst.bytes += bytes.as_bytes().len();
-                    if dst.bytes > 1024 * 1024 || dst.events.len() >= 16384 {
+                    if dst.bytes > 1024 * 1024 || dst.events.len() + dst.flushed >= 16384 {
                         dst.exceeded = true;
                     } else {
                         let text = bytes.to_str_lossy().into_owned();
                         dst.events.push(match kind {
                             0 | 3 | 6 | 9 => Effect::Text(text, kind % 2 != 0, kind >= 6),
-                            10 => Effect::Control(text),
+                            10 => Effect::Insert(InputToken::Control(text)),
                             _ => Effect::Log(
                                 text,
                                 kind % 2 == 0,
@@ -296,6 +298,23 @@ impl Vm {
         });
         let loader = Loader::default();
         loader.install(&mut lua);
+        let pending = buffer.clone();
+        loader.install_queries(&mut lua, move || {
+            let mut dst = pending.borrow_mut();
+            if dst.callback || dst.events.is_empty() {
+                return Vec::new();
+            }
+            let tokens: Vec<_> = dst
+                .events
+                .extract_if(.., |event| matches!(event, Effect::Insert(_)))
+                .map(|event| match event {
+                    Effect::Insert(t) => t,
+                    _ => unreachable!(),
+                })
+                .collect();
+            dst.flushed += tokens.len();
+            tokens
+        });
         execute(&mut lua, "bootstrap", include_str!("bootstrap.lua"))?;
         execute(&mut lua, "lpeg", include_str!("peg.lua"))?;
         Ok(Self {
@@ -306,6 +325,7 @@ impl Vm {
     }
 
     fn run(&mut self, call: &Call, files: Files) -> Result<Arc<[Effect]>> {
+        self.buffer.borrow_mut().callback = call.callback;
         self.buffer.borrow_mut().horizontal = call.horizontal;
         self.buffer.borrow_mut().font_max = call.font_max;
         self.lua.enter(|ctx| {
@@ -471,6 +491,10 @@ impl Job {
                     let bytes = data.size();
                     input_size += std::mem::size_of::<(Query, Reply)>()
                         + match &name {
+                            Query::Insert(tokens) => {
+                                std::mem::size_of_val(tokens.as_ref())
+                                    + tokens.iter().map(InputToken::size).sum::<usize>()
+                            }
                             Query::File(s) | Query::Token(s) | Query::ScanKeyword(s) => s.len(),
                             _ => 0,
                         }
@@ -501,8 +525,8 @@ impl Job {
             + result
                 .iter()
                 .map(|e| match e {
-                    Effect::Control(t)
-                    | Effect::Text(t, ..)
+                    Effect::Insert(t) => t.size(),
+                    Effect::Text(t, ..)
                     | Effect::Log(t, ..)
                     | Effect::Primitive(t, ..)
                     | Effect::Binding(t, ..) => t.len(),

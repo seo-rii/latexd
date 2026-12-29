@@ -7,6 +7,7 @@ mod library;
 mod methods;
 mod modules;
 mod runtime;
+use inputs::InputToken;
 pub(crate) use runtime::Job;
 use runtime::{Call, Effect};
 
@@ -221,6 +222,35 @@ impl Engine {
         self.error()
     }
 
+    fn lua_insert_tokens<'a>(&mut self, tokens: impl Iterator<Item = &'a InputToken>) -> R {
+        let mut inserted = NULL;
+        for token in tokens {
+            let value = match token {
+                InputToken::Character(cmd, ch) => (cmd << CHAR_BITS) + ch,
+                InputToken::Control(name) => {
+                    let cs = if name.is_empty() {
+                        NULL_CS
+                    } else {
+                        self.lua_control_sequence(name.as_bytes())
+                    };
+                    if cs == UNDEFINED_CONTROL_SEQUENCE {
+                        return self.overflow("hash size", HASH_SIZE);
+                    }
+                    CS_TOKEN_FLAG + cs
+                }
+            };
+            let p = self.get_avail();
+            self.set_info(p, value);
+            self.set_origin(p, self.cur_org);
+            self.set_link(p, inserted);
+            inserted = p;
+        }
+        if inserted != NULL {
+            self.ins_list(inserted)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn call_lua_slot(&mut self, slot: i32) -> R {
         self.run_lua_call("".into(), false, "luafunction", Some(slot))
     }
@@ -382,32 +412,10 @@ impl Engine {
         // only when followed by another fragment in the same invocation.
         let mut fragments: Vec<(bool, String)> = Vec::new();
         let mut newline = false;
-        let mut inserted = NULL;
         for event in events.iter() {
             match event {
                 Effect::Callback(..) => {}
-                Effect::Character(..) | Effect::Control(_) => {
-                    let value = match event {
-                        Effect::Character(cmd, ch) => (cmd << CHAR_BITS) + ch,
-                        Effect::Control(name) => {
-                            let cs = if name.is_empty() {
-                                NULL_CS
-                            } else {
-                                self.lua_control_sequence(name.as_bytes())
-                            };
-                            if cs == UNDEFINED_CONTROL_SEQUENCE {
-                                return self.overflow("hash size", HASH_SIZE);
-                            }
-                            CS_TOKEN_FLAG + cs
-                        }
-                        _ => unreachable!(),
-                    };
-                    let p = self.get_avail();
-                    self.set_info(p, value);
-                    self.set_origin(p, self.cur_org);
-                    self.set_link(p, inserted);
-                    inserted = p;
-                }
+                Effect::Insert(_) => {}
                 Effect::Primitive(name, cmd, code) => {
                     let cs = self.lua_control_sequence(name.as_bytes());
                     if cs != UNDEFINED_CONTROL_SEQUENCE && self.eq_type(cs) == UNDEFINED_CS {
@@ -489,9 +497,10 @@ impl Engine {
         }
         // Printed fragments precede the token stack, even when put_next
         // followed sprint. Each separate put_next prepends a whole list.
-        if inserted != NULL {
-            self.ins_list(inserted)?;
-        }
+        self.lua_insert_tokens(events.iter().filter_map(|event| match event {
+            Effect::Insert(t) => Some(t),
+            _ => None,
+        }))?;
         // Inputs form a stack. The first fragment must be read first.
         for (literal, input) in fragments.into_iter().rev() {
             if input.is_empty() {
