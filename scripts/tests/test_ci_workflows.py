@@ -63,8 +63,11 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("--test luatex_catcodes --test luatex_attributes --test luatex_files", steps)
         self.assertIn("cargo build --locked -p tex-engine-wasi --example pkcheck", steps)
         self.assertIn("python3 luatex-suite/scripts/run_pk_checks.py --pkcheck target/debug/examples/pkcheck", steps)
-        build = "cargo build --locked -p tex-engine --features luatex --example texrun"
-        check = "python3 luatex-suite/scripts/run_luatex_checks.py --texrun target/debug/examples/texrun --plain --dvi --modules --luatex-format --ltluatex --scanners --expl3 --bare --lualatex-format"
+        self.assertIn("--features luatex,opentype --test luatex_opentype --test luatex_font_table", steps)
+        self.assertIn("run_metafont_checks.py --latexd . --pkcheck target/debug/examples/pkcheck --slopes", steps)
+        self.assertLess(steps.index("node-version: 22"), steps.index("run_metafont_checks.py"))
+        build = "cargo build --locked -p tex-engine --features luatex,opentype --example texrun"
+        check = "python3 luatex-suite/scripts/run_luatex_checks.py --texrun target/debug/examples/texrun --plain --dvi --modules --luatex-format --ltluatex --scanners --expl3 --bare --lualatex-format --opentype"
         self.assertLess(steps.index(build), steps.index(check))
 
     def test_xetex_program_and_opentype_math_coverage(self) -> None:
