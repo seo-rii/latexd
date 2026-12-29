@@ -39,11 +39,34 @@ pub(super) fn install(lua: &mut Lua) {
         let system = if cfg!(windows) { "windows" } else { "unix" };
         os.set(ctx, "type", ctx.intern(system.as_bytes()))
             .expect("static key");
+        // Only compile-time target information is available to the job.
+        os.set(ctx, "name", std::env::consts::OS)
+            .expect("static key");
+        os.set(ctx, "selfdir", ".").expect("static key");
+        let uname = Callback::from_fn(&ctx, |ctx, _, mut stack| {
+            let target = Table::new(&ctx);
+            let sysname = match std::env::consts::OS {
+                "linux" | "android" => "Linux",
+                "windows" => "Windows",
+                "macos" | "ios" => "Darwin",
+                "freebsd" => "FreeBSD",
+                "openbsd" => "OpenBSD",
+                "netbsd" => "NetBSD",
+                other => other,
+            };
+            target.set(ctx, "sysname", sysname)?;
+            target.set(ctx, "machine", std::env::consts::ARCH)?;
+            stack.replace(ctx, target);
+            Ok(CallbackReturn::Return)
+        });
+        os.set(ctx, "uname", uname).expect("static key");
         let time = Callback::from_fn(&ctx, |ctx, _, mut stack| {
-            if !stack.get(0).is_nil() {
-                return Err(error(ctx, "os.time only accepts the job clock"));
-            }
-            stack.replace(ctx, ctx.get_global("_epoch"));
+            let value = match stack.get(0) {
+                Value::Nil => ctx.get_global("_epoch"),
+                Value::Table(t) => Value::Integer(table_time(ctx, t)?),
+                _ => return Err(error(ctx, "expected a date table")),
+            };
+            stack.replace(ctx, value);
             Ok(CallbackReturn::Return)
         });
         os.set(ctx, "time", time).expect("static key");
@@ -63,7 +86,7 @@ pub(super) fn install(lua: &mut Lua) {
             }
             .to_integer()
             .ok_or_else(|| error(ctx, "expected integer epoch seconds"))?;
-            stack.replace(ctx, date_value(ctx, format, seconds)?);
+            stack.replace(ctx, date_value(ctx, format, seconds, None)?);
             Ok(CallbackReturn::Return)
         });
         os.set(ctx, "date", date).expect("static key");
@@ -71,10 +94,62 @@ pub(super) fn install(lua: &mut Lua) {
     });
 }
 
+fn table_time<'gc>(ctx: Context<'gc>, table: Table<'gc>) -> Result<i64, Error<'gc>> {
+    let field = |name: &'static str, default: Option<i64>| {
+        let invalid = |reason: &str| {
+            Error::from(Value::String(
+                ctx.intern(format!("field '{name}' {reason}").as_bytes()),
+            ))
+        };
+        let value = match table.get(ctx, name) {
+            Value::Nil => return default.ok_or_else(|| invalid("missing in date table")),
+            Value::String(s) => s
+                .to_str_lossy()
+                .trim()
+                .parse::<f64>()
+                .ok()
+                .and_then(|n| Value::Number(n).to_integer()),
+            value => value.to_integer(),
+        }
+        .ok_or_else(|| invalid("is not an integer"))?;
+        // The Lua 5.3 field bounds also keep all the arithmetic below
+        // within i64, even for large offsets that cancel one another.
+        if !(-1_073_741_823..=1_073_741_823).contains(&value) {
+            return Err(invalid("is out-of-bound"));
+        }
+        Ok(value)
+    };
+    let sec = field("sec", Some(0))?;
+    let min = field("min", Some(0))?;
+    let hour = field("hour", Some(12))?;
+    let day = field("day", None)?;
+    let month = field("month", None)? - 3;
+    let year = field("year", None)? + month.div_euclid(12);
+    let dst = !matches!(table.get(ctx, "isdst"), Value::Nil | Value::Boolean(false));
+
+    // Invert civil_date, counting months from March so February ends
+    // each leap year. Out-of-range days and times carry through midnight.
+    let y = year.rem_euclid(400);
+    let days = year.div_euclid(400) * 146_097 + y * 365 + y / 4 - y / 100
+        + (153 * month.rem_euclid(12) + 2) / 5
+        + day
+        - 1
+        - 719_468;
+    let seconds = (days * 24 + hour - i64::from(dst)) * 3600 + min * 60 + sec;
+    // LuaTeX also rejects the -1 failure sentinel of the time conversion.
+    if seconds == -1 {
+        return Err(error(ctx, "time result cannot be represented"));
+    }
+    // Validate the normalized date before mutating the caller's table.
+    date_value(ctx, b"*t", seconds, Some(table))?;
+    Ok(seconds)
+}
+
 fn date_value<'gc>(
     ctx: Context<'gc>,
     mut pattern: &[u8],
     seconds: i64,
+    into: Option<Table<'gc>>,
 ) -> Result<Value<'gc>, Error<'gc>> {
     // Support the four-digit year range, including dates before 1970.
     if !(-62_135_596_800..253_402_300_800).contains(&seconds) {
@@ -100,7 +175,7 @@ fn date_value<'gc>(
         "UTC"
     };
     if pattern == b"*t" {
-        let fields = Table::new(&ctx);
+        let fields = into.unwrap_or_else(|| Table::new(&ctx));
         for (name, value) in [
             ("year", year),
             ("month", month),
@@ -195,5 +270,60 @@ mod tests {
             assert(not pcall(os.date,"%Q"))
             assert(not pcall(os.date,"%Y",253402300800))
         "#);
+    }
+
+    #[test]
+    fn time_normalizes_fields_in_place_in_utc() {
+        run(r#"
+            local t={year="1970", month=1, day=1, tag="unchanged"}
+            assert(os.time(t)==43200 and t.year==1970 and t.hour==12 and t.min==0 and t.sec==0)
+            assert(t.wday==5 and t.yday==1 and t.isdst==false and t.tag=="unchanged")
+            t={year=1970, month=14, day=0, hour=-1, sec=61}
+            assert(os.time(t)==34124461)
+            assert(t.year==1971 and t.month==1 and t.day==30 and t.wday==7 and t.yday==30)
+            assert(t.hour==23 and t.min==1 and t.sec==1)
+            t={year=1970,month=1,day=1,hour=0,isdst=true}
+            assert(os.time(t)==-3600 and t.isdst==false and t.year==1969 and t.hour==23)
+            t={year=2000,month=3,day=1,hour=0,min=-1440}
+            assert(os.time(t)==951782400 and t.month==2 and t.day==29 and t.yday==60)
+            t={year=1900,month=2,day=29}
+            os.time(t)
+            assert(t.month==3 and t.day==1 and t.yday==60)
+            assert(os.time(nil)==1000000000)
+        "#);
+    }
+
+    #[test]
+    fn time_round_trips_and_checks_range_before_changing_fields() {
+        run(r#"
+            for _,n in ipairs({-62135596800,-2208988800,-86401,-2,0,1,951782400,253402300799}) do
+                assert(os.time(os.date("!*t",n))==n)
+            end
+            assert(not pcall(os.time,os.date("!*t",-1)))
+            assert(not pcall(os.time,42) and not pcall(os.time,{}))
+            for _,v in ipairs({true,{},1.25,"bad",1073741824,-1073741824,1e100}) do
+                local t={year=1970,month=1,day=1,sec=v}
+                assert(not pcall(os.time,t) and t.hour==nil and t.sec==v)
+            end
+            local overflow={year=9999,month=12,day=31,hour=24}
+            assert(not pcall(os.time,overflow) and overflow.hour==24 and overflow.min==nil)
+            assert(not pcall(os.time,{year=1,month=1,day=0}))
+        "#);
+    }
+
+    #[test]
+    fn platform_fields_expose_only_the_compile_target() {
+        run(&format!(
+            r#"
+            assert(os.name=="{}" and os.selfdir==".")
+            local t=os.uname()
+            assert(type(t.sysname)=="string" and t.machine=="{}")
+            for k in pairs(t) do assert(k=="machine" or k=="sysname") end
+            t.machine="changed"
+            assert(os.uname().machine~=t.machine)
+        "#,
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        ));
     }
 }

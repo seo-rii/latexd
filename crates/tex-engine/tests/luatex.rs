@@ -911,10 +911,44 @@ fn lua_parsing_expression_grammar_and_replacements() {
     local f=p.Cmt(number,function(s,i,n)
         return n=="12",i,n
     end)
+    local sum=p.Cf(p.Carg(1)*p.Cg(p.C(digit)*p.C(digit))^1,
+        function(n,x,y) return n+tonumber(x..y) end)
+    assert(sum:match("1234",1,10)==56)
+    assert(not pcall(p.match,sum,"12"))
     local pos,value=f:match("12")
     assert(pos==3 and value=="12" and not f:match("23"))
     assert(not pcall(p.match,p.P{p.V(1)},""))
 }
 \message{[grammar ok]}\end"#);
     assert!(log(&e).contains("[grammar ok]"));
+}
+
+#[test]
+fn lua_package_helpers_are_deterministic_and_local_to_one_job() {
+    for _ in 0..2 {
+        let e = run(r#"
+\directlua{
+    assert(os.getenv("HOME")==nil and os.getenv("PATH")==".")
+    assert(os.execute==nil and io.popen==nil)
+    os.setenv("HOME","job")
+    assert(os.getenv("HOME")=="job" and os.env.HOME=="job")
+    assert(os.difftime(7,4)==3 and io.read()==nil)
+    math.randomseed(17)
+    local r=math.random()
+    assert(r>0 and r<1 and math.random(1)==1)
+    math.randomseed(17)
+    assert(r==math.random())
+    local a={4,1,3,2,5}
+    table.sort(a)
+    assert(table.concat(a)=="12345")
+    table.sort(a,function(x,y) return x>y end)
+    table.move(a,1,3,2)
+    assert(table.concat(a)=="55431")
+    local b=table.move(a,2,4,1,{})
+    assert(table.concat(b)=="543")
+    print("helpers ok")
+}
+\message{[finished]}\end"#);
+        assert!(log(&e).contains("[finished]"));
+    }
 }

@@ -12,7 +12,26 @@ function string.char(...)
 end
 local emit = _emit
 _emit = false
-math.random, math.randomseed = nil, nil
+-- Keep the generator local to a job so replay consumes the same sequence.
+do
+    local seed=1
+    function math.randomseed(n)
+        seed=math.floor(assert(tonumber(n),"expected seed")) % 2147483647
+        if seed==0 then seed=1 end
+    end
+    function math.random(...)
+        local n=select("#",...)
+        assert(n<=2,"wrong number of arguments")
+        seed=(seed*48271)%2147483647
+        local r=(seed-1)/2147483646
+        if n==0 then return r end
+        local a,b=...
+        if n==1 then a,b=1,a end
+        assert(type(a)=="number" and type(b)=="number" and math.floor(a)==a
+            and math.floor(b)==b and b>=a and b-a<=2147483646,"invalid random interval")
+        return a+math.floor(r*(b-a+1))
+    end
+end
 local function output(kind, ...)
     for i = 1,select("#",...) do
         local v = select(i,...)
@@ -27,6 +46,24 @@ end
 _G=_ENV
 _VERSION="Lua 5.3"
 -- Job-local, deterministic elapsed time in TeX ticks.
+-- This is a private Lua table. Never read or mutate the host environment.
+local environment={PATH="."}
+os.env=environment
+function os.getenv(name)
+    assert(type(name)=="string","expected variable name")
+    return environment[name]
+end
+function os.setenv(name,...)
+    local value=...
+    assert(type(name)=="string" and name~="" and not string.find(name,"=",1,true),
+        "invalid variable name")
+    if type(value)=="number" then value=tostring(value) end
+    assert(value==nil or type(value)=="string","expected a string")
+    environment[name]=value
+    return true
+end
+function os.difftime(a,b) return a-b end
+arg={[0]="luatex"}
 local ticks=0
 function os.clock()
     local now=ticks
@@ -388,10 +425,54 @@ function table.remove(t,pos)
     return value
 end
 
+function table.move(src,first,last,target,...)
+    local dst=(...) or src
+    first,last,target=integer(first,-2147483647,2147483647),
+        integer(last,-2147483647,2147483647),integer(target,-2147483647,2147483647)
+    assert(last-first<1048576,"too many elements to move")
+    if dst==src and target>first and target<=last then
+        for i=last,first,-1 do dst[target+i-first]=src[i] end
+    else
+        for i=first,last do dst[target+i-first]=src[i] end
+    end
+    return dst
+end
+
+-- Bottom-up merge sort keeps comparisons inside the job's instruction budget.
+function table.sort(t,...)
+    local before=(...) or function(a,b) return a<b end
+    assert(type(before)=="function","expected a comparison function")
+    local n=#t
+    assert(n<=1048576,"too many elements to sort")
+    local src,dst,width=t,{},1
+    while width<n do
+        for left=1,n,2*width do
+            local mid=math.min(n+1,left+width)
+            local stop=math.min(n+1,mid+width)
+            local a,b=left,mid
+            for i=left,stop-1 do
+                if b<stop and (a==mid or before(src[b],src[a])) then
+                    dst[i]=src[b]
+                    b=b+1
+                else
+                    dst[i]=src[a]
+                    a=a+1
+                end
+            end
+        end
+        local old=src
+        src=dst
+        dst=old
+        width=width*2
+    end
+    if src~=t then table.move(src,1,n,1,t) end
+end
+
 local source = _source
 _source = false
 local loaded, preload, loading = {}, {}, {}
-package = {loaded=loaded, preload=preload, path="?.lua;?/init.lua"}
+package = {loaded=loaded, preload=preload, path="?.lua;?/init.lua",
+           config=(os.type=="windows" and "\\" or "/").."\n;\n?\n!\n-\n"}
 package.searchers={
     function(name) return preload[name] end,
     function(name) return source(name,1) end
@@ -433,6 +514,20 @@ end
 -- Restrict reads to TeX inputs and Lua source files. Never export an
 -- operating-system handle, nor bypass the host's input tracking.
 io={}
+-- Standard output is routed to TeX. There is no interactive input.
+function io.flush() return true end
+function io.read() return nil end
+function io.write(...)
+    output(5,...)
+    return true
+end
+function print(...)
+    local parts={}
+    for i=1,select("#",...) do
+        parts[i]=tostring((select(i,...)))
+    end
+    output(4,table.concat(parts,"\t"))
+end
 function io.open(path,...)
     local mode=...
     if mode and mode~="r" and mode~="rb" then return nil,"read-only TeX inputs" end

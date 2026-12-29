@@ -223,7 +223,7 @@ impl Loader {
                     } else if matches!(mode, Value::Integer(2 | 5)) {
                         stack.push_back(Value::String(ctx.intern(path.as_bytes())));
                     } else {
-                        let f = super::methods::load(ctx, &path, data.as_ref())
+                        let f = super::methods::load(ctx, &path, file_source(&data))
                             .map_err(|e| format!("{path}: {e}"))?;
                         stack.push_back(Value::Function(f.into()));
                         stack.push_back(Value::String(ctx.intern(path.as_bytes())));
@@ -239,6 +239,27 @@ impl Loader {
             ctx.set_global("_source", load).expect("static key");
         });
     }
+}
+
+// Lua's file loader ignores an optional UTF-8 signature and an
+// interpreter directive. Keep the newline for line numbers and leave
+// raw reads, input tracking and ordinary in-memory chunks unchanged.
+fn file_source(bytes: &[u8]) -> &[u8] {
+    let data = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+    if data.starts_with(b"#") {
+        let end = data.iter().position(|&b| b == b'\n').unwrap_or(data.len());
+        &data[end..]
+    } else {
+        data
+    }
+}
+
+#[test]
+fn file_directives_and_signatures_do_not_enter_the_lua_parser() {
+    assert_eq!(file_source(b"\xef\xbb\xbf#!lua\nreturn 1"), b"\nreturn 1");
+    assert_eq!(file_source(b"#!lua"), b"");
+    assert_eq!(file_source(b"\xef\xbb\xbfreturn 2"), b"return 2");
+    assert_eq!(file_source(b"\n#text"), b"\n#text");
 }
 
 #[cfg(test)]

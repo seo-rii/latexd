@@ -171,7 +171,7 @@ local function collect(v,mode)
             truncate(c,n)
             capture(c,i,j,table.concat(parts))
         elseif mode=="group" and #c>n then
-            c[n+1][1],c[#c][2]=i,j
+            c[n+1][1],c[#c][2],c[n+1].last=i,j,#c
         else
             assert(#c<4096,"too many captures")
             table.insert(c,n+1,{i,j,string.sub(s,i,j-1)})
@@ -186,8 +186,8 @@ function lpeg.Cg(v,name)
     return collect(v,"group")
 end
 function lpeg.Cs(v) return collect(v,"substitute") end
-local function values(c,i)
-    if i<=#c then return c[i][3],values(c,i+1) end
+local function values(c,i,last)
+    if i<=(last or #c) then return c[i][3],values(c,i+1,last) end
 end
 -- A function capture receives the captures of its operand, or the
 -- entire match when there were no captures.
@@ -256,11 +256,40 @@ function lpeg.Cmt(a,f)
         return finish(f(s,j,values(c,n+1)))
     end)
 end
-function lpeg.match(v,s,start)
+function lpeg.Carg(k)
+    assert(type(k)=="number" and k>=1 and k<=128 and math.floor(k)==k,"invalid capture argument")
+    return pattern(function(_,i,c)
+        assert(k<=c.count,"missing capture argument")
+        capture(c,i,i,c.args[k])
+        return i
+    end)
+end
+function lpeg.Cf(a,f)
+    a=P(a)
+    assert(type(f)=="function","expected a fold function")
+    return pattern(function(s,i,c)
+        local n=#c
+        local j=a.run(s,i,c)
+        if not j then truncate(c,n) return end
+        assert(#c>n,"fold needs a first capture")
+        local acc=c[n+1][3]
+        local k=(c[n+1].last or (n+1))+1
+        while k<=#c do
+            local last=c[k].last or k
+            assert(last-k<128,"too many fold arguments")
+            acc=f(acc,values(c,k,last))
+            k=last+1
+        end
+        truncate(c,n)
+        capture(c,i,j,acc)
+        return j
+    end)
+end
+function lpeg.match(v,s,start,...)
     local i=start or 1
     if i<0 then i=#s+i+1 end
     i=math.max(1,math.min(#s+1,i))
-    local c={}
+    local c={args={...},count=select("#",...)}
     local j=P(v).run(s,i,c)
     if not j then return nil end
     if #c==0 then return j end
