@@ -289,8 +289,10 @@ Inline math such as $x^2 + y^2 = z^2$ and citations \\cite{demo} are preserved.
       lastSavedContent = textFiles[activeFile] ?? source;
       if (editorText === lastSavedContent) {
         editorStatus = "saved";
+        // A new worker calls all pages new, but the preview still has the old ones.
+        const added = build.pages.filter(({ id }) => !previousPages.includes(id)).length;
         editorMessage = `Compiled locally: ${build.pages.length} page(s), `
-          + `${build.pages.filter((page) => page.new).length} new, in ${Math.round(build.engineMs)} ms.`;
+          + `${added} new, in ${Math.round(build.engineMs)} ms.`;
       }
       previewState.building = false;
       // While somebody types, the next build would take the new pages away before they
