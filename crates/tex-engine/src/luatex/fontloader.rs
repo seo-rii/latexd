@@ -60,6 +60,22 @@ fn logical_name(name: &str) -> Option<&str> {
     Some(path)
 }
 
+// The host may have resolved an installed font to an absolute path. Give
+// the Lua job a name for the loaded bytes instead. The prefix cannot be
+// mistaken for a logical project filename or passed to the host.
+const LOADED: &str = "@font/";
+
+pub(super) fn filename(id: i32, path: &Arc<str>) -> Arc<str> {
+    if logical_name(path).is_some() {
+        return path.clone();
+    }
+    let basename = path.rsplit(['/', '\\']).next().unwrap_or_default();
+    let label = logical_name(basename)
+        .filter(|s| s.len() <= 220)
+        .unwrap_or("font");
+    format!("{LOADED}{id}/{label}").into()
+}
+
 impl Engine {
     pub(super) fn lua_fontloader_info(&mut self, name: &str) -> Arc<Report> {
         // The engine records each read even if the face is malformed.
@@ -75,20 +91,40 @@ impl Engine {
         if name.is_empty() {
             return Err("font loading failed: empty string given\n".into());
         }
+        if let Some(alias) = name.strip_prefix(LOADED) {
+            let native = alias
+                .split_once('/')
+                .and_then(|(id, _)| id.parse::<i32>().ok())
+                .filter(|id| (1..=self.font_ptr).contains(id))
+                .and_then(|id| {
+                    self.fnt(id)
+                        .native
+                        .as_ref()
+                        .filter(|f| filename(id, &f.path).as_ref() == name)
+                })
+                .ok_or("font loading failed: invalid filename\n")?;
+            return Info::parse(native.face().data(), name, bytes);
+        }
         let path = logical_name(name).ok_or("font loading failed: invalid filename\n")?;
         let file = self
             .host_file(path, FileKind::TrueType)
             .ok_or_else(|| format!("font loading failed for {path} (read error)\n"))?;
-        let count = ttf_parser::fonts_in_collection(&file.data);
-        let mut faces = Vec::new();
         *bytes += file.data.len();
+        Info::parse(&file.data, path, bytes)
+    }
+}
+
+impl Info {
+    fn parse(data: &[u8], path: &str, bytes: &mut usize) -> Result<Self, String> {
+        let count = ttf_parser::fonts_in_collection(data);
+        let mut faces = Vec::new();
         let mut metadata = 0;
         let n = count.unwrap_or(1);
         if !(1..=256).contains(&n) {
             return Err("font loading failed: invalid collection size\n".into());
         }
         for index in 0..n {
-            let face = Face::parse(&file.data, index)
+            let face = Face::parse(data, index)
                 .map_err(|_| format!("font loading failed for {path}\n"))?;
             faces.push(Metadata::read(&face, &mut metadata)?);
         }
@@ -98,9 +134,7 @@ impl Engine {
             faces,
         })
     }
-}
 
-impl Info {
     pub(super) fn table<'gc>(&self, ctx: Context<'gc>) -> Result<Table<'gc>, Error<'gc>> {
         if !self.collection {
             return self.faces[0].table(ctx);

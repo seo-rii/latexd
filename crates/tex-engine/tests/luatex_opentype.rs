@@ -13,7 +13,9 @@ use tex_opentype::Tag;
 
 fn run(body: &str) -> Box<Engine> {
     let root = tempfile::tempdir().unwrap();
-    let tree = root.path().join("texmf");
+    // The installed tree is outside the project, as on a user's machine.
+    let installed = tempfile::tempdir().unwrap();
+    let tree = installed.path().join("texmf");
     let fonts = tree.join("fonts/truetype/test");
     std::fs::create_dir_all(&fonts).unwrap();
     std::fs::write(fonts.join("triangle.ttf"), font::font_data()).unwrap();
@@ -105,6 +107,31 @@ fn lua_files_bypass_tfm_lookup_and_reuse_even_with_the_same_basename() {
 }
 
 #[test]
+fn installed_faces_round_trip_without_exposing_or_reopening_the_host_path() {
+    let e = run(r#"
+\font\F="name:Triangle Regular" at 10pt
+\directlua{
+    local f=font.getfont(font.id("F"))
+    assert(string.sub(f.filename,1,6)=="@font/")
+    assert(string.find(f.filename,"triangle.ttf",1,true))
+    assert(fontloader.info(f.filename).fontname==f.psname)
+    assert(not fontloader.info(f.filename.."/../triangle.ttf"))
+    assert(not fontloader.info("@font/0/triangle.ttf"))
+    assert(not fontloader.info("@font/2/triangle.ttf"))
+    assert(not fontloader.info("@font/1/other.ttf"))
+}
+\end"#);
+    assert_eq!(e.history, 0, "{}", String::from_utf8_lossy(&e.log_file));
+    assert_eq!(
+        e.reads
+            .iter()
+            .filter(|r| r.kind == FileKind::TrueType)
+            .count(),
+        1
+    );
+}
+
+#[test]
 fn lua_unsupported_options_are_reported() {
     let e = run(r#"\font\F="file:regular.otf:mode=unknown;shaper=graphite2" \end"#);
     let log = String::from_utf8_lossy(&e.log_file).replace('\n', "");
@@ -135,12 +162,20 @@ fn line_boxes_measure_the_glyphs_instead_of_the_font_ascent() {
     let e = run(r#"
 \font\F="file:triangle.ttf" at 16pt
 \setbox0=\hbox{\F A}
+\directlua{
+    local a=font.getfont(font.id("F")).characters[65]
+    assert(a.height==\number\ht0)
+    assert(a.depth==\number\dp0)
+    assert(a.height==\number\fontcharht\F 65)
+    assert(a.depth==\number\fontchardp\F 65)
+}
 \immediate\openout1=box.txt
 \immediate\write1{\number\ht0,\number\dp0}
 \end"#);
     assert_eq!(e.history, 0, "{}", String::from_utf8_lossy(&e.log_file));
     let font = e.fnt(1).native.as_ref().unwrap();
     let a = font.glyph(font.glyph_of('A'));
+    assert_ne!(a.height, font.character('A').height);
     assert_ne!(
         (a.height, a.depth),
         (font.metrics().ascent, font.metrics().descent)

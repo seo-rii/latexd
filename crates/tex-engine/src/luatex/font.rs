@@ -40,6 +40,21 @@ pub(super) struct Glyph {
 // the retained bytes against the job's cumulative input budget.
 const MAX_ENTRIES: usize = 65536;
 
+#[cfg(feature = "opentype")]
+impl crate::state::NativeFont {
+    /// Use the actual ink extents of an isolated glyph, as in a LuaTeX
+    /// line box. XeTeX's character queries round away small overshoots.
+    pub(crate) fn lua_glyph_metrics(&self, index: u16) -> tex_opentype::GlyphMetrics {
+        let mut metrics = self.glyph(index);
+        metrics.height = metrics.height.max(0);
+        metrics.depth = metrics.depth.max(0);
+        metrics.italic_correction = metrics
+            .italic_correction
+            .saturating_add(self.letter_space());
+        metrics
+    }
+}
+
 impl Engine {
     pub(super) fn lua_font(&self, id: i32) -> Result<Option<FontInfo>> {
         if !(1..=self.font_ptr).contains(&id) {
@@ -66,7 +81,7 @@ impl Engine {
                 .filter(|record| record.name_id == ttf_parser::name_id::POST_SCRIPT_NAME)
                 .find_map(|record| record.to_string());
             Some(NativeInfo {
-                filename: instance.path.clone(),
+                filename: super::fontloader::filename(id, &instance.path),
                 postscript,
                 subfont: face.index() + 1,
                 units: parsed.units_per_em(),
@@ -101,7 +116,7 @@ impl Engine {
             if index == 0 {
                 return None;
             }
-            let metrics = font.character(ch);
+            let metrics = font.lua_glyph_metrics(index);
             return Some(Glyph {
                 width: metrics.width,
                 height: metrics.height,

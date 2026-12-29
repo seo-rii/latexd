@@ -132,7 +132,11 @@ impl Engine {
             let Some(c) = char::from_u32(c as u32) else {
                 return Ok(0);
             };
-            let glyph = instance.character(c);
+            let glyph = match self.config.program {
+                #[cfg(feature = "luatex")]
+                Program::LuaTex => instance.lua_glyph_metrics(instance.glyph_of(c)),
+                _ => instance.character(c),
+            };
             return Ok(match code {
                 FONT_CHAR_WD_CODE => glyph.width,
                 FONT_CHAR_HT_CODE => glyph.height,
