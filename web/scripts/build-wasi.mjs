@@ -18,8 +18,10 @@ await new Promise((resolve, reject) => {
     "wasm32-wasip1",
     "--release",
     // A compile spends little time here, but the code counts for the download.
-    "--config",
-    'profile.release.package.tex-aux.opt-level="z"'
+    ...["tex-aux", "tex-pdf", "tex-render-model"].flatMap((name) => [
+      "--config",
+      `profile.release.package.${name}.opt-level="z"`
+    ])
   ], { stdio: "inherit" });
   child.on("error", reject);
   child.on("exit", (code) => code === 0 ? resolve() : reject(new Error(`cargo exited with ${code}`)));
