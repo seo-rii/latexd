@@ -17653,7 +17653,15 @@ impl<'i> Vm<'i> {
                         {
                             self.capture_executed_space(token_span.start, token_span.end);
                         }
-                        self.capture_executed_text_character(ch, token_span.start, token_span.end);
+                        if ch == '~' {
+                            self.capture_executed_tie(token_span.start, token_span.end);
+                        } else {
+                            self.capture_executed_text_character(
+                                ch,
+                                token_span.start,
+                                token_span.end,
+                            );
+                        }
                         self.push_legacy_output_char(ch);
                     }
                     CatCode::Active => {

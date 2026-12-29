@@ -74,6 +74,18 @@ fn text_and_math_of_one_expansion_keep_their_order() {
 }
 
 #[test]
+fn ties_in_an_expansion_are_spaces() {
+    assert_eq!(body(r"\def\cut{$p$~cut}", r"The \cut{} b"), "The $p$ cut b");
+    assert_eq!(
+        body(
+            r"\def\mix#1{see Eq.~#1 ~with $x$}",
+            r"First \mix{2~a} second."
+        ),
+        "First see Eq. 2 a with $x$ second."
+    );
+}
+
+#[test]
 fn environment_macros_place_the_formula_and_hide_its_source() {
     assert_eq!(
         body(EQUATION, r"First \be a=b \ee second \be c=d\ee third."),

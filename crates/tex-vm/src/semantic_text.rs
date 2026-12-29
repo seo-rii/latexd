@@ -810,6 +810,23 @@ impl Vm<'_> {
         self.semantic_text.space_run_active = true;
     }
 
+    /// Captures `~`, which TeX prints as a space without a line break.
+    pub(super) fn capture_executed_tie(&mut self, start_utf8: u32, end_utf8: u32) {
+        if self.capture_executed_table_character('~', start_utf8, end_utf8) {
+            return;
+        }
+        self.capture_executed_space(start_utf8, end_utf8);
+        if self.semantic_text.space_run_active
+            && let Some(RenderEvent::Space(space)) = self
+                .semantic_text
+                .executed_events
+                .last_mut()
+                .map(|event| &mut event.event)
+        {
+            space.kind = SpaceKind::Explicit;
+        }
+    }
+
     pub(super) fn remove_last_executed_space(&mut self) {
         if self.remove_last_executed_table_space() {
             return;
