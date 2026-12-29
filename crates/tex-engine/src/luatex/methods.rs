@@ -133,7 +133,7 @@ pub(super) fn compile<'gc>(
         local.names[0] = name;
         chunk.block.statements.insert(0, declaration);
     }
-    let compiled = wide::compile(chunk, names)?;
+    let compiled = wide::compile(chunk, names, environment)?;
     let proto = FunctionPrototype::from_compiled_map_strings(
         &ctx,
         ctx.intern(name.as_bytes()),

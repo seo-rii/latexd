@@ -156,7 +156,15 @@ local function collect(v,mode)
         if not j then truncate(c,n) return end
         if mode=="table" then
             local t={}
-            for k=n+1,#c do t[k-n]=c[k][3] end
+            local index=0
+            for k=n+1,#c do
+                local cell=c[k]
+                if cell.name~=nil then t[cell.name]=cell[3]
+                else
+                    index=index+1
+                    t[index]=cell[3]
+                end
+            end
             truncate(c,n)
             capture(c,i,j,t)
         elseif mode=="substitute" then
@@ -181,13 +189,42 @@ local function collect(v,mode)
 end
 function lpeg.Ct(v) return collect(v,"table") end
 function lpeg.C(v) return collect(v,"simple") end
-function lpeg.Cg(v,name)
-    assert(name==nil,"named captures are unsupported")
-    return collect(v,"group")
+function lpeg.Cg(v,...)
+    local name=...
+    local a=collect(v,"group")
+    if name==nil then return a end
+    return pattern(function(s,i,c)
+        local n=#c
+        local j=a.run(s,i,c)
+        if not j then return end
+        local group={}
+        for k=n+1,#c do group[k-n]=c[k][3] end
+        group.n=#c-n
+        truncate(c,n)
+        capture(c,i,j,group[1])
+        c[n+1].name=name
+        c[n+1].group=group
+        return j
+    end)
+end
+function lpeg.Cb(name)
+    assert(name~=nil,"expected group name")
+    return pattern(function(_,i,c)
+        for k=#c,1,-1 do
+            if c[k].name==name then
+                local g=c[k].group
+                for b=1,g.n do capture(c,i,i,g[b]) end
+                return i
+            end
+        end
+        error("missing back capture")
+    end)
 end
 function lpeg.Cs(v) return collect(v,"substitute") end
 local function values(c,i,last)
-    if i<=(last or #c) then return c[i][3],values(c,i+1,last) end
+    last=last or #c
+    while i<=last and c[i].name~=nil do i=i+1 end
+    if i<=last then return c[i][3],values(c,i+1,last) end
 end
 -- A function capture receives the captures of its operand, or the
 -- entire match when there were no captures.
@@ -292,9 +329,11 @@ function lpeg.match(v,s,start,...)
     local c={args={...},count=select("#",...)}
     local j=P(v).run(s,i,c)
     if not j then return nil end
-    if #c==0 then return j end
+    local first=1
+    while first<=#c and c[first].name~=nil do first=first+1 end
+    if first>#c then return j end
     assert(#c<=128,"too many capture results")
-    return values(c,1)
+    return values(c,first)
 end
 mt.match=lpeg.match
 package.loaded.lpeg=lpeg

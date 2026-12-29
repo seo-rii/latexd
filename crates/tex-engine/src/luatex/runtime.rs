@@ -76,7 +76,9 @@ fn invoke(
             Ok(ctx.stash(Executor::start(ctx, f.into(), ())))
         })
         .map_err(|e| e.to_string())?;
-    let (steps, memory) = if large_tables { (2048, 128) } else { (128, 32) };
+    // Merged modules compile their own grammars and generated helpers.
+    // Even a small document can initialize them on its first Lua call.
+    let (steps, memory) = if large_tables { (4096, 128) } else { (256, 32) };
     for _ in 0..steps {
         let done = lua.enter(|ctx| ctx.fetch(&exec).step(ctx, &mut Fuel::with(8192)));
         if lua.total_memory() > memory * 1024 * 1024 {
@@ -301,9 +303,14 @@ impl Vm {
                             Some(slot @ (1 | 2 | 4 | 8 | 16 | 32 | 64)),
                             Some(enabled @ (0 | 1)),
                         ) => dst.events.push(Effect::Callback(slot as u8, enabled == 1)),
-                        (Some(kind @ (1 | 2)), Some(key @ 0..=65535), Some(value))
-                            if value != i32::MIN
-                                && (key < 32768 || value.abs() <= crate::constants::MAX_DIMEN) =>
+                        (
+                            Some(kind @ (1 | 2)),
+                            Some(key @ 0..=super::LAST_REGISTER_KEY),
+                            Some(value),
+                        ) if value != i32::MIN
+                            && (!(crate::constants::MAX_REGISTERS..super::ATTRIBUTE_KEY)
+                                .contains(&key)
+                                || valid_dimension(value)) =>
                         {
                             dst.events.push(Effect::Register {
                                 key,
@@ -438,6 +445,7 @@ impl Vm {
             },
         );
         execute(&mut lua, "bootstrap", include_str!("bootstrap.lua"))?;
+        execute(&mut lua, "cache", include_str!("cache.lua"))?;
         super::compression::install(&mut lua);
         execute(&mut lua, "bit32", include_str!("bit32.lua"))?;
         execute(&mut lua, "lpeg", include_str!("peg.lua"))?;

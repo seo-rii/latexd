@@ -29,6 +29,21 @@ pub(crate) const PRE_DUMP: u8 = 16;
 pub(crate) const PROCESS_JOBNAME: u8 = 32;
 pub(crate) const INPUT_LEVEL_STRING: u8 = 64;
 
+// The Lua worker uses compact, disjoint keys for counts, dimensions
+// and attributes. Reads and committed writes must resolve identically.
+const ATTRIBUTE_KEY: i32 = 2 * MAX_REGISTERS;
+const LAST_REGISTER_KEY: i32 = ATTRIBUTE_KEY + attributes::MAX_NUMBER;
+
+fn register_address(key: i32) -> Ptr {
+    if key < MAX_REGISTERS {
+        COUNT_BASE + key
+    } else if key < ATTRIBUTE_KEY {
+        SCALED_BASE + (key - MAX_REGISTERS)
+    } else {
+        attributes::BASE + (key - ATTRIBUTE_KEY)
+    }
+}
+
 // A deferred chunk owns an unexpanded token list like a write. Ordinary
 // writes normalize stream numbers to 0..=18 before storing their nodes.
 pub(crate) const LATE_STREAM: i32 = 19;
@@ -560,12 +575,10 @@ impl Engine {
                     self.lua_set_cat_code(table, ch, code, global)
                 }
                 &Effect::Register { key, value, global } => {
-                    let address = if key < MAX_REGISTERS {
-                        COUNT_BASE + key
-                    } else {
-                        SCALED_BASE + (key - MAX_REGISTERS)
-                    };
-                    if global {
+                    let address = register_address(key);
+                    // LuaTeX also promotes implicit assignments when
+                    // \globaldefs is positive. An explicit "global" wins.
+                    if global || self.global_defs() > 0 {
                         self.geq_word_define(address, value);
                     } else {
                         self.eq_word_define(address, value)?;

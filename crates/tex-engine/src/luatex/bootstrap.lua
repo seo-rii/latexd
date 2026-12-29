@@ -47,7 +47,7 @@ _G=_ENV
 _VERSION="Lua 5.3"
 -- Job-local, deterministic elapsed time in TeX ticks.
 -- This is a private Lua table. Never read or mutate the host environment.
-local environment={PATH="."}
+local environment={PATH=".",TERM="dumb",COLUMNS="80"}
 os.env=environment
 function os.getenv(name)
     assert(type(name)=="string","expected variable name")
@@ -145,15 +145,14 @@ local function integer(value,lo,hi)
     return math.floor(value)
 end
 
-local function registers(base,limit)
+local function registers(base,last,limit,kind)
     local function key_for(index)
         if type(index)=="string" then
             local t=token.create(index)
-            local kind=base==0 and "assign_int" or "assign_dimen"
             assert(t.cmdname==kind and t.index,"expected register name")
             index=t.index
         end
-        return base+integer(index,0,32767)
+        return base+integer(index,0,last)
     end
     local function get(index)
         local key = key_for(index)
@@ -177,8 +176,9 @@ local function registers(base,limit)
     })
     return proxy,get,set
 end
-tex.count,tex.getcount,tex.setcount = registers(0,2147483647)
-tex.dimen,tex.getdimen,tex.setdimen = registers(32768,1073741823)
+tex.count,tex.getcount,tex.setcount = registers(0,32767,2147483647,"assign_int")
+tex.dimen,tex.getdimen,tex.setdimen = registers(32768,32767,1073741823,"assign_dimen")
+tex.attribute,tex.getattribute,tex.setattribute = registers(65536,65535,2147483647,"assign_attr")
 font = {current=function() return _font end}
 function font.max() return _fontmax end
 function font.id(name)
@@ -666,6 +666,18 @@ function kpse.expand_var(input)
     end
     parts[#parts+1]=string.sub(input,start)
     return table.concat(parts)
+end
+-- This job has no host search path. Expansion can enumerate only
+-- virtual directories, and readable files still go through the host.
+function kpse.expand_path(path)
+    local dir=kpse.expand_var(path)
+    if dir=="/texmf-cache" or string.sub(dir,1,13)=="/texmf-cache/" then
+        if lfs.isdir(dir) then return dir end
+    end
+    return ""
+end
+function kpse.readable_file(path)
+    if type(path)=="string" and lfs.isfile(path) then return path end
 end
 function kpse.find_file(path,...)
     local kind=...

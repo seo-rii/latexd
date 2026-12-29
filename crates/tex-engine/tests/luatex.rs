@@ -915,6 +915,11 @@ fn lua_parsing_expression_grammar_and_replacements() {
     local f=p.Cmt(number,function(s,i,n)
         return n=="12",i,n
     end)
+    local group=p.Cg(word,"name")
+    local cap=p.Ct(group*":"*number*p.Cb("name")):match("ab:42")
+    assert(cap.name=="ab" and cap[1]=="42" and cap[2]=="ab")
+    assert(group:match("ab")==3)
+    assert(not pcall(p.match,p.Cb("missing"),""))
     local sum=p.Cf(p.Carg(1)*p.Cg(p.C(digit)*p.C(digit))^1,
         function(n,x,y) return n+tonumber(x..y) end)
     assert(sum:match("1234",1,10)==56)
@@ -979,6 +984,10 @@ fn load_rebinds_an_environment_without_running_the_parsed_chunk() {
     local hidden,v=h()
     assert(hidden==nil and v==6)
     assert(not load("end touched=true",nil,nil,env) and not touched)
+    local block="do local i=counter counter=i+1 f=function() return i end end "
+    local many=assert(load(string.rep(block,300).."return f()",nil,nil,env))
+    env.counter=0
+    assert(many()==299 and env.counter==300 and not counter)
 }
 \message{[scoped]}\end"#);
     assert!(log(&e).contains("[scoped]"));

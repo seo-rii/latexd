@@ -179,11 +179,9 @@ impl Engine {
                 }
                 Reply::Names(names.into())
             }
-            Query::Register(key) => Reply::Code(Some(if *key < MAX_REGISTERS {
-                self.count(*key)
-            } else {
-                self.dimen(*key - MAX_REGISTERS)
-            })),
+            Query::Register(key) => {
+                Reply::Code(Some(self.register_value(super::register_address(*key))))
+            }
             Query::CatCode(table, ch) => Reply::Code(self.lua_cat_code(*table, *ch)),
             Query::Token(name) => Reply::Token(self.lua_token(name)),
             Query::Box(n) => Reply::Box(self.lua_box(*n)),
@@ -350,7 +348,9 @@ impl super::modules::Loader {
                     (Value::Integer(-6), Value::Integer(n @ 0..=32767)) => {
                         Some(Query::Box(n as i32))
                     }
-                    (Value::Integer(-5), Value::Integer(key @ 0..=65535)) => {
+                    (Value::Integer(-5), Value::Integer(key))
+                        if (0..=i64::from(super::LAST_REGISTER_KEY)).contains(&key) =>
+                    {
                         Some(Query::Register(key as i32))
                     }
                     (Value::Integer(-4), Value::Boolean(expanded)) => {

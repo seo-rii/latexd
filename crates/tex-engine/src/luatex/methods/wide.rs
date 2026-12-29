@@ -13,16 +13,28 @@ const MAX_CHILDREN: usize = u8::MAX as usize + 1;
 pub(super) fn compile(
     mut chunk: Chunk<Name>,
     mut names: BasicInterner,
+    environment: bool,
 ) -> Result<CompiledPrototype<Name>, CompileError> {
     let original = match compile_chunk(&chunk, &mut names) {
         Err(e) if matches!(e.kind, CompileErrorKind::Functions) => e,
         result => return result,
     };
 
+    // A scoped load wraps the original block in a factory. Partition
+    // the module's statements, leaving that outer wrapper intact.
+    let block = if environment {
+        let value = &mut chunk.block.return_statement.as_mut().unwrap().inner.returns[0];
+        let HeadExpression::Simple(SimpleExpression::Function(function)) = &mut *value.head else {
+            unreachable!()
+        };
+        &mut function.body
+    } else {
+        &mut chunk.block
+    };
     let mut statements = Vec::new();
     let mut run = Vec::new();
     let mut changed = false;
-    for stmt in chunk.block.statements {
+    for stmt in std::mem::take(&mut block.statements) {
         match stmt.inner {
             Statement::Do(body) if independent(&body, false) => {
                 changed = true;
@@ -38,7 +50,7 @@ pub(super) fn compile(
         return Err(original);
     }
     flush(&mut run, &mut statements);
-    chunk.block.statements = statements;
+    block.statements = statements;
     compile_chunk(&chunk, names)
 }
 
