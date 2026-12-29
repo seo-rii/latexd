@@ -256,6 +256,10 @@ impl Engine {
                 self.call_lua_slot(code - crate::luatex::SLOT_BASE)?
             }
             #[cfg(feature = "luatex")]
+            crate::luatex::catcodes::INIT => self.make_cat_table(false)?,
+            #[cfg(feature = "luatex")]
+            crate::luatex::catcodes::SAVE => self.make_cat_table(true)?,
+            #[cfg(feature = "luatex")]
             crate::luatex::CALL_SLOT => {
                 self.scan_int()?;
                 self.call_lua_slot(self.cur_val)?;

@@ -1058,6 +1058,12 @@ impl Engine {
     /// The code of character `c` in the table that starts at `base`.
     #[inline(always)]
     pub fn code(&self, base: Ptr, c: i32) -> i32 {
+        #[cfg(feature = "luatex")]
+        if base == CAT_CODE_BASE && self.config.program == Program::LuaTex {
+            return self
+                .lua_cat_code(self.equiv(crate::luatex::catcodes::SELECT), c)
+                .unwrap_or(OTHER_CHAR);
+        }
         if c < 256 && base <= EQTB_SIZE {
             self.equiv(base + c)
         } else {

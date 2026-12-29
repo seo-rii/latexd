@@ -26,7 +26,7 @@ const MAGIC: &[u8; 8] = b"texfmt\r\n";
 /// Keep the byte layout unchanged. Cache keys cover both versions.
 const VERSION: i32 = 4;
 #[cfg(feature = "luatex")]
-const LUA_VERSION: i32 = if cfg!(feature = "opentype") { 11 } else { 10 };
+const LUA_VERSION: i32 = if cfg!(feature = "opentype") { 13 } else { 12 };
 // The OpenType layout also records the paragraph break mode.
 const XETEX_VERSION: i32 = if cfg!(feature = "opentype") { 9 } else { 8 };
 
@@ -511,6 +511,19 @@ impl Engine {
                 file.int(place);
                 file.int(entry.equiv);
             }
+            #[cfg(feature = "luatex")]
+            if self.config.program == Program::LuaTex {
+                let tables = &self.char_codes.cat_tables.tables;
+                file.int(tables.len() as i32);
+                for (&number, pages) in tables {
+                    file.int(number);
+                    file.int(pages.len() as i32);
+                    for (&page, codes) in pages.iter() {
+                        file.int(page);
+                        file.bytes.extend_from_slice(codes.as_slice());
+                    }
+                }
+            }
         }
     }
 
@@ -555,6 +568,31 @@ impl Engine {
                     },
                 );
                 min = place + 1;
+            }
+            #[cfg(feature = "luatex")]
+            if self.config.program == Program::LuaTex {
+                use crate::luatex::catcodes::{PAGE, SELECT};
+                let tables = &mut self.char_codes.cat_tables.tables;
+                let mut next = 0;
+                for _ in 0..file.int_in(0, MAX_REGISTERS)? {
+                    let number = file.int_in(next, MAX_REGISTERS - 1)?;
+                    next = number + 1;
+                    let mut pages = BTreeMap::new();
+                    let mut first = 0;
+                    for _ in 0..file.int_in(0, NO_CHAR / PAGE)? {
+                        let page = file.int_in(first, MAX_CHAR / PAGE)?;
+                        first = page + 1;
+                        let codes = file.raw(PAGE as usize)?;
+                        if codes.iter().any(|&c| i32::from(c) > MAX_CHAR_CODE) {
+                            return Err(DAMAGED);
+                        }
+                        pages.insert(page, Arc::new(codes.try_into().map_err(|_| DAMAGED)?));
+                    }
+                    tables.insert(number, Arc::new(pages));
+                }
+                if !self.char_codes.cat_tables.known(self.equiv(SELECT)) {
+                    return Err(DAMAGED);
+                }
             }
         }
         Ok(())

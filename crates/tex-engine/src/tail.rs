@@ -390,6 +390,11 @@ impl<'a> Pair<'a> {
         // Codes are numbers.
         let mut codes = self.a.rest.char_codes.differences(&self.b.rest.char_codes);
         check(codes.next().is_none(), "code of a character")?;
+        #[cfg(feature = "luatex")]
+        check(
+            self.a.rest.char_codes.cat_tables == self.b.rest.char_codes.cat_tables,
+            "category code tables",
+        )?;
         // Equal addresses in separate snapshots can hold different tokens.
         let left = &self.a.rest.char_codes.sparse;
         let right = &self.b.rest.char_codes.sparse;

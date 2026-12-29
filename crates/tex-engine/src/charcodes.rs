@@ -31,6 +31,8 @@ type Pages = Arc<Vec<Option<Arc<CodePage>>>>;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CharCodes {
     kinds: [Pages; CODE_KINDS],
+    #[cfg(feature = "luatex")]
+    pub(crate) cat_tables: crate::luatex::catcodes::CatTables,
     /// Sorted inter-character token registers followed by extended math fonts.
     pub(crate) sparse: Arc<Vec<(Ptr, EqEntry)>>,
 }

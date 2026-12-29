@@ -1,4 +1,5 @@
 //! Expandable primitives in the optional LuaTeX profile.
+pub(crate) mod catcodes;
 mod modules;
 mod runtime;
 pub(crate) use runtime::Job;
@@ -139,6 +140,9 @@ pub(crate) fn primitives() -> &'static [Primitive] {
                 .copied(),
         );
         p.extend([
+            ("catcodetable", ASSIGN_INT, catcodes::SELECT),
+            ("initcatcodetable", EXTENSION, catcodes::INIT),
+            ("savecatcodetable", EXTENSION, catcodes::SAVE),
             ("directlua", CONVERT, DIRECT),
             ("latelua", EXTENSION, LATE_CODE),
             ("luafunction", CONVERT, FUNCTION),

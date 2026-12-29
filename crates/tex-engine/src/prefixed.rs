@@ -132,6 +132,13 @@ impl Engine {
     // 1214
     #[inline]
     fn word_define(&mut self, a: i32, p: Ptr, w: i32) -> R {
+        #[cfg(feature = "luatex")]
+        if p == crate::luatex::catcodes::SELECT
+            && self.config.program == Program::LuaTex
+            && !self.char_codes.cat_tables.known(w)
+        {
+            return self.invalid_cat_table();
+        }
         if is_global(a) {
             self.geq_word_define(p, w);
             Ok(())
@@ -544,7 +551,8 @@ impl Engine {
             _ => 255,
         };
         self.scan_char_num()?;
-        let p = code_place(base, self.cur_val);
+        let character = self.cur_val;
+        let p = code_place(base, character);
         self.scan_optional_equals()?;
         if base == CLASS_BASE {
             self.scan_bounded_int(
@@ -567,6 +575,12 @@ impl Engine {
             self.help(&["I'm going to use 0 instead of that illegal code value."]);
             self.error()?;
             self.cur_val = 0;
+        }
+        #[cfg(feature = "luatex")]
+        if base == CAT_CODE_BASE && self.config.program == Program::LuaTex {
+            let table = self.equiv(crate::luatex::catcodes::SELECT);
+            self.lua_set_cat_code(table, character, self.cur_val, is_global(a));
+            return Ok(());
         }
         if base == MATH_CODE_BASE && self.unicode {
             self.cur_val = crate::xetexcodes::extend_math(self.cur_val);

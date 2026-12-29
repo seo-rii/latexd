@@ -550,6 +550,8 @@ impl Engine {
             return self.confusion("curlevel");
         }
         self.cur_level -= 1;
+        #[cfg(feature = "luatex")]
+        self.char_codes.cat_tables.restore(self.cur_level);
         let mut after_group_list = false;
         // 282
         loop {
