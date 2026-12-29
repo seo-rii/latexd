@@ -60,9 +60,11 @@ MATH = rf"""\documentclass{{article}}
 \begin{{document}}
 {LETTERS}
 An equation $x+y=2$ and $\alpha+\beta = \gamma$.
-Powers $x^2 + y_1 = z^3$.
+Powers $x^2 + y_1 = z^3$ and a root $\sqrt{{2}}$.
+Decorations $\hat{{x}} + \hat{{y}}$, $\bar{{z}}$, $\vec{{x}}$ and $\tilde{{a}}$.
 \newpage
 A ratio $\frac{{1}}{{2}}$ and some symbols $\left( x \right) + \sum_{{i=1}}^n i$.
+\[\sqrt{{2}}+\sqrt{{x}} + \sqrt{{\frac{{1}}{{2}}}}\]
 \end{{document}}
 """
 

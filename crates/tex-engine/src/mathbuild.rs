@@ -109,6 +109,10 @@ impl Engine {
             } else {
                 match self.type_(p) {
                     HLIST_NODE | VLIST_NODE | RULE_NODE => d = self.width(p),
+                    #[cfg(feature = "opentype")]
+                    WHATSIT_NODE if self.subtype(p) == crate::nativeword::NATIVE_WORD => {
+                        d = self.width(p);
+                    }
                     LIGATURE_NODE => d = self.display_char_width(self.lig_char(p)),
                     KERN_NODE | MATH_NODE => {
                         d = self.width(p);
@@ -131,7 +135,7 @@ impl Engine {
                         }
                         found = self.subtype(p) >= A_LEADERS;
                     }
-                    // Whatsits have no width (1361).
+                    // Other whatsits contribute no visible character.
                     _ => {
                         d = 0;
                         found = false;
@@ -449,6 +453,9 @@ impl Engine {
         let p = self.new_five_word_noad(ACCENT_NOAD, ACCENT_NOAD_SIZE);
         let accent = self.accent_chr(p);
         if self.cur_cmd == MATH_ACCENT && self.cur_chr == UNICODE_MATH_FIELDS {
+            if self.scan_keyword("fixed")? {
+                self.set_subtype(p, 1);
+            }
             let code = self.scan_umath_value(true)?;
             self.set_unicode_field(accent, code);
             self.set_origin(accent, org);

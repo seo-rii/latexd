@@ -88,7 +88,10 @@ impl Engine {
         };
         // 721
         q = self.list_ptr(x);
-        if self.is_char_node(q) {
+        let character = self.is_char_node(q);
+        #[cfg(feature = "opentype")]
+        let character = character || (q != NULL && self.native_word(q).is_some_and(|w| w.is_math));
+        if character {
             let r = self.link(q);
             if r != NULL
                 && self.link(r) == NULL
@@ -236,23 +239,31 @@ impl Engine {
     // 737
     pub fn make_radical(&mut self, q: Ptr) -> R {
         let x = self.clean_box(self.nucleus(q), cramped_style(self.cur_style))?;
-        let thickness = self.default_rule_thickness();
-        let mut clr = if self.cur_style < TEXT_STYLE {
-            thickness + self.math_x_height(self.cur_size).abs() / 4
-        } else {
-            thickness + thickness.abs() / 4
-        };
-        let y = self.var_delimiter(
-            self.left_delimiter(q),
-            self.cur_size,
-            self.height(x) + self.depth(x) + clr + thickness,
-        );
-        let delta = self.depth(y) - (self.height(x) + self.depth(x) + clr);
+        #[cfg(feature = "opentype")]
+        let native = self.native_radical(self.left_delimiter(q), self.height(x) + self.depth(x));
+        #[cfg(not(feature = "opentype"))]
+        let native: Option<(Ptr, Scaled, Scaled)> = None;
+        let (y, mut clr, rule) = native.unwrap_or_else(|| {
+            let thickness = self.default_rule_thickness();
+            let clr = if self.cur_style < TEXT_STYLE {
+                thickness + self.math_x_height(self.cur_size).abs() / 4
+            } else {
+                thickness + thickness.abs() / 4
+            };
+            let y = self.var_delimiter(
+                self.left_delimiter(q),
+                self.cur_size,
+                self.height(x) + self.depth(x) + clr + thickness,
+            );
+            (y, clr, self.height(y))
+        });
+        let offset = self.height(y) - rule;
+        let delta = self.depth(y) + offset - (self.height(x) + self.depth(x) + clr);
         if delta > 0 {
             clr += self.half(delta);
         }
-        self.set_shift_amount(y, -(self.height(x) + clr));
-        let bar = self.overbar(x, clr, self.height(y))?;
+        self.set_shift_amount(y, offset - (self.height(x) + clr));
+        let bar = self.overbar(x, clr, rule)?;
         self.set_link(y, bar);
         let z = self.hpack_natural(y)?;
         self.set_nucleus_box(q, z);
@@ -262,7 +273,7 @@ impl Engine {
     // 738
     pub fn make_math_accent(&mut self, q: Ptr) -> R {
         self.fetch(self.accent_chr(q))?;
-        if !self.char_exists(self.cur_i) {
+        if self.math_type(self.accent_chr(q)) == EMPTY {
             return Ok(());
         }
         let mut i = self.cur_i;
@@ -281,11 +292,12 @@ impl Engine {
             }
             c = y;
         }
-        let mut delta = if h < self.x_height(f) {
-            h
-        } else {
-            self.x_height(f)
-        };
+        let limit = self.x_height(f);
+        #[cfg(feature = "opentype")]
+        let limit = self
+            .math_constants(f)
+            .map_or(limit, |c| c.accent_base_height);
+        let mut delta = h.min(limit);
         if (self.math_type(self.supscr(q)) != EMPTY || self.math_type(self.subscr(q)) != EMPTY)
             && self.math_type(self.nucleus(q)) == MATH_CHAR
         {
@@ -303,9 +315,15 @@ impl Engine {
             delta = delta + self.height(x) - h;
             h = self.height(x);
         }
-        let mut y = self.char_box(f, c);
-        self.set_origin(self.list_ptr(y), self.origin(self.accent_chr(q)));
-        let shift = s + self.half(w - self.width(y));
+        #[cfg(feature = "opentype")]
+        let native = self.native_accent(q, f, c, x);
+        #[cfg(not(feature = "opentype"))]
+        let native: Option<(Ptr, Scaled)> = None;
+        let (mut y, shift) = native.unwrap_or_else(|| {
+            let y = self.char_box(f, c);
+            self.set_origin(self.list_ptr(y), self.origin(self.accent_chr(q)));
+            (y, s + self.half(w - self.width(y)))
+        });
         self.set_shift_amount(y, shift);
         self.set_width(y, 0);
         let p = self.new_kern(-delta);
