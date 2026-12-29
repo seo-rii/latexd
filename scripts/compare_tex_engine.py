@@ -11,7 +11,8 @@ of its DVI file are written to FILE.log, next to the program. The test
 
 With `--pdf`, both programs write PDF. Then the transcripts are compared without
 file names and object numbers, the pages as pictures, and page sizes, link areas
-and destinations as text. This needs poppler and mutool.
+and destinations as text. This needs poppler and mutool. `--objects` compares all
+objects of the PDF files, too, with the example program pdfdump.
 """
 
 from __future__ import annotations
@@ -116,6 +117,15 @@ def compare_pdf(want: Path, got: Path, resolution: int) -> list[str]:
     return problems
 
 
+def compare_objects(want: Path, got: Path, binary: Path) -> list[str]:
+    """Differences of all objects, except for names of subsets and font files."""
+    if not want.exists() or not got.exists():
+        return []
+    command = [str(binary.with_name("pdfdump")), str(want), str(got)]
+    shown = subprocess.run(command, check=True, capture_output=True, timeout=60).stdout
+    return shown.decode().splitlines()
+
+
 def run_reference(source: Path, out: Path, form: str, pdf: bool) -> None:
     # The engine never runs a program, so \write18 is off here too.
     command = ["pdftex", "-interaction=nonstopmode", "-no-shell-escape"]
@@ -186,6 +196,10 @@ def compare(source: Path, args: argparse.Namespace) -> list[str]:
             pdf_problems = compare_pdf(
                 reference / f"{name}.pdf", engine / f"{name}.pdf", args.resolution
             )
+            if args.objects:
+                pdf_problems += compare_objects(
+                    reference / f"{name}.pdf", engine / f"{name}.pdf", args.binary
+                )
     problems = list(
         difflib.unified_diff(want_log, got_log, "pdfTeX", "tex-engine", lineterm="", n=1)
     )
@@ -205,6 +219,7 @@ def main() -> int:
     parser.add_argument("--format", default="none", help="none, plain, latex")
     parser.add_argument("--formats", type=Path, help="directory with our format files")
     parser.add_argument("--pdf", action="store_true", help="compare PDF instead of DVI files")
+    parser.add_argument("--objects", action="store_true", help="with --pdf, compare all objects")
     parser.add_argument("--resolution", type=int, default=72, help="of the page pictures")
     parser.add_argument("--binary", type=Path, help="the example program texrun")
     parser.add_argument("--keep", type=Path, help="copy all output files to this directory")
@@ -213,7 +228,7 @@ def main() -> int:
     args = parser.parse_args()
     if args.binary is None:
         subprocess.run(
-            ["cargo", "build", "-q", "--release", "-p", "tex-engine", "--example", "texrun"],
+            ["cargo", "build", "-q", "--release", "-p", "tex-engine", "--examples"],
             cwd=ROOT,
             check=True,
         )
