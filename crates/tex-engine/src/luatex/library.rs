@@ -3,6 +3,7 @@
 use piccolo::{Callback, CallbackReturn, Context, Error, Lua, Stack, Table, Value};
 use std::borrow::Cow;
 
+mod format;
 mod strings;
 
 const MAX_BYTES: usize = 1024 * 1024;
@@ -136,41 +137,7 @@ pub(super) fn install(lua: &mut Lua) {
         });
         ctx.set_global("tonumber", tonumber).expect("static key");
 
-        // Lua %q emits a literal which the lexer can read back, including
-        // embedded NULs. Pad a decimal escape only when a digit follows.
-        let quote = Callback::from_fn(&ctx, |ctx, mut exec, mut stack| {
-            let Value::String(s) = stack.get(0) else {
-                return Err(error(ctx, "expected a string to quote"));
-            };
-            let data = s.as_bytes();
-            if data.len() > 4 * MAX_BYTES {
-                return Err(error(ctx, "Lua quoted string limit exceeded"));
-            }
-            exec.fuel().consume(data.len() as i32);
-            let mut out = Vec::with_capacity(data.len() + 2);
-            out.push(b'"');
-            for (i, &b) in data.iter().enumerate() {
-                match b {
-                    b'"' | b'\\' | b'\n' => out.extend_from_slice(&[b'\\', b]),
-                    0..=31 | 127 => {
-                        out.push(b'\\');
-                        if data.get(i + 1).is_some_and(u8::is_ascii_digit) {
-                            out.extend_from_slice(format!("{b:03}").as_bytes());
-                        } else {
-                            out.extend_from_slice(b.to_string().as_bytes());
-                        }
-                    }
-                    _ => out.push(b),
-                }
-                if out.len() >= 4 * MAX_BYTES {
-                    return Err(error(ctx, "Lua quoted string limit exceeded"));
-                }
-            }
-            out.push(b'"');
-            stack.replace(ctx, ctx.intern(&out));
-            Ok(CallbackReturn::Return)
-        });
-        ctx.set_global("_quote", quote).expect("static key");
+        format::install(ctx, string);
 
         let byte = Callback::from_fn(&ctx, |ctx, mut exec, mut stack| {
             let data = bytes(ctx, stack.get(0))?;

@@ -514,43 +514,6 @@ function kpse.find_file(path,...)
     return found
 end
 
--- Basic string and integer conversions for TeX modules.
-local quote=_quote
-_quote=false
-function string.format(pattern,...)
-    assert(type(pattern)=="string", "expected a format string")
-    local result, i, nextarg="",1,1
-    while i<=#pattern do
-        local c=string.sub(pattern,i,i)
-        if c~="%" then
-            result=result..c
-        else
-            i=i+1
-            local op=string.sub(pattern,i,i)
-            if op=="%" then
-                result=result..op
-            else
-                assert(nextarg<=select("#",...), "missing format argument")
-                local v=select(nextarg,...)
-                nextarg=nextarg+1
-                if op=="s" then result=result..tostring(v)
-                elseif op=="q" then
-                    if type(v)=="string" then result=result..quote(v)
-                    elseif v==nil or type(v)=="boolean" or (type(v)=="number" and v==math.floor(v)) then
-                        result=result..tostring(v)
-                    else error("unsupported value for %q") end
-                elseif op=="c" then result=result..string.char(v)
-                elseif op=="d" or op=="i" then
-                    assert(type(v)=="number" and v==math.floor(v),"expected an integer")
-                    result=result..tostring(math.floor(v))
-                else error("unsupported string.format conversion: %"..op) end
-            end
-        end
-        i=i+1
-    end
-    return result
-end
-
 function tex.getbox(n)
     local b=query(-6,integer(n,0,32767))
     return b
