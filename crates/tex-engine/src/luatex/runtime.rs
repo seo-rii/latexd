@@ -51,7 +51,13 @@ pub(super) struct Call {
 }
 
 fn execute(lua: &mut Lua, name: &str, source: &str) -> Result<()> {
-    invoke(lua, name, source, None, false)
+    invoke(lua, name, source, None, Budget::Standard)
+}
+
+enum Budget {
+    Standard,
+    Format,
+    Modules,
 }
 
 // Repeated TeX function calls dispatch the live slot without constructing
@@ -61,7 +67,7 @@ fn invoke(
     name: &str,
     source: &str,
     slot: Option<i32>,
-    large_tables: bool,
+    budget: Budget,
 ) -> Result<()> {
     let exec = lua
         .try_enter(|ctx| {
@@ -79,7 +85,12 @@ fn invoke(
         .map_err(|e| e.to_string())?;
     // Merged modules compile their own grammars and generated helpers.
     // Even a small document can initialize them on its first Lua call.
-    let (steps, memory) = if large_tables { (4096, 128) } else { (256, 32) };
+    let (steps, memory) = match budget {
+        Budget::Standard => (256, 32),
+        Budget::Format => (4096, 128),
+        // Includes the distribution's Unicode case-folding data.
+        Budget::Modules => (32768, 128),
+    };
     for _ in 0..steps {
         let done = lua.enter(|ctx| ctx.fetch(&exec).step(ctx, &mut Fuel::with(8192)));
         if lua.total_memory() > memory * 1024 * 1024 {
@@ -517,7 +528,13 @@ impl Vm {
             call.slot,
             // Bare format builds also create large numeric tables in
             // ordinary chunks, before the pre_dump callback is reached.
-            call.large_modules || (call.bare && call.ini) || self.large_format,
+            if call.large_modules {
+                Budget::Modules
+            } else if (call.bare && call.ini) || self.large_format {
+                Budget::Format
+            } else {
+                Budget::Standard
+            },
         );
         self.loader.finish()?;
         executed?;

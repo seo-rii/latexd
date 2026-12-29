@@ -698,6 +698,13 @@ end
 
 kpse = {}
 texconfig={}
+-- Project files have a case-insensitive fallback in the native host.
+-- Configuration and expansions never read the process environment.
+local config_values={texmf_casefold_search="1"}
+function kpse.var_value(name)
+    assert(type(name)=="string","expected a variable name")
+    return environment[name] or config_values[name]
+end
 function kpse.expand_var(input)
     assert(type(input)=="string","expected an expansion string")
     local parts,start={},1
@@ -713,7 +720,7 @@ function kpse.expand_var(input)
             name=string.match(tail,"^([%w_]+)")
             if name then endpos=endpos+#name end
         end
-        parts[#parts+1]=(name and environment[name]) or string.sub(input,dollar,endpos)
+        parts[#parts+1]=(name and kpse.var_value(name)) or string.sub(input,dollar,endpos)
         start=endpos+1
     end
     parts[#parts+1]=string.sub(input,start)

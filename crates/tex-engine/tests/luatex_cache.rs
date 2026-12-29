@@ -103,6 +103,12 @@ fn cache_paths_cannot_escape_become_modules_or_modify_inputs() {
 \directlua{
     local root=os.env.TEXMFCACHE
     assert(kpse.expand_path("$TEXMFCACHE")==root and kpse.expand_path("~")=="")
+    assert(kpse.var_value("TEXMFCACHE")==root and not kpse.var_value("HOME"))
+    assert(kpse.var_value("texmf_casefold_search")=="1")
+    os.setenv("texmf_casefold_search","0")
+    assert(kpse.var_value("texmf_casefold_search")=="0" and kpse.expand_var("$texmf_casefold_search")=="0")
+    os.setenv("texmf_casefold_search",nil)
+    assert(kpse.var_value("texmf_casefold_search")=="1")
     local cache=root.."/payload.lua"
     for _,p in ipairs({"data.txt","/texmf-cache2/x",root.."/../x",root.."/a/../../data.txt",
         root.."/a"..string.char(92).."x",root.."/x"..string.char(0)}) do

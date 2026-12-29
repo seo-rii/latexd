@@ -1,5 +1,5 @@
 //! Lua 5.3 string repetition and LuaTeX's byte and UTF-8 helpers.
-use super::{MAX_BYTES, MAX_ITEMS, bytes, error, integer};
+use super::{MAX_BYTES, MAX_ITEMS, bytes, error, index, integer};
 use piccolo::{Callback, CallbackReturn, Context, Stack, Table, Value};
 use std::{borrow::Cow, cell::Cell};
 
@@ -125,6 +125,8 @@ pub(super) fn install<'gc>(ctx: Context<'gc>, string: Table<'gc>, utf8: Table<'g
         table.set(ctx, name, character).expect("static key");
     }
 
+    install_utf8(ctx, utf8);
+
     for (name, count) in [("utfvalue", false), ("utflength", true)] {
         let values = Callback::from_fn(&ctx, move |ctx, mut exec, mut stack| {
             let text = bytes(ctx, stack.get(0)).unwrap_or_default();
@@ -182,6 +184,111 @@ pub(super) fn install<'gc>(ctx: Context<'gc>, string: Table<'gc>, utf8: Table<'g
         });
         string.set(ctx, name, iter).expect("static key");
     }
+}
+
+// Lua 5.3 accepts surrogate values, but rejects overlong encodings and
+// values beyond U+10FFFF. LuaTeX's string.utfvalues has different rules.
+fn strict_utf8(data: &[u8]) -> Option<(i64, usize)> {
+    let first = *data.first()?;
+    if first > 0xf4 {
+        return None;
+    }
+    let n = width(first);
+    let cp = decode(data)?;
+    let min = [0, 0, 0x80, 0x800, 0x10000][n];
+    (min..=0x10ffff).contains(&cp).then_some((cp, n))
+}
+
+fn install_utf8<'gc>(ctx: Context<'gc>, utf8: Table<'gc>) {
+    for (name, count) in [("len", true), ("codepoint", false)] {
+        let scan = Callback::from_fn(&ctx, move |ctx, mut exec, mut stack| {
+            let data = bytes(ctx, stack.get(0))?;
+            if data.len() > MAX_BYTES {
+                return Err(error(ctx, "Lua UTF-8 input limit exceeded"));
+            }
+            let len = data.len() as i64;
+            let relative = |i| if i < 0 { len + 1 + i } else { i };
+            let start = index(ctx, stack.get(1), 1)?;
+            let first = relative(start);
+            let last = relative(index(ctx, stack.get(2), if count { -1 } else { start })?);
+            if first < 1 || (count && first > len + 1) {
+                return Err(error(ctx, "initial position out of string"));
+            }
+            if last > len {
+                return Err(error(ctx, "final position out of string"));
+            }
+            stack.clear();
+            let mut total = 0;
+            let mut pos = first - 1;
+            if pos < last {
+                exec.fuel().consume((last - pos) as i32);
+            }
+            // The final index limits the start of a code point only.
+            while pos < last {
+                let Some((cp, n)) = strict_utf8(&data[pos as usize..]) else {
+                    if count {
+                        stack.replace(ctx, (Value::Nil, pos + 1));
+                        return Ok(CallbackReturn::Return);
+                    }
+                    return Err(error(ctx, "invalid UTF-8 code"));
+                };
+                if !count {
+                    if stack.len() >= MAX_ITEMS {
+                        return Err(error(ctx, "too many utf8.codepoint results"));
+                    }
+                    stack.push_back(Value::Integer(cp));
+                }
+                pos += n as i64;
+                total += 1;
+            }
+            if count {
+                stack.replace(ctx, total);
+            }
+            Ok(CallbackReturn::Return)
+        });
+        utf8.set(ctx, name, scan).expect("static key");
+    }
+
+    // utf8.codes returns a stateless iterator, its input and the previous
+    // one-based byte index. Resuming inside a character skips its tail.
+    let next = Callback::from_fn(&ctx, |ctx, mut exec, mut stack| {
+        let data = bytes(ctx, stack.get(0))?;
+        if data.len() > MAX_BYTES {
+            return Err(error(ctx, "Lua UTF-8 input limit exceeded"));
+        }
+        let previous = integer(ctx, stack.get(1))
+            .unwrap_or(0)
+            .clamp(0, data.len() as i64) as usize;
+        stack.clear();
+        let mut pos = previous;
+        if previous > 0 {
+            while pos < data.len() && data[pos] & 0xc0 == 0x80 {
+                pos += 1;
+            }
+        }
+        exec.fuel().consume((pos - previous + 1) as i32);
+        if pos < data.len() {
+            let (cp, n) =
+                strict_utf8(&data[pos..]).ok_or_else(|| error(ctx, "invalid UTF-8 code"))?;
+            if data.get(pos + n).is_some_and(|b| b & 0xc0 == 0x80) {
+                return Err(error(ctx, "invalid UTF-8 code"));
+            }
+            stack.replace(ctx, (pos as i64 + 1, cp));
+        }
+        Ok(CallbackReturn::Return)
+    });
+    let codes = Callback::from_fn_with(&ctx, next, |next, ctx, _, mut stack| {
+        let input = match stack.get(0) {
+            Value::String(s) => s,
+            v => ctx.intern(&bytes(ctx, v)?),
+        };
+        if input.len() > MAX_BYTES as i64 {
+            return Err(error(ctx, "Lua UTF-8 input limit exceeded"));
+        }
+        stack.replace(ctx, (*next, input, 0));
+        Ok(CallbackReturn::Return)
+    });
+    utf8.set(ctx, "codes", codes).expect("static key");
 }
 
 #[derive(Clone, Copy)]
@@ -266,6 +373,84 @@ fn decode(data: &[u8]) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::super::tests::run;
+
+    #[test]
+    fn utf8_codes_returns_byte_positions_and_a_reusable_iterator() {
+        run(r##"
+            local text = "A주🚀\0" .. utf8.char(55296,57343,1114111)
+            local positions = {1,2,5,9,10,13,16}
+            local values = {65,51452,128640,0,55296,57343,1114111}
+            local iter,s,pos = utf8.codes(text)
+            assert(type(iter)=="function" and s==text and pos==0)
+            assert(select("#",utf8.codes(text))==3 and utf8.codes("")==iter)
+            local count=0
+            for i,cp in utf8.codes(text) do
+                count=count+1
+                assert(i==positions[count] and cp==values[count])
+            end
+            assert(count==7 and utf8.len(text)==count)
+            local i,cp=iter(s,3)
+            assert(i==5 and cp==128640)
+            assert(iter(s,-1)==1 and iter(s,"2")==5)
+            assert(iter("다A",1)==4)
+            assert(select("#",iter(s,16))==0 and select("#",iter("",0))==0)
+            assert(not pcall(utf8.codes,false))
+        "##);
+    }
+
+    #[test]
+    fn utf8_ranges_use_inclusive_start_bytes_and_relative_indices() {
+        run(r##"
+            local s="A주🚀\0"
+            assert(utf8.len("")==0 and utf8.len(s,10)==0 and utf8.len(s,-8,-3)==2)
+            assert(utf8.len(s,2,2)==1 and utf8.len(s,2,-12)==0)
+            assert(utf8.codepoint(s,-1)==0 and utf8.codepoint(s,-8)==51452)
+            local a,b,c=utf8.codepoint(s,"2",5)
+            assert(a==51452 and b==128640 and c==nil)
+            assert(utf8.codepoint(123)==49 and utf8.len(123)==3)
+            assert(utf8.codepoint(utf8.char(55296))==55296)
+            assert(select("#",utf8.codepoint(s,11,2))==0)
+            assert(not pcall(utf8.len,s,11) and not pcall(utf8.len,s,0))
+            assert(not pcall(utf8.len,s,-10) and not pcall(utf8.len,s,1,10))
+            assert(not pcall(utf8.codepoint,"") and not pcall(utf8.codepoint,s,0))
+            assert(not pcall(utf8.codepoint,s,-10) and not pcall(utf8.codepoint,s,10))
+            local n,at=utf8.len(s,3)
+            assert(n==nil and at==3 and not pcall(utf8.codepoint,s,3))
+        "##);
+    }
+
+    #[test]
+    fn utf8_rejects_overlong_truncated_and_out_of_range_sequences() {
+        run(r#"
+            for _,bad in ipairs({"\128","\192\128","\224\159\191","\240\143\191\191",
+                                "\244\144\128\128","\245\128\128\128","\255","\195","\224xy"}) do
+                local text="주"..bad
+                local n,at=utf8.len(text)
+                assert(n==nil and at==4)
+                assert(not pcall(utf8.codepoint,text,1,-1))
+                local next,s,pos=utf8.codes(bad)
+                assert(not pcall(next,s,pos))
+            end
+            local next,s,pos=utf8.codes("a\128b")
+            assert(not pcall(next,s,pos))
+            assert(utf8.codepoint(s)==97 and next(s,1)==3)
+            assert(string.utfvalues("\255")()==65533)
+        "#);
+    }
+
+    #[test]
+    fn utf8_limits_input_and_result_count_separately() {
+        run(r#"
+            local text=string.rep("a",16385)
+            assert(utf8.len(text)==16385)
+            assert(not pcall(utf8.codepoint,text,1,-1))
+            local large=string.rep("a",1048576).."a"
+            assert(not pcall(utf8.len,large) and not pcall(utf8.codepoint,large))
+            assert(not pcall(utf8.codes,large))
+            local next=utf8.codes("")
+            assert(not pcall(next,large,0))
+        "#);
+    }
 
     #[test]
     fn repetition_and_explode_respect_byte_separators_and_limits() {
