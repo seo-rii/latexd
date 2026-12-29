@@ -2,6 +2,14 @@
 
 ## Current Status
 
+- **2026-12-29** — A [TeX-compatible engine](./docs/adr-execution-core.md) runs the
+  installed LaTeX kernel, classes and packages, with BibTeX built in. It is off by
+  default: `--compiler-bin engine` in the daemon, `?compiler=engine` in the viewer.
+  All 88 papers of the pinned corpus that pdfTeX typesets here have the same pages,
+  transcripts and auxiliary files. 464 random edits of 93 papers gave the result of a
+  clean run, with the first new page after 0.07 s in the median on a busy machine.
+  Whether it becomes the default is [an open decision](./docs/adr-execution-core.md#gates).
+
 - **2026-12-27** — The native preview daemon keeps stream dependencies when
   restoring compatible preambles and invalidates preambles that read the
   entry as a stream. A [100-edit differential run](./docs/testing-strategy.md#captured-preview-session-check-2026-12-27)

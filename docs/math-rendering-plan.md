@@ -795,6 +795,13 @@ multi-stage plan remains open where the following evidence is still missing:
 | Phase 6: rendering locality | Bounded raster and tile caches, clipped oversized misses, measured backend pixels, reuse across moved pages and local reuse on eligible partially repainted internal pages | Broader transform and paint coverage and direct display-list rendering |
 | Phase 7: compatibility/operations | Worker isolation/cancellation, reuse of identical decoded pages and prepared glyph runs, bounded corpus extraction, revision-checked shard aggregation and restart recovery | Persistent library session, deployment isolation, representative holdout fidelity and latency gates |
 
+The table describes the default path. The opt-in [TeX-compatible
+engine](./adr-execution-core.md) meets the exit conditions of phases 2, 3 and 5 for
+classic pdfTeX documents on the pinned corpus: 88 papers equal pdfTeX, the real kernel,
+classes and packages run without a scanner, and the end of the document is reused after
+a comparison of the whole state. For phase 7 it has a persistent library session in the
+daemon and in the browser. Phase 0 and the holdout of phase 7 stay open for both paths.
+
 For an executed `\includepdf` with an explicit project PDF path the WASI
 worker now obtains the requested source paths from the VM, prepares local
 bitmaps and compiles the final page artifact. Browser and native compilation
@@ -980,6 +987,10 @@ in I2.
 
 ### I2 Persistent Compiler Session
 
+Implemented as `tex_engine::session::Session` for the opt-in
+[TeX-compatible engine](./adr-execution-core.md), natively and in the browser. The
+rest of this section describes the default path, which has no such session.
+
 Replace repeated WASI `_start` execution with a library-style session ABI that
 instantiates once and owns:
 
@@ -1004,6 +1015,10 @@ semantic/trace/diagnostic sinks pass full-build versus restore/replay
 equivalence.
 
 ### I3 Replay And Stable-Tail Reuse
+
+Implemented for the opt-in engine: it continues from a snapshot at a page boundary and
+compares the whole state, field by field, with the earlier run at each later page. The
+exit criteria below are open for the default path.
 
 Reuse the old tail only when all of these match:
 
