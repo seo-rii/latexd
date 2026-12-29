@@ -38,6 +38,14 @@ pub(crate) struct CompileTrace {
     #[serde(default)]
     pub debug_artifact_exports: usize,
     pub reused_output_pages: usize,
+    /// Pages at the end that no pass typeset again, because the document went on as in
+    /// the last complete run. Only the TeX-compatible engine does this.
+    #[serde(default)]
+    pub kept_tail_pages: usize,
+    /// The first difference that kept the engine from doing so, at the last page that
+    /// it compared.
+    #[serde(default)]
+    pub tail_mismatch: Option<String>,
     pub emitted_render_events: usize,
     pub external_processes: usize,
     pub checkpoint_fallback: Option<String>,

@@ -65,6 +65,12 @@ pub(crate) struct Build {
     pub settled: bool,
     /// Pages that the first pass took over from a snapshot.
     pub resumed_pages: usize,
+    /// Passes that did not start from the beginning.
+    pub resumed_passes: usize,
+    /// Pages at the end that the last pass took over from the last complete run.
+    pub kept_pages: usize,
+    /// Why it did not, if it compared a page with that run.
+    pub tail_mismatch: Option<&'static str>,
     /// Pages whose file was not written again.
     pub reused_pages: usize,
     pub external_processes: usize,
@@ -229,6 +235,11 @@ impl Worker {
                 return Ok(None);
             }
             build.passes += outcome.passes.len();
+            build.resumed_passes += outcome.passes.iter().filter(|pass| pass.resumed).count();
+            if let Some(last) = outcome.passes.last() {
+                build.kept_pages = last.kept_pages;
+                build.tail_mismatch = last.mismatch.filter(|_| last.kept_pages == 0);
+            }
             build.settled = outcome.settled;
             if round == 0 {
                 build.resumed_pages = outcome.passes.first().map_or(0, |pass| pass.reused_pages);
@@ -847,6 +858,9 @@ See section \ref{first}.
             (second.passes, second.resumed_pages, second.reused_pages),
             (1, 1, 3)
         );
+        // Only the second page was typeset again.
+        assert_eq!((second.resumed_passes, second.kept_pages), (1, 2));
+        assert_eq!(second.tail_mismatch, None);
         let ids = |build: &Build| -> Vec<String> {
             build
                 .pages

@@ -3735,6 +3735,9 @@ async fn compile_with_engine(
     trace.trace.output_pages = build.pages.len();
     trace.trace.reused_output_pages = build.reused_pages;
     trace.trace.semantic_passes = build.passes;
+    trace.trace.session_prefix_restores = build.resumed_passes;
+    trace.trace.kept_tail_pages = build.kept_pages;
+    trace.trace.tail_mismatch = build.tail_mismatch.map(Into::into);
     trace.trace.external_processes = build.external_processes;
     trace.trace.full_pdf_exports = 1;
     let build_meta = BuildMeta {
