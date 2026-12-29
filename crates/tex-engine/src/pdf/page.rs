@@ -89,6 +89,7 @@ pub struct PageRect {
 /// An annotation or one part of a link.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlacedAnnotation {
+    /// 0 if the PDF file can choose it.
     pub object: i32,
     pub rect: PageRect,
     /// What the whatsit node said.

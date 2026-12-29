@@ -628,6 +628,10 @@ mod tests {
                 (ops, places)
             };
             assert_eq!(positions(a, one), positions(b, two), "page {index}: {what}");
+            assert_eq!(
+                one.annotations, two.annotations,
+                "links of page {index}: {what}"
+            );
         }
         assert_eq!(a.outputs, b.outputs, "files: {what}");
         assert_eq!(a.errors, b.errors, "errors: {what}");
@@ -809,6 +813,52 @@ mod tests {
                 assert_eq!(outcome.history, history, "{typed} {later}");
                 let kept = outcome.passes[0].kept_pages;
                 assert!(kept > 0, "{typed} {later}: {:?}", outcome.passes);
+                let mut clean = session_with_width(&host, 100_000);
+                clean.run(&mut |_| {});
+                assert_same(&edited, &clean, &format!("{typed} {later}"));
+            }
+        });
+    }
+
+    #[test]
+    fn the_end_is_kept_when_links_are_added_or_removed() {
+        with_stack(|| {
+            let host = Shared::default();
+            let link = "\\noindent\\pdfstartlink goto name{x}\\bars 30 \\pdfendlink\n\n";
+            let plain = "\\noindent\\bars 30 \n\n";
+            let ask = "\\immediate\\write1{This was link \\the\\pdflastlink.}\n";
+            let document = |typed: &str, later: &str| {
+                let page = format!("{plain}{link}").repeat(8);
+                let end = "\\pdfdest name{x} fit \\bars 9 \n\n\\end\n";
+                format!("{SETUP}{page}{typed}{plain}{later}{page}{page}{end}")
+            };
+            host.set("main.tex", &document(plain, ""));
+            let mut edited = session_with_width(&host, 100_000);
+            edited.run(&mut |_| {});
+            for (typed, later, is_kept) in [
+                (link, "", true),
+                (
+                    &link.replace("30", "10 \\pdfendlink\\pdfstartlink goto name{x}\\bars 20"),
+                    "",
+                    true,
+                ),
+                (plain, "", true),
+                // Without an earlier question the page of the link is not numbered yet.
+                (plain, ask, false),
+                (link, ask, false),
+                (&format!("{link}{ask}"), ask, false),
+                (&format!("{plain}{ask}"), ask, false),
+                (&format!("{}{ask}", plain.replace("30", "31")), ask, true),
+                (&format!("{plain}{ask}"), "", false),
+                (plain, "", false),
+                (link, "", true),
+            ] {
+                host.set("main.tex", &document(typed, later));
+                let outcome = edited.run(&mut |_| {});
+                if is_kept {
+                    let kept = outcome.passes[0].kept_pages;
+                    assert!(kept > 0, "{typed} {later}: {:?}", outcome.passes);
+                }
                 let mut clean = session_with_width(&host, 100_000);
                 clean.run(&mut |_| {});
                 assert_same(&edited, &clean, &format!("{typed} {later}"));

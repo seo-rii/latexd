@@ -185,6 +185,20 @@ fn places(text: &str) -> Vec<usize> {
     places
 }
 
+/// Citations and references with one plain argument.
+fn references(text: &str) -> Vec<&str> {
+    let commands = ["\\cite{", "\\citep{", "\\citet{", "\\ref{", "\\eqref{"];
+    let found = commands.iter().flat_map(|command| {
+        text.match_indices(command).filter_map(|(at, _)| {
+            let end = at + text[at..].find('}')? + 1;
+            let argument = &text[at + command.len()..end];
+            let plain = !argument.contains(['\\', '#', '{', '\n', '%']);
+            plain.then_some(&text[at..end])
+        })
+    });
+    found.collect()
+}
+
 fn change(text: &str, random: &mut Random) -> Option<(usize, &'static str, String)> {
     let places = places(text);
     let count = i32::try_from(places.len())
@@ -193,7 +207,8 @@ fn change(text: &str, random: &mut Random) -> Option<(usize, &'static str, Strin
     let at = places[random.uniform(count).unsigned_abs() as usize % places.len()];
     let (before, after) = text.split_at(at);
     let word = after.find([' ', '\r', '\n']).map_or(0, |end| end + 1);
-    let (what, new) = match random.uniform(8) {
+    let known = references(text);
+    let (what, new) = match random.uniform(9) {
         0 | 1 => ("insert", format!("{before}another {after}")),
         2 => ("delete", format!("{before}{}", &after[word..])),
         3 => ("paragraph", format!("{before}\n\n{after}")),
@@ -203,6 +218,11 @@ fn change(text: &str, random: &mut Random) -> Option<(usize, &'static str, Strin
             "join lines",
             format!("{before}{}", after.replacen('\n', " ", 1)),
         ),
+        7 if !known.is_empty() => {
+            let count = i32::try_from(known.len()).unwrap_or(1);
+            let again = known[random.uniform(count).unsigned_abs() as usize % known.len()];
+            ("reference", format!("{before}{again} {after}"))
+        }
         _ => ("error", format!("{before}\\unknowncommand {after}")),
     };
     Some((at, what, new))

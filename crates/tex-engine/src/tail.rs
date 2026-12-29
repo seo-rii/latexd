@@ -597,7 +597,7 @@ impl<'a> Pair<'a> {
 
     // --- PDF ----------------------------------------------------------------------------
 
-    fn pdf(&self) -> Same {
+    fn pdf(&self, last: &Snapshot) -> Same {
         let (a, b) = (&self.a.rest.pdf, &self.b.rest.pdf);
         let PdfState {
             // Whatsit nodes look into it.
@@ -619,7 +619,8 @@ impl<'a> Pair<'a> {
             last_ximage_pages: _,
             last_ximage_colordepth: _,
             last_annot: _,
-            last_link: _,
+            last_link,
+            numbers_links,
             last_x_pos: _,
             last_y_pos: _,
             retval: _,
@@ -670,7 +671,7 @@ impl<'a> Pair<'a> {
             last_ximage_pages,
             last_ximage_colordepth,
             last_annot,
-            last_link,
+            numbers_links,
             last_x_pos,
             last_y_pos,
             retval,
@@ -717,6 +718,12 @@ impl<'a> Pair<'a> {
                 .zip(&b.images)
                 .all(|((key, x), (other, y))| key == other && x == y);
         check(pictures, "images")?;
+        if last.rest.pdf.numbers_links {
+            let spec = |state: &PdfState, link: Option<usize>| state.specs.get(link?).cloned();
+            let (x, y) = (spec(a, *last_link), spec(b, b.last_link));
+            let same = *numbers_links && self.optional_spec(x.as_ref(), y.as_ref());
+            check(same, "number of a link")?;
+        }
         check(open_links.len() == b.open_links.len(), "open links")?;
         for (x, y) in open_links.iter().zip(&b.open_links) {
             let own = OpenLink { spec: 0, ..*x } == OpenLink { spec: 0, ..*y };
@@ -1148,7 +1155,7 @@ impl<'a> Pair<'a> {
         self.input_files(input_file, &b.input_file)?;
         self.input_files(read_file, &b.read_file)?;
         self.save_stack()?;
-        self.pdf()?;
+        self.pdf(last)?;
         self.marks()?;
         self.lists()?;
         check(self.same_line(a.if_line, b.if_line), "condition")?;

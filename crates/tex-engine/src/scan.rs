@@ -112,7 +112,8 @@ impl Engine {
         let mut m = self.cur_chr;
         match self.cur_cmd {
             LAST_ITEM if (PDFTEX_VERSION_CODE..=PDF_LAST_LINK_CODE).contains(&m) => {
-                self.scanned_result(self.pdf_quantity(m), INT_VAL);
+                let value = self.pdf_quantity(m);
+                self.scanned_result(value, INT_VAL);
             }
             DEF_CODE => {
                 // 414

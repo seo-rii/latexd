@@ -172,7 +172,7 @@ impl Engine {
     // --- quantities -----------------------------------------------------------------
 
     /// The integer `code` of `last_item`.
-    pub(crate) fn pdf_quantity(&self, code: i32) -> i32 {
+    pub(crate) fn pdf_quantity(&mut self, code: i32) -> i32 {
         match code {
             PDFTEX_VERSION_CODE => PDFTEX_VERSION,
             PDF_LAST_OBJ_CODE => self.pdf.last_obj,
@@ -181,7 +181,7 @@ impl Engine {
             PDF_LAST_XIMAGE_PAGES_CODE => self.pdf.last_ximage_pages,
             PDF_LAST_XIMAGE_COLORDEPTH_CODE => self.pdf.last_ximage_colordepth,
             PDF_LAST_ANNOT_CODE => self.pdf.last_annot,
-            PDF_LAST_LINK_CODE => self.pdf.last_link,
+            PDF_LAST_LINK_CODE => self.pdf.last_link_object(),
             PDF_LAST_X_POS_CODE => self.pdf.last_x_pos,
             PDF_LAST_Y_POS_CODE => self.pdf.last_y_pos,
             PDF_RETVAL_CODE => self.pdf.retval,

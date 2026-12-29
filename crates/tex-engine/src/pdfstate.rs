@@ -63,6 +63,7 @@ pub enum Spec {
         data: Bytes,
     },
     Link {
+        /// 0 until the document asks for it.
         object: i32,
         attr: Option<Bytes>,
         action: Arc<Action>,
@@ -230,7 +231,11 @@ pub struct PdfState {
     pub last_ximage_pages: i32,
     pub last_ximage_colordepth: i32,
     pub last_annot: i32,
-    pub last_link: i32,
+    /// Index of the last link in `specs`.
+    pub last_link: Option<usize>,
+    /// The document has asked for the number of a link. Since then each new link takes
+    /// one. Without this, the numbers of all other objects would depend on the links.
+    pub numbers_links: bool,
     pub last_x_pos: i32,
     pub last_y_pos: i32,
     pub retval: i32,
@@ -302,7 +307,8 @@ impl Default for PdfState {
             last_ximage_pages: 0,
             last_ximage_colordepth: 0,
             last_annot: 0,
-            last_link: 0,
+            last_link: None,
+            numbers_links: false,
             last_x_pos: 0,
             last_y_pos: 0,
             retval: 0,
@@ -350,6 +356,43 @@ impl PdfState {
     pub fn object_mut(&mut self, number: i32) -> Option<&mut Object> {
         self.objects
             .get_mut(usize::try_from(number).ok()?.checked_sub(1)?)
+    }
+
+    /// `\pdflastlink`
+    pub fn last_link_object(&mut self) -> i32 {
+        self.numbers_links = true;
+        let Some(index) = self.last_link else {
+            return 0;
+        };
+        let Some(Spec::Link { object, action, .. }) = self.specs.get(index) else {
+            return 0;
+        };
+        if *object != 0 {
+            return *object;
+        }
+        let action = action.clone();
+        let number = self.new_object(Object::Reserved);
+        if let Some(Spec::Link { object, .. }) = self.specs.get_mut(index) {
+            *object = number;
+        }
+        // It may be on a page already.
+        let place = |page: &Page| {
+            page.annotations.iter().position(|annotation| {
+                matches!(&annotation.spec, Spec::Link { action: other, .. } if Arc::ptr_eq(other, &action))
+            })
+        };
+        for page in 0..self.pages.len() {
+            if let Some(at) = self.pages.get(page).and_then(|page| place(page)) {
+                if let Some(page) = self.pages.get_mut(page) {
+                    Arc::make_mut(page).annotations[at].object = number;
+                }
+                return number;
+            }
+        }
+        if let Some(at) = place(&self.page) {
+            self.page.annotations[at].object = number;
+        }
+        number
     }
 
     /// The object of a page; it can be requested before the page exists.

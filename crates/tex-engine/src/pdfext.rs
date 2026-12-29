@@ -385,14 +385,18 @@ impl Engine {
                 let size = self.scan_rule_size()?;
                 let attr = self.scan_text_after("attr")?;
                 let action = self.scan_action()?;
-                let object = self.pdf.new_object(Object::Reserved);
-                self.pdf.last_link = object;
+                let object = if self.pdf.numbers_links {
+                    self.pdf.new_object(Object::Reserved)
+                } else {
+                    0
+                };
                 let spec = Spec::Link {
                     object,
                     attr,
                     action,
                 };
                 self.append_pdf_node(code, size, spec, origin);
+                self.pdf.last_link = self.pdf.specs.len().checked_sub(1);
             }
             PDF_DEST_NODE => self.scan_dest(origin)?,
             PDF_THREAD_NODE | PDF_START_THREAD_NODE => {

@@ -825,11 +825,15 @@ impl<'a> Output<'a> {
                     _ => continue,
                 };
                 let rect = rectangle(annotation.rect, page.height);
+                let object = match annotation.object {
+                    0 => self.writer.reserve(),
+                    object => object as usize,
+                };
                 self.writer.set(
-                    annotation.object as usize,
+                    object,
                     bytes_of(&format!("<<\n/Type /Annot\n{body}\n/Rect [{rect}]\n>>")),
                 );
-                list.push(format!("{} 0 R", annotation.object));
+                list.push(format!("{object} 0 R"));
             }
             let _ = writeln!(dictionary, "/Annots [{}]", list.join(" "));
         }

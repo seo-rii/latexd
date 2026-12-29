@@ -383,13 +383,8 @@ impl Engine {
             return;
         };
         let (spec, object) = (spec.clone(), *object);
-        // Later parts need objects of their own.
-        let first = !link.started;
-        let object = if first {
-            object
-        } else {
-            self.pdf.new_object(Object::Reserved)
-        };
+        // Later parts have objects of their own, which nobody can ask for.
+        let object = if link.started { 0 } else { object };
         let rect = self.transformed(raw);
         self.pdf
             .page
