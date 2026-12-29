@@ -7,6 +7,7 @@ use std::sync::Arc;
 use super::cache::PdfCache;
 use super::fontmap::FontMap;
 use super::fonts::{BitmapFont, Drawn, FontProgram, FontSet, Glyph, TfmWidths};
+use super::image::GroupKind;
 use super::page::{DestId, DestKind, LiteralMode, Page, PageOp, PageRect, PlacedDest};
 use super::type1::subset_tag;
 use super::writer::{PdfWriter, number};
@@ -42,6 +43,8 @@ pub struct OutputParams {
     pub char_sets: bool,
     /// `/ProcSet` in resources.
     pub proc_sets: bool,
+    /// `\pdfsuppressptexinfo`
+    pub hidden_info: i32,
     pub pages_attr: Vec<u8>,
     pub omit_info: bool,
     /// `D:YYYYMMDDhhmmssZ`
@@ -83,7 +86,9 @@ struct Output<'a> {
     use_index: HashMap<String, usize>,
     form_done: BTreeSet<i32>,
     queue: Vec<i32>,
-    copies: HashMap<usize, super::image::CopiedObjects>,
+    copies: super::image::CopiedFiles,
+    /// The group for transparent bitmaps, once a page needs it.
+    bitmap_group: Option<usize>,
     warnings: Vec<String>,
     places: Places,
 }
@@ -123,6 +128,7 @@ pub fn write_pdf<'a>(
         params.version,
         cache.clone(),
     );
+    writer.hidden_info = params.hidden_info;
     writer.reserve_through(document.state.objects.len());
     let mut set = FontSet::new(host, map, cache.clone());
     set.bitmap_resolution = params.bitmap_resolution;
@@ -134,7 +140,8 @@ pub fn write_pdf<'a>(
         use_index: HashMap::new(),
         form_done: BTreeSet::new(),
         queue: Vec::new(),
-        copies: HashMap::new(),
+        copies: Default::default(),
+        bitmap_group: None,
         warnings: Vec::new(),
         places: Places::default(),
     };
@@ -163,6 +170,7 @@ pub fn write_single_pages<'a>(
             params.version,
             cache.clone(),
         );
+        writer.hidden_info = params.hidden_info;
         writer.reserve_through(document.state.objects.len());
         let output = Output {
             document,
@@ -172,7 +180,8 @@ pub fn write_single_pages<'a>(
             use_index: HashMap::new(),
             form_done: BTreeSet::new(),
             queue: Vec::new(),
-            copies: HashMap::new(),
+            copies: Default::default(),
+            bitmap_group: None,
             warnings: Vec::new(),
             places: Places {
                 whole: Some((whole_file.to_owned(), elsewhere.clone())),
@@ -241,7 +250,7 @@ fn bytes_of(text: &str) -> Vec<u8> {
 }
 
 /// A PDF string: used as it is when it already has delimiters.
-fn string(bytes: &[u8]) -> String {
+pub(super) fn string(bytes: &[u8]) -> String {
     let done = (bytes.starts_with(b"(") && bytes.ends_with(b")"))
         || (bytes.starts_with(b"<") && bytes.ends_with(b">"));
     if done {
@@ -892,8 +901,14 @@ impl<'a> Output<'a> {
             .and_then(|image| self.document.state.object(image));
         if let Some(Object::Image(image)) = image
             && !has_key(attr, "/Group")
-            && let Some(group) = image.info.write_group(&mut self.writer, &mut self.copies)
+            && let Some(group) = match image.info.group {
+                Some(GroupKind::Bitmap) if self.bitmap_group.is_some() => self.bitmap_group,
+                _ => image.info.write_group(&mut self.writer, &mut self.copies),
+            }
         {
+            if image.info.group == Some(GroupKind::Bitmap) {
+                self.bitmap_group = Some(group);
+            }
             let _ = writeln!(dictionary, "/Group {group} 0 R");
         }
         if !page.annotations.is_empty() {
@@ -1047,6 +1062,7 @@ impl<'a> Output<'a> {
                     target,
                     &attr,
                     image.color_space,
+                    image.gamma,
                     &mut self.copies,
                 );
                 if let Err(error) = done {

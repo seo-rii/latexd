@@ -8,7 +8,7 @@ use std::hash::Hash;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::fontmap::FontMap;
-use super::image::Picture;
+use super::image::{Conversion, Picture};
 use super::type1::{Type1Font, Type1Subset, parse_encoding_file};
 use super::writer::compress;
 use crate::md5::md5;
@@ -28,7 +28,7 @@ struct Entries {
     fonts: Memo<String, (Arc<[u8]>, Option<Arc<Type1Font>>)>,
     encodings: Memo<String, (Arc<[u8]>, Arc<Encoding>)>,
     /// By the address of the file, which the value keeps, and by level.
-    pictures: Memo<(usize, u32), (Arc<[u8]>, Arc<Picture>)>,
+    pictures: Memo<(usize, Conversion), (Arc<[u8]>, Arc<Picture>)>,
     font_map: Option<(Arc<[u8]>, FontMap)>,
     /// By the address of the font and the glyph names. The value keeps the font, so
     /// the address stays its own.
@@ -123,13 +123,13 @@ impl PdfCache {
         encoding
     }
 
-    pub fn picture(&self, png: &Arc<[u8]>, level: u32) -> Result<Arc<Picture>, String> {
+    pub fn picture(&self, png: &Arc<[u8]>, conversion: Conversion) -> Result<Arc<Picture>, String> {
         let entries = &mut *self.entries();
-        let key = (png.as_ptr() as usize, level);
+        let key = (png.as_ptr() as usize, conversion);
         if let Some((_, picture)) = entries.pictures.get(&key, entries.round) {
             return Ok(picture);
         }
-        let picture = Arc::new(Picture::from_png(png, level)?);
+        let picture = Arc::new(Picture::from_png(png, conversion)?);
         let value = (png.clone(), picture.clone());
         entries.pictures.insert(key, value, entries.round);
         Ok(picture)

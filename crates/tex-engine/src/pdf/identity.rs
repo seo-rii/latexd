@@ -272,6 +272,9 @@ impl<'a> PageDigests<'a> {
                 if let Some(space) = image.color_space {
                     out.object(space);
                 }
+                if let Some((device, file)) = image.gamma {
+                    out.numbers([device, file]);
+                }
                 let data: &Arc<[u8]> = &image.info.data;
                 let digest = self
                     .images

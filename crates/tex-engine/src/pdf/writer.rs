@@ -18,6 +18,8 @@ pub struct PdfWriter {
     /// `\pdfobjcompresslevel`: whether objects may go into object streams.
     pub object_streams: bool,
     pub version: (u8, u8),
+    /// `\pdfsuppressptexinfo`
+    pub hidden_info: i32,
     pub cache: PdfCache,
 }
 
@@ -120,6 +122,7 @@ impl PdfWriter {
             compress_level,
             object_streams: object_streams && compress_level > 0 && version >= (1, 5),
             version,
+            hidden_info: 0,
             cache,
         }
     }

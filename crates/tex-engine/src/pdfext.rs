@@ -688,6 +688,7 @@ impl Engine {
             info,
             attr,
             color_space,
+            gamma: None,
             width: size.width,
             height: size.height,
             depth: size.depth,

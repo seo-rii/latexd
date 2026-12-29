@@ -131,6 +131,8 @@ pub struct Image {
     pub info: Arc<ImageInfo>,
     pub attr: Option<Bytes>,
     pub color_space: Option<i32>,
+    /// `\pdfgamma` and `\pdfimagegamma` when the image was first used, if they matter.
+    pub gamma: Option<(i32, i32)>,
     pub width: i32,
     pub height: i32,
     pub depth: i32,

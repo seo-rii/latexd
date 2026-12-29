@@ -273,7 +273,14 @@ impl Engine {
         // Samples of 16 bits need PDF 1.5.
         let deep = info.kind == ImageKind::Png && info.color_depth > 8;
         let version = (self.pdf_major_version(), self.pdf_minor_version());
-        if info.copied && !(deep && version < (1, 5)) {
+        let corrected = info.kind == ImageKind::Png && self.pdf_image_apply_gamma() != 0;
+        if corrected {
+            let gamma = (self.pdf_gamma(), self.pdf_image_gamma());
+            if let Some(Object::Image(image)) = self.pdf.object_mut(object) {
+                Arc::make_mut(image).gamma = Some(gamma);
+            }
+        }
+        if info.copied && !corrected && !(deep && version < (1, 5)) {
             self.print_s(" (PNG copy)");
         }
         if info.rotate != 0 {
@@ -827,6 +834,7 @@ impl Engine {
                 0 => self.int_par(PDF_MAJOR_VERSION_CODE) < 2,
                 omit => omit < 0,
             },
+            hidden_info: self.int_par(PDF_SUPPRESS_PTEX_INFO_CODE),
             pages_attr: pages_attr.map(|bytes| bytes.to_vec()).unwrap_or_default(),
             omit_info: self.int_par(PDF_OMIT_INFO_DICT_CODE) > 0,
             creation_date: (self.int_par(PDF_INFO_OMIT_DATE_CODE) <= 0)

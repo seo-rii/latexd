@@ -613,17 +613,13 @@ impl ImageInfo {
     }
 
     /// Writes the group of `group` as an object.
-    pub fn write_group(
-        &self,
-        writer: &mut PdfWriter,
-        copies: &mut HashMap<usize, CopiedObjects>,
-    ) -> Option<usize> {
+    pub fn write_group(&self, writer: &mut PdfWriter, copies: &mut CopiedFiles) -> Option<usize> {
         let mut body = b"<< /Type /Group /S /Transparency /I true /CS /DeviceRGB >>".to_vec();
         if self.group? == GroupKind::Page {
             let document = self.document.as_ref()?;
             let id = *document.get_pages().get(&(self.page as u32))?;
             let group = page_entry(document, id, b"Group")?;
-            let copied = copies.entry(self.data.as_ptr() as usize).or_default();
+            let copied = copies.of(&self.data);
             body.clear();
             copied.write_value(document, group, writer, &mut body, 0);
         }
@@ -648,18 +644,19 @@ impl ImageInfo {
     }
 
     /// Writes the image as object `target`. `attr` and `color_space` come from
-    /// `\pdfximage`.
+    /// `\pdfximage`, `gamma` is that of the output and of bitmaps that do not say it.
     pub fn embed(
         &self,
         writer: &mut PdfWriter,
         target: usize,
         attr: &str,
         color_space: Option<i32>,
-        copies: &mut HashMap<usize, CopiedObjects>,
+        gamma: Option<(i32, i32)>,
+        copies: &mut CopiedFiles,
     ) -> Result<(), String> {
         match self.kind {
             ImageKind::Jpeg => self.embed_jpeg(writer, target, attr, color_space),
-            ImageKind::Png => self.embed_png(writer, target, attr),
+            ImageKind::Png => self.embed_png(writer, target, attr, gamma),
             ImageKind::Pdf => self.embed_pdf(writer, target, attr, copies),
         }
     }
@@ -697,9 +694,16 @@ impl ImageInfo {
         Ok(())
     }
 
-    fn embed_png(&self, writer: &mut PdfWriter, target: usize, attr: &str) -> Result<(), String> {
+    fn embed_png(
+        &self,
+        writer: &mut PdfWriter,
+        target: usize,
+        attr: &str,
+        gamma: Option<(i32, i32)>,
+    ) -> Result<(), String> {
         let (mut idat, mut palette) = (Vec::new(), None);
         let (mut bits, mut color, mut interlaced, mut transparent) = (8, 2, false, false);
+        let mut file_gamma = None;
         for (kind, body) in png_chunks(&self.data) {
             match kind {
                 b"IHDR" if body.len() >= 13 => {
@@ -707,23 +711,40 @@ impl ImageInfo {
                 }
                 b"PLTE" => palette = Some(body),
                 b"tRNS" => transparent = true,
+                b"gAMA" if idat.is_empty() => {
+                    file_gamma = file_gamma.or(be32(body, 0).map(|value| f64::from(value) / 1e5));
+                }
+                b"sRGB" if idat.is_empty() => file_gamma = Some(1.0 / 2.2),
                 b"IDAT" => idat.extend_from_slice(body),
                 _ => {}
             }
         }
+        let exponent = gamma.and_then(|(device, image)| {
+            let file = file_gamma.unwrap_or(1000.0 / f64::from(image));
+            let product = file * f64::from(device) / 1000.0;
+            // Small corrections are not worth the loss.
+            ((product - 1.0).abs() > 0.05 && product > 0.0).then_some(1.0 / product)
+        });
+        let correct = |value: u8| match exponent {
+            Some(exponent) => correct_gamma(value, exponent),
+            None => value,
+        };
         let mut dictionary = self.header(attr);
-        if !interlaced && !transparent && matches!(color, 0 | 2 | 3) {
+        let deep = bits > 8 && writer.version >= (1, 5);
+        let usable = match color {
+            0 | 2 => (exponent.is_none() || bits == 1) && (bits <= 8 || deep),
+            _ => color == 3,
+        };
+        if !interlaced && !transparent && usable {
             // The data can be used as it is: PDF knows the same prediction.
             let colors = if color == 2 { 3 } else { 1 };
             let space = match (color, palette) {
                 (0, _) => "/DeviceGray".into(),
                 (3, Some(palette)) => {
-                    let mut text =
-                        format!("[/Indexed /DeviceRGB {} <", (palette.len() / 3).max(1) - 1);
-                    for byte in &palette[..palette.len() / 3 * 3] {
-                        let _ = write!(text, "{byte:02X}");
-                    }
-                    text + ">]"
+                    let last = (palette.len() / 3).max(1) - 1;
+                    let palette: Vec<u8> = palette.iter().map(|&value| correct(value)).collect();
+                    let palette = writer.add_stream("", palette);
+                    format!("[/Indexed /DeviceRGB {last} {palette} 0 R]")
                 }
                 _ => "/DeviceRGB".to_owned(),
             };
@@ -731,15 +752,19 @@ impl ImageInfo {
                 dictionary,
                 "\n/BitsPerComponent {bits}\n/ColorSpace {space}\n/Filter /FlateDecode\n\
                  /DecodeParms << /Colors {colors} /Columns {} /BitsPerComponent {bits} \
-                 /Predictor 15 >>",
+                 /Predictor 10 >>",
                 self.width as i64
             );
             writer.set_stream(target, dictionary, idat);
             return Ok(());
         }
-        let picture = writer
-            .cache
-            .picture(&self.data, writer.compress_level.max(1))?;
+        let conversion = Conversion {
+            level: writer.compress_level.max(1),
+            deep,
+            exponent: exponent.map(f64::to_bits),
+        };
+        let picture = writer.cache.picture(&self.data, conversion)?;
+        let bits = if deep { 16 } else { 8 };
         if let Some(alpha) = &picture.alpha {
             let mask = writer.add_stream(
                 format!(
@@ -757,7 +782,7 @@ impl ImageInfo {
         };
         let _ = write!(
             dictionary,
-            "\n/BitsPerComponent 8\n/ColorSpace {space}\n/Filter /FlateDecode"
+            "\n/BitsPerComponent {bits}\n/ColorSpace {space}\n/Filter /FlateDecode"
         );
         writer.set_stream(target, dictionary, picture.samples.clone());
         Ok(())
@@ -768,7 +793,7 @@ impl ImageInfo {
         writer: &mut PdfWriter,
         target: usize,
         attr: &str,
-        copies: &mut HashMap<usize, CopiedObjects>,
+        copies: &mut CopiedFiles,
     ) -> Result<(), String> {
         let document = self.document.as_ref().ok_or("no PDF document")?;
         let id = *document
@@ -776,12 +801,26 @@ impl ImageInfo {
             .get(&(self.page as u32))
             .ok_or("no such page")?;
         // Pages of one file share fonts and images.
-        let copied = copies.entry(self.data.as_ptr() as usize).or_default();
+        let copied = copies.of(&self.data);
         let mut dictionary = format!(
             "/Type /XObject\n/Subtype /Form\n/FormType 1\n{attr}\n/BBox [{}]",
             self.bbox.map(|value| number(value, 4)).join(" ")
         )
         .into_bytes();
+        if writer.hidden_info & 2 == 0 {
+            let path = super::output::string(self.path.as_bytes());
+            dictionary.extend_from_slice(b"\n/PTEX.FileName ");
+            dictionary.extend(path.chars().map(|ch| ch as u8));
+        }
+        if writer.hidden_info & 4 == 0 {
+            dictionary.extend_from_slice(format!("\n/PTEX.PageNumber {}", self.page).as_bytes());
+        }
+        if writer.hidden_info & 8 == 0
+            && let Ok(info @ lopdf::Object::Reference(_)) = document.trailer.get(b"Info")
+        {
+            dictionary.extend_from_slice(b"\n/PTEX.InfoDict ");
+            copied.write_value(document, info, writer, &mut dictionary, 0);
+        }
         if let Some(resources) = page_entry(document, id, b"Resources") {
             dictionary.extend_from_slice(b"\n/Resources ");
             copied.write_value(document, resources, writer, &mut dictionary, 0);
@@ -797,6 +836,21 @@ impl ImageInfo {
     }
 }
 
+fn correct_gamma(value: u8, exponent: f64) -> u8 {
+    (255.0 * (f64::from(value) / 255.0).powf(exponent)).round() as u8
+}
+
+/// What happens to the samples of a bitmap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Conversion {
+    /// Level of compression.
+    pub level: u32,
+    /// Keep 16 bits.
+    pub deep: bool,
+    /// Bits of the exponent for gamma correction.
+    pub exponent: Option<u64>,
+}
+
 /// A bitmap that the PDF file cannot take as it is, in compressed form.
 #[derive(Debug)]
 pub struct Picture {
@@ -807,22 +861,64 @@ pub struct Picture {
 }
 
 impl Picture {
-    pub fn from_png(data: &[u8], level: u32) -> Result<Self, String> {
+    pub fn from_png(data: &[u8], conversion: Conversion) -> Result<Self, String> {
         let picture = image::load_from_memory_with_format(data, image::ImageFormat::Png)
             .map_err(|error| format!("reading PNG image failed: {error}"))?;
         let gray = !picture.color().has_color();
-        let rgba = picture.to_rgba8();
+        let colors = if gray { 1 } else { 3 };
         let (mut samples, mut alpha) = (Vec::new(), Vec::new());
-        for pixel in rgba.pixels() {
-            samples.extend_from_slice(if gray { &pixel.0[..1] } else { &pixel.0[..3] });
-            alpha.push(pixel.0[3]);
+        let exponent = conversion.exponent.map(f64::from_bits);
+        if conversion.deep {
+            for pixel in picture.to_rgba16().pixels() {
+                let color = pixel.0[..colors].iter().map(|&value| match exponent {
+                    Some(exponent) => {
+                        (65535.0 * (f64::from(value) / 65535.0).powf(exponent)).round() as u16
+                    }
+                    None => value,
+                });
+                samples.extend(color.flat_map(u16::to_be_bytes));
+                alpha.push((pixel.0[3] >> 8) as u8);
+            }
+        } else {
+            let mut add = |pixel: [u8; 4]| {
+                let color = pixel[..colors].iter().map(|&value| match exponent {
+                    Some(exponent) => correct_gamma(value, exponent),
+                    None => value,
+                });
+                samples.extend(color);
+                alpha.push(pixel[3]);
+            };
+            if picture.color().bytes_per_pixel() / picture.color().channel_count() == 2 {
+                // Like libpng, take the high byte.
+                for pixel in picture.to_rgba16().pixels() {
+                    add(pixel.0.map(|value| (value >> 8) as u8));
+                }
+            } else {
+                picture.to_rgba8().pixels().for_each(|pixel| add(pixel.0));
+            }
         }
         let opaque = alpha.iter().all(|&value| value == 255);
         Ok(Self {
             gray,
-            samples: compress(&samples, level).into(),
-            alpha: (!opaque).then(|| compress(&alpha, level).into()),
+            samples: compress(&samples, conversion.level).into(),
+            alpha: (!opaque).then(|| compress(&alpha, conversion.level).into()),
         })
+    }
+}
+
+/// What is already in the output, for each included file.
+#[derive(Debug, Default)]
+pub struct CopiedFiles(Vec<(Arc<[u8]>, CopiedObjects)>);
+
+impl CopiedFiles {
+    /// Each image reads its file anew, so the same data can be in two places.
+    fn of(&mut self, data: &Arc<[u8]>) -> &mut CopiedObjects {
+        let known = self.0.iter().position(|(known, _)| known == data);
+        let at = known.unwrap_or_else(|| {
+            self.0.push((data.clone(), CopiedObjects::default()));
+            self.0.len() - 1
+        });
+        &mut self.0[at].1
     }
 }
 
@@ -965,7 +1061,8 @@ mod tests {
             target,
             "/Extra true",
             None,
-            &mut HashMap::new(),
+            None,
+            &mut CopiedFiles::default(),
         )
         .unwrap();
         let pages = writer.add("<< /Type /Pages /Kids [] /Count 0 >>");
@@ -1071,6 +1168,42 @@ mod tests {
         assert_eq!(
             mask.decompressed_content().unwrap(),
             [255, 255, 255, 255, 128, 255]
+        );
+    }
+
+    #[test]
+    fn samples_of_16_bits_and_gamma_correction() {
+        let conversion = Conversion {
+            level: 5,
+            deep: false,
+            exponent: None,
+        };
+        let deep: Vec<u16> = vec![0x0182, 0x12ff, 0xffff];
+        let deep = image::ImageBuffer::<image::Luma<u16>, _>::from_raw(3, 1, deep).unwrap();
+        let deep = png(deep.into());
+        let samples = |data: &[u8], conversion| {
+            let picture = Picture::from_png(data, conversion).unwrap();
+            let mut samples = Vec::new();
+            let mut reader = flate2::read::ZlibDecoder::new(&picture.samples[..]);
+            std::io::Read::read_to_end(&mut reader, &mut samples).unwrap();
+            samples
+        };
+        assert_eq!(samples(&deep, conversion), [0x01, 0x12, 0xff]);
+        let kept = Conversion {
+            deep: true,
+            ..conversion
+        };
+        assert_eq!(samples(&deep, kept), [1, 0x82, 0x12, 0xff, 0xff, 0xff]);
+
+        // The values of pdfTeX for `\pdfgamma=2200` and a linear file.
+        let shades = image::GrayImage::from_raw(6, 1, vec![0, 21, 42, 126, 210, 252]).unwrap();
+        let corrected = Conversion {
+            exponent: Some((1.0_f64 / 2.2).to_bits()),
+            ..conversion
+        };
+        assert_eq!(
+            samples(&png(shades.into()), corrected),
+            [0, 82, 112, 185, 233, 254]
         );
     }
 
