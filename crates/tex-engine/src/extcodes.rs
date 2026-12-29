@@ -114,6 +114,9 @@ pub const MARKS_CODE: i32 = 5;
 pub const SCANNED_TEXT_NAME: i32 = 18;
 /// Type of the token list `\everyeof`.
 pub const EVERY_EOF_TEXT: i32 = WRITE_TEXT + 1;
+/// Token list of \XeTeXinterchartoks and the character deferred behind it.
+pub const INTER_CHAR_TEXT: i32 = EVERY_EOF_TEXT + 1;
+pub const INTER_CHAR_BACKUP: i32 = -1;
 /// `prefix`
 pub const PROTECTED_CODE: i32 = 8;
 /// `left_right`: `\middle` is a right noad with this subtype.

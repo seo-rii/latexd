@@ -140,7 +140,7 @@ impl Engine {
         let text = match self.cur_input.index {
             PARAMETER => "<argument> ",
             U_TEMPLATE | V_TEMPLATE => "<template> ",
-            BACKED_UP => {
+            BACKED_UP | INTER_CHAR_BACKUP => {
                 if self.cur_input.loc == NULL {
                     "<recently read> "
                 } else {
@@ -164,6 +164,7 @@ impl Engine {
             MARK_TEXT => "<mark> ",
             WRITE_TEXT => "<write> ",
             EVERY_EOF_TEXT => "<everyeof> ",
+            INTER_CHAR_TEXT => "<XeTeXinterchartoks> ",
             _ => "?",
         };
         self.print_nl(text);
@@ -292,6 +293,7 @@ impl Engine {
         match t {
             MARK_TEXT => self.print_esc("mark"),
             WRITE_TEXT => self.print_esc("write"),
+            INTER_CHAR_TEXT => self.print_esc("XeTeXinterchartoks"),
             _ => {
                 let loc = match t {
                     OUTPUT_TEXT => OUTPUT_ROUTINE_LOC,
@@ -332,7 +334,7 @@ impl Engine {
             limit,
             ..
         } = self.cur_input;
-        if index >= BACKED_UP {
+        if index >= BACKED_UP || index == INTER_CHAR_BACKUP {
             if index <= INSERTED {
                 self.flush_list(start);
             } else {

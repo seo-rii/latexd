@@ -2,8 +2,9 @@
 //! other and calls the routine for it. The loop that turns runs of letters into
 //! character, ligature and kern nodes is here as well.
 
+use crate::charcodes::{BOUNDARY_CLASS, CLASS_BASE, IGNORED_CLASS, transition_place};
 use crate::constants::*;
-use crate::extcodes::{PRIMITIVE_MARK_CODE, QUIT_VMODE_CODE};
+use crate::extcodes::{INTER_CHAR_BACKUP, INTER_CHAR_TEXT, PRIMITIVE_MARK_CODE, QUIT_VMODE_CODE};
 use crate::state::*;
 
 /// Where `main_control` continues after a command.
@@ -144,6 +145,11 @@ impl Engine {
         self.scan_char_num()?;
         self.cur_chr = self.cur_val;
         self.cur_org = org;
+        if self.unicode {
+            // A deferred character must not scan the original number twice.
+            self.cur_cmd = OTHER_CHAR;
+            self.cur_cs = 0;
+        }
         Ok(())
     }
 
@@ -174,8 +180,61 @@ impl Engine {
         p
     }
 
+    /// A run starts and ends at the boundary class. Ignore transparent
+    /// characters without losing the last significant class. If a list
+    /// interrupts this run, finish its ligatures before executing the list.
+    fn insert_between(&mut self, previous: &mut i32, character: bool) -> R<bool> {
+        let left = *previous;
+        let right = if character {
+            let class = self.code(CLASS_BASE, self.cur_chr);
+            if class == IGNORED_CLASS {
+                return Ok(false);
+            }
+            *previous = class;
+            if left == BOUNDARY_CLASS
+                && self.cur_input.state == TOKEN_LIST
+                && self.cur_input.index == INTER_CHAR_BACKUP
+            {
+                // This token already caused an insertion. Do not fire
+                // the start-of-run transition a second time.
+                return Ok(false);
+            }
+            class
+        } else {
+            if left == BOUNDARY_CLASS {
+                return Ok(false);
+            }
+            BOUNDARY_CLASS
+        };
+        let list = self.entry(transition_place(left, right)).equiv;
+        if list == NULL {
+            return Ok(false);
+        }
+        if !character && self.tracing_commands() > 0 {
+            self.show_cur_cmd_chr();
+        }
+        if character {
+            self.cur_tok = self.packed_token();
+        }
+        self.back_input()?;
+        if character {
+            self.cur_input.index = INTER_CHAR_BACKUP;
+        }
+        self.begin_token_list(list, INTER_CHAR_TEXT)?;
+        Ok(true)
+    }
+
     /// 1034: appends the character `cur_chr` and those that follow.
     fn main_loop(&mut self) -> R<Next> {
+        let mut class = if self.unicode && self.inter_char_token_state() > 0 {
+            BOUNDARY_CLASS
+        } else {
+            -1
+        };
+        if class >= 0 && self.insert_between(&mut class, true)? {
+            return Ok(Next::BigSwitch);
+        }
+        let mut resume = Next::Reswitch;
         self.adjust_space_factor();
         let main_f = self.cur_font();
         self.bchar = self.fnt(main_f).bchar;
@@ -185,7 +244,7 @@ impl Engine {
         }
         #[cfg(feature = "opentype")]
         if self.fnt(main_f).native.is_some() {
-            return self.native_loop(main_f);
+            return self.native_loop(main_f, class);
         }
         self.lig_stack = self.new_main_char(main_f);
         self.cur_l = self.cur_chr;
@@ -217,7 +276,7 @@ impl Engine {
                 // 1036
                 Label::Move => {
                     if self.lig_stack == NULL {
-                        return Ok(Next::Reswitch);
+                        return Ok(resume);
                     }
                     self.cur_q = self.cur_list.tail;
                     self.cur_l = self.character(self.lig_stack);
@@ -245,7 +304,7 @@ impl Engine {
                     Label::Lookahead
                 }
                 Label::Lookahead => {
-                    self.look_ahead(main_f)?;
+                    resume = self.look_ahead(main_f, &mut class)?;
                     Label::LigLoop
                 }
                 // 1039
@@ -298,7 +357,8 @@ impl Engine {
     /// 16-bit character field of a TFM node. The first character has
     /// already affected the space factor.
     #[cfg(feature = "opentype")]
-    fn native_loop(&mut self, font: i32) -> R<Next> {
+    fn native_loop(&mut self, font: i32, mut class: i32) -> R<Next> {
+        let mut resume = Next::Reswitch;
         self.cancel_boundary = false;
         let mut text = String::new();
         let mut origins = Vec::new();
@@ -310,7 +370,13 @@ impl Engine {
             self.get_x_token()?;
             if self.cur_cmd == CHAR_NUM {
                 self.scan_char_command()?;
-            } else if !is_character(self.cur_cmd) {
+            }
+            let character = is_character(self.cur_cmd);
+            if class >= 0 && self.insert_between(&mut class, character)? {
+                resume = Next::BigSwitch;
+                break;
+            }
+            if !character {
                 break;
             }
             self.adjust_space_factor();
@@ -319,7 +385,7 @@ impl Engine {
             }
         }
         self.append_native_word(font, text, origins)?;
-        Ok(Next::Reswitch)
+        Ok(resume)
     }
 
     /// 1035: `pack_lig`. `rt_hit` tells whether the parameter is `rt_hit` or
@@ -397,7 +463,7 @@ impl Engine {
     /// 1038: sets `lig_stack` and `cur_r` to the next character, or to null and the
     /// right boundary if another command follows.
     #[inline(always)]
-    fn look_ahead(&mut self, main_f: i32) -> R {
+    fn look_ahead(&mut self, main_f: i32, class: &mut i32) -> R<Next> {
         self.get_next()?;
         if !is_character(self.cur_cmd) {
             self.poll()?;
@@ -408,10 +474,22 @@ impl Engine {
                 if self.cur_cmd == NO_BOUNDARY {
                     self.bchar = NON_CHAR;
                 }
+                let inserted = *class >= 0
+                    && self.cur_cmd != NO_BOUNDARY
+                    && self.insert_between(class, false)?;
                 self.cur_r = self.bchar;
                 self.lig_stack = NULL;
-                return Ok(());
+                return Ok(if inserted {
+                    Next::BigSwitch
+                } else {
+                    Next::Reswitch
+                });
             }
+        }
+        if *class >= 0 && self.insert_between(class, true)? {
+            self.cur_r = self.bchar;
+            self.lig_stack = NULL;
+            return Ok(Next::BigSwitch);
         }
         self.adjust_space_factor();
         self.lig_stack = self.new_main_char(main_f);
@@ -419,7 +497,7 @@ impl Engine {
         if self.cur_r == self.false_bchar {
             self.cur_r = NON_CHAR; // this prevents spurious ligatures
         }
-        Ok(())
+        Ok(Next::Reswitch)
     }
 
     /// 1039: runs through the lig/kern program at `main_k` to the command for

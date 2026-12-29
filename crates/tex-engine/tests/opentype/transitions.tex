@@ -1,0 +1,31 @@
+% Character class transitions in horizontal material.
+\catcode123=1 \catcode125=2 \catcode35=6
+\font\F="[lmroman10-regular.otf]" \F
+\XeTeXcharclass 65=1 \XeTeXcharclass 66=2
+\XeTeXcharclass 67=3 \XeTeXcharclass 68=4096
+\XeTeXinterchartoks 4095 1={\kern2pt\relax}
+\XeTeXinterchartoks 1 2={\kern3pt\relax}
+\XeTeXinterchartoks 2 4095={\kern4pt\relax}
+\XeTeXinterchartoks 4095 2={\kern5pt\relax}
+\XeTeXinterchartoks 1 4095={\kern1pt\relax}
+\XeTeXinterchartoks 2 1={\kern-3pt\relax}
+\def\line#1{\setbox0=\hbox{#1}\immediate\write16{width: \number\wd0}\shipout\box0}
+\def\bb{B}\chardef\b=66
+\line{AB}
+\XeTeXinterchartokenstate=1
+\line{AB}
+\line{ABBA}
+\line{A B}
+\line{A{}\bb A\relax B}
+\line{A\char66 A\b A\bb}
+\line{ADBA}
+{\XeTeXinterchartoks 1 2={C}
+\line{AB}}
+{\XeTeXinterchartoks 1 2={}
+\line{AB}}
+\line{A\hbox{AB}B}
+\XeTeXcharclass "E9=1 \XeTeXcharclass "F6=2
+\line{éöébö}
+\XeTeXinterchartokenstate=0
+\line{AB}
+\end
