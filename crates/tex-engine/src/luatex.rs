@@ -17,6 +17,11 @@ pub(crate) const FINISH_PDFPAGE: u8 = 8;
 // writes normalize stream numbers to 0..=18 before storing their nodes.
 pub(crate) const LATE_STREAM: i32 = 19;
 pub(crate) const LATE_CODE: i32 = 200;
+pub(crate) const LUA_DEF: i32 = 201;
+pub(crate) const CALL_SLOT: i32 = 202;
+// Keep dynamic operands out of the range of ordinary conversion and
+// extension codes. The command selects expandable or protected dispatch.
+pub(crate) const SLOT_BASE: i32 = 65536;
 const DIRECT: i32 = 200;
 const ESCAPE: i32 = 201;
 const REVISION: i32 = 202;
@@ -136,6 +141,8 @@ pub(crate) fn primitives() -> &'static [Primitive] {
             ("directlua", CONVERT, DIRECT),
             ("latelua", EXTENSION, LATE_CODE),
             ("luafunction", CONVERT, FUNCTION),
+            ("luadef", SHORTHAND_DEF, LUA_DEF),
+            ("luafunctioncall", EXTENSION, CALL_SLOT),
             ("pdfvariable", CONVERT, PDF_VARIABLE),
             ("luaescapestring", CONVERT, ESCAPE),
             ("luatexrevision", CONVERT, REVISION),
@@ -154,6 +161,10 @@ pub(crate) fn primitives() -> &'static [Primitive] {
 }
 
 impl Engine {
+    pub(crate) fn call_lua_slot(&mut self, slot: i32) -> R {
+        self.run_lua(format!("_luafunction({slot})").into(), false)
+    }
+
     pub(crate) fn lua_convert(&mut self, c: i32) -> R {
         let org = self.cur_org;
         if c == PDF_VARIABLE {
@@ -173,7 +184,7 @@ impl Engine {
             self.scan_int()?;
             let slot = self.cur_val;
             self.cur_org = org;
-            return self.run_lua(format!("_luafunction({slot})").into(), false);
+            return self.call_lua_slot(slot);
         }
         let mut name = None;
         let source = if c == REVISION {

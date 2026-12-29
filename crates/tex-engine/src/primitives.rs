@@ -733,6 +733,15 @@ impl Engine {
 
     /// 298
     pub fn print_cmd_chr(&mut self, cmd: i32, chr_code: i32) {
+        #[cfg(feature = "luatex")]
+        if matches!(cmd, CONVERT | EXTENSION) && chr_code >= crate::luatex::SLOT_BASE {
+            if cmd == CONVERT {
+                self.print_s("expandable ");
+            }
+            self.print_s("luacall ");
+            self.print_int(chr_code - crate::luatex::SLOT_BASE);
+            return;
+        }
         let mut chr_code = chr_code;
         if cmd == IF_TEST && chr_code >= UNLESS_CODE {
             self.print_esc("unless");

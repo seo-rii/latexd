@@ -252,6 +252,15 @@ impl Engine {
                 self.set_open_ext(tail, self.cur_ext);
             }
             #[cfg(feature = "luatex")]
+            code if code >= crate::luatex::SLOT_BASE => {
+                self.call_lua_slot(code - crate::luatex::SLOT_BASE)?
+            }
+            #[cfg(feature = "luatex")]
+            crate::luatex::CALL_SLOT => {
+                self.scan_int()?;
+                self.call_lua_slot(self.cur_val)?;
+            }
+            #[cfg(feature = "luatex")]
             crate::luatex::LATE_CODE => {
                 self.new_whatsit(WRITE_NODE, WRITE_NODE_SIZE);
                 self.set_write_stream(self.cur_list.tail, crate::luatex::LATE_STREAM);

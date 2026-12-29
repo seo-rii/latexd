@@ -40,7 +40,9 @@ default engine.
 - `\directlua` expands a balanced token list, including in `\edef`. It
   accepts optional numeric labels and `name`. `\luaescapestring` quotes
   expanded strings. `\luafunction` calls a slot installed through
-  `lua.get_functions_table()`. Lua globals and closures live for one job.
+  `lua.get_functions_table()`. `\luadef` binds a control sequence to a slot
+  with local, global or protected scope. `\luafunctioncall` invokes a slot
+  without expansion. Lua globals and closures live for one job.
   `\latelua` holds its unexpanded tokens until the containing box is shipped.
   A copied box runs the chunk on each output using that page's register values.
 - `tex.sprint` and `tex.print` feed text back to the TeX scanner. Adjacent

@@ -89,7 +89,9 @@ impl Engine {
     pub fn conv_toks(&mut self) -> R {
         let c = self.cur_chr;
         #[cfg(feature = "luatex")]
-        if crate::luatex::CONVERSIONS.contains(&c) {
+        if c >= crate::luatex::SLOT_BASE {
+            return self.call_lua_slot(c - crate::luatex::SLOT_BASE);
+        } else if crate::luatex::CONVERSIONS.contains(&c) {
             return self.lua_convert(c);
         }
         if (PDFTEX_REVISION_CODE..EXPANDED_CODE).contains(&c) {

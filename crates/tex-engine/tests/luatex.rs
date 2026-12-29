@@ -267,3 +267,33 @@ fn late_lua_expands_for_each_shipped_copy_of_a_box() {
         }
     }
 }
+
+#[test]
+fn luadef_obeys_groups_and_protected_expansion() {
+    let e = run(r#"
+\directlua{
+ local f=lua.get_functions_table()
+ f[7]=function(n) tex.sprint("F"..n) end
+ f[9]=function(n) tex.sprint("Y"..n) end
+ f[10]=function(n) tex.count[2]=n end
+}
+\luadef\test=7 \message{[A:\meaning\test; \test]}
+{\luadef\test=9\message{[B:\test]}}\message{[C:\test]}
+{\global\luadef\test=9}\message{[D:\test]}
+\protected\luadef\p=7 \edef\q{\p}\message{[P:\meaning\p;Q:\meaning\q]}
+\edef\a{\test}\message{[a:\meaning\a]}
+\luafunctioncall10\relax\message{[count:\the\count2]}
+\end"#);
+    let s = log(&e);
+    for expected in [
+        r"[A:expandable luacall 7; F7]",
+        "[B:Y9]",
+        "[C:F7]",
+        "[D:Y9]",
+        r"[P:luacall 7;Q:macro:->\p ]",
+        "[a:macro:->Y9]",
+        "[count:10]",
+    ] {
+        assert!(s.contains(expected), "{expected}: {s}");
+    }
+}

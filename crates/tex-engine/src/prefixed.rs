@@ -71,7 +71,13 @@ impl Engine {
             return self.set_par_token_name();
         }
         // 1213
-        if self.cur_cmd != DEF && (a % 4 != 0 || is_protected(a)) {
+        let allow_protected = self.cur_cmd == DEF;
+        #[cfg(feature = "luatex")]
+        let allow_protected = allow_protected
+            || (self.cur_cmd == SHORTHAND_DEF
+                && self.cur_chr == crate::luatex::LUA_DEF
+                && a % 4 == 0);
+        if !allow_protected && (a % 4 != 0 || is_protected(a)) {
             self.print_err("You can't use `");
             self.print_esc("long");
             self.print_s("' or `");
@@ -369,6 +375,17 @@ impl Engine {
         self.define(a, p, RELAX, NO_CHAR)?;
         self.scan_optional_equals()?;
         match n {
+            #[cfg(feature = "luatex")]
+            crate::luatex::LUA_DEF => {
+                self.scan_int()?;
+                if !(0..=i32::MAX - crate::luatex::SLOT_BASE).contains(&self.cur_val) {
+                    self.print_err("Invalid Lua function number");
+                    self.help(&["Use a nonnegative Lua function number."]);
+                    return self.error();
+                }
+                let cmd = if is_protected(a) { EXTENSION } else { CONVERT };
+                self.define(a, p, cmd, crate::luatex::SLOT_BASE + self.cur_val)
+            }
             CHAR_DEF_CODE => {
                 self.scan_char_num()?;
                 self.define(a, p, CHAR_GIVEN, self.cur_val)
