@@ -92,7 +92,21 @@ impl Engine {
                 }
             }
         }
-        let Some(file) = self.host_file(&path, FileKind::TrueType) else {
+        // TU font definitions in LaTeX use bracketed basenames. Resolve
+        // through the host so that edits to any candidate invalidate reuse.
+        let mut file = self.host_file(&path, FileKind::TrueType);
+        if file.is_none()
+            && matches!(request.place, FontPlace::File { .. })
+            && std::path::Path::new(&path).extension().is_none()
+        {
+            for ext in ["otf", "ttf", "ttc"] {
+                file = self.host_file(&format!("{path}.{ext}"), FileKind::TrueType);
+                if file.is_some() {
+                    break;
+                }
+            }
+        }
+        let Some(file) = file else {
             return Ok(None);
         };
         let Some(face) = Face::new(file.data, index) else {

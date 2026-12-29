@@ -2,7 +2,7 @@
 """Build both XeTeX formats, reload each in a new process and compare XDV bytes.
 
 Requires TeX Live with xetex.ini, xelatex.ini and a built texrun example.
-The LaTeX document selects OT1 before the class so it exercises TFM fonts.
+The default LaTeX case selects OT1 to exercise TFM fonts. --opentype adds TU.
 """
 
 import argparse
@@ -30,6 +30,18 @@ A page with text and $x+y=2$. \newpage Second page with \mbox{{TFM type}}.
 }
 
 
+NATIVE = rf"""\documentclass{{article}}
+\begin{{document}}
+{LETTERS}
+A paragraph with AV office, a figure of speech. R\'esum\'e, naïve or café.
+
+\textbf{{First paragraph}} with a reference to page~2. $x^2+y^2=1$.
+\newpage
+\textit{{Second page}}. A brief test of accents and ligatures.
+\end{{document}}
+"""
+
+
 def run(directory: Path, command: list[str]) -> None:
     env = dict(os.environ, FORCE_SOURCE_DATE="1", SOURCE_DATE_EPOCH=EPOCH, TZ="UTC",
                MKTEXTFM="0", MKTEXFMT="0", MKTEXPK="0")
@@ -42,9 +54,9 @@ def run(directory: Path, command: list[str]) -> None:
                            + data[-1200:].decode(errors="replace"))
 
 
-def typeset(directory: Path, name: str, binary: Path | None) -> bytes:
+def typeset(directory: Path, name: str, binary: Path | None, document: str) -> bytes:
     directory.mkdir()
-    (directory / "test.tex").write_text(DOCUMENTS[name], encoding="utf-8")
+    (directory / "test.tex").write_text(document, encoding="utf-8")
     form = f"{name}.fmt"
     if binary:
         base = [str(binary), "--epoch", EPOCH]
@@ -70,14 +82,21 @@ def typeset(directory: Path, name: str, binary: Path | None) -> bytes:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=Path("target/debug/examples/texrun"))
-    binary = parser.parse_args().binary.resolve()
-    for name in DOCUMENTS:
+    parser.add_argument("--opentype", action="store_true",
+                        help="also test the default LaTeX TU fonts with an opentype build")
+    args = parser.parse_args()
+    binary = args.binary.resolve()
+    cases = list(DOCUMENTS.items())
+    if args.opentype:
+        cases.append(("xelatex", NATIVE))
+    for name, document in cases:
+        label = name + (" TU" if document == NATIVE else "")
         with tempfile.TemporaryDirectory() as root:
-            reference = typeset(Path(root) / "reference", name, None)
-            result = typeset(Path(root) / "engine", name, binary)
+            reference = typeset(Path(root) / "reference", name, None, document)
+            result = typeset(Path(root) / "engine", name, binary, document)
             if reference != result:
-                raise SystemExit(f"{name} XDV differs ({len(reference)} and {len(result)} bytes)")
-            print(f"{name}: same XDV, {len(result)} bytes, SHA-256 {hashlib.sha256(result).hexdigest()}")
+                raise SystemExit(f"{label} XDV differs ({len(reference)} and {len(result)} bytes)")
+            print(f"{label}: same XDV, {len(result)} bytes, SHA-256 {hashlib.sha256(result).hexdigest()}")
 
 
 if __name__ == "__main__":

@@ -20,6 +20,7 @@ fn run_with_output(source: &str, xdv: bool) -> Box<Engine> {
     let fonts = tree.join("fonts/truetype/test");
     std::fs::create_dir_all(&fonts).unwrap();
     std::fs::write(fonts.join("triangle.ttf"), font::font_data()).unwrap();
+    std::fs::write(fonts.join("regular.otf"), font::font_data()).unwrap();
     std::fs::write(
         root.path().join("symbol.ttf"),
         font::encoded_font_data(3, 0),
@@ -97,6 +98,20 @@ fn native_parameters_and_identifiers_share_the_font_table() {
     assert_eq!(file.kind, FileKind::TrueType);
     assert_eq!(file.consumed, usize::MAX);
     assert!(!file.is_still_valid(Some(&Arc::from(&b"changed"[..]))));
+}
+
+#[test]
+fn bracketed_font_files_accept_the_extensionless_names_used_by_latex() {
+    let engine = run(r#"
+\font\F="[regular]:mapping=tex-text;" at 10pt
+\font\G="[triangle]"
+\W{\fontname\F,\the\XeTeXfonttype\F,\the\XeTeXfonttype\G}
+\end
+"#);
+    check(&engine, &["\"[regular]:mapping=tex-text;\",2,2"]);
+    for file in ["regular.otf", "triangle.ttf"] {
+        assert!(engine.reads.iter().any(|r| r.name == file));
+    }
 }
 
 #[test]
