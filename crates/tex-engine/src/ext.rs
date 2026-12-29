@@ -86,6 +86,10 @@ impl Engine {
 
     /// 1370
     pub fn write_out(&mut self, p: i32) -> R {
+        #[cfg(feature = "luatex")]
+        if self.write_stream(p) == crate::luatex::LATE_STREAM {
+            return self.late_lua(p);
+        }
         self.expand_write_tokens(self.write_tokens(p))?;
         let old_setting = self.selector;
         let j = self.write_stream(p);
@@ -246,6 +250,13 @@ impl Engine {
                 self.set_open_name(tail, self.cur_name);
                 self.set_open_area(tail, self.cur_area);
                 self.set_open_ext(tail, self.cur_ext);
+            }
+            #[cfg(feature = "luatex")]
+            crate::luatex::LATE_CODE => {
+                self.new_whatsit(WRITE_NODE, WRITE_NODE_SIZE);
+                self.set_write_stream(self.cur_list.tail, crate::luatex::LATE_STREAM);
+                self.scan_toks(false, false)?;
+                self.set_write_tokens(self.cur_list.tail, self.def_ref);
             }
             WRITE_NODE => {
                 // 1352

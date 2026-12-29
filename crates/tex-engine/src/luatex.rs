@@ -13,6 +13,10 @@ pub(crate) const STOP_PAGE_NUMBER: u8 = 2;
 pub(crate) const STOP_RUN: u8 = 4;
 pub(crate) const FINISH_PDFPAGE: u8 = 8;
 
+// A deferred chunk owns an unexpanded token list like a write. Ordinary
+// writes normalize stream numbers to 0..=18 before storing their nodes.
+pub(crate) const LATE_STREAM: i32 = 19;
+pub(crate) const LATE_CODE: i32 = 200;
 const DIRECT: i32 = 200;
 const ESCAPE: i32 = 201;
 const REVISION: i32 = 202;
@@ -130,6 +134,7 @@ pub(crate) fn primitives() -> &'static [Primitive] {
         );
         p.extend([
             ("directlua", CONVERT, DIRECT),
+            ("latelua", EXTENSION, LATE_CODE),
             ("luafunction", CONVERT, FUNCTION),
             ("pdfvariable", CONVERT, PDF_VARIABLE),
             ("luaescapestring", CONVERT, ESCAPE),
@@ -222,6 +227,14 @@ impl Engine {
             false,
             name.as_deref().unwrap_or("directlua"),
         )
+    }
+
+    pub(crate) fn late_lua(&mut self, p: Ptr) -> R {
+        self.expand_write_tokens(self.write_tokens(p))?;
+        let expanded = self.def_ref;
+        let source = self.token_bytes(expanded);
+        self.flush_list(expanded);
+        self.run_named_lua(String::from_utf8_lossy(&source).into(), true, "latelua")
     }
 
     pub(crate) fn lua_callback(&mut self, slot: u8) -> R<bool> {

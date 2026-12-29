@@ -560,6 +560,11 @@ impl Engine {
                 self.print_s("=");
                 self.print_file_name(self.open_name(p), self.open_area(p), self.open_ext(p));
             }
+            #[cfg(feature = "luatex")]
+            WRITE_NODE if self.write_stream(p) == crate::luatex::LATE_STREAM => {
+                self.print_esc("latelua");
+                self.print_mark(self.write_tokens(p));
+            }
             WRITE_NODE => {
                 self.print_write_whatsit("write", p);
                 self.print_mark(self.write_tokens(p));

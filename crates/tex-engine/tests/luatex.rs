@@ -245,3 +245,25 @@ fn unicode_input_does_not_imply_xdv() {
     assert!(bytes[15..].starts_with(b" LuaTeX output "));
     assert_eq!(bytes.iter().rev().find(|&&b| b != 223), Some(&2));
 }
+
+#[test]
+fn late_lua_expands_for_each_shipped_copy_of_a_box() {
+    for mode in [0, 1] {
+        let e = run(&(format!(r"\outputmode={mode} ")
+            + r#"
+\pagewidth=200pt \pageheight=100pt
+\directlua{n=0}
+\count2=7
+\setbox1=\hbox{\latelua{n=n+1 texio.write_nl("LATE "..n.." "..\the\count2)}}
+\setbox2=\hbox{\latelua{error("unshipped")}}
+\count2=13 \directlua{texio.write_nl("BEFORE "..n)}
+\shipout\copy1
+\count2=24 \shipout\box1
+\directlua{texio.write_nl("AFTER "..n)}
+\end"#));
+        let s = log(&e);
+        for marker in ["BEFORE 0", "LATE 1 13", "LATE 2 24", "AFTER 2"] {
+            assert!(s.contains(marker), "{s}");
+        }
+    }
+}

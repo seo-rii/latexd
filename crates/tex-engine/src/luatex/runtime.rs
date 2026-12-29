@@ -228,7 +228,7 @@ impl Vm {
                 )
             })
         {
-            return Err("page callbacks cannot insert text or nodes".into());
+            return Err("deferred Lua cannot insert text or nodes".into());
         }
         if result.invalid {
             return Err("invalid TeX operation".into());
