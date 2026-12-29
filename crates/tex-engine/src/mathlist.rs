@@ -298,6 +298,10 @@ impl Engine {
             .math_constants(f)
             .map_or(limit, |c| c.accent_base_height);
         let mut delta = h.min(limit);
+        // The original nucleus supplies both the accent attachment and
+        // the target width. Scripts added below can change both.
+        #[cfg(feature = "opentype")]
+        let native = self.native_accent(q, f, c, x);
         if (self.math_type(self.supscr(q)) != EMPTY || self.math_type(self.subscr(q)) != EMPTY)
             && self.math_type(self.nucleus(q)) == MATH_CHAR
         {
@@ -315,8 +319,6 @@ impl Engine {
             delta = delta + self.height(x) - h;
             h = self.height(x);
         }
-        #[cfg(feature = "opentype")]
-        let native = self.native_accent(q, f, c, x);
         #[cfg(not(feature = "opentype"))]
         let native: Option<(Ptr, Scaled)> = None;
         let (mut y, shift) = native.unwrap_or_else(|| {
@@ -326,6 +328,17 @@ impl Engine {
         });
         self.set_shift_amount(y, shift);
         self.set_width(y, 0);
+        #[cfg(feature = "opentype")]
+        if self.subtype(q) & crate::mathbuild::BOTTOM_ACCENT != 0 {
+            // Keep the baseline of the nucleus and stack the mark
+            // directly beneath it, without the top accent's overlap.
+            self.set_link(x, y);
+            let b = self.vpack(x, 0, ADDITIONAL)?;
+            self.set_width(b, self.width(x));
+            self.set_shift_amount(b, self.height(b) - h);
+            self.set_nucleus_box(q, b);
+            return Ok(());
+        }
         let p = self.new_kern(-delta);
         self.set_link(p, x);
         self.set_link(y, p);
@@ -659,6 +672,9 @@ impl Engine {
     // 756
     pub fn make_scripts(&mut self, q: Ptr, delta: Scaled) -> R {
         let (mut shift_up, mut shift_down) = (0, 0);
+        // For a MATH font each script clearance is specified separately.
+        #[cfg(feature = "opentype")]
+        let constants = self.math_constants(self.fam_fnt(2 + self.cur_size));
         let p = self.new_hlist(q);
         let character = self.is_char_node(p);
         #[cfg(feature = "opentype")]
@@ -682,7 +698,10 @@ impl Engine {
             if shift_down < self.sub1(self.cur_size) {
                 shift_down = self.sub1(self.cur_size);
             }
-            let clr = self.height(x) - (self.math_x_height(self.cur_size) * 4).abs() / 5;
+            let top = (self.math_x_height(self.cur_size) * 4).abs() / 5;
+            #[cfg(feature = "opentype")]
+            let top = constants.map_or(top, |c| c.subscript_top_max);
+            let clr = self.height(x) - top;
             if shift_down < clr {
                 shift_down = clr;
             }
@@ -701,7 +720,10 @@ impl Engine {
             if shift_up < clr {
                 shift_up = clr;
             }
-            clr = self.depth(x) + self.math_x_height(self.cur_size).abs() / 4;
+            let bottom = self.math_x_height(self.cur_size).abs() / 4;
+            #[cfg(feature = "opentype")]
+            let bottom = constants.map_or(bottom, |c| c.superscript_bottom_min);
+            clr = self.depth(x) + bottom;
             if shift_up < clr {
                 shift_up = clr;
             }
@@ -714,12 +736,17 @@ impl Engine {
                 if shift_down < self.sub2(self.cur_size) {
                     shift_down = self.sub2(self.cur_size);
                 }
-                clr = 4 * self.default_rule_thickness()
-                    - ((shift_up - self.depth(x)) - (self.height(y) - shift_down));
+                let gap = 4 * self.default_rule_thickness();
+                #[cfg(feature = "opentype")]
+                let gap = constants.map_or(gap, |c| c.sub_superscript_gap_min);
+                clr = gap - ((shift_up - self.depth(x)) - (self.height(y) - shift_down));
                 if clr > 0 {
                     shift_down += clr;
-                    clr = (self.math_x_height(self.cur_size) * 4).abs() / 5
-                        - (shift_up - self.depth(x));
+                    let bottom = (self.math_x_height(self.cur_size) * 4).abs() / 5;
+                    #[cfg(feature = "opentype")]
+                    let bottom =
+                        constants.map_or(bottom, |c| c.superscript_bottom_max_with_subscript);
+                    clr = bottom - (shift_up - self.depth(x));
                     if clr > 0 {
                         shift_up += clr;
                         shift_down -= clr;

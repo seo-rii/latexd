@@ -162,8 +162,19 @@ uses the underside of its rule as the reference point. If an assembly
 cannot grow to the target or needs more than 65,535 pieces, the engine
 keeps the largest complete variant.
 
-Horizontal assemblies, corner kern application, device and variable
-adjustments remain open.
+For a Unicode accent the original nucleus determines the target width
+before scripts are added. The engine uses the widest variant that fits,
+then a horizontal assembly when the nucleus exceeds the last variant.
+The pieces run left to right with their measured advances. A zero-width
+box holds the resulting row so that the nucleus determines the width
+of the formula. A missing top attachment defaults to half the glyph
+advance, rounded down in design units before scaling. With
+`\Umathaccent bottom` the mark sits below the nucleus, preserving its
+baseline. The optional `fixed` keyword disables sizing in either position.
+The MATH table gives separate clearances for superscripts, subscripts
+and pairs of scripts.
+
+Corner kern application, device and variable adjustments remain open.
 
 ## 2. Checks
 
@@ -175,6 +186,10 @@ adjustments remain open.
   PDF differed from the xdvipdfmx rendering by more than 64 gray levels
   in one of 94,803,696 samples. The self-contained `math_assembly` tests
   use a small font with unequal part widths and advances.
+- Across the same three fonts, 68 upper and 68 lower accent pages per
+  font matched the TeX Live 2023 XDV byte for byte. The 68 upper accent
+  pages in Latin Modern Math had no sample differing by more than 64
+  gray levels from xdvipdfmx at 120 dpi.
 - A separate embedding sweep of 2,288 faces embedded 2,283.
   Five were rejected by font permissions. Raster comparisons covered
   92 cases. The six-page native word fixture also passed against xdvipdfmx.

@@ -38,6 +38,16 @@ impl Instance {
         math.scale = Some(self.scale);
         Some(math)
     }
+
+    /// Top attachment for a math glyph, in scaled points. XeTeX halves
+    /// the advance in integer design units before scaling a missing entry.
+    pub fn math_accent(&self, id: u16) -> Option<i32> {
+        if let Some(attachment) = self.math()?.top_accent(id) {
+            return Some(attachment);
+        }
+        let advance = self.face.parsed().glyph_hor_advance(GlyphId(id))?;
+        Some(self.scale.y(i64::from(advance / 2)))
+    }
 }
 
 /// A borrowed view of a font's MATH table. All lengths in a query use

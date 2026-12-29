@@ -2,10 +2,11 @@
 //! ligatures. Preserve the logical scalar when a larger variant is used.
 
 use crate::constants::*;
+use crate::mathbuild::{BOTTOM_ACCENT, FIXED_ACCENT};
 use crate::state::*;
 use tex_opentype::{MathAssembly, MathAxis};
 
-/// The construction runs bottom to top. Repeat all the extenders equally,
+/// Parts run left to right or bottom to top. Repeat all extenders equally,
 /// so that a middle piece (for example the waist of a brace) stays centered.
 /// The least overlap gives the greatest possible length for each count.
 fn extender_count(assembly: &MathAssembly, minimum: Scaled, required: Scaled) -> Option<usize> {
@@ -101,22 +102,10 @@ impl Engine {
         let font = self.fnt(f).native.clone()?;
         let mut id = font.math_glyph_id(c);
         let width = self.width(nucleus);
-        if self.subtype(q) == NORMAL
-            && let Some(table) = font.math()
-        {
-            for variant in table.variants(id, MathAxis::Horizontal) {
-                if variant.advance > width {
-                    break;
-                }
-                id = variant.id;
-            }
-        }
-        let mark = font
-            .math()
-            .and_then(|m| m.top_accent(id))
-            .unwrap_or_else(|| self.half(font.glyph(id).width));
+        let origin = self.origin(self.accent_chr(q));
+        let bottom = self.subtype(q) & BOTTOM_ACCENT != 0;
         let p = self.list_ptr(nucleus);
-        let base = (p != NULL && self.link(p) == NULL)
+        let base = (!bottom && p != NULL && self.link(p) == NULL)
             .then(|| self.native_word(p))
             .flatten()
             .filter(|word| word.is_math && word.glyphs.len() == 1)
@@ -124,18 +113,50 @@ impl Engine {
                 self.fnt(word.font)
                     .native
                     .as_ref()?
-                    .math()?
-                    .top_accent(word.glyphs[0].id)
+                    .math_accent(word.glyphs[0].id)
             })
             .unwrap_or_else(|| self.half(width));
-        let glyph = self.math_glyph(f, c, id, self.origin(self.accent_chr(q)));
+        if self.subtype(q) & FIXED_ACCENT == 0
+            && let Some(table) = font.math()
+        {
+            let original = id;
+            let mut wider = width > 0;
+            for variant in table.variants(id, MathAxis::Horizontal) {
+                if variant.advance <= width {
+                    id = variant.id;
+                }
+                if variant.advance >= width {
+                    wider = false;
+                    break;
+                }
+            }
+            if wider
+                && let Some(recipe) = table.assembly(original, MathAxis::Horizontal)
+                && let Some(minimum) = table.min_connector_overlap()
+                && let Some(row) =
+                    self.glyph_assembly(f, origin, &recipe, minimum, width, MathAxis::Horizontal)
+            {
+                // Keep the row's advance and glue settings inside the
+                // zero-width accent box.
+                let b = self.new_null_box();
+                self.set_list_ptr(b, row);
+                self.set_height(b, self.height(row));
+                self.set_depth(b, self.depth(row));
+                return Some((b, base - self.half(self.width(row))));
+            }
+        }
+        let mark = font
+            .math_accent(id)
+            .unwrap_or_else(|| self.half(font.glyph(id).width));
+        let glyph = self.math_glyph(f, c, id, origin);
         let b = self.new_null_box();
         self.set_list_ptr(b, glyph);
-        self.set_height(b, self.height(glyph));
-        // A combining mark's lower ink edge can be well above the
-        // baseline. Its negative depth must not lower the mark in a vbox.
-        self.set_depth(b, self.depth(glyph).max(0));
-        self.set_width(glyph, 0);
+        // Clamp the side facing the nucleus to the baseline. Retain a
+        // negative extent on the outside when the mark crosses the line.
+        let height = self.height(glyph);
+        let depth = self.depth(glyph);
+        self.set_height(b, if bottom { height.max(0) } else { height });
+        self.set_depth(b, if bottom { depth } else { depth.max(0) });
         Some((b, base - mark))
     }
 
@@ -168,54 +189,80 @@ impl Engine {
         Some((sign, gap, thickness))
     }
 
-    /// Variants use their advertised advances, but the packed box uses
-    /// the actual ink height and depth of each piece. Between two pieces
-    /// negative glue starts at full overlap and stretches to the minimum.
-    fn vertical_assembly(
+    /// Pack using the measured widths or vertical ink extents. Between
+    /// pieces negative glue starts at full overlap and stretches to the
+    /// minimum permitted by the connectors.
+    fn glyph_assembly(
         &mut self,
         f: i32,
         origin: u32,
         assembly: &MathAssembly,
         minimum: Scaled,
         required: Scaled,
+        axis: MathAxis,
     ) -> Option<Ptr> {
         let repeats = extender_count(assembly, minimum, required)?;
         let font = self.fnt(f).native.as_ref()?;
-        let mut rows = Vec::new();
+        let vertical = axis == MathAxis::Vertical;
+        let mut pieces = Vec::new();
         let (mut natural, mut stretch) = (0i64, 0i64);
         let mut connector = 0;
-        for part in assembly.parts.iter().rev() {
+        let parts = &assembly.parts;
+        for i in 0..parts.len() {
+            // The vertical list is packed top down, reversing both the
+            // part order and the role of each pair of connectors.
+            let (part, start, end) = if vertical {
+                let p = parts[parts.len() - 1 - i];
+                (p, p.end_connector, p.start_connector)
+            } else {
+                let p = parts[i];
+                (p, p.start_connector, p.end_connector)
+            };
             let metric = font.glyph(part.id);
+            let advance = if vertical {
+                i64::from(metric.height) + i64::from(metric.depth)
+            } else {
+                i64::from(metric.width)
+            };
             let count = if part.extender { repeats } else { 1 };
             for _ in 0..count {
-                let overlap = part.end_connector.min(connector);
+                let overlap = start.min(connector);
                 let extra = (overlap - minimum).max(0);
-                natural += i64::from(metric.height) + i64::from(metric.depth) - i64::from(overlap);
+                natural += advance - i64::from(overlap);
                 stretch += i64::from(extra);
-                rows.push((part.id, metric, overlap, extra));
-                connector = part.start_connector;
+                pieces.push((part.id, metric, overlap, extra));
+                connector = end;
             }
         }
         let add = (i64::from(required) - natural).clamp(0, stretch);
-        let height = natural + add;
-        if !(1..=i64::from(MAX_DIMEN)).contains(&height) {
+        let extent = natural + add;
+        if !(1..=i64::from(MAX_DIMEN)).contains(&extent) {
             return None;
         }
-        let width = rows.first()?.1.width;
         let b = self.new_null_box();
-        self.set_type(b, VLIST_NODE);
-        self.set_height(b, height as Scaled);
-        self.set_width(b, width);
+        if vertical {
+            self.set_type(b, VLIST_NODE);
+            self.set_height(b, extent as Scaled);
+            self.set_width(b, pieces[0].1.width);
+        } else {
+            self.set_width(b, extent as Scaled);
+            // In XeTeX the leading piece establishes only the advance.
+            // The following pieces supply the row's height and depth.
+            for (_, metric, _, _) in pieces.iter().skip(1) {
+                self.set_height(b, self.height(b).max(metric.height));
+                self.set_depth(b, self.depth(b).max(metric.depth));
+            }
+        }
         if add > 0 {
             self.set_glue_sign(b, STRETCHING);
             self.set_glue_set(b, add as f64 / stretch as f64);
         }
         let mut tail = NULL;
-        for (id, metric, overlap, extra) in rows {
+        for (id, metric, overlap, extra) in pieces {
             let glyph = self.single_native_glyph(f, None, id, origin);
             self.set_height(glyph, metric.height);
             self.set_depth(glyph, metric.depth);
-            self.set_width(glyph, 0);
+            self.set_width(glyph, if vertical { 0 } else { metric.width });
             if tail == NULL {
                 self.set_list_ptr(b, glyph);
             } else if overlap == 0 {
@@ -260,8 +307,14 @@ impl Engine {
                 && required > 0
                 && let Some(recipe) = math.assembly(base, MathAxis::Vertical)
                 && let Some(minimum) = math.min_connector_overlap()
-                && let Some(b) =
-                    self.vertical_assembly(f, self.origin(d), &recipe, minimum, required)
+                && let Some(b) = self.glyph_assembly(
+                    f,
+                    self.origin(d),
+                    &recipe,
+                    minimum,
+                    required,
+                    MathAxis::Vertical,
+                )
             {
                 let center = self.half(self.height(b)) - self.axis_height(size);
                 self.set_shift_amount(b, center);

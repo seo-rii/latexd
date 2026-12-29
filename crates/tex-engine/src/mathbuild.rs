@@ -9,6 +9,11 @@ use crate::xetexcodes::{EXTENDED_DELIMITER, UNICODE_MATH_FIELDS};
 /// A math code of this size stands for an active character (1151, 1155).
 pub(crate) const ACTIVE_MATH_CODE: i32 = 0o100000;
 
+/// Flags in the subtype of a Unicode accent noad.
+pub(crate) const FIXED_ACCENT: i32 = 1;
+#[cfg(feature = "opentype")]
+pub(crate) const BOTTOM_ACCENT: i32 = 2;
+
 impl Engine {
     // 1136
     pub fn push_math(&mut self, c: i32) -> R {
@@ -453,8 +458,12 @@ impl Engine {
         let p = self.new_five_word_noad(ACCENT_NOAD, ACCENT_NOAD_SIZE);
         let accent = self.accent_chr(p);
         if self.cur_cmd == MATH_ACCENT && self.cur_chr == UNICODE_MATH_FIELDS {
+            #[cfg(feature = "opentype")]
+            if self.scan_keyword("bottom")? {
+                self.set_subtype(p, BOTTOM_ACCENT);
+            }
             if self.scan_keyword("fixed")? {
-                self.set_subtype(p, 1);
+                self.set_subtype(p, self.subtype(p) | FIXED_ACCENT);
             }
             let code = self.scan_umath_value(true)?;
             self.set_unicode_field(accent, code);

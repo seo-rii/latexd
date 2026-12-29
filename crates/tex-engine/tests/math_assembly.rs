@@ -1,4 +1,4 @@
-//! Vertical MATH constructions. The triangle font has deliberately different
+//! MATH constructions. The triangle font has deliberately different
 //! ink bounds, part advances, connector lengths and horizontal widths.
 
 #![cfg(feature = "opentype")]
@@ -13,8 +13,13 @@ use font::{build_font, words};
 use tex_engine::pdf::page::PageOp;
 use tex_engine::texmf::{NativeHost, Texmf};
 use tex_engine::{Config, Engine, Program};
+use tex_opentype::MathAxis;
 
 fn construction(extender: u16, end_connector: u16, middle: bool) -> Arc<[u8]> {
+    assembly_font(MathAxis::Vertical, extender, end_connector, middle)
+}
+
+fn assembly_font(axis: MathAxis, extender: u16, end_connector: u16, middle: bool) -> Arc<[u8]> {
     let mut table = words(&[1, 0, 10, 0, 224, 70, 50, 1300, 2000]);
     for index in 14..=64 {
         let value = match index {
@@ -25,10 +30,12 @@ fn construction(extender: u16, end_connector: u16, middle: bool) -> Arc<[u8]> {
         table.extend(words(&[value, 0]));
     }
     table.extend(words(&[60]));
-    // A single vertical construction for glyph 4 with two pre-drawn sizes.
-    table.extend(words(&[
-        50, 12, 0, 1, 0, 18, 1, 1, 4, 12, 2, 4, 680, 7, 1000,
-    ]));
+    // A single construction for glyph 4 with two pre-drawn sizes.
+    table.extend(words(&match axis {
+        MathAxis::Vertical => [50, 12, 0, 1, 0],
+        MathAxis::Horizontal => [50, 0, 12, 0, 1],
+    }));
+    table.extend(words(&[18, 1, 1, 4, 12, 2, 4, 680, 7, 1000]));
     table.extend(words(&[33, 0, if middle { 5 } else { 3 }]));
     table.extend(words(&[2, 0, 100, 1000, 0]));
     table.extend(words(&[3, 120, end_connector, extender, 1]));
@@ -73,15 +80,27 @@ fn run(font: Arc<[u8]>, cases: &str, xdv: bool) -> Box<Engine> {
     engine
 }
 
-fn ids(engine: &Engine) -> Vec<u16> {
-    // One XDV glyph with zero pen advance and zero offsets in its run.
-    let prefix = [253, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+fn glyphs(engine: &Engine) -> impl Iterator<Item = (u16, i32)> + '_ {
+    // A single XDV glyph with zero offsets, and its pen advance.
     engine
         .ship
         .dvi
         .windows(17)
-        .filter(|item| item.starts_with(&prefix))
-        .map(|item| u16::from_be_bytes([item[15], item[16]]))
+        .filter(|item| item[0] == 253 && item[5..15] == [0, 1, 0, 0, 0, 0, 0, 0, 0, 0])
+        .map(|item| {
+            (
+                u16::from_be_bytes([item[15], item[16]]),
+                i32::from_be_bytes(item[1..5].try_into().unwrap()),
+            )
+        })
+}
+
+fn ids(engine: &Engine) -> Vec<u16> {
+    glyphs(engine)
+        .map(|(id, advance)| {
+            assert_eq!(advance, 0);
+            id
+        })
         .collect()
 }
 
@@ -166,4 +185,117 @@ fn non_growing_and_oversized_recipes_fall_back() {
         let engine = run(construction(advance, 130, false), r"\pair{1000}", true);
         assert_eq!(ids(&engine), [7, 7]);
     }
+}
+
+const ACCENTS: &str = r"\def\wide#1{\test{\Umathaccent 0 0 120 {\hbox{\vrule width#1pt height6pt depth1pt}}}}
+\wide{10}\wide{10.01}\wide{12.25}\wide{19.5}\wide{19.55}\wide{39}
+\test{\Umathaccent fixed 0 0 120 {\hbox{\vrule width39pt height6pt depth1pt}}}";
+
+#[test]
+fn wide_accents_use_measured_widths_and_preserve_the_nucleus_advance() {
+    let engine = run(
+        assembly_font(MathAxis::Horizontal, 1000, 130, false),
+        ACCENTS,
+        true,
+    );
+    // XeTeX 0.999995. A 10 pt variant meets the target exactly. The first
+    // extender is needed beyond 19.5 pt and contributes to the row height.
+    assert_eq!(
+        &*engine.outputs["sizes.dat"],
+        b"655360,825754,65536\n\
+        656015,825754,65536\n\
+        802816,825754,65536\n\
+        1277952,825754,65536\n\
+        1281229,851968,65536\n\
+        2555904,851968,65536\n\
+        2555904,688128,65536\n"
+    );
+    let actual: Vec<_> = glyphs(&engine).collect();
+    let expected = [7, 2, 9, 2, 9, 2, 9, 2, 3, 9, 2, 3, 3, 3, 9, 4].map(|id| {
+        let width = match id {
+            2 => 7,
+            3 => 3,
+            4 => 5,
+            _ => 6,
+        };
+        (id, width * 65536)
+    });
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn bottom_accents_keep_the_original_baseline() {
+    let engine = run(
+        assembly_font(MathAxis::Horizontal, 1000, 130, false),
+        r"\def\boxnucleus{\hbox{\vrule width39pt height6pt depth1pt}}
+\test{\Umathaccent bottom 0 0 120 {\boxnucleus}}
+\test{\Umathaccent bottom fixed 0 0 120 {\boxnucleus}}",
+        true,
+    );
+    assert_eq!(
+        &*engine.outputs["sizes.dat"],
+        b"2555904,393216,524288\n2555904,393216,360448\n"
+    );
+    assert_eq!(
+        glyphs(&engine).map(|g| g.0).collect::<Vec<_>>(),
+        [2, 3, 3, 3, 9, 4]
+    );
+}
+
+#[test]
+fn horizontal_pieces_share_the_baseline_and_origin_in_pdf() {
+    let mut engine = run(
+        assembly_font(MathAxis::Horizontal, 1000, 130, false),
+        ACCENTS,
+        false,
+    );
+    let page = engine.pdf.pages.get(2).unwrap();
+    let pieces: Vec<_> = page
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            PageOp::Native(g) => Some((g.h, g.v, g.word.origins[0])),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(pieces.len(), 2);
+    assert_eq!(pieces[1].0 - pieces[0].0, 409600); // 7 pt less 0.75 pt overlap
+    assert_eq!(pieces[0].1, pieces[1].1);
+    assert!(pieces[0].2 > 0);
+    assert_eq!(pieces[0].2, pieces[1].2);
+    let files = engine.single_page_files(&[2], "test.pdf");
+    let doc = lopdf::Document::load_mem(&files[0]).unwrap();
+    let stream = doc.get_page_content(doc.get_pages()[&1]);
+    assert_eq!(String::from_utf8_lossy(&stream).matches(" Tj").count(), 2);
+}
+
+#[test]
+fn accent_attachment_and_width_precede_scripts() {
+    let engine = run(
+        assembly_font(MathAxis::Horizontal, 1000, 130, false),
+        r"\catcode94=7 \catcode95=8
+\def\A{\Umathaccent 0 0 120 \Umathchar 0 0 65 }
+\def\script{\hbox{\vrule width17pt height6pt depth2pt}}
+\test{\A^{\script}_{\script}}
+\test{\Umathaccent 0 0 32 \Umathchar 0 0 65 }
+\test{\Umathaccent 0 0 120 \Umathchar 0 0 32 }",
+        false,
+    );
+    // All four MATH script clearances are zero in this font.
+    assert_eq!(
+        &*engine.outputs["sizes.dat"],
+        b"1572864,767427,524288\n458752,472515,0\n218235,294912,0\n"
+    );
+    let mut shifts = Vec::new();
+    for page in engine.pdf.pages.iter() {
+        let mut glyphs = page.ops.iter().filter_map(|op| match op {
+            PageOp::Native(g) => Some(g.h),
+            _ => None,
+        });
+        let mark = glyphs.next().unwrap();
+        shifts.push(mark - glyphs.next().unwrap());
+        assert!(glyphs.next().is_none());
+    }
+    // Glyph 1 has an odd advance of 333 units. XeTeX halves in design units.
+    assert_eq!(shifts, [65536, 120586, -55050]);
 }
