@@ -2,6 +2,7 @@
 pub(crate) mod attributes;
 mod boxes;
 pub(crate) mod catcodes;
+mod compression;
 mod data;
 mod font;
 #[cfg(feature = "opentype")]

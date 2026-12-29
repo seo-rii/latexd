@@ -438,6 +438,7 @@ impl Vm {
             },
         );
         execute(&mut lua, "bootstrap", include_str!("bootstrap.lua"))?;
+        super::compression::install(&mut lua);
         execute(&mut lua, "bit32", include_str!("bit32.lua"))?;
         execute(&mut lua, "lpeg", include_str!("peg.lua"))?;
         Ok(Self {
