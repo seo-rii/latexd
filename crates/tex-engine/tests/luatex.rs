@@ -487,3 +487,28 @@ fn pre_dump_writes_named_registers_before_serialization() {
     );
     log(&e);
 }
+
+#[test]
+fn lua_slots_consume_expanded_arguments_and_preserve_outer_edefs() {
+    let e = run(r#"
+\def\word{Hello}\def\n{7}
+\directlua{
+  lua.get_functions_table()[18]=function()
+    assert(not token.scan_keyword("length"))
+    assert(token.scan_keyword("label"))
+    local s=token.scan_string()
+    local n=token.scan_int()
+    tex.sprint(s..n)
+  end
+}
+\luadef\arguments=18
+\edef\answer{X\arguments LaBeL{\word}-\n Y}
+\message{[\answer]}
+\message{[\directlua{tex.sprint(token.scan_string())}Plain rest]}
+\end"#);
+    let s = log(&e);
+    assert!(
+        s.contains("[XHello-7Y]") && s.contains("[Plain rest]"),
+        "{s}"
+    );
+}

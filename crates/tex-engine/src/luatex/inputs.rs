@@ -11,6 +11,9 @@ pub(super) enum Query {
     Token(String),
     Names,
     CatCode(i32, i32),
+    ScanString,
+    ScanInteger,
+    ScanKeyword(String),
 }
 
 #[derive(Clone)]
@@ -19,12 +22,15 @@ pub(super) enum Reply {
     Token(Token),
     Names(Arc<[String]>),
     Code(Option<i32>),
+    Text(Arc<[u8]>),
+    Found(bool),
 }
 
 impl Reply {
     pub(super) fn size(&self) -> usize {
         match self {
             Self::File(data) => data.as_ref().map_or(0, |bytes| bytes.len()),
+            Self::Text(text) => text.len(),
             Self::Names(names) => {
                 std::mem::size_of_val(&**names) + names.iter().map(String::len).sum::<usize>()
             }
@@ -53,7 +59,37 @@ impl Token {
 }
 
 impl Engine {
-    pub(super) fn lua_query(&mut self, q: &Query) -> Result<Reply> {
+    // Unbraced arguments end before the first non-character token or space.
+    // A braced argument is a balanced, expanded general text.
+    fn lua_scan_string(&mut self) -> crate::state::R<Arc<[u8]>> {
+        loop {
+            self.get_x_token()?;
+            if self.cur_cmd != SPACER {
+                break;
+            }
+        }
+        if self.cur_cmd == LEFT_BRACE {
+            self.back_input()?;
+            return self.scan_pdf_text();
+        }
+        let mut text = String::new();
+        while self.cur_cs == 0 && matches!(self.cur_cmd, LETTER | OTHER_CHAR) {
+            let c = char::from_u32(self.cur_chr as u32).unwrap_or(char::REPLACEMENT_CHARACTER);
+            text.push(c);
+            if text.len() > 1024 * 1024 {
+                return self.overflow("Lua string size", 1024 * 1024);
+            }
+            self.get_x_token()?;
+        }
+        self.back_input()?;
+        Ok(text.into_bytes().into())
+    }
+
+    pub(super) fn lua_query(
+        &mut self,
+        q: &Query,
+        halt: &mut Option<crate::state::Halt>,
+    ) -> Result<Reply> {
         Ok(match q {
             Query::File(name) => Reply::File(self.host_file(name, FileKind::Tex).map(|f| f.data)),
             Query::Names => {
@@ -73,6 +109,31 @@ impl Engine {
             }
             Query::CatCode(table, ch) => Reply::Code(self.lua_cat_code(*table, *ch)),
             Query::Token(name) => Reply::Token(self.lua_token(name)),
+            Query::ScanString | Query::ScanInteger | Query::ScanKeyword(_) => {
+                // Preserve the outer definition (possibly an edef) and source
+                // location, but deliberately advance the real input stream.
+                let outer = (
+                    self.scanner_status,
+                    self.warning_index,
+                    self.def_ref,
+                    self.cur_org,
+                );
+                let answer = match q {
+                    Query::ScanInteger => self.scan_int().map(|_| Reply::Code(Some(self.cur_val))),
+                    Query::ScanKeyword(word) => self.scan_keyword(word).map(Reply::Found),
+                    _ => self.lua_scan_string().map(Reply::Text),
+                };
+                (
+                    self.scanner_status,
+                    self.warning_index,
+                    self.def_ref,
+                    self.cur_org,
+                ) = outer;
+                answer.map_err(|e| {
+                    *halt = Some(e);
+                    "TeX scanner stopped"
+                })?
+            }
         })
     }
 
@@ -158,6 +219,13 @@ impl super::modules::Loader {
                     (Value::Integer(t @ 0..=32767), Value::Integer(ch @ 0..=1114111)) => {
                         Some(Query::CatCode(t as i32, ch as i32))
                     }
+                    (Value::Integer(-1), Value::Nil) => Some(Query::ScanString),
+                    (Value::Integer(-2), Value::Nil) => Some(Query::ScanInteger),
+                    (Value::Integer(-3), Value::String(key))
+                        if !key.is_empty() && key.len() <= 4096 && key.as_bytes().is_ascii() =>
+                    {
+                        Some(Query::ScanKeyword(key.to_str_lossy().to_ascii_lowercase()))
+                    }
                     (Value::Nil, _) if stack.is_empty() => Some(Query::Names),
                     _ => None,
                 };
@@ -181,6 +249,8 @@ impl super::modules::Loader {
                             }
                             stack.push_back(Value::Table(values));
                         }
+                        Ok(Reply::Found(found)) => stack.push_back(Value::Boolean(found)),
+                        Ok(Reply::Text(text)) => stack.push_back(Value::String(ctx.intern(&text))),
                         Ok(Reply::Code(Some(code))) => stack.push_back(Value::Integer(code.into())),
                         _ => {}
                     }

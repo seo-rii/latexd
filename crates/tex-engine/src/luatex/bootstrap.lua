@@ -303,6 +303,19 @@ function tex.getcatcode(t,c)
     return code
 end
 token={}
+function token.scan_string()
+    local s=assert(query(-1),"cannot scan string")
+    return s
+end
+function token.scan_int()
+    local n=assert(query(-2),"cannot scan integer")
+    return n
+end
+function token.scan_keyword(key)
+    local result=query(-3,key)
+    assert(result~=nil,"expected a nonempty ASCII keyword")
+    return result
+end
 function token.create(name)
     assert(type(name)=="string","expected a control sequence name")
     local t=assert(_changes[name] or query(name),"cannot read token")

@@ -282,6 +282,11 @@ impl Engine {
     }
 
     fn run_named_lua(&mut self, text: std::sync::Arc<str>, callback: bool, name: &str) -> R {
+        if self.lua.scanning {
+            self.print_err("Nested Lua execution during token scanning");
+            self.help(&["Finish the current Lua scan before running another Lua command."]);
+            return self.error();
+        }
         // A snapshot can replay Lua without access to the live engine, including
         // registers local to a group now closed. Store only nonzero values.
         let mut registers = Vec::new();
@@ -310,8 +315,13 @@ impl Engine {
             job: self.job_name_text().into(),
         };
         let mut lua = std::mem::take(&mut self.lua);
-        let result = lua.call_with_host(call, |query| self.lua_query(query));
+        self.lua.scanning = true;
+        let mut halt = None;
+        let result = lua.call_with_host(call, |query| self.lua_query(query, &mut halt));
         self.lua = lua;
+        if let Some(halt) = halt {
+            return Err(halt);
+        }
         let events = match result {
             Ok(events) => events,
             Err(message) => {

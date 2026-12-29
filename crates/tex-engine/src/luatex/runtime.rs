@@ -355,6 +355,7 @@ pub(crate) struct Job {
     size: usize,
     worker: Option<mpsc::Sender<Request>>,
     pub(super) callbacks: u8,
+    pub(super) scanning: bool,
 }
 
 impl Clone for Job {
@@ -364,6 +365,7 @@ impl Clone for Job {
             size: self.size,
             worker: None,
             callbacks: self.callbacks,
+            scanning: self.scanning,
         }
     }
 }
@@ -436,7 +438,7 @@ impl Job {
                     let bytes = data.size();
                     input_size += std::mem::size_of::<(Query, Reply)>()
                         + match &name {
-                            Query::File(s) | Query::Token(s) => s.len(),
+                            Query::File(s) | Query::Token(s) | Query::ScanKeyword(s) => s.len(),
                             _ => 0,
                         }
                         + bytes;
@@ -513,6 +515,26 @@ mod tests {
             panic!("one text event expected")
         };
         text.clone()
+    }
+
+    #[test]
+    fn snapshot_replays_scanned_arguments_without_consuming_new_input() {
+        let mut job = Job::default();
+        let call = chunk(
+            r#"s=token.scan_string()..token.scan_int() if token.scan_keyword("next") then s=s.."!" end"#,
+            0,
+        );
+        job.call_with_host(call, |query| {
+            Ok(match query {
+                Query::ScanString => Reply::Text(Arc::from(&b"value "[..])),
+                Query::ScanInteger => Reply::Code(Some(42)),
+                Query::ScanKeyword(k) if k == "next" => Reply::Found(true),
+                _ => panic!("unexpected query"),
+            })
+        })
+        .unwrap();
+        let mut cloned = job.clone();
+        assert_eq!(output(&mut cloned, "tex.sprint(s)", 0), "value 42!");
     }
 
     #[test]
