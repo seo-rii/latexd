@@ -21,9 +21,9 @@ use tex_vm::{
 mod segments;
 
 pub const CHECKPOINT_UNSAFE_STATE: &str = "CHECKPOINT_UNSAFE_STATE";
-// Checkpoints captured before text accents became commands hold the class shim
-// macros that dropped them, and text without its accents.
-pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 23;
+// Checkpoints captured before escaped characters became commands hold a mini
+// kernel that prints `\&` as "and", and tables without the mark of their math.
+pub const CHECKPOINT_VM_SEMANTIC_EPOCH: u32 = 24;
 
 const CHECKPOINT_DISK_SCHEMA_VERSION: u32 = 2;
 const SEGMENTED_DISK_SCHEMA_VERSION: u32 = 3;
