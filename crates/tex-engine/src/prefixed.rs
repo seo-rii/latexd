@@ -402,8 +402,7 @@ impl Engine {
     fn assign_token_list(&mut self, a: i32) -> R {
         let q = self.cur_cs;
         let p = if self.cur_cmd == TOKS_REGISTER {
-            self.scan_register_num()?;
-            TOKS_BASE + self.cur_val
+            self.scan_toks_register(self.cur_chr)?
         } else {
             self.cur_chr
         };
@@ -412,12 +411,11 @@ impl Engine {
         if self.cur_cmd != LEFT_BRACE {
             // 1227
             if self.cur_cmd == TOKS_REGISTER {
-                self.scan_register_num()?;
+                self.cur_chr = self.scan_toks_register(self.cur_chr)?;
                 self.cur_cmd = ASSIGN_TOKS;
-                self.cur_chr = TOKS_BASE + self.cur_val;
             }
             if self.cur_cmd == ASSIGN_TOKS {
-                let q = self.equiv(self.cur_chr);
+                let q = self.entry(self.cur_chr).equiv;
                 return if q == NULL {
                     self.define(a, p, UNDEFINED_CS, NULL)
                 } else {

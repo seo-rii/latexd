@@ -189,10 +189,9 @@ impl Engine {
                     self.scanned_result(0, DIMEN_VAL);
                 } else if self.cur_cmd <= ASSIGN_TOKS {
                     if self.cur_cmd < ASSIGN_TOKS {
-                        self.scan_register_num()?;
-                        m = TOKS_BASE + self.cur_val;
+                        m = self.scan_toks_register(m)?;
                     }
-                    self.scanned_result(self.equiv(m), TOK_VAL);
+                    self.scanned_result(self.entry(m).equiv, TOK_VAL);
                 } else {
                     self.back_input()?;
                     self.scan_font_ident()?;
@@ -418,6 +417,25 @@ impl Engine {
                 }
             }
         }
+    }
+
+    /// Both assignment and \the scan the same pair of class numbers.
+    pub(crate) fn scan_toks_register(&mut self, operand: i32) -> R<Ptr> {
+        use crate::charcodes::{IGNORED_CLASS, INTER_CHAR_BASE, transition_place};
+        if operand != INTER_CHAR_BASE {
+            self.scan_register_num()?;
+            return Ok(TOKS_BASE + self.cur_val);
+        }
+        let mut pair = [0; 2];
+        for class in &mut pair {
+            self.scan_bounded_int(
+                IGNORED_CLASS,
+                "Bad character class",
+                "A class for inter-character transitions must be between 0 and 4095.",
+            )?;
+            *class = self.cur_val;
+        }
+        Ok(transition_place(pair[0], pair[1]))
     }
 
     /// Scans an integer that must lie between 0 and `max` (433 to 437).

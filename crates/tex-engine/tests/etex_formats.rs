@@ -85,3 +85,35 @@ fn a_format_keeps_the_extensions() {
         .collect();
     assert_eq!(shown, SHOWN.replace('\n', ""), "{log}");
 }
+
+#[test]
+fn unicode_format_restores_sparse_transition_lists_and_shared_references() {
+    let config = Config {
+        program: tex_engine::Program::XeTex,
+        ..Config::default()
+    };
+    let input = r"\catcode123=1 \catcode125=2
+\XeTeXinterchartoks 4095 1={start}
+\toks2=\XeTeXinterchartoks 4095 1
+\XeTeXinterchartoks 1 2=\toks2
+\XeTeXinterchartoks 1 4095={end}
+\XeTeXinterchartoks 4095 4095={boundary}
+\XeTeXinterchartoks 4096 4096={high}
+{\XeTeXinterchartoks 1 2={local}}
+\dump";
+    let mut ini = Engine::initex(config, Some(Box::new(Files(input))));
+    ini.run("first");
+    let format = &ini.outputs["first.fmt"];
+    let job = r"\toks2={}
+\XeTeXinterchartoks 4095 1={}
+\message{[\the\XeTeXinterchartoks 1 2 / \the\XeTeXinterchartoks 1 4095 ]}
+\message{[\the\XeTeXinterchartoks 4095 4095 / \the\XeTeXinterchartoks 4096 4096 ]}
+\end";
+    let mut engine =
+        Engine::from_format(Config::default(), Some(Box::new(Files(job))), format).unwrap();
+    engine.run("second");
+    let log = String::from_utf8_lossy(&engine.log_file);
+    assert_eq!(engine.history, 0, "{log}");
+    assert!(log.contains("[start/ end]"), "{log}");
+    assert!(log.contains("[boundary/ high]"), "{log}");
+}

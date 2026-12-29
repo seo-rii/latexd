@@ -21,11 +21,11 @@ use crate::strings::EMPTY_STRING;
 
 const MAGIC: &[u8; 8] = b"texfmt\r\n";
 
-/// Only the Unicode layout gained a packed pattern alphabet and a
-/// nonzero default for the native hyphenation length. Preserve
+/// Only the Unicode layout has a packed pattern alphabet, a native
+/// hyphenation length and sparse inter-character token lists. Preserve
 /// existing byte formats, including the version in their cache keys.
 const VERSION: i32 = 4;
-const XETEX_VERSION: i32 = 6;
+const XETEX_VERSION: i32 = 7;
 
 fn format_version(unicode: bool) -> i32 {
     if unicode { XETEX_VERSION } else { VERSION }
@@ -488,6 +488,13 @@ impl Engine {
             file.int(length);
             file.int(value);
         }
+        if self.unicode {
+            file.int(self.char_codes.transitions.len() as i32);
+            for &(place, entry) in self.char_codes.transitions.iter() {
+                file.int(place);
+                file.int(entry.equiv);
+            }
+        }
     }
 
     fn decode_character_codes(&mut self, file: &mut Reader) -> Load<()> {
@@ -495,6 +502,24 @@ impl Engine {
             let run = (file.int()?, file.int()?, file.int()?);
             if !self.char_codes.set_run(run) {
                 return Err(DAMAGED);
+            }
+        }
+        if self.unicode {
+            use crate::charcodes::{INTER_CHAR_BASE, INTER_CHAR_END};
+            let count = file.int_in(0, INTER_CHAR_END - INTER_CHAR_BASE + 1)?;
+            let mut min = INTER_CHAR_BASE;
+            for _ in 0..count {
+                let place = file.int_in(min, INTER_CHAR_END)?;
+                let equiv = file.int_in(HI_MEM_STAT_MAX + 1, self.mem_end)?;
+                self.char_codes.set(
+                    place,
+                    EqEntry {
+                        kind: CALL as u16,
+                        level: LEVEL_ONE as u16,
+                        equiv,
+                    },
+                );
+                min = place + 1;
             }
         }
         Ok(())

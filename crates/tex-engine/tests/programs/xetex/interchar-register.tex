@@ -1,0 +1,20 @@
+% Sparse token register pairs and copies across local and global assignments.
+\catcode123=1 \catcode125=2
+\scrollmode
+\XeTeXinterchartoks 1 2={ab}
+\toks3=\XeTeXinterchartoks 1 2
+\XeTeXinterchartoks 4095 4095=\toks3
+\XeTeXinterchartoks 0 1=\XeTeXinterchartoks 1 2
+\def\showpair{\immediate\write16{pair: [\the\XeTeXinterchartoks 1 2 ] [\the\XeTeXinterchartoks 0 1 ]}}
+\showpair
+{\XeTeXinterchartoks 1 2={local}\XeTeXinterchartoks 0 1={}\showpair}
+\showpair
+{\XeTeXinterchartoks 1 2={local}\global\XeTeXinterchartoks 1 2={global}}
+\showpair
+\XeTeXinterchartoks 1 2={}
+\immediate\write16{kept: [\the\toks3] [\the\XeTeXinterchartoks 4095 4095 ]}
+\XeTeXinterchartoks 0 4096={overflow}
+\immediate\write16{alias: \the\XeTeXinterchartoks 1 0 }
+\XeTeXinterchartoks 4097 2={bad}
+\XeTeXinterchartoks 1 -1={bad}
+\end

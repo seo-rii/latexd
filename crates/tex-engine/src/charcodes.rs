@@ -31,6 +31,8 @@ type Pages = Arc<Vec<Option<Arc<CodePage>>>>;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CharCodes {
     kinds: [Pages; CODE_KINDS],
+    /// Sorted sparse class pairs. Their token lists live in node memory.
+    pub(crate) transitions: Arc<Vec<(Ptr, EqEntry)>>,
 }
 
 /// The place of the code of character `c` in the table that starts at `base`.
@@ -53,6 +55,17 @@ pub fn code_place(base: Ptr, c: i32) -> Ptr {
 
 /// The start of the table of character classes.
 pub const CLASS_BASE: Ptr = place(CLASS, 0);
+
+/// XeTeX reserves 4095 for boundaries and skips class 4096.
+/// Its scanner also accepts 4096 on either side of a pair.
+pub const BOUNDARY_CLASS: i32 = 4095;
+pub const IGNORED_CLASS: i32 = BOUNDARY_CLASS + 1;
+pub const INTER_CHAR_BASE: Ptr = place(CODE_KINDS, 0);
+pub const INTER_CHAR_END: Ptr = transition_place(IGNORED_CLASS, IGNORED_CLASS);
+
+pub const fn transition_place(left: i32, right: i32) -> Ptr {
+    INTER_CHAR_BASE + left * IGNORED_CLASS + right
+}
 
 const fn place(kind: usize, c: i32) -> Ptr {
     EQTB_SIZE + 1 + kind as i32 * NO_CHAR + c
@@ -111,11 +124,36 @@ impl CharCodes {
     }
 
     pub fn get(&self, p: Ptr) -> EqEntry {
+        if p >= INTER_CHAR_BASE {
+            return self
+                .transitions
+                .binary_search_by_key(&p, |&(k, _)| k)
+                .map(|i| self.transitions[i].1)
+                .unwrap_or(EqEntry {
+                    kind: UNDEFINED_CS as u16,
+                    level: LEVEL_ONE as u16,
+                    equiv: NULL,
+                });
+        }
         let (kind, c) = split(p);
         self.entry(kind, c)
     }
 
     pub fn set(&mut self, p: Ptr, entry: EqEntry) {
+        if p >= INTER_CHAR_BASE {
+            let pairs = Arc::make_mut(&mut self.transitions);
+            // Local clears still have to shadow outer lists until unsave.
+            let clear = entry.equiv == NULL && i32::from(entry.level) <= LEVEL_ONE;
+            match pairs.binary_search_by_key(&p, |&(k, _)| k) {
+                Ok(i) if clear => {
+                    pairs.remove(i);
+                }
+                Ok(i) => pairs[i].1 = entry,
+                Err(i) if !clear => pairs.insert(i, (p, entry)),
+                Err(_) => {}
+            }
+            return;
+        }
         let (kind, c) = split(p);
         let pages = Arc::make_mut(&mut self.kinds[kind]);
         if pages.is_empty() {

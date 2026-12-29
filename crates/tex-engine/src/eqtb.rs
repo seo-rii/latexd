@@ -245,6 +245,10 @@ impl Engine {
             self.print_scaled(self.equiv(n));
             self.print_s("pt");
         } else {
+            if n >= crate::charcodes::INTER_CHAR_BASE {
+                self.print_s("?=?");
+                return;
+            }
             let (name, c) = code_of_place(n);
             self.print_register(name, c);
             self.print_equals();
@@ -575,12 +579,13 @@ impl Engine {
     fn restore_entry(&mut self, p: Ptr, old: EqEntry) {
         let current = self.entry(p);
         let retain = i32::from(current.level) == LEVEL_ONE;
+        let owns_value = p < INT_BASE || p >= crate::charcodes::INTER_CHAR_BASE;
         if retain {
-            if p < INT_BASE {
+            if owns_value {
                 self.eq_destroy(old);
             }
         } else {
-            if p < INT_BASE {
+            if owns_value {
                 self.eq_destroy(current);
             }
             self.set_entry(p, old);

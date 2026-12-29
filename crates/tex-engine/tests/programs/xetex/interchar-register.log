@@ -1,0 +1,22 @@
+(./interchar-register.tex
+pair: [ab] [ab]
+pair: [local] []
+pair: [ab] [ab]
+pair: [global] [ab]
+kept: [ab] [ab]
+alias: overflow
+! Bad character class (4097).
+l.18 \XeTeXinterchartoks 4097
+                              2={bad}
+A class for inter-character transitions must be between 0 and 4095.
+I changed this one to zero.
+! Bad character class (-1).
+<to be read again>
+                   =
+l.19 \XeTeXinterchartoks 1 -1=
+                              {bad}
+A class for inter-character transitions must be between 0 and 4095.
+I changed this one to zero.
+ )
+No pages of output.
+MD5 of the DVI file: none

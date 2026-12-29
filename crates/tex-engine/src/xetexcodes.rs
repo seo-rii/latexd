@@ -167,6 +167,11 @@ const XETEX_PRIMITIVES: &[Primitive] = &[
     ("XeTeXpdfpagecount", LAST_ITEM, XETEX_PDF_PAGE_COUNT),
     ("XeTeXcharclass", DEF_CODE, CLASS_BASE),
     (
+        "XeTeXinterchartoks",
+        TOKS_REGISTER,
+        crate::charcodes::INTER_CHAR_BASE,
+    ),
+    (
         "XeTeXlinebreakskip",
         ASSIGN_GLUE,
         GLUE_BASE + XETEX_LINEBREAK_SKIP_CODE,

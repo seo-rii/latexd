@@ -390,6 +390,17 @@ impl<'a> Pair<'a> {
         // Codes are numbers.
         let mut codes = self.a.rest.char_codes.differences(&self.b.rest.char_codes);
         check(codes.next().is_none(), "code of a character")?;
+        // Equal addresses in separate snapshots can hold different tokens.
+        let left = &self.a.rest.char_codes.transitions;
+        let right = &self.b.rest.char_codes.transitions;
+        check(
+            left.len() == right.len()
+                && left
+                    .iter()
+                    .zip(right.iter())
+                    .all(|(&(p, x), &(q, y))| p == q && self.meaning(x, y)),
+            "inter-character tokens",
+        )?;
         // Names that only one state has seen must have no meaning.
         for (name, &p) in &self.by_name[0] {
             let same = match self.by_name[1].get(name) {
