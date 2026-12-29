@@ -50,6 +50,14 @@ pub(crate) const PRIMITIVES: &[Primitive] = &[
     ("XeTeXglyphname", CONVERT, GLYPH_NAME),
 ];
 
+impl std::ops::Deref for NativeFont {
+    type Target = Instance;
+
+    fn deref(&self) -> &Instance {
+        &self.instance
+    }
+}
+
 impl Engine {
     /// Resolve bracketed files directly and names through the host. Opening
     /// the file here ensures that a second run sees an edit to its contents.
@@ -125,7 +133,10 @@ impl Engine {
             bchar_label: NON_ADDRESS,
             bchar: NON_CHAR,
             false_bchar: NON_CHAR,
-            native: Some(Arc::new(instance)),
+            native: Some(Arc::new(NativeFont {
+                path: Self::shown_path(&file.path).into(),
+                instance,
+            })),
             ..Font::default()
         };
         self.font_ptr += 1;

@@ -183,6 +183,10 @@ impl Engine {
         if self.cur_list.mode > 0 && self.language() != self.cur_list.clang {
             self.fix_language();
         }
+        #[cfg(feature = "opentype")]
+        if self.fnt(main_f).native.is_some() {
+            return self.native_loop(main_f);
+        }
         self.lig_stack = self.new_main_char(main_f);
         self.cur_l = self.cur_chr;
         let auto_kerns = self.has_auto_kerns();
@@ -288,6 +292,34 @@ impl Engine {
                 }
             }
         }
+    }
+
+    /// Gather a native run without reducing a Unicode character to the
+    /// 16-bit character field of a TFM node. The first character has
+    /// already affected the space factor.
+    #[cfg(feature = "opentype")]
+    fn native_loop(&mut self, font: i32) -> R<Next> {
+        self.cancel_boundary = false;
+        let mut text = String::new();
+        let mut origins = Vec::new();
+        loop {
+            let c = char::from_u32(self.cur_chr as u32).unwrap_or(char::REPLACEMENT_CHARACTER);
+            text.push(c);
+            origins.push(self.cur_org);
+            self.poll()?;
+            self.get_x_token()?;
+            if self.cur_cmd == CHAR_NUM {
+                self.scan_char_command()?;
+            } else if !is_character(self.cur_cmd) {
+                break;
+            }
+            self.adjust_space_factor();
+            if origins.len() >= usize::from(u16::MAX) {
+                return self.overflow("native word length", i32::from(u16::MAX));
+            }
+        }
+        self.append_native_word(font, text, origins)?;
+        Ok(Next::Reswitch)
     }
 
     /// 1035: `pack_lig`. `rt_hit` tells whether the parameter is `rt_hit` or

@@ -171,6 +171,35 @@ impl Instance {
         self.measure(&self.face.parsed(), id)
     }
 
+    /// Height and depth of a positioned run for XeTeX's glyph metrics
+    /// setting. The bottom edge is converted before it is negated.
+    pub fn word_extents(&self, glyphs: &[crate::Glyph]) -> (i32, i32) {
+        let face = self.face.parsed();
+        let (mut height, mut depth) = (0, 0);
+        for glyph in glyphs {
+            if let Some(ink) = bounds(&face, GlyphId(glyph.id)) {
+                let top = self.scale.y(ink.y_max.into());
+                let bottom = self.scale.y(ink.y_min.into());
+                height = height.max(top.saturating_sub(glyph.y));
+                depth = depth.max(glyph.y.saturating_sub(bottom));
+            }
+        }
+        (height, depth)
+    }
+
+    /// Explicit italic correction of the final glyph. The positive overhang
+    /// is rounded independently of the right side bearing in a glyph query.
+    pub fn word_italic_correction(&self, id: u16) -> i32 {
+        let face = self.face.parsed();
+        let glyph = GlyphId(id);
+        let overhang = bounds(&face, glyph).map_or(0, |ink| {
+            let advance = face.glyph_hor_advance(glyph).unwrap_or_default();
+            let right = self.scale.points(ink.x_max.into()) - self.scale.points(advance.into());
+            fixed(f64::from(right * self.scale.extend)).max(0)
+        });
+        overhang.saturating_add(self.letter_space())
+    }
+
     fn measure(&self, face: &ttf::Face<'_>, id: u16) -> GlyphMetrics {
         if id >= face.number_of_glyphs() {
             return GlyphMetrics::default();

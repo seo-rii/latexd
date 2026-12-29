@@ -11,6 +11,10 @@ use tex_engine::texmf::{NativeHost, Texmf};
 use tex_engine::{Config, Engine, FileKind, Program};
 
 fn run(source: &str) -> Box<Engine> {
+    run_with_output(source, true)
+}
+
+fn run_with_output(source: &str, xdv: bool) -> Box<Engine> {
     let root = tempfile::tempdir().unwrap();
     let tree = root.path().join("texmf");
     let fonts = tree.join("fonts/truetype/test");
@@ -31,7 +35,7 @@ fn run(source: &str) -> Box<Engine> {
     let config = Config {
         program: Program::XeTex,
         ini: true,
-        xdv: true,
+        xdv,
         ..Config::default()
     };
     let mut engine = Engine::initex(config, Some(Box::new(host)));
@@ -135,4 +139,74 @@ fn a_failed_probe_leaves_nullfont_and_native_fonts_prevent_a_dump() {
     assert!(engine.history >= 2);
     assert!(!engine.outputs.contains_key("query.fmt"));
     assert!(String::from_utf8_lossy(&engine.log_file).contains("with native fonts"));
+}
+
+#[test]
+fn words_keep_clusters_and_source_origins_across_copy_and_unboxing() {
+    let engine = run(r#"
+\font\F="[triangle.ttf]" at 10pt\F
+\setbox0=\hbox{A}
+\setbox1=\copy0
+\setbox2=\hbox{\unhbox0 f}
+\W{\number\wd1,\number\wd2,\number\ht2,\number\dp2}
+\XeTeXuseglyphmetrics=1
+\setbox3=\hbox{A{}\char102 }
+\W{\number\wd3,\number\ht3,\number\dp3}
+\shipout\box1
+\shipout\box2
+\XeTeXgenerateactualtext=1
+\shipout\hbox{A𐀀f}
+\end
+"#);
+    check(&engine, &["458752,655360,524288,131071", "655360,472515,0"]);
+    let words = &engine.native_words;
+    assert_eq!(words.get(0).unwrap().text.as_ref(), "Af");
+    assert_eq!(words.get(1).unwrap().text.as_ref(), "A");
+    let run = words.iter().last().unwrap();
+    assert_eq!(run.text.as_ref(), "A𐀀f");
+    let glyphs: Vec<_> = run.glyphs.iter().map(|g| (g.id, g.cluster)).collect();
+    assert_eq!(glyphs, [(2, 0), (9, 1), (3, 5)]);
+    assert_eq!(run.origins.len(), 3);
+    assert!(run.origins[0] > 0);
+    assert_eq!(run.origins[1], run.origins[0] + 1);
+    assert_eq!(run.origins[2], run.origins[0] + 5);
+    let text = [254, 0, 4, 0, 65, 0xd8, 0, 0xdc, 0, 0, 102];
+    assert!(
+        engine
+            .ship
+            .dvi
+            .windows(text.len())
+            .any(|bytes| bytes == text)
+    );
+}
+
+#[test]
+fn mapped_text_in_xdv_uses_the_result_of_the_mapping() {
+    let engine = run(r#"
+\font\F="[triangle.ttf]:mapping=tex-text" at 10pt\F
+\XeTeXgenerateactualtext=1
+\setbox0=\hbox{A---x}\W{\number\wd0}
+\shipout\box0
+\end
+"#);
+    check(&engine, &["1179648"]);
+    let word = engine.native_words.get(0).unwrap();
+    assert_eq!(word.text.as_ref(), "A---x");
+    assert_eq!(word.glyphs[2].cluster, 4);
+    let text = [254, 0, 3, 0, 65, 0x20, 0x14, 0, 120];
+    assert!(
+        engine
+            .ship
+            .dvi
+            .windows(text.len())
+            .any(|bytes| bytes == text)
+    );
+}
+
+#[test]
+fn native_pdf_output_stops_instead_of_losing_glyphs() {
+    let engine = run_with_output(r#"\font\F="[triangle.ttf]"\F\shipout\hbox{A}\end"#, false);
+    assert_eq!(engine.history, 3);
+    assert!(String::from_utf8_lossy(&engine.log_file).contains("Native fonts require XDV"));
+    assert!(!engine.outputs.contains_key("query.pdf"));
 }

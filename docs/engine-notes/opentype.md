@@ -13,9 +13,9 @@ TrueType fonts made for the question, and reads the transcript or the XDV file.
 
 The library resolves OpenType and TrueType requests, measures glyphs, and shapes one
 directional run at a time. It includes the punctuation substitutions of `tex-text`.
-The optional `opentype` feature in `tex-engine` adds loading, parameters and
-font queries to the XeTeX profile. The engine still needs native word nodes,
-line breaking and glyph output. Default and WASI builds leave the feature off.
+The optional `opentype` feature in `tex-engine` adds font loading, queries,
+native words and XDV output to the XeTeX profile. Default and WASI builds
+leave the feature off.
 
 ### Engine
 
@@ -35,15 +35,26 @@ line breaking and glyph output. Default and WASI builds leave the feature off.
   type, character range, glyph count, character-to-glyph mapping, glyph names
   and bounds, and the counts and tags of scripts, languages and features.
   OpenType fonts report zero AAT/Graphite features and variations.
+- A native word holds its original text, source origins and positioned
+  glyphs in a shared table. The word occupies a sized whatsit in a box or
+  paragraph. Spaces are regular TeX glue. Adjacent text can shape together
+  across a group boundary or an assignment. Copies have independent table
+  entries, so unboxing and extending one copy leaves the others intact.
+- Use `--xdv` with `texrun`. Native font definitions carry the resolved path,
+  face index, size, color and transforms. `\XeTeXuseglyphmetrics` uses the
+  ink of the placed glyphs for height and depth. `\XeTeXgenerateactualtext`
+  includes the mapped text as UTF-16 in XDV. The PDF writer stops if a page
+  contains a native word, pending native font embedding.
 - Run the engine tests with `cargo test -p tex-engine --features opentype --test opentype`.
   These use a tiny in-memory TrueType font with triangular outlines. To compare
-  the transcript on a TeX Live installation with Latin Modern, run
+  transcripts and XDV files on a TeX Live installation with Latin Modern, run
 
 ```sh
 cargo build -p tex-engine --features opentype --example texrun
 python3 scripts/compare_tex_engine.py --program xetex \
   --binary "${CARGO_TARGET_DIR:-target}/debug/examples/texrun" \
-  crates/tex-engine/tests/opentype/queries.tex
+  crates/tex-engine/tests/opentype/queries.tex \
+  crates/tex-engine/tests/opentype/words.tex
 ```
 
 ### Library
@@ -91,7 +102,19 @@ checks the width, each glyph ID and every position in the XDV run.
 
 ## 2. Checks
 
-- `cargo test -p tex-opentype`: 25 passed. `cargo clippy -p tex-opentype --all-targets -- -D warnings`: clean.
+- Engine comparison with XeTeX 0.999997 on TeX Live 2025/Debian. In a
+  local sweep of 1,975 OpenType and 313 TrueType files, 11,440 query groups
+  matched (character range and glyph count, glyph names and indices,
+  scripts, languages, features). The two engines also agreed on 54 named
+  requests from the Latin Modern families and rejected a font with a
+  truncated horizontal metrics table.
+- For each of those 2,288 files the engine shipped `AVoffice` at 10pt
+  with `\XeTeXuseglyphmetrics` first off and then on. All 4,576 box
+  dimensions matched. Each of the eight batches produced byte-identical
+  XDV. The two checked-in comparison programs above exercise mixed
+  TFM and native fonts, transforms, grouping, copying, missing characters,
+  a paragraph and actual text.
+- `cargo test -p tex-opentype`: 26 passed. `cargo clippy -p tex-opentype --all-targets -- -D warnings`: clean.
   `cargo fmt --check -p tex-opentype`: clean. `cargo build --release --target wasm32-wasip1 -p tex-opentype --lib`: ok.
 - XeTeX 0.999997 (TeX Live 2025/Debian), 1,978 installed faces after filtering
   duplicate PostScript names. All 5,934 sets of parameters, 59,340 box and
@@ -118,7 +141,8 @@ checks the width, each glyph ID and every position in the XDV run.
 4. `math()`: constants, italics correction, accents, extended shapes, kern info, variants, assemblies.
 5. `embed()`: CIDFontType0C / CIDFontType2 subsets, widths, vertical metrics, descriptor, ToUnicode; check with
    mutool, pdftoppm, pdftotext.
-6. Variation axes, native word nodes, glyph output and font lookup outside TeX trees.
+6. Variation axes, explicit glyph nodes, native-word hyphenation, interword
+   shaping, mixed directions and font lookup outside TeX trees.
 7. Final wasm size.
 Known gaps in what exists:
 - Type 1 fonts (.pfb, .t1) are not indexed. XeTeX finds them by name ("Bitstream Charter", "Utopia/B",
@@ -214,6 +238,10 @@ INITEX has no `\space`. A run that is stopped leaves no XDV.
   coordinates on long paths. This approximation can disagree on other outlines.
 
 ### 5.4 Positions
+- A glyph query rounds the signed right side bearing. Explicit italic
+  correction at the end of a word rounds the positive overhang instead.
+  The distinction can change the width by one scaled point. For the depth
+  of a word, the bottom coordinate is rounded before negation.
 - Shaping is done in font units. x of glyph i = trunc(f32(f32(units*size_pt)/upem)*65536 + 0.5), units = integer sum of the
   advances, single precision after each operation. 2400 of 2400 positions and 40 of 40 widths equal.
 - Letter space: trunc(value/100*size) sp before each glyph after the first

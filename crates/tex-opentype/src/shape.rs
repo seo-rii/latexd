@@ -98,16 +98,35 @@ impl Shaper {
 }
 
 impl Instance {
+    /// Text after the optional punctuation mapping, for display and
+    /// the Unicode text field of XDV glyph runs.
+    pub fn mapped_text<'a>(&self, text: &'a str) -> std::borrow::Cow<'a, str> {
+        if self.options.mapping.as_deref() != Some("tex-text") {
+            return text.into();
+        }
+        let mut mapped = String::new();
+        tex_text(text, |ch, _| mapped.push(ch));
+        mapped.into()
+    }
+
     /// Shapes one directional run. Split mixed-direction text into runs
     /// before calling this. Supply the text in logical order even for RTL.
     pub fn shape(&self, text: &str, direction: Direction) -> Shaped {
         if text.is_empty() {
             return Shaped::default();
         }
-        let face = hb::Face::from_face(self.face.parsed());
+        let parsed = self.face.parsed();
+        if !parsed
+            .tables()
+            .cmap
+            .is_some_and(|cmap| cmap.subtables.into_iter().any(|table| table.is_unicode()))
+        {
+            return self.unencoded_run(&parsed, text, direction);
+        }
+        let face = hb::Face::from_face(parsed);
         let mut buffer = hb::UnicodeBuffer::new();
         if self.options.mapping.as_deref() == Some("tex-text") {
-            tex_text(&mut buffer, text);
+            tex_text(text, |ch, offset| buffer.add(ch, offset));
         } else {
             buffer.push_str(text);
         }
@@ -163,11 +182,60 @@ impl Instance {
             glyphs,
         }
     }
+
+    /// The shaper can fall back to legacy character maps. XeTeX uses glyph
+    /// zero throughout when the font has no Unicode map, as in a character query.
+    fn unencoded_run(
+        &self,
+        face: &hb::ttf_parser::Face<'_>,
+        text: &str,
+        direction: Direction,
+    ) -> Shaped {
+        let missing = hb::ttf_parser::GlyphId(0);
+        let advance = if self.options.vertical {
+            face.glyph_ver_advance(missing)
+                .unwrap_or(face.units_per_em())
+        } else {
+            face.glyph_hor_advance(missing).unwrap_or_default()
+        };
+        let mut glyphs = Vec::new();
+        let mut add = |_, cluster| {
+            glyphs.push(Glyph {
+                id: 0,
+                x: 0,
+                y: 0,
+                cluster,
+            })
+        };
+        if self.options.mapping.as_deref() == Some("tex-text") {
+            tex_text(text, add);
+        } else {
+            for (offset, c) in text.char_indices() {
+                add(c, offset as u32);
+            }
+        }
+        if direction == Direction::RightToLeft {
+            glyphs.reverse();
+        }
+        let spacing = if advance == 0 { 0 } else { self.letter_space() };
+        let (mut x, mut extra) = (0i64, 0i32);
+        for (i, glyph) in glyphs.iter_mut().enumerate() {
+            if i > 0 {
+                extra = extra.saturating_add(spacing);
+            }
+            glyph.x = self.scale.x(x, 0).saturating_add(extra);
+            x += i64::from(advance);
+        }
+        Shaped {
+            width: self.scale.x(x, 0).saturating_add(extra),
+            glyphs,
+        }
+    }
 }
 
 /// Apply the punctuation mapping while retaining the byte offset of the
 /// first character of each substitution.
-fn tex_text(buffer: &mut hb::UnicodeBuffer, text: &str) {
+fn tex_text(text: &str, mut add: impl FnMut(char, u32)) {
     let mut chars = text.char_indices().peekable();
     while let Some((offset, ch)) = chars.next() {
         let mut follows = |next| chars.next_if(|&(_, c)| c == next).is_some();
@@ -201,6 +269,6 @@ fn tex_text(buffer: &mut hb::UnicodeBuffer, text: &str) {
             '>' if follows('>') => '»',
             _ => ch,
         };
-        buffer.add(mapped, offset as u32);
+        add(mapped, offset as u32);
     }
 }

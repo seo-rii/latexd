@@ -70,6 +70,10 @@ impl Engine {
     /// True for the nodes that take space like a rule.
     #[inline]
     pub(crate) fn is_sized_whatsit(&self, p: Ptr) -> bool {
+        #[cfg(feature = "opentype")]
+        if self.subtype(p) == crate::nativeword::NATIVE_WORD {
+            return true;
+        }
         matches!(self.subtype(p), PDF_REFXFORM_NODE | PDF_REFXIMAGE_NODE)
     }
 

@@ -64,6 +64,16 @@ fn ink_bounds_and_character_dimensions_are_distinct() {
 }
 
 #[test]
+fn a_symbol_font_does_not_reinterpret_unicode_as_legacy_codes() {
+    let face = Face::new(font::encoded_font_data(3, 0), 0).unwrap();
+    assert_eq!(face.character_range(), None);
+    let font = Instance::new(face, 655360, Options::default());
+    let shaped = font.shape("Af", Direction::Auto);
+    assert_eq!(shaped.width, 2 * font.glyph(0).width);
+    assert!(shaped.glyphs.iter().all(|glyph| glyph.id == 0));
+}
+
+#[test]
 fn runs_round_the_accumulated_advance_once() {
     let font = instance("Example");
     assert_eq!(font.shape("", Direction::Auto), Shaped::default());

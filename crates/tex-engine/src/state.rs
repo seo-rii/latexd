@@ -249,7 +249,26 @@ pub struct Font {
     pub micro: Option<Arc<FontMicro>>,
     /// Native fonts share their immutable file and shaping plan across snapshots.
     #[cfg(feature = "opentype")]
-    pub native: Option<Arc<tex_opentype::Instance>>,
+    pub native: Option<Arc<NativeFont>>,
+}
+
+/// Native font definitions in XDV identify the file and the face within it.
+#[cfg(feature = "opentype")]
+#[derive(Debug, PartialEq)]
+pub struct NativeFont {
+    pub path: Arc<str>,
+    pub instance: tex_opentype::Instance,
+}
+
+/// Text and glyph positions of a native word. Glyph clusters are byte
+/// offsets in the original UTF-8 string. Each scalar has a source origin.
+#[cfg(feature = "opentype")]
+#[derive(Debug, PartialEq)]
+pub struct NativeWord {
+    pub font: i32,
+    pub text: Arc<str>,
+    pub origins: Arc<[u32]>,
+    pub glyphs: Arc<[tex_opentype::Glyph]>,
 }
 
 /// An error message, for a program that shows it to the user.
@@ -633,6 +652,8 @@ pub struct Engine {
 
     // --- fonts (549) ---
     pub fonts: Arc<Vec<Font>>,
+    #[cfg(feature = "opentype")]
+    pub native_words: crate::chunked::Chunked<Arc<NativeWord>>,
     pub fmem_ptr: i32,
     pub font_ptr: i32,
 

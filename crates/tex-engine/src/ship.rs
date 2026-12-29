@@ -90,6 +90,11 @@ impl Engine {
 
     /// 602: fonts above 256 need the two-byte form, as in TeX Live.
     pub fn dvi_font_def(&mut self, f: i32) {
+        #[cfg(feature = "opentype")]
+        if let Some(font) = self.fnt(f).native.clone() {
+            self.xdv_font_def(f, &font);
+            return;
+        }
         let number = f - FONT_BASE - 1;
         if number < 256 {
             self.dvi_out(FNT_DEF1);
@@ -475,6 +480,31 @@ impl Engine {
                     let rule_wd = self.width(p);
                     self.hlist_rule(p, this_box, base_line, rule_wd);
                     self.move_h(rule_wd);
+                }
+                #[cfg(feature = "opentype")]
+                WHATSIT_NODE if self.subtype(p) == crate::nativeword::NATIVE_WORD => {
+                    if self.pdf.shipping {
+                        return self.fatal_error("Native fonts require XDV output. Use --xdv.");
+                    }
+                    let Some(word) = self.native_word(p).cloned() else {
+                        return self.confusion("native word");
+                    };
+                    self.synch_h();
+                    self.synch_v();
+                    if word.font != self.ship.dvi_f {
+                        if self
+                            .fnt(word.font)
+                            .native
+                            .as_ref()
+                            .is_some_and(|f| f.path.len() > 255)
+                        {
+                            return self.overflow("XDV font path length", 255);
+                        }
+                        self.change_dvi_font(word.font);
+                    }
+                    self.xdv_glyphs(self.width(p), &word)?;
+                    self.move_h(self.width(p));
+                    self.ship.dvi_h = self.ship.cur_h;
                 }
                 // 1367
                 WHATSIT_NODE if is_pdf_node(self.subtype(p)) => {

@@ -724,6 +724,16 @@ impl Engine {
     pub fn append_italic_correction(&mut self) {
         let tail = self.cur_list.tail;
         if tail != self.cur_list.head {
+            #[cfg(feature = "opentype")]
+            if let Some(word) = self.native_word(tail)
+                && let Some(last) = word.glyphs.last()
+                && let Some(font) = &self.fnt(word.font).native
+            {
+                let kern = self.new_kern(font.word_italic_correction(last.id));
+                self.tail_append(kern);
+                self.set_subtype(kern, EXPLICIT);
+                return;
+            }
             let p = if self.is_char_node(tail) {
                 tail
             } else if self.type_(tail) == LIGATURE_NODE {

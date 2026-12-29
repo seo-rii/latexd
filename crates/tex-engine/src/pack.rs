@@ -135,7 +135,7 @@ impl Engine {
                     // 652: the character word of the node counts like a character.
                     self.add_char(self.mem.get(self.lig_char(p)), &mut h, &mut d, &mut x);
                 }
-                // 1360: only images and forms have a size.
+                // 1360: images, forms and native words have a size.
                 WHATSIT_NODE if self.is_sized_whatsit(p) => {
                     x = x.wrapping_add(self.width(p));
                     h = h.max(self.height(p));

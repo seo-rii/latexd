@@ -39,6 +39,10 @@ impl Engine {
             } else {
                 // 175
                 match self.type_(p) {
+                    #[cfg(feature = "opentype")]
+                    WHATSIT_NODE if self.subtype(p) == crate::nativeword::NATIVE_WORD => {
+                        self.display_native_word(p, true);
+                    }
                     HLIST_NODE | VLIST_NODE | INS_NODE | WHATSIT_NODE | MARK_NODE | ADJUST_NODE
                     | UNSET_NODE => self.print_s("[]"),
                     RULE_NODE => self.print_s("|"),
@@ -549,6 +553,8 @@ impl Engine {
     /// 1356
     fn display_whatsit(&mut self, p: Ptr) {
         match self.subtype(p) {
+            #[cfg(feature = "opentype")]
+            crate::nativeword::NATIVE_WORD => self.display_native_word(p, false),
             OPEN_NODE => {
                 self.print_write_whatsit("openout", p);
                 self.print_s("=");
@@ -574,6 +580,25 @@ impl Engine {
             }
             subtype if is_pdf_node(subtype) => self.print_pdf_whatsit(p),
             _ => self.print_s("whatsit?"),
+        }
+    }
+
+    #[cfg(feature = "opentype")]
+    fn display_native_word(&mut self, p: Ptr, short: bool) {
+        let Some(word) = self.native_word(p).cloned() else {
+            return;
+        };
+        if !short || self.font_in_short_display != word.font {
+            self.print_font_identifier(word.font);
+            self.print_s(" ");
+            if short {
+                self.font_in_short_display = word.font;
+            }
+        }
+        if let Some(font) = self.fnt(word.font).native.clone() {
+            for c in font.mapped_text(&word.text).chars() {
+                self.print_character(c as i32);
+            }
         }
     }
 
@@ -646,6 +671,8 @@ impl Engine {
             }
             WHATSIT_NODE => match self.subtype(p) {
                 // 1358
+                #[cfg(feature = "opentype")]
+                crate::nativeword::NATIVE_WORD => crate::nativeword::WORD_SIZE,
                 OPEN_NODE => OPEN_NODE_SIZE,
                 WRITE_NODE | SPECIAL_NODE => {
                     self.delete_token_ref(self.write_tokens(p));
@@ -764,6 +791,8 @@ impl Engine {
             }
             WHATSIT_NODE => match self.subtype(p) {
                 // 1357
+                #[cfg(feature = "opentype")]
+                crate::nativeword::NATIVE_WORD => crate::nativeword::WORD_SIZE,
                 OPEN_NODE => OPEN_NODE_SIZE,
                 WRITE_NODE | SPECIAL_NODE => {
                     self.add_token_ref(self.write_tokens(p));
@@ -797,6 +826,10 @@ impl Engine {
             self.copy_word(r + k, p + k);
         }
         match self.type_(p) {
+            #[cfg(feature = "opentype")]
+            WHATSIT_NODE if self.subtype(p) == crate::nativeword::NATIVE_WORD => {
+                self.copy_native_word(p, r);
+            }
             HLIST_NODE | VLIST_NODE | UNSET_NODE => {
                 sublists.push((Field::Link(r + LIST_OFFSET), self.list_ptr(p)));
             }

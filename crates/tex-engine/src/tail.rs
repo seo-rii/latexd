@@ -966,6 +966,8 @@ impl<'a> Pair<'a> {
             log_name,
 
             fonts: _,
+            #[cfg(feature = "opentype")]
+            native_words,
             fmem_ptr: _,
             font_ptr: _,
 
@@ -1139,6 +1141,14 @@ impl<'a> Pair<'a> {
             && ship.dead_cycles == b.ship.dead_cycles
             && ship.doing_leaders == b.ship.doing_leaders;
         check(shipping, "state of \\shipout")?;
+        #[cfg(feature = "opentype")]
+        check(
+            native_words.len() == b.native_words.len()
+                && native_words
+                    .unshared(&b.native_words)
+                    .all(|i| native_words.get(i) == b.native_words.get(i)),
+            "native words",
+        )?;
         let patterns = same_arc(hyph, &b.hyph) && same_arc(hyph_exc, &b.hyph_exc);
         check(patterns, "hyphenation")?;
         let build = match (trie_build, &b.trie_build) {

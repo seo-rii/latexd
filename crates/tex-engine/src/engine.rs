@@ -155,6 +155,8 @@ impl Engine {
             output_file_name: 0,
             log_name: 0,
             fonts: Arc::new(vec![Font::default()]),
+            #[cfg(feature = "opentype")]
+            native_words: Default::default(),
             fmem_ptr: 0,
             font_ptr: 0,
             ship: Default::default(),

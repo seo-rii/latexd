@@ -1,0 +1,25 @@
+% Requires Latin Modern in the TeX trees.
+\catcode 123=1 \catcode 125=2
+\font\F="[lmroman10-regular.otf]" at 10pt
+\font\G="[lmroman10-regular.otf]:-liga;-kern;color=123456;extend=1.2;slant=.25;embolden=1" at 10pt
+\font\T=cmr10
+\F
+\def\V{V}
+\def\measure{\immediate\write16{box: \number\wd0, \number\ht0, \number\dp0}}
+\setbox0=\hbox{A\V office}\measure
+\shipout\copy0
+\setbox0=\hbox{A{}Voffice f\/ \T classic \F native}\measure
+\shipout\box0
+\XeTeXuseglyphmetrics=1
+\setbox0=\hbox{A\char86 office AVoffice \G AVoffice}\measure
+\shipout\box0
+\XeTeXgenerateactualtext=1
+\setbox0=\hbox{office é AV}\measure
+\shipout\box0
+\tracinglostchars=1
+\shipout\hbox{A😀z}
+\XeTeXgenerateactualtext=0 \XeTeXuseglyphmetrics=0
+\tracingoutput=1 \showboxdepth=8 \showboxbreadth=40
+\hsize=65pt \parindent=0pt \baselineskip=15pt \rightskip=0pt plus 1fil
+\shipout\vbox{AVoffice AV office AV office office\par}
+\end
