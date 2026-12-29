@@ -182,9 +182,7 @@ impl Engine {
         if self.tracing_nesting() > 1 {
             self.show_context();
         }
-        if self.history == SPOTLESS {
-            self.history = WARNING_ISSUED;
-        }
+        self.note_warning();
     }
 
     /// Lists the open groups from the inside to the outside.

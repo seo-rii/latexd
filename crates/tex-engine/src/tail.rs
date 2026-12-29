@@ -823,7 +823,6 @@ impl<'a> Pair<'a> {
             interaction: _,
             deletions_allowed: _,
             set_box_allowed: _,
-            history,
             error_count: _,
             // Limits an endless job.
             answer_count: _,
@@ -886,6 +885,8 @@ impl<'a> Pair<'a> {
             open_parens: _,
             input_file,
             line_org: _,
+            history: _,
+            warnings: _,
             line: _,
             line_stack: _,
             log_lines: _,
@@ -1090,9 +1091,6 @@ impl<'a> Pair<'a> {
             long_help_seen,
             write_open,
         );
-        // Whether the job ends with a reference to the transcript.
-        let clean = (*history == SPOTLESS, b.history == SPOTLESS);
-        check(clean.0 == clean.1, "history")?;
         check(*align_ptr == NULL && b.align_ptr == NULL, "alignment")?;
         // Outside alignments only a small number would matter. Braces in skipped text
         // change it for good.
@@ -1276,9 +1274,17 @@ impl Junction {
         later.term_offset += self
             .terminal
             .apply(text, lines, &now.term_out, &now.term_lines);
-        if later.errors.len() == before.errors.len() {
-            later.history = now.history;
-        }
+        // Only the terminal can tell a run without errors from others: it ends with a
+        // reference to the transcript. Nobody reads it in a session.
+        let since = if later.errors.len() > before.errors.len() {
+            later.history
+        } else if later.warnings > before.warnings {
+            WARNING_ISSUED
+        } else {
+            SPOTLESS
+        };
+        later.history = now.history.max(since);
+        later.warnings = later.warnings - before.warnings + now.warnings;
         for error in &mut later.errors[before.errors.len()..] {
             self.move_error(error, &later.log_file);
         }

@@ -53,6 +53,7 @@ impl Engine {
             deletions_allowed: false,
             set_box_allowed: false,
             history: 0,
+            warnings: 0,
             error_count: 0,
             answer_count: 0,
             has_closing_line: false,

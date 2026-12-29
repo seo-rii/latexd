@@ -169,14 +169,18 @@ impl Engine {
         self.set_int_par(YEAR_CODE, self.sys_year);
     }
 
+    /// Something in the transcript is worth reading.
+    pub(crate) fn note_warning(&mut self) {
+        self.history = self.history.max(WARNING_ISSUED);
+        self.warnings += 1;
+    }
+
     /// 245
     pub fn begin_diagnostic(&mut self) {
         self.old_setting = self.selector;
         if self.tracing_online() <= 0 && self.selector == TERM_AND_LOG {
             self.selector -= 1;
-            if self.history == SPOTLESS {
-                self.history = WARNING_ISSUED;
-            }
+            self.note_warning();
         }
     }
 

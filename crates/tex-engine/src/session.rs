@@ -514,6 +514,7 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::constants::{ERROR_MESSAGE_ISSUED, WARNING_ISSUED};
     use crate::random::Random;
 
     #[derive(Clone, Default)]
@@ -583,12 +584,19 @@ mod tests {
     }
 
     fn session(host: &Shared) -> Session {
+        session_with_width(host, Config::default().max_print_line)
+    }
+
+    fn session_with_width(host: &Shared, max_print_line: i32) -> Session {
         let options = SessionOptions {
             commands: 200,
             snapshots: 30,
             passes: 6,
         };
-        let config = Config::default();
+        let config = Config {
+            max_print_line,
+            ..Config::default()
+        };
         Session::new(config, None, Box::new(host.clone()), "main.tex", options).unwrap()
     }
 
@@ -623,6 +631,7 @@ mod tests {
         }
         assert_eq!(a.outputs, b.outputs, "files: {what}");
         assert_eq!(a.errors, b.errors, "errors: {what}");
+        assert_eq!(a.history, b.history, "history: {what}");
         assert_eq!(a.reads.len(), b.reads.len(), "files read: {what}");
     }
 
@@ -715,7 +724,7 @@ mod tests {
         fn session(host: &Shared) -> Session {
             let options = SessionOptions {
                 commands: 100,
-                snapshots: 60,
+                snapshots: 30,
                 passes: 1,
             };
             let config = Config {
@@ -770,6 +779,43 @@ mod tests {
         });
     }
 
+    #[test]
+    fn the_end_is_kept_after_the_first_and_the_last_error() {
+        with_stack(|| {
+            let host = Shared::default();
+            let document = |typed: &str, later: &str| {
+                let pages = "\\bars 30 \n\n".repeat(60);
+                format!("{SETUP}{pages}{typed}\\bars 20 \n\n{pages}{later}{pages}\\end\n")
+            };
+            let warning = "{\\setbox1=\\hbox to 1pt{\\vrule width 3pt}}";
+            host.set("main.tex", &document("", ""));
+            let mut edited = session_with_width(&host, 100_000);
+            assert_eq!(edited.run(&mut |_| {}).history, SPOTLESS);
+            for (typed, later, history) in [
+                ("\\a", "", ERROR_MESSAGE_ISSUED),
+                ("\\ab", "", ERROR_MESSAGE_ISSUED),
+                ("", "", SPOTLESS),
+                (warning, "", WARNING_ISSUED),
+                ("\\a", "", ERROR_MESSAGE_ISSUED),
+                ("\\a", warning, ERROR_MESSAGE_ISSUED),
+                ("", warning, WARNING_ISSUED),
+                ("", "\\a", ERROR_MESSAGE_ISSUED),
+                (warning, "\\a", ERROR_MESSAGE_ISSUED),
+                ("", "\\a", ERROR_MESSAGE_ISSUED),
+                ("", "", SPOTLESS),
+            ] {
+                host.set("main.tex", &document(typed, later));
+                let outcome = edited.run(&mut |_| {});
+                assert_eq!(outcome.history, history, "{typed} {later}");
+                let kept = outcome.passes[0].kept_pages;
+                assert!(kept > 0, "{typed} {later}: {:?}", outcome.passes);
+                let mut clean = session_with_width(&host, 100_000);
+                clean.run(&mut |_| {});
+                assert_same(&edited, &clean, &format!("{typed} {later}"));
+            }
+        });
+    }
+
     /// Lines that need their number in different ways.
     fn line_with_number(kind: u32) -> &'static str {
         match kind {
@@ -794,18 +840,6 @@ mod tests {
             let setup = r"\newlinechar=`\^^J \def\where{nowhere}\hfuzz=0pt ";
             format!("{SETUP}{setup}\n{}\n\\end\n", lines.join("\n"))
         }
-        fn session(host: &Shared, max_print_line: i32) -> Session {
-            let options = SessionOptions {
-                commands: 200,
-                snapshots: 60,
-                passes: 6,
-            };
-            let config = Config {
-                max_print_line,
-                ..Config::default()
-            };
-            Session::new(config, None, Box::new(host.clone()), "main.tex", options).unwrap()
-        }
         with_stack(|| {
             let host = Shared::default();
             let mut random = Random::new(3);
@@ -827,7 +861,7 @@ mod tests {
             let part = "\\bars 30 \n\n\\immediate\\write-1{Part, line \\the\\inputlineno}";
             host.set("part.tex", &format!("{part}\\begingroup\n"));
             for width in [79, 100_000] {
-                let mut edited = session(&host, width);
+                let mut edited = session_with_width(&host, width);
                 edited.run(&mut |_| {});
                 assert!(edited.engine().pdf.pages.len() > 15);
                 let (mut kept, mut reasons) = (0, Vec::new());
@@ -847,7 +881,7 @@ mod tests {
                     let outcome = edited.run(&mut |_| {});
                     kept += outcome.passes[0].kept_pages;
                     reasons.extend(outcome.passes[0].mismatch);
-                    let mut clean = session(&host, width);
+                    let mut clean = session_with_width(&host, width);
                     clean.run(&mut |_| {});
                     let what = format!("width {width}, step {step} at {at}");
                     assert_same(&edited, &clean, &what);

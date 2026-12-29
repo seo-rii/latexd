@@ -462,6 +462,8 @@ pub struct Engine {
     pub deletions_allowed: bool,
     pub set_box_allowed: bool,
     pub history: i32,
+    /// How often `history` became at least `WARNING_ISSUED`.
+    pub warnings: u32,
     pub error_count: i32,
     /// How often the engine has answered for a person.
     pub answer_count: u32,
