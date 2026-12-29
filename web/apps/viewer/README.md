@@ -94,7 +94,30 @@ At design size and the default resolution the files are `NAME.tfm` and either
 For the same file name, the project wins. To include files from a tree, use
 `--document FILE` or add a directory such as `--add fonts/pk/ljfour/public/cm`.
 The packer leaves out the rest of the printer cache. A document never starts
-`mf` or `mktexpk`. The browser does not interpret `.mf` source.
+`mf` or `mktexpk`.
+
+If a requested TFM or bitmap is missing, the TeX engine worker can run
+a project `NAME.mf` file. Open a directory containing `main.tex` and
+`shape.mf` in the browser's TeX engine viewer. An example is in
+[the font fixture](test/fixtures/metafont). The TeX document can use
+`\font\bitmap=shape \bitmap AAAAA` without a prebuilt TFM, PK or GF.
+Edit `shape.mf` in the file selector to change the drawing. The worker
+discards generated data on font edits and invalidates cached previews
+even when the character metrics stay unchanged.
+
+The interpreter uses physical design units for the TFM and device pixels
+for the picture. It handles arithmetic, assigned coordinates, bounded
+loops, `input` of project-relative font sources, straight segments and
+cubic paths with explicit `controls`, fills, erasing and circular pens.
+Metrics are computed at 600 dpi. A PK request runs at its own resolution.
+The worker keeps up to 32 results and 16 MiB in memory. The source limit
+is 256 KiB including inputs. External processes and network lookups are
+unavailable to the interpreter.
+
+Automatic curve fitting, general macros, simultaneous equations and the
+full Computer Modern source tree are outside this subset. Polygon edges
+and wide or curved strokes may round differently from METAFONT. Supply
+the exact-resolution GF or PK when the reference raster is required.
 
 GF conversion supports up to 256 character codes. Each file is limited to
 4 MiB, each glyph to 4096 pixels on a side and all glyphs together to
