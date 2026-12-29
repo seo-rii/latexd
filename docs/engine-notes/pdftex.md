@@ -8,6 +8,9 @@ by object. The remaining differences are listed below.
 
 ## Done
 
+* `pdf_primitives.tex` checks definition and meaning for 552 names shared by
+  the two reference versions, plus an undefined control sequence. A unit test
+  compares the probe list to the registered names for `Program::PdfTex`.
 * `\pdfelapsedtime` starts at zero and advances one tick per read.
   `Config::timer_step` changes the increment, including zero for a frozen
   clock. `\pdfresettimer` restarts it independently of the document date.
@@ -85,15 +88,14 @@ cargo test -p tex-engine --test programs
 
 1. Space insertion for glyphs inside a virtual font packet needs a separate
    check. The present implementation uses the text run before virtual font expansion.
-2. Record a program with all names of primitives.
-3. Not looked at yet: `\pdfcolorstack` page modes, `\pdfrefximage` and `\pdfannot` in
+2. Not looked at yet: `\pdfcolorstack` page modes, `\pdfrefximage` and `\pdfannot` in
    leaders, `\pdfmatch` flags, `\pdfescape*`, `\pdfgentounicode` with ligatures,
    `\pdfomitinfodict`, `\pdfinfoomitdate`, `\pdfmajorversion`, compression of imported objects,
    `\pdfpxdimen`, `\letterspacefont`, `\pdfcopyfont`, autoexpand, `\pdfadjustinterwordglue`,
    `\pdfprependkern`, `\knbscode` etc., `\pdfuniqueresname`, `\pdfxformname`, `\pdfximagebbox`,
    `\pdfpagesattr`, `\pdfpkmode`. Transcript programs for some of them exist already
    (`ls crates/tex-engine/tests/programs`); the PDF side was never compared.
-4. Small known differences, see "Open differences found on the way".
+3. Small known differences, see "Open differences found on the way".
 
 ## Design decisions
 
@@ -197,10 +199,15 @@ The reference checks in `pdf_clock.tex` do not assume a particular processor spe
 
 ### primitives
 
-* 549 names (manual, formats, strings of the installed program) give the same `\ifdefined` and
-  `\meaning` in both programs.
-* `\ignoreprimitiveerror` does not exist in pdfTeX 1.40.25: `\ifdefined` is false and the name is
-  not in the output of `strings /usr/bin/pdftex`. Do not add it.
+* The engine registers 325 TeX primitives and parameters plus 228 extensions
+  for pdfTeX. Of these, 552 have the same `\ifdefined` and `\meaning` in the
+  engine and both installed programs. The recorded transcript comes from
+  pdfTeX 1.40.25 (TeX Live 2023) and also matches 1.40.28 (TeX Live 2025).
+* Separate probes found two differences between these releases. Both
+  `\pdfptexuseunderscore` and `\ignoreprimitiveerror` are undefined in 1.40.25
+  and defined in 1.40.28. The engine registers only `\pdfptexuseunderscore`.
+  The common transcript excludes both. The registration test checks these
+  two choices independently.
 
 ### transcript
 

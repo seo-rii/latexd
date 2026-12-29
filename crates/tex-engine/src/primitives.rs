@@ -926,6 +926,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn registered_pdftex_names_are_covered_by_the_transcript() {
+        let mut names: Vec<_> = parameters()
+            .chain(PRIMITIVES)
+            .chain(extended_primitives(Program::PdfTex).iter().copied())
+            .map(|(name, ..)| name)
+            .collect();
+        // Only the newer of the two reference programs defines these.
+        // The engine registers the underscore switch and omits the other.
+        assert!(names.contains(&"pdfptexuseunderscore"));
+        assert!(!names.contains(&"ignoreprimitiveerror"));
+        names.retain(|&name| name != "pdfptexuseunderscore");
+        names.sort_unstable();
+        let mut checked: Vec<_> = include_str!("../tests/programs/pdf_primitives.tex")
+            .lines()
+            .filter_map(|line| line.strip_prefix("\\probe\\"))
+            .map(|name| name.trim_end_matches('%'))
+            .collect();
+        assert_eq!(checked.pop(), Some("AbsentPrimitiveProbe"));
+        assert_eq!(checked, names);
+        // Require one successful probe per name. Both programs could report
+        // the same TeX error on an invalid test without actually checking it.
+        let transcript = include_str!("../tests/programs/pdf_primitives.log");
+        let reported: Vec<_> = transcript
+            .lines()
+            .filter_map(|line| {
+                line.strip_prefix("+\\")?
+                    .split_once("=[")
+                    .map(|pair| pair.0)
+            })
+            .collect();
+        assert_eq!(reported, names);
+        assert!(transcript.contains("-\\AbsentPrimitiveProbe=[undefined]"));
+    }
+
+    #[test]
     fn printed_names_are_the_inverse_of_the_primitives() {
         for (name, command, operand) in PRIMITIVES {
             match command {
