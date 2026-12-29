@@ -47,9 +47,10 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("poppler-utils", steps)
         self.assertIn("kpsewhich cmr10.tfm", steps)
         self.assertIn("kpsewhich cmr10.pfb", steps)
+        self.assertIn("kpsewhich plain.tex", steps)
         self.assertIn("cargo test --locked -p tex-engine --features luatex --test luatex", steps)
         build = "cargo build --locked -p tex-engine --features luatex --example texrun"
-        check = "python3 luatex-suite/scripts/run_luatex_checks.py --texrun target/debug/examples/texrun"
+        check = "python3 luatex-suite/scripts/run_luatex_checks.py --texrun target/debug/examples/texrun --plain"
         self.assertLess(steps.index(build), steps.index(check))
 
     def test_xetex_program_and_opentype_math_coverage(self) -> None:
