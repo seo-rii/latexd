@@ -18,7 +18,13 @@ fn lookup_attributes_and_raw_reads_share_one_record_for_each_hit_or_miss() {
     assert(lfs.attributes(path,"size")==5)
     local f=assert(io.open(path,"rb"))
     assert(f:read("*a")==string.char(65,0,255,10,66))
+    assert(f:seek("set",0)==0)
+    assert(f:read()==string.char(65,0,255))
+    assert(f:read()=="B" and f:read()==nil)
     assert(f:close())
+    assert(kpse.find_file("config","tex")=="config.tex")
+    local lines=io.lines("config.tex")
+    assert(lines()=="alpha" and lines()=="beta" and lines()==nil)
     assert(kpse.find_file("absent.tex","tex")==nil)
     assert(io.open("./absent.tex","r")==nil)
     assert(lfs.attributes("absent.tex")==nil)
@@ -31,6 +37,7 @@ fn lookup_attributes_and_raw_reads_share_one_record_for_each_hit_or_miss() {
 \end"#
                 }
                 "data/UnicodeData.txt" => b"A\0\xff\nB",
+                "config.tex" => b"alpha\nbeta\n",
                 "absent.tex" => return None,
                 _ => panic!("unexpected host request: {name}"),
             };
@@ -64,6 +71,7 @@ fn lookup_attributes_and_raw_reads_share_one_record_for_each_hit_or_miss() {
         [
             ("check.tex", true),
             ("data/UnicodeData.txt", true),
+            ("config.tex", true),
             ("absent.tex", false)
         ]
     );

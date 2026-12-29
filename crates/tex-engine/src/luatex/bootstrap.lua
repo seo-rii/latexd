@@ -381,6 +381,10 @@ end
 kpse = {}
 function kpse.find_file(path,kind)
     if kind~=nil and kind~="lua" and kind~="tex" then return nil end
+    if type(path)~="string" then return nil end
+    if not string.find(path,"[^/]+%.[^/]+$") then
+        path=path..(kind=="lua" and ".lua" or ".tex")
+    end
     local found=source(path,kind=="lua" and 2 or 5)
     return found
 end
@@ -484,10 +488,15 @@ local token_meta={__eq=function(a,b)
     if a.csname~=nil or b.csname~=nil then return a.csname==b.csname end
     return a.command==b.command and a.mode==b.mode
 end}
+local register_base={[87]=202200,[88]=333458,[89]=398994,[90]=464569,[91]=71107,[92]=136643}
 function token.new(n,cmd)
     n=integer(n,0,1114111)
-    cmd=integer(cmd,0,15)
-    return setmetatable({command=cmd,cmdname=categories[cmd],mode=n,index=n},token_meta)
+    cmd=integer(cmd,0,#categories)
+    local index=n
+    -- Parameter assignments below a register base have no register index.
+    local base=register_base[cmd]
+    if base then index=n>=base and n-base or nil end
+    return setmetatable({command=cmd,cmdname=categories[cmd],mode=n,index=index},token_meta)
 end
 function token.create(name)
     if type(name)=="number" then return token.new(name,tex.getcatcode(name)) end
@@ -556,7 +565,9 @@ function token.put_next(...)
             assert(type(t.csname)=="string" and #t.csname<=4096,"invalid control sequence")
             emit(10,t.csname)
         else
-            put(6,integer(t.command,1,12),integer(t.mode,0,1114111))
+            local cmd=integer(t.command,1,12)
+            assert(cmd~=5 and cmd~=9,"unsupported character token")
+            put(6,cmd,integer(t.mode,0,1114111))
         end
     end
 end

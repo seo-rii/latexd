@@ -647,6 +647,9 @@ fn tokens_compare_by_identity_or_character_and_category() {
     assert(token.create("first")==token.get_next())
     assert(token.create("first")~=token.create("second"))
     assert(token.new(65,11)==token.create(65))
+    local call=token.new(23,68)
+    assert(call.cmdname=="lua_call" and call.index==23 and call.csname==nil)
+    assert(token.new(23,88).index==nil and token.new(333471,88).index==13)
     assert(token.new(65,12)~=token.create(65))
 }\first
 \end"#);
