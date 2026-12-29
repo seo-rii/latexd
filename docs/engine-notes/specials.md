@@ -18,6 +18,7 @@ when a page is shipped. Code: `crates/tex-engine/src/special/`.
 | `objects.rs` | `@name`, obj, put, close, stream, fstream, names, docinfo, docview, resources |
 | `annotations.rs` | ann, bann/eann, dest, out, article, bead |
 | `figures.rs` | image, bxobj/exobj/uxobj |
+| `pictures.rs` | XeTeX picture commands, transformations, PDF page counts and XDV output under the optional `opentype` feature |
 | `tests.rs` | 10 documents run through the engine |
 
 Commands that work:
@@ -47,7 +48,8 @@ Interfaces that others can build on:
   with xdvipdfmx after it. `Engine::follows_dvipdfmx()` is true for both.
 - `PdfState::special: SpecialState`, `Engine::execute_special(&[u8], origin: u32)`.
 - `Engine::picture_object(path, page, page_box, Dict) -> object`, `Engine::place_picture(object,
-  &Placement)`, `special::figures::natural_size(&ImageInfo)`: meant for `\XeTeXpicfile`.
+  &Placement)`, `special::figures::natural_size(&ImageInfo)`. The XeTeX commands and explicit
+  `pdf:image` specials use these same functions.
 - `Object::Part(FilePart)`, `Outline::level: Option<i32>`, `Form::{origin, placed_by_origin}`,
   `Page::{more_fonts, more_objects, resources_object}`, `Page::shift`, `DestKind::Object(i32)`,
   `OutputParams::follow_references`.
@@ -56,10 +58,9 @@ Interfaces that others can build on:
 
 ## 2. What is missing, most important first
 
-1. **`\XeTeXpicfile`, `\XeTeXpdffile`, `\XeTeXpdfpagecount`**: nothing is written.
-   Needed: third kind of whatsit node with an index into a table, scanning, box size, the XDV
-   special, and in PDF pages a call of `picture_object` and `place_picture` with
-   `Placement.matrix`. All expected values are in section 5.6.
+1. **Driver errors for out-of-range pages.** XeTeX writes the requested page number to XDV,
+   even when the page it measured has a different number. For `page -1` the direct PDF path
+   selects the last page. The reference driver can fail on this input. See section 5.6.
 2. **`pdf:pagesize`** is reported as unknown. Semantics in 5.5; `set_page_size` is there.
 3. **Sessions are not tested with specials.** `special` is in `same_fields!` of `tail.rs` as a
    whole, and objects that a later page changes are refused by the existing check in `compare`.
@@ -335,7 +336,13 @@ together are an error; tags in capitals work; `font`, `b` are ignored.
 - `pdf:pagesize width .. height ..`: a missing dimension keeps the old value; `default` gives the
   paper of the command line; `xoffset`, `yoffset` and `depth` had no effect.
 
-### 5.6 `\XeTeXpicfile` and `\XeTeXpdffile` (not implemented)
+### 5.6 `\XeTeXpicfile`, `\XeTeXpdffile` and `\XeTeXpdfpagecount`
+
+The optional `opentype` feature registers these primitives for XeTeX. A sized whatsit
+references a `Spec::Picture` containing the path and the special. Shipout writes the special
+to XDV or executes it directly with the source position of the picture command. The tests
+in `crates/tex-engine/tests/pictures.rs` generate their own PNG, JPEG and two-page PDF.
+Run them with `cargo test -p tex-engine --features opentype --test pictures`.
 
 Input, with `\def\i#1{\setbox0\hbox{#1}\message{[\the\wd0, \the\ht0, \the\dp0]}...}`:
 
@@ -426,6 +433,14 @@ pdf:image matrix 1.0 0.0 0.0 1.0 -9.96263 -19.92526 page -1 (./box.pdf)
 - `! Unable to load picture or PDF file 'NAME'.` with the help "The requested image couldn't be read
   because" / "it was not a recognized image format."; the box is empty.
 - `\XeTeXpdfpagecount` is 2 for box.pdf and 0 for PNG or missing files.
+- The origin and dimensions are stored separately in single precision. Adding them in
+  that precision before subtracting the corners explains why the two 40bp sides of the PNG
+  and PDF in this example differ by one scaled point. A new rotation acts on the bounding
+  rectangle from the previous one. Translations use whole TeX points before conversion to bp.
+- In a horizontal list the next DVI move is relative to the position saved before the picture.
+  A bare `\shipout\hbox` with three adjacent copies of `s.png` puts their lower left corners
+  at (0, -20), (40, -40), (120, -60) bp relative to the standard origin. In a vertical list
+  each new movement starts at the preceding picture. The direct PDF path follows both cases.
 
 ### 5.7 What the packages write (from their .def files)
 

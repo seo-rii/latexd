@@ -301,6 +301,8 @@ impl Engine {
                 }
             }
             INPUT_ENCODING_CODE | DEFAULT_ENCODING_CODE => self.set_encoding(self.cur_chr)?,
+            #[cfg(feature = "opentype")]
+            XETEX_PIC_FILE | XETEX_PDF_FILE => self.scan_picture(self.cur_chr)?,
             RESET_TIMER_CODE => {
                 let now = self.host.0.as_mut().and_then(|host| host.elapsed_ticks());
                 self.pdf.timer.reset(now);

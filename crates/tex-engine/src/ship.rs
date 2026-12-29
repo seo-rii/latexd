@@ -436,6 +436,8 @@ impl Engine {
         let mut p = self.list_ptr(this_box);
         let save_loc = self.begin_box_out();
         let base_line = self.ship.cur_v;
+        #[cfg(feature = "opentype")]
+        let mut base_line = base_line;
         let left_edge = self.ship.cur_h;
         let outer = OuterBox {
             node: this_box,
@@ -500,6 +502,8 @@ impl Engine {
                             actual_text,
                         }));
                         self.move_h(self.width(p));
+                        self.ship.dvi_h = self.ship.cur_h;
+                        self.ship.dvi_v = self.ship.cur_v;
                     } else {
                         self.synch_h();
                         self.synch_v();
@@ -518,6 +522,28 @@ impl Engine {
                         self.move_h(self.width(p));
                         self.ship.dvi_h = self.ship.cur_h;
                     }
+                }
+                #[cfg(feature = "opentype")]
+                WHATSIT_NODE
+                    if matches!(
+                        self.subtype(p),
+                        crate::xetexcodes::XETEX_PIC_FILE | crate::xetexcodes::XETEX_PDF_FILE
+                    ) =>
+                {
+                    // XeTeX restores the DVI position after a picture in an
+                    // hlist, as after a box in 623. The driver sees the move
+                    // *again* on the next synchronization. For absolute PDF
+                    // coordinates that move belongs to the rest of this list.
+                    let (h, v) = (self.ship.dvi_h, self.ship.dvi_v);
+                    self.place_object(p, base_line);
+                    if self.pdf.shipping {
+                        self.move_h(self.ship.cur_h.wrapping_sub(h));
+                        self.move_v(self.ship.cur_v.wrapping_sub(v));
+                        base_line = self.ship.cur_v;
+                    } else {
+                        (self.ship.dvi_h, self.ship.dvi_v) = (h, v);
+                    }
+                    self.move_h(self.width(p));
                 }
                 // 1367
                 WHATSIT_NODE if is_pdf_node(self.subtype(p)) => {
@@ -573,6 +599,11 @@ impl Engine {
                 let lower_edge = base_line.wrapping_add(rule_dp);
                 let origin = self.origin(rule);
                 self.place_rule(self.ship.cur_h, lower_edge, rule_wd, rule_ht, origin);
+                #[cfg(feature = "opentype")]
+                if self.unicode {
+                    self.ship.dvi_h = self.ship.cur_h.wrapping_add(rule_wd);
+                    self.ship.dvi_v = lower_edge;
+                }
                 return;
             }
             self.synch_h();

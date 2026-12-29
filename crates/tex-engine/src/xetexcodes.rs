@@ -12,6 +12,8 @@ use crate::state::Program;
 
 /// `last_item`
 pub const XETEX_VERSION_CODE: i32 = 100;
+#[cfg(feature = "opentype")]
+pub const XETEX_PDF_PAGE_COUNT: i32 = 130;
 /// The value of `\XeTeXversion`.
 pub const XETEX_VERSION: i32 = 0;
 
@@ -73,6 +75,10 @@ pub fn classic_math(code: i32) -> Option<i32> {
 /// `extension`
 pub const INPUT_ENCODING_CODE: i32 = 103;
 pub const DEFAULT_ENCODING_CODE: i32 = 104;
+#[cfg(feature = "opentype")]
+pub const XETEX_PIC_FILE: i32 = 105;
+#[cfg(feature = "opentype")]
+pub const XETEX_PDF_FILE: i32 = 106;
 
 /// The primitives of pdfTeX that XeTeX has under another name.
 const RENAMED: [(&str, &str); 16] = [
@@ -135,6 +141,12 @@ const XETEX_PRIMITIVES: &[Primitive] = &[
     ("Ucharcat", CONVERT, UCHARCAT_CODE),
     ("XeTeXinputencoding", EXTENSION, INPUT_ENCODING_CODE),
     ("XeTeXdefaultencoding", EXTENSION, DEFAULT_ENCODING_CODE),
+    #[cfg(feature = "opentype")]
+    ("XeTeXpicfile", EXTENSION, XETEX_PIC_FILE),
+    #[cfg(feature = "opentype")]
+    ("XeTeXpdffile", EXTENSION, XETEX_PDF_FILE),
+    #[cfg(feature = "opentype")]
+    ("XeTeXpdfpagecount", LAST_ITEM, XETEX_PDF_PAGE_COUNT),
     ("XeTeXcharclass", DEF_CODE, CLASS_BASE),
     (
         "XeTeXlinebreakskip",

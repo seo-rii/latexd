@@ -141,6 +141,11 @@ impl Engine {
         };
         self.ship.cur_h = place.left;
         self.ship.cur_v = self.height(p).wrapping_add(place.top);
+        #[cfg(feature = "opentype")]
+        if self.unicode {
+            self.ship.dvi_h = DVI_ORIGIN;
+            self.ship.dvi_v = DVI_ORIGIN;
+        }
         // The coordinates are those of the page already.
         self.pdf.place = PagePlace {
             left: 0,
@@ -855,6 +860,8 @@ impl Engine {
                 self.pdf.page.objects.push(object);
             }
             Spec::Object(_) | Spec::SnapY(..) | Spec::SnapYComp(_) => {}
+            #[cfg(feature = "opentype")]
+            Spec::Picture { .. } => {}
             Spec::Thread { attr, id } => {
                 let size = self.rule_size(p);
                 if subtype == PDF_START_THREAD_NODE {
@@ -939,6 +946,10 @@ impl Engine {
 
     /// An image or form; `v` is the lower edge.
     pub(crate) fn place_object(&mut self, p: Ptr, v: Scaled) {
+        #[cfg(feature = "opentype")]
+        if let Some(Spec::Picture { special, .. }) = self.pdf.specs.get(self.spec_index(p)) {
+            return self.ship_picture(p, special.clone());
+        }
         let Some(&Spec::Object(object)) = self.pdf.specs.get(self.spec_index(p)) else {
             return;
         };
@@ -962,6 +973,11 @@ impl Engine {
     pub(crate) fn special_in_page(&mut self, p: Ptr) {
         let data = self.token_bytes(self.write_tokens(p));
         if self.follows_dvipdfmx() {
+            #[cfg(feature = "opentype")]
+            if self.unicode {
+                self.synch_h();
+                self.synch_v();
+            }
             return self.execute_special(&data, self.origin(p));
         }
         let starts_with = |text: &[u8], prefix: &[u8]| {
@@ -1159,6 +1175,8 @@ impl Engine {
             creation_date: (self.int_par(PDF_INFO_OMIT_DATE_CODE) <= 0)
                 .then(|| pdf_date(self.config.epoch_seconds)),
             follow_references: false,
+            #[cfg(feature = "opentype")]
+            xetex_pictures: false,
         }
     }
 

@@ -493,7 +493,7 @@ impl Engine {
     // 441
     /// Gets the next token that is neither a space nor a sign. True if the
     /// number of minus signs was odd.
-    fn scan_signs(&mut self) -> R<bool> {
+    pub(crate) fn scan_signs(&mut self) -> R<bool> {
         let mut negative = false;
         loop {
             self.next_non_blank()?;
@@ -704,7 +704,7 @@ impl Engine {
     // 452
     /// Scans the digits after a decimal point. The digits wait in a local array,
     /// because `dig` can change while the next token is expanded.
-    fn scan_decimal_fraction(&mut self) -> R<i32> {
+    pub(crate) fn scan_decimal_fraction(&mut self) -> R<i32> {
         let mut digits = [0; 17];
         let mut k = 0;
         self.get_token()?;

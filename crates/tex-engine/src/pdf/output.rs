@@ -57,6 +57,9 @@ pub struct OutputParams {
     pub creation_date: Option<String>,
     /// Write all objects that something refers to; pdfTeX wants to be told.
     pub follow_references: bool,
+    /// Place pictures at the precision of the XDV driver.
+    #[cfg(feature = "opentype")]
+    pub xetex_pictures: bool,
 }
 
 /// Everything that goes into the file.
@@ -908,6 +911,11 @@ impl<'a> Output<'a> {
                     content.end_text();
                     let (x, y) = content.point(*h, *v);
                     let (name, matrix) = match self.document.state.object(*object) {
+                        #[cfg(feature = "opentype")]
+                        Some(Object::Image(image)) if self.document.params.xetex_pictures => (
+                            format!("Im{}", image.name),
+                            image.xdv_placement(x, y, *width, *height),
+                        ),
                         Some(Object::Image(image)) => (
                             format!("Im{}", image.name),
                             image.info.placement(x, y, bp(*width), bp(*height)),

@@ -16,6 +16,11 @@ impl Engine {
             return self.finish_quantity(value, INT_VAL, level, negative);
         }
         #[cfg(feature = "opentype")]
+        if code == XETEX_PDF_PAGE_COUNT {
+            let value = Quantity::from_int(self.scan_pdf_page_count()?);
+            return self.finish_quantity(value, INT_VAL, level, negative);
+        }
+        #[cfg(feature = "opentype")]
         if crate::nativefont::QUERIES.contains(&code) {
             let (value, kind) = self.scan_font_query(code)?;
             return self.finish_quantity(Quantity::from_int(value), kind, level, negative);

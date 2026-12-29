@@ -44,6 +44,12 @@ pub enum StackAction {
 /// so copies of a node share it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Spec {
+    /// A XeTeX picture takes space in the list and emits a special at shipout.
+    #[cfg(feature = "opentype")]
+    Picture {
+        path: Arc<str>,
+        special: Bytes,
+    },
     Literal {
         mode: LiteralMode,
         data: Bytes,

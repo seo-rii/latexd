@@ -9,6 +9,8 @@ mod annotations;
 mod color;
 mod figures;
 mod objects;
+#[cfg(feature = "opentype")]
+mod pictures;
 mod transform;
 mod value;
 
@@ -175,6 +177,8 @@ impl Engine {
             omit_info: false,
             creation_date: Some(pdf_date(self.config.epoch_seconds)),
             follow_references: true,
+            #[cfg(feature = "opentype")]
+            xetex_pictures: self.unicode,
             ..OutputParams::default()
         }
     }

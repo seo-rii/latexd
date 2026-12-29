@@ -107,7 +107,7 @@ fn be16(data: &[u8], at: usize) -> Option<u32> {
 }
 
 /// Chunks of a PNG file: kind and contents.
-fn png_chunks(data: &[u8]) -> impl Iterator<Item = (&[u8], &[u8])> {
+pub(crate) fn png_chunks(data: &[u8]) -> impl Iterator<Item = (&[u8], &[u8])> {
     let mut at = 8;
     std::iter::from_fn(move || {
         let length = be32(data, at)? as usize;

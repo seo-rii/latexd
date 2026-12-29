@@ -86,6 +86,10 @@ fn picture_area(info: &ImageInfo, natural: (f64, f64), options: &Placement) -> (
 
 /// The size of a picture in PDF units.
 pub(crate) fn natural_size(info: &ImageInfo) -> (f64, f64) {
+    #[cfg(feature = "opentype")]
+    if let Some(size) = super::pictures::png_size(info) {
+        return size;
+    }
     let scale = |size: f64, resolution: i32| match resolution {
         ..=0 => size,
         resolution => size * 72.0 / f64::from(resolution),
@@ -94,6 +98,23 @@ pub(crate) fn natural_size(info: &ImageInfo) -> (f64, f64) {
         scale(info.width, info.x_res),
         scale(info.height, info.y_res),
     )
+}
+
+#[cfg(feature = "opentype")]
+impl Image {
+    /// The XDV driver retains natural sizes in PDF units and rounds only
+    /// the translation to a thousandth. Even a fraction of a scaled point
+    /// across a pixel boundary can add a row or column to a bitmap.
+    pub(crate) fn xdv_placement(&self, x: f64, y: f64, width: i32, height: i32) -> Matrix {
+        let (w, h) = natural_size(&self.info);
+        let w = if width == self.width { w } else { bp(width) };
+        let h = if height == self.height { h } else { bp(height) };
+        let mut matrix = self.info.placement(x, y, w, h);
+        for offset in &mut matrix[4..] {
+            *offset = (*offset * 1000.0).round() / 1000.0;
+        }
+        matrix
+    }
 }
 
 impl Engine {

@@ -71,13 +71,24 @@ impl Engine {
     #[inline]
     pub(crate) fn is_sized_whatsit(&self, p: Ptr) -> bool {
         #[cfg(feature = "opentype")]
-        if self.subtype(p) == crate::nativeword::NATIVE_WORD {
+        if matches!(
+            self.subtype(p),
+            crate::nativeword::NATIVE_WORD
+                | crate::xetexcodes::XETEX_PIC_FILE
+                | crate::xetexcodes::XETEX_PDF_FILE
+        ) {
             return true;
         }
         matches!(self.subtype(p), PDF_REFXFORM_NODE | PDF_REFXIMAGE_NODE)
     }
 
-    fn append_pdf_node(&mut self, subtype: i32, size: RuleSize, spec: Spec, origin: u32) {
+    pub(crate) fn append_pdf_node(
+        &mut self,
+        subtype: i32,
+        size: RuleSize,
+        spec: Spec,
+        origin: u32,
+    ) {
         let index = self.pdf.specs.push(spec);
         self.new_whatsit(subtype, PDF_NODE_SIZE);
         let tail = self.cur_list.tail;
@@ -858,7 +869,7 @@ impl Engine {
         let subtype = self.subtype(p);
         let name = extended_name(self.config.program, EXTENSION, subtype).unwrap_or("pdfwhatsit");
         self.print_esc(name);
-        if self.is_sized_whatsit(p) {
+        if matches!(subtype, PDF_REFXFORM_NODE | PDF_REFXIMAGE_NODE) {
             self.print_char(i32::from(b'('));
             self.print_scaled(self.height(p));
             self.print_char(i32::from(b'+'));
@@ -873,6 +884,12 @@ impl Engine {
             LiteralMode::Direct => " direct",
         };
         match self.pdf.specs.get(self.spec_index(p)).cloned() {
+            #[cfg(feature = "opentype")]
+            Some(Spec::Picture { path, .. }) => {
+                self.print_s(" \"");
+                self.print_bytes(path.as_bytes());
+                self.print_s("\"");
+            }
             Some(Spec::Literal { mode, data }) => {
                 self.print_s(show_mode(mode));
                 self.print_braced(&data);
