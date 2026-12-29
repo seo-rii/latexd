@@ -33,6 +33,8 @@ pub(super) enum Effect {
 #[derive(Clone)]
 pub(super) struct Call {
     pub text: Arc<str>,
+    pub slot: Option<i32>,
+    pub bare: bool,
     pub name: Arc<str>,
     pub job: Arc<str>,
     pub font: i32,
@@ -46,8 +48,22 @@ pub(super) struct Call {
 }
 
 fn execute(lua: &mut Lua, name: &str, source: &str) -> Result<()> {
+    invoke(lua, name, source, None)
+}
+
+// Repeated TeX function calls dispatch the live slot without constructing
+// and parsing a Lua source string for every entry in a format's tables.
+fn invoke(lua: &mut Lua, name: &str, source: &str, slot: Option<i32>) -> Result<()> {
     let exec = lua
         .try_enter(|ctx| {
+            if let Some(slot) = slot {
+                let Value::Function(f) = ctx.get_global("_luafunction") else {
+                    return Err(piccolo::Error::from(Value::String(
+                        ctx.intern_static(b"missing Lua function dispatcher"),
+                    )));
+                };
+                return Ok(ctx.stash(Executor::start(ctx, f, slot)));
+            }
             let f = super::methods::load(ctx, name, source.as_bytes())?;
             Ok(ctx.stash(Executor::start(ctx, f.into(), ())))
         })
@@ -309,7 +325,7 @@ impl Vm {
                 .expect("static key");
         });
         self.loader.begin(files);
-        let executed = execute(&mut self.lua, &call.name, &call.text);
+        let executed = invoke(&mut self.lua, &call.name, &call.text, call.slot);
         self.loader.finish()?;
         executed?;
         let result = std::mem::take(&mut *self.buffer.borrow_mut());
@@ -407,7 +423,9 @@ impl Job {
     ) -> Result<Arc<[Effect]>> {
         // Format builds populate large tables through individual Lua calls.
         // Bound their retained memory separately from ordinary jobs.
-        let (calls, bytes_limit) = if call.ini {
+        let (calls, bytes_limit) = if call.ini && call.bare {
+            (524288, 256 * 1024 * 1024)
+        } else if call.ini {
             (65536, 64 * 1024 * 1024)
         } else {
             (4096, 16 * 1024 * 1024)
@@ -517,6 +535,8 @@ mod tests {
     fn chunk(source: &str) -> Call {
         Call {
             text: source.into(),
+            slot: None,
+            bare: false,
             name: "test".into(),
             job: "test".into(),
             font: 0,
@@ -544,6 +564,27 @@ mod tests {
             panic!("one text event expected")
         };
         text.clone()
+    }
+
+    #[test]
+    fn replayed_lua_slots_see_the_current_function_table() {
+        let mut job = Job::default();
+        job.call(chunk(
+            "sum=0 lua.get_functions_table()[7]=function(i) sum=sum+i end",
+        ))
+        .unwrap();
+        let mut slot = chunk("");
+        slot.slot = Some(7);
+        job.call(slot.clone()).unwrap();
+        let mut copy = job.clone();
+        copy.call(chunk(
+            "lua.get_functions_table()[7]=function(i) sum=sum*i end",
+        ))
+        .unwrap();
+        job.call(slot.clone()).unwrap();
+        copy.call(slot).unwrap();
+        assert_eq!(output(&mut job, "tex.sprint(sum)", 0), "14");
+        assert_eq!(output(&mut copy, "tex.sprint(sum)", 0), "49");
     }
 
     #[test]

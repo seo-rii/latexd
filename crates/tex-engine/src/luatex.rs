@@ -222,7 +222,7 @@ impl Engine {
     }
 
     pub(crate) fn call_lua_slot(&mut self, slot: i32) -> R {
-        self.run_lua(format!("_luafunction({slot})").into(), false)
+        self.run_lua_call("".into(), false, "luafunction", Some(slot))
     }
 
     pub(crate) fn lua_convert(&mut self, c: i32) -> R {
@@ -329,12 +329,24 @@ impl Engine {
     }
 
     fn run_named_lua(&mut self, text: std::sync::Arc<str>, callback: bool, name: &str) -> R {
+        self.run_lua_call(text, callback, name, None)
+    }
+
+    fn run_lua_call(
+        &mut self,
+        text: std::sync::Arc<str>,
+        callback: bool,
+        name: &str,
+        slot: Option<i32>,
+    ) -> R {
         if self.lua.scanning {
             self.print_err("Nested Lua execution during token scanning");
             self.help(&["Finish the current Lua scan before running another Lua command."]);
             return self.error();
         }
         let call = Call {
+            slot,
+            bare: self.config.lua_bare,
             name: name.into(),
             text,
             font: self.cur_font(),
