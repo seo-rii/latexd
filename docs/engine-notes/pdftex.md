@@ -32,30 +32,37 @@ statistics in the transcript have no code yet.** Their rules are below.
   `tests/pdf_dump/mod.rs` (`describe`, `same_line`); `scripts/compare_tex_engine.py --pdf
   --objects` uses it. Objects are numbered by walking from the trailer, contents are interpreted
   (each glyph with font and position, rules, other operators with the matrix), tolerance 0.021.
+* Offline PDF checks in `tests/programs.rs`: `--record-pdf` runs the comparison above and
+  writes the reference description to `NAME.pdf.txt` alongside a test only if the outputs
+  agree and the reference is a PDF. This leaves the transcript and DVI tests independent.
+  The host uses bundled TFM and Type 1 files and a map for `cmr10`. Programs with installed
+  font paths in their transcripts go in `tests/programs/pdf/` for object comparison alone.
+
+```sh
+python3 scripts/compare_tex_engine.py --record-pdf \
+    crates/tex-engine/tests/programs/pdf_mag.tex \
+    crates/tex-engine/tests/programs/pdf_objects.tex \
+    crates/tex-engine/tests/programs/pdf/pdf_font.tex
+cargo test -p tex-engine --test programs
+```
 
 ## Missing, in order of priority
 
-1. **Record PDF structure in the tests.** `tests/programs.rs` still compares transcript and DVI
-   only. Plan: record `describe` of the reference PDF next to the program (`NAME.pdf.txt`) for
-   `pdf_*` programs with `--record --pdf`, compare with `same_line`. The test host must then offer
-   `crates/tex-fonts/assets/classic/type1` and a small `pdftex.map`. New modes (threads, spaces,
-   `\mag`) should be recorded this way.
-2. Extend the magnification comparison to bitmap fonts and images.
-3. **transcript**: map, encoding and font file names, statistics block.
-4. **threads.** Parsing, nodes and `\showbox` exist (`pdf_nodes.tex`); shipping does not.
-5. **snapping.** Same: nodes exist, shipping ignores them.
-6. **interword spaces.** Same.
-7. **clock.** `\pdfelapsedtime` is 0 (`pdfconv.rs`, `pdf_quantity`), `\pdfresettimer`
+1. **transcript**: map, encoding and font file names, statistics block.
+2. **threads.** Parsing, nodes and `\showbox` exist (`pdf_nodes.tex`); shipping does not.
+3. **snapping.** Same: nodes exist, shipping ignores them.
+4. **interword spaces.** Same.
+5. **clock.** `\pdfelapsedtime` is 0 (`pdfconv.rs`, `pdf_quantity`), `\pdfresettimer`
    does nothing (`ext.rs`, `RESET_TIMER_CODE`).
-8. Record a program with all names of primitives.
-9. Not looked at yet: `\pdfcolorstack` page modes, `\pdfrefximage` and `\pdfannot` in
+6. Record a program with all names of primitives.
+7. Not looked at yet: `\pdfcolorstack` page modes, `\pdfrefximage` and `\pdfannot` in
    leaders, `\pdfmatch` flags, `\pdfescape*`, `\pdfgentounicode` with ligatures,
    `\pdfomitinfodict`, `\pdfinfoomitdate`, `\pdfmajorversion`, `\pdfobjcompresslevel` 1-3,
    `\pdfpxdimen`, `\letterspacefont`, `\pdfcopyfont`, autoexpand, `\pdfadjustinterwordglue`,
    `\pdfprependkern`, `\knbscode` etc., `\pdfuniqueresname`, `\pdfxformname`, `\pdfximagebbox`,
    `\pdfpagesattr`, `\pdfpkmode`. Transcript programs for some of them exist already
    (`ls crates/tex-engine/tests/programs`); the PDF side was never compared.
-10. Small known differences, see "Open differences found on the way".
+8. Small known differences, see "Open differences found on the way".
 
 ## Design decisions
 
@@ -254,7 +261,7 @@ can only be compared as base names.
 | Check | Result |
 | --- | --- |
 | `scripts/compare_tex_engine.py --pdf --objects` for `pdf_mag` | pdfTeX 1.40.28, both pages and all compared objects match at `\mag=1250`. Checked explicit and computed page sizes, a form, links, XYZ and FitR destinations, and saved coordinates |
-| `scripts/compare_tex_engine.py --pdf --objects` for `pdf_nodes`, `pdf_objects` | equal in every object |
+| `scripts/compare_tex_engine.py --pdf --objects` for `pdf_objects`, `pdf/pdf_font` | equal in every object. `pdf_nodes` has no shipped page and tests the transcript only |
 | the same for `pdf_images` | without `--objects` equal; with it 90 lines differ, see above |
 | 9 kinds of PNG files, 1 to 16 bits | every object equal |
 | Gamma: 20 PNG files with default parameters and with `\pdfgamma=2200` | samples equal except 2-bit and 16-bit images, see above |

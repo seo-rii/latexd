@@ -14,6 +14,10 @@ file names and object numbers, the pages as pictures, and page sizes, link areas
 and destinations as text. This needs poppler and mutool. `--objects` compares all
 objects of the PDF files, too, with the example program pdfdump.
 
+Use --record-pdf for a self-contained PDF test program. This compares the PDF
+and all objects, then writes pdfdump's description of the reference to
+FILE.pdf.txt on success. No transcript or PDF is saved by this option.
+
 `--program xetex` compares the XeTeX profile with XeTeX: the XDV files, or with
 `--pdf` the files of XeTeX and xdvipdfmx. `--program dvipdfmx` is for `\\special`
 in documents with 8-bit fonts: there pdfTeX writes the DVI file for xdvipdfmx, and
@@ -41,7 +45,7 @@ ROOT = Path(__file__).resolve().parent.parent
 EPOCH = "1000000000"
 
 
-def normalized(log: bytes) -> list[str]:
+def normalized(log: bytes, *, keep_width: bool = False) -> list[str]:
     """The transcript without what depends on the program and its memory."""
     lines = log.decode("latin-1").split("\n")
     while lines and not lines[0].startswith("**"):
@@ -56,7 +60,11 @@ def normalized(log: bytes) -> list[str]:
         if not skipping and line.strip() != "":
             # The size of a PDF file differs.
             size = re.match(r"(Output written on .*\.pdf \(.*), \d+ bytes\)\.$", line)
-            result.append(size[1] if size else line.rstrip())
+            # without_files joins wrapped lines before dropping filenames.
+            # A space at column 79 belongs to that line too.
+            if not keep_width or len(line) != 79:
+                line = line.rstrip()
+            result.append(size[1] if size else line)
     return result
 
 
@@ -141,6 +149,11 @@ def compare_objects(want: Path, got: Path, binary: Path) -> list[str]:
     command = [str(binary.with_name("pdfdump")), str(want), str(got)]
     shown = subprocess.run(command, check=True, capture_output=True, timeout=60).stdout
     return shown.decode().splitlines()
+
+
+def reference_objects(path: Path, binary: Path) -> bytes:
+    command = [str(binary.with_name("pdfdump")), str(path)]
+    return subprocess.run(command, check=True, capture_output=True, timeout=60).stdout
 
 
 def structure(path: Path) -> list[str]:
@@ -311,13 +324,16 @@ def compare(source: Path, args: argparse.Namespace) -> list[str]:
             return path.read_bytes() if path.exists() else b""
 
         dvi = ".xdv" if args.program == "xetex" else ".dvi"
-        want_log, want_dvi = normalized(read(reference, ".log")), read(reference, dvi)
+        want_log = normalized(read(reference, ".log"), keep_width=args.pdf)
+        want_dvi = read(reference, dvi)
         if args.record:
             digest = hashlib.md5(want_dvi).hexdigest() if want_dvi else "none"
-            text = "\n".join([*want_log, f"MD5 of the DVI file: {digest}", ""])
+            lines = [line.rstrip() for line in want_log]
+            text = "\n".join([*lines, f"MD5 of the DVI file: {digest}", ""])
             source.with_suffix(".log").write_text(text, encoding="latin-1")
         run_engine(source, engine, args.format, args)
-        got_log, got_dvi = normalized(read(engine, ".log")), read(engine, dvi)
+        got_log = normalized(read(engine, ".log"), keep_width=args.pdf)
+        got_dvi = read(engine, dvi)
         if args.pdf and args.program != "pdftex":
             # The other driver writes to the terminal, and its page numbers are not here.
             want_dvi = got_dvi = b""
@@ -337,22 +353,34 @@ def compare(source: Path, args: argparse.Namespace) -> list[str]:
             pdf_problems = compare_pdf(*files, args.resolution, marks)
             if args.objects:
                 pdf_problems += compare_objects(*files, args.binary)
-    problems = list(
-        difflib.unified_diff(want_log, got_log, "pdfTeX", "tex-engine", lineterm="", n=1)
-    )
-    if want_dvi != got_dvi:
-        pairs = zip(want_dvi, got_dvi)
-        at = next((i for i, (a, b) in enumerate(pairs) if a != b), "the end")
-        problems.append(
-            f"DVI: {len(got_dvi)} bytes instead of {len(want_dvi)}, first difference at {at}"
+        problems = list(
+            difflib.unified_diff(want_log, got_log, "pdfTeX", "tex-engine", lineterm="", n=1)
         )
-    return problems + pdf_problems
+        if want_dvi != got_dvi:
+            pairs = zip(want_dvi, got_dvi)
+            at = next((i for i, (a, b) in enumerate(pairs) if a != b), "the end")
+            problems.append(
+                f"DVI: {len(got_dvi)} bytes instead of {len(want_dvi)}, first difference at {at}"
+            )
+        if args.record_pdf and not problems and not pdf_problems:
+            # Matching failures without output are useful in the general
+            # comparison, but must never replace a reference description.
+            pdf = reference / f"{name}.pdf"
+            if not pdf.is_file():
+                return ["no reference PDF to record"]
+            description = reference_objects(pdf, args.binary)
+            if not description.startswith(b"PDF "):
+                return ["cannot describe the reference PDF"]
+            source.with_suffix(".pdf.txt").write_bytes(description)
+        return problems + pdf_problems
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("files", nargs="+", type=Path)
     parser.add_argument("--record", action="store_true", help="write the expected transcripts")
+    parser.add_argument("--record-pdf", action="store_true",
+                        help="compare PDF objects and record their reference description")
     parser.add_argument("--format", default="none", help="none, plain, latex")
     parser.add_argument("--program", default="pdftex", choices=("pdftex", "xetex", "dvipdfmx"))
     parser.add_argument("--runs", type=int, default=1, help="how often each program runs")
@@ -367,6 +395,16 @@ def main() -> int:
     parser.add_argument("--lines", type=int, default=40, help="lines to show for each file")
     parser.add_argument("--jobs", type=int, default=3)
     args = parser.parse_args()
+    if args.record_pdf:
+        if (args.record or args.program != "pdftex" or args.format != "none"
+                or args.runs != 1 or args.with_file):
+            parser.error("--record-pdf needs one pdfTeX INITEX run without --record or --with-file")
+        tests = ROOT / "crates/tex-engine/tests/programs"
+        for path in args.files:
+            source = path.resolve()
+            if source.parent not in (tests, tests / "pdf") or not source.match("pdf_*.tex"):
+                parser.error("--record-pdf is for pdf_*.tex in tests/programs or tests/programs/pdf")
+        args.pdf = args.objects = True
     if args.binary is None:
         subprocess.run(
             ["cargo", "build", "-q", "--release", "-p", "tex-engine", "--examples"],

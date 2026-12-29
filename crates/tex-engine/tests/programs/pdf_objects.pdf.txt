@@ -1,0 +1,33 @@
+PDF 1.4 trailer << /Info @1 /Root @2 >>
+@1 = << /CreationDate (D:20010909014640Z) /Creator (TeX) /ModDate (D:20010909014640Z) /Trapped /False >>
+@2 = << /Names @3 /Pages @4 /Type /Catalog >>
+@3 = << /Dests @5 >>
+@4 = << /Count 7 /Kids [@6 @7] /Type /Pages >>
+@5 = << /Limits [(here) (here)] /Names [(here) @8] >>
+@6 = << /Count 6 /Kids [@9 @10 @11 @12 @13 @14] /Parent @4 /Type /Pages >>
+@7 = << /Count 1 /Kids [@15] /Parent @4 /Type /Pages >>
+@8 = << /D [@11 /XYZ 72 72 null] >>
+@9 = << /Contents @16 /MediaBox [0 0 144 144] /Parent @6 /Resources @17 /Type /Page >>
+@10 = << /Contents @18 /MediaBox [0 0 144 144] /Parent @6 /Resources @19 /Type /Page >>
+@11 = << /Contents @20 /MediaBox [0 0 144 144] /Parent @6 /Resources @21 /Type /Page >>
+@12 = << /Contents @22 /MediaBox [0 0 144 144] /Parent @6 /Resources @23 /Type /Page >>
+@13 = << /Contents @24 /MediaBox [0 0 144 144] /Parent @6 /Resources @25 /Type /Page >>
+@14 = << /Contents @26 /MediaBox [0 0 144 144] /Parent @6 /Resources @27 /Type /Page >>
+@15 = << /Contents @28 /MediaBox [0 0 144 144] /Parent @7 /Resources @29 /Type /Page >>
+@16 = << >>
+  /Fm1 Do in [1 0 0 1 72 72]
+@17 = << /ProcSet [/PDF] /XObject << /Fm1 @30 >> >>
+@18 = << >>
+@19 = << /ProcSet [/PDF] >>
+@20 = << >>
+@21 = << /ProcSet [/PDF] >>
+@22 = << >>
+@23 = << /ProcSet [/PDF] >>
+@24 = << >>
+@25 = << /ProcSet [/PDF] >>
+@26 = << >>
+@27 = << /ProcSet [/PDF] >>
+@28 = << >>
+@29 = << /ProcSet [/PDF] >>
+@30 = << /BBox [0 0 0 0] /FormType 1 /Matrix [1 0 0 1 0 0] /Resources @31 /Subtype /Form /Type /XObject >>
+@31 = << /ProcSet [/PDF] >>

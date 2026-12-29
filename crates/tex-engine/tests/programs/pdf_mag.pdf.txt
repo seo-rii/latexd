@@ -1,0 +1,21 @@
+PDF 1.4 trailer << /Info @1 /Root @2 >>
+@1 = << /CreationDate (D:20010909014640Z) /Creator (TeX) /ModDate (D:20010909014640Z) /Trapped /False >>
+@2 = << /Names @3 /Pages @4 /Type /Catalog >>
+@3 = << /Dests @5 >>
+@4 = << /Count 2 /Kids [@6 @7] /Type /Pages >>
+@5 = << /Limits [(area) (top)] /Names [(area) @8 (top) @9] >>
+@6 = << /Annots [@10] /Contents @11 /MediaBox [0 0 250 125] /Parent @4 /Resources @12 /Type /Page >>
+@7 = << /Annots [@13] /Contents @14 /MediaBox [0 0 32.5 43.75] /Parent @4 /Resources @15 /Type /Page >>
+@8 = << /D [@6 /FitR 12.5 100 20 106.25] >>
+@9 = << /D [@6 /XYZ 12.5 101.25 1.5] >>
+@10 = << /A << /D (top) /S /GoTo >> /Rect [12.5 100 20 106.25] /Subtype /Link /Type /Annot >>
+@11 = << >>
+  /Fm1 Do in [1.25 0 0 1.25 12.5 100]
+@12 = << /ProcSet [/PDF] /XObject << /Fm1 @16 >> >>
+@13 = << /A << /D (top) /S /GoTo >> /Rect [12.5 18.75 20 25] /Subtype /Link /Type /Annot >>
+@14 = << >>
+  /Fm1 Do in [1.25 0 0 1.25 12.5 18.75]
+@15 = << /ProcSet [/PDF] /XObject << /Fm1 @16 >> >>
+@16 = << /BBox [0 0 6 5] /FormType 1 /Matrix [1 0 0 1 0 0] /Resources @17 /Subtype /Form /Type /XObject >>
+  rule at 0 0 size 6 5
+@17 = << /ProcSet [/PDF] >>

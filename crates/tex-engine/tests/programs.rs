@@ -3,7 +3,10 @@
 //! `scripts/compare_tex_engine.py --record tests/programs/NAME.tex` writes the
 //! expected transcript with an installed pdfTeX, and with `--program xetex` that of
 //! XeTeX for the programs in `tests/programs/xetex`. The programs start without a
-//! format and may use the fonts that are bundled in `tex-fonts`.
+//! format and may use the fonts that are bundled in `tex-fonts`. For PDF object
+//! comparisons, record the reference with `--record-pdf`.
+
+mod pdf_dump;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -18,11 +21,12 @@ struct Files {
 
 impl Host for Files {
     fn read(&mut self, name: &str, kind: FileKind) -> Option<HostFile> {
-        let dir = match kind {
-            FileKind::Tfm => &self.fonts,
-            _ => &self.programs,
+        let data = match kind {
+            FileKind::Tfm => std::fs::read(self.fonts.join("tfm").join(name)).ok()?,
+            FileKind::Type1 => std::fs::read(self.fonts.join("type1").join(name)).ok()?,
+            FileKind::FontMap if name == "pdftex.map" => b"cmr10 CMR10 <cmr10.pfb\n".to_vec(),
+            _ => std::fs::read(self.programs.join(name)).ok()?,
         };
-        let data = std::fs::read(dir.join(name)).ok()?;
         Some(HostFile {
             path: name.into(),
             data: data.into(),
@@ -57,11 +61,11 @@ fn normalized(log: &[u8]) -> Vec<String> {
     out
 }
 
-fn run(program: &Path, follows: Program) -> Vec<String> {
+fn execute(program: &Path, follows: Program) -> Box<Engine> {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let host = Files {
         programs: program.parent().unwrap().into(),
-        fonts: manifest.join("../tex-fonts/assets/classic/tfm"),
+        fonts: manifest.join("../tex-fonts/assets/classic"),
     };
     let config = Config {
         program: follows,
@@ -71,6 +75,11 @@ fn run(program: &Path, follows: Program) -> Vec<String> {
     };
     let mut engine = Engine::initex(config, Some(Box::new(host)));
     engine.run(&program.file_name().unwrap().to_string_lossy());
+    engine
+}
+
+fn run(program: &Path, follows: Program) -> Vec<String> {
+    let engine = execute(program, follows);
     let mut lines = normalized(&engine.log_file);
     let dvi = &engine.ship.dvi;
     let digest = if dvi.is_empty() {
@@ -80,6 +89,55 @@ fn run(program: &Path, follows: Program) -> Vec<String> {
     };
     lines.push(format!("MD5 of the DVI file: {digest}"));
     lines
+}
+
+#[test]
+fn pdf_objects_equal_those_of_pdftex() {
+    let programs = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs");
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(&programs).unwrap() {
+        let path = entry.unwrap().path();
+        if path.to_string_lossy().ends_with(".pdf.txt") {
+            files.push(path.with_extension("").with_extension("tex"));
+        }
+    }
+    // Font transcripts contain installation paths. These programs only have
+    // an object comparison, so each of them needs a reference description.
+    for entry in std::fs::read_dir(programs.join("pdf")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|ext| ext == "tex") {
+            files.push(path);
+        }
+    }
+    files.sort();
+    assert!(!files.is_empty());
+    for program in files {
+        let expected = std::fs::read_to_string(program.with_extension("pdf.txt")).unwrap();
+        assert!(expected.starts_with("PDF "), "{}", program.display());
+        let engine = execute(&program, Program::PdfTex);
+        let path = program.with_extension("pdf");
+        let name = path.file_name().unwrap().to_str().unwrap();
+        let pdf = engine
+            .outputs
+            .get(name)
+            .unwrap_or_else(|| panic!("missing {name}"));
+        let got = pdf_dump::describe(pdf);
+        let want: Vec<_> = expected.lines().collect();
+        for i in 0..want.len().max(got.len()) {
+            let pair = (want.get(i), got.get(i));
+            if let (Some(one), Some(two)) = pair
+                && pdf_dump::same_line(one, two)
+            {
+                continue;
+            }
+            panic!(
+                "{name}: line {}\n  want {:?}\n  got  {:?}",
+                i + 1,
+                pair.0,
+                pair.1
+            );
+        }
+    }
 }
 
 #[test]
