@@ -905,6 +905,7 @@ fn lua_parsing_expression_grammar_and_replacements() {
     local pct=string.char(37)
     assert((key/(pct.."2-"..pct.."1")):match("aa:12")=="12-aa")
     local rec=p.P{"s",s=p.P("(")*p.V("s")*")"+digit}
+    assert(type(rec)=="userdata" and type({})=="table")
     assert(p.type(rec)=="pattern" and (rec * -p.P(1)):match("((4))")==6)
     assert(not (rec * -p.P(1)):match("((4))!"))
     local f=p.Cmt(number,function(s,i,n)

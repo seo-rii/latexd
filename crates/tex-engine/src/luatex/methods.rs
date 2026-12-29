@@ -28,7 +28,8 @@ end)(type, string)
 const ARITHMETIC: &[u8] = br#"
 local arithmetic = (function(kind, meta, get)
     local function lookup(value, key)
-        if kind(value) == "table" then
+        local t = kind(value)
+        if t == "table" or t == "userdata" then
             local mt = meta(value)
             if mt then return get(mt, key) end
         end

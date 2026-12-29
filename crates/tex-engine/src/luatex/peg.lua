@@ -1,6 +1,14 @@
 -- Byte-oriented parsing expressions. Successful matches return the next
 -- byte offset. A failed branch discards any captures it produced.
+-- Lua code uses type() to distinguish a pattern from a rule table.
+-- Internally the pattern still uses a Lua table for its matcher.
+local type,metatable=type,getmetatable
 local mt={}
+function _G.type(v)
+    local t=type(v)
+    if t=="table" and metatable(v)==mt then return "userdata" end
+    return t
+end
 mt.__index=mt
 local function pattern(f) return setmetatable({run=f},mt) end
 local function truncate(c,n)
