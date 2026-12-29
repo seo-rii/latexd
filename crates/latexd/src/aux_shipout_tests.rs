@@ -362,3 +362,38 @@ See Table \ref{tab}.
         "{lines:#?}"
     );
 }
+
+#[tokio::test]
+async fn percent_signs_cut_no_caption_heading_or_entry() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = Utf8PathBuf::from_path_buf(temp.path().to_owned()).unwrap();
+    let pages = compile_pages(
+        &root,
+        1,
+        r"\documentclass{article}
+\newcommand{\sect}[1]{\section{#1}}
+\begin{document}
+\section{Up 50\% heading}
+\section{Up $60\%$ heading}
+\sect{Up 70\% heading}
+Text.\label{key}
+\begin{figure}\includegraphics{a}\caption{Up 80\% caption.}\end{figure}
+\begin{figure}\includegraphics{a}\caption{Up $90\,\%$ caption.}\end{figure}
+\begin{thebibliography}{1}
+\bibitem{key} Up $95\%$ entry.
+\end{thebibliography}
+\end{document}",
+    )
+    .await;
+    let text = visible_lines(&pages).join("\n").replace('*', "");
+    for expected in [
+        "1 Up 50% heading\n",
+        "2 Up 60% heading\n",
+        "3 Up 70% heading\nText.\n",
+        "Figure 1: Up 80% caption.",
+        "Figure 2: Up 90 % caption.",
+        "[1] Up 95% entry.",
+    ] {
+        assert!(text.contains(expected), "{expected}: {text}");
+    }
+}

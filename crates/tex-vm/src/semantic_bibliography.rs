@@ -79,13 +79,13 @@ pub(super) fn normalize_source_item(source: &str) -> String {
         return crate::normalize_latex_text_with_inline_placeholders(source);
     }
     protected.push_str(&source[start..]);
-    normalize_protected_item(&protected)
+    restore_braces(&crate::normalize_latex_text_with_inline_placeholders(
+        &protected,
+    ))
 }
 
-fn normalize_protected_item(text: &str) -> String {
-    crate::normalize_latex_text_with_inline_placeholders(text)
-        .replace('\u{e002}', "{")
-        .replace('\u{e003}', "}")
+fn restore_braces(text: &str) -> String {
+    text.replace('\u{e002}', "{").replace('\u{e003}', "}")
 }
 
 impl Vm<'_> {
@@ -432,7 +432,8 @@ impl Vm<'_> {
             .replace(']', "\u{e001}")
             .replace('{', "\u{e002}")
             .replace('}', "\u{e003}");
-        let text = normalize_protected_item(&raw_text)
+        let text = crate::normalize_executed_text_with_inline_placeholders(&raw_text);
+        let text = restore_braces(&text)
             .replace('\u{e000}', "[")
             .replace('\u{e001}', "]");
         let text = restore_verbatim_text(text);

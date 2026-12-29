@@ -1119,3 +1119,30 @@ fn expanded_bibliography_arguments_preserve_invocation_and_key_spans() {
         (key_start, key_end)
     );
 }
+
+#[test]
+fn percent_signs_do_not_cut_executed_items() {
+    let outcome = capture(
+        r"\begin{document}
+\begin{thebibliography}{1}
+\bibitem{a} Up 50\% here, % not this
+and $60\%$ there.
+\end{thebibliography}
+\end{document}",
+    );
+    let texts = outcome
+        .render_events
+        .iter()
+        .filter_map(|event| match &event.event {
+            RenderEvent::BibliographyItem(event) => Some(event.text.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        texts,
+        ["Up 50% here, and 60% there."],
+        "{:#?}",
+        outcome.render_events
+    );
+}

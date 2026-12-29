@@ -520,3 +520,28 @@ fn caption_body_uses_only_the_executed_conditional_branch() {
         outcome.render_events
     );
 }
+
+#[test]
+fn percent_signs_do_not_cut_executed_captions() {
+    let outcome = capture(
+        r"\begin{document}
+\caption{Up 50\% here, % not this
+and $60\%$ there.}
+\end{document}",
+    );
+    let texts = outcome
+        .render_events
+        .iter()
+        .filter_map(|event| match &event.event {
+            RenderEvent::Caption(event) => Some(event.text.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        texts,
+        ["Up 50% here, and 60% there."],
+        "{:#?}",
+        outcome.render_events
+    );
+}

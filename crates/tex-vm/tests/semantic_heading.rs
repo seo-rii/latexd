@@ -332,3 +332,29 @@ fn heading_title_folds_link_and_math_events() {
         RenderEvent::InlineLink(_) | RenderEvent::InlineMath(_)
     )));
 }
+
+#[test]
+fn percent_signs_do_not_cut_executed_headings() {
+    let outcome = capture(
+        r"\newcommand{\sect}[1]{\section{#1}}
+\begin{document}
+\section{Up 50\% here}
+\sect{Up $60\%$ there}
+\end{document}",
+    );
+    let texts = outcome
+        .render_events
+        .iter()
+        .filter_map(|event| match &event.event {
+            RenderEvent::Heading(event) => Some(event.text.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        texts,
+        ["Up 50% here", "Up 60% there"],
+        "{:#?}",
+        outcome.render_events
+    );
+}

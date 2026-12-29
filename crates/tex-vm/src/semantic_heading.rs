@@ -228,7 +228,7 @@ impl Vm<'_> {
         let mut raw_text = capture.text_prefix.clone();
         raw_text.push_str(&self.captured_output_since(capture.output_start));
         let raw_text = raw_text.replace("[?]", "\u{e000}");
-        let text = crate::normalize_latex_text_with_inline_placeholders(&raw_text)
+        let text = crate::normalize_executed_text_with_inline_placeholders(&raw_text)
             .replace('\u{e000}', "[?]");
         let text = restore_verbatim_text(text);
         self.rollback_executed_semantic_events(capture.event_mark);

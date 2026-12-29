@@ -30807,6 +30807,23 @@ fn caption_inline_placeholders(source: &str) -> Vec<CaptionInlinePlaceholderEven
     placeholders
 }
 
+fn escape_percent_signs(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for (index, ch) in text.char_indices() {
+        if ch == '%' && !is_escaped_percent(text, index) {
+            escaped.push('\\');
+        }
+        escaped.push(ch);
+    }
+    escaped
+}
+
+/// Normalizes the output of an executed argument. Its comments are gone, so a
+/// percent sign there is text.
+fn normalize_executed_text_with_inline_placeholders(output: &str) -> String {
+    normalize_latex_text_with_inline_placeholders(&escape_percent_signs(output))
+}
+
 fn normalize_latex_text_with_inline_placeholders(source: &str) -> String {
     if let Some(protected) = ProtectedVerbatim::new(source) {
         return restore_verbatim_text(normalize_latex_text_with_inline_placeholders(
@@ -30841,7 +30858,8 @@ fn normalize_composed_latex_text(source: &str) -> String {
     };
     let math_visible_text = |math_source: &str| -> String {
         let raw_source = normalize_latex_math_source(math_source);
-        normalize_latex_math_text(&raw_source).unwrap_or(raw_source)
+        // The rewritten text is normalized again as source.
+        escape_percent_signs(&normalize_latex_math_text(&raw_source).unwrap_or(raw_source))
     };
 
     // Table/caption fallback text is normalized through this path, so recover
