@@ -115,7 +115,12 @@ impl Engine {
         }
         let cs = self.cur_cs;
         if cs == 0 {
-            return Ok(Reply::Character(self.cur_cmd, self.cur_chr));
+            let cmd = if self.cur_cmd == CHAR_GIVEN {
+                82
+            } else {
+                self.cur_cmd
+            };
+            return Ok(Reply::Character(cmd, self.cur_chr));
         }
         let name = match self.character_of(cs) {
             Some(CsCharacter::Active(c) | CsCharacter::Single(c)) => char::from_u32(c as u32)

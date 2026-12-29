@@ -63,6 +63,17 @@ function mt.__pow(a,k)
     end)
 end
 lpeg={P=P}
+function lpeg.R(...)
+    local set={}
+    for k=1,select("#",...) do
+        local range=select(k,...)
+        assert(type(range)=="string" and #range==2,"expected a two-byte range")
+        for b=string.byte(range,1),string.byte(range,2) do set[b]=true end
+    end
+    return pattern(function(s,i)
+        if i<=#s and set[string.byte(s,i)] then return i+1 end
+    end)
+end
 function lpeg.S(chars)
     local set={}
     for i=1,#chars do set[string.byte(chars,i)]=true end
@@ -110,6 +121,27 @@ end
 function lpeg.Cs(v) return collect(v,"substitute") end
 local function values(c,i)
     if i<=#c then return c[i][3],values(c,i+1) end
+end
+-- A function capture receives the captures of its operand, or the
+-- entire match when there were no captures.
+function mt.__div(a,f)
+    assert(type(f)=="function","expected capture function")
+    a=P(a)
+    return pattern(function(s,i,c)
+        local n=#c
+        local j=a.run(s,i,c)
+        if not j then truncate(c,n) return end
+        local function replace(...)
+            truncate(c,n)
+            for k=1,select("#",...) do capture(c,i,j,select(k,...)) end
+        end
+        if #c==n then replace(f(string.sub(s,i,j-1)))
+        else
+            assert(#c-n<=128,"too many capture arguments")
+            replace(f(values(c,n+1)))
+        end
+        return j
+    end)
 end
 function lpeg.match(v,s,start)
     local i=start or 1

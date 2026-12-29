@@ -225,10 +225,61 @@ impl Engine {
         self.error()
     }
 
+    // Construct a parameterless macro from literal character tokens. Never
+    // interpret a backslash or parameter marker as an ordinary character if
+    // the selected table would give it special meaning.
+    fn lua_text_macro(&mut self, name: &str, body: &str, table: i32, global: bool) -> R {
+        let mut tokens = Vec::with_capacity(body.len());
+        let mut skip_spaces = true;
+        for ch in body.chars() {
+            let c = ch as i32;
+            match self.lua_cat_code(table, c) {
+                Some(SPACER) => {
+                    if !skip_spaces {
+                        tokens.push(SPACE_TOKEN);
+                    }
+                    skip_spaces = true;
+                }
+                Some(IGNORE) => {}
+                Some(
+                    cmd @ (LEFT_BRACE | RIGHT_BRACE | MATH_SHIFT | TAB_MARK | SUP_MARK | SUB_MARK
+                    | LETTER | OTHER_CHAR),
+                ) => {
+                    tokens.push((cmd << CHAR_BITS) + c);
+                    skip_spaces = false;
+                }
+                _ => {
+                    self.print_err("Unsupported character in token.set_macro");
+                    self.help(&["Only literal text and groups are supported."]);
+                    return self.error();
+                }
+            }
+        }
+        let cs = self.lua_control_sequence(name.as_bytes());
+        if cs == UNDEFINED_CONTROL_SEQUENCE {
+            return self.overflow("hash size", HASH_SIZE);
+        }
+        let head = self.get_avail();
+        self.set_token_ref_count(head, NULL);
+        let mut tail = self.store_token_after(head, END_MATCH_TOKEN, self.cur_org);
+        for t in tokens {
+            tail = self.store_token_after(tail, t, self.cur_org);
+        }
+        if global {
+            self.geq_define(cs, CALL, head);
+            Ok(())
+        } else {
+            self.eq_define(cs, CALL, head)
+        }
+    }
+
     fn lua_insert_tokens<'a>(&mut self, tokens: impl Iterator<Item = &'a InputToken>) -> R {
         let mut inserted = NULL;
         for token in tokens {
             let value = match token {
+                // A char_given token has no control sequence. Use the
+                // otherwise invalid category in packed Lua token lists.
+                InputToken::Character(82, ch) => (INVALID_CHAR << CHAR_BITS) + ch,
                 InputToken::Character(cmd, ch) => (cmd << CHAR_BITS) + ch,
                 InputToken::Control(name) => {
                     let cs = if name.is_empty() {
@@ -436,6 +487,9 @@ impl Engine {
                     if cs != UNDEFINED_CONTROL_SEQUENCE && self.eq_type(cs) == UNDEFINED_CS {
                         self.geq_define(cs, *cmd, *code);
                     }
+                }
+                Effect::Macro(name, body, table, global) => {
+                    self.lua_text_macro(name, body, *table, *global)?;
                 }
                 Effect::Binding(name, cmd, operand, global) => {
                     let cs = self.lua_control_sequence(name.as_bytes());

@@ -161,6 +161,10 @@ impl Engine {
                     self.cur_cmd = t >> CHAR_BITS;
                     self.cur_chr = t & CHAR_MASK;
                     match self.cur_cmd {
+                        #[cfg(feature = "luatex")]
+                        INVALID_CHAR if self.config.program == crate::Program::LuaTex => {
+                            self.cur_cmd = CHAR_GIVEN;
+                        }
                         LEFT_BRACE => self.align_state += 1,
                         RIGHT_BRACE => self.align_state -= 1,
                         OUT_PARAM => {
@@ -625,6 +629,10 @@ impl Engine {
     #[inline(always)]
     pub fn packed_token(&self) -> i32 {
         if self.cur_cs == 0 {
+            #[cfg(feature = "luatex")]
+            if self.cur_cmd == CHAR_GIVEN && self.config.program == crate::Program::LuaTex {
+                return (INVALID_CHAR << CHAR_BITS) + self.cur_chr;
+            }
             (self.cur_cmd << CHAR_BITS) + self.cur_chr
         } else {
             CS_TOKEN_FLAG + self.cur_cs

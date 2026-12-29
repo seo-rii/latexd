@@ -19,6 +19,7 @@ pub(super) enum Effect {
     Insert(InputToken),
     Primitive(String, i32, i32),
     Binding(String, i32, i32, bool),
+    Macro(String, String, i32, bool),
     CatCode(i32, i32, i32, bool),
     Callback(u8, bool),
     StringResult(String),
@@ -233,6 +234,22 @@ impl Vm {
                         dst.exceeded = true;
                     } else if name.as_bytes().is_empty() || name.as_bytes().len() > 4096 {
                         dst.invalid = true;
+                    } else if kind == 147 && (0..=32767).contains(&value) {
+                        if let Value::String(body) = stack.get(4) {
+                            dst.bytes += body.as_bytes().len();
+                            if dst.bytes > 1024 * 1024 {
+                                dst.exceeded = true;
+                            } else {
+                                dst.events.push(Effect::Macro(
+                                    name.to_str_lossy().into_owned(),
+                                    body.to_str_lossy().into_owned(),
+                                    value as i32,
+                                    global,
+                                ));
+                            }
+                        } else {
+                            dst.invalid = true;
+                        }
                     } else {
                         let binding = match kind {
                             133 if value == 0 => Some((crate::constants::UNDEFINED_CS, 0)),
@@ -306,7 +323,7 @@ impl Vm {
                         }
                         (
                             Some(6),
-                            Some(cmd @ (1..=4 | 6..=8 | 10..=12)),
+                            Some(cmd @ (1..=4 | 6..=8 | 10..=12 | 82)),
                             Some(ch @ 0..=1114111),
                         ) => {
                             dst.events
@@ -627,6 +644,7 @@ impl Job {
                 .map(|e| match e {
                     Effect::Insert(t) => t.size(),
                     Effect::Bytecode(_, Some(t), _) => t.len(),
+                    Effect::Macro(name, body, ..) => name.len() + body.len(),
                     Effect::Text(t, ..)
                     | Effect::StringResult(t)
                     | Effect::Log(t, ..)

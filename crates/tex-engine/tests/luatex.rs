@@ -807,3 +807,42 @@ fn protected_calls_return_values_and_pdf_dates_use_the_job_clock() {
     }\end"#);
     log(&e);
 }
+
+#[test]
+fn install_parameterless_macros_and_transform_lpeg_captures() {
+    let e = run(r#"
+\def\test{old}
+{\directlua{
+    local p=require("lpeg")
+    local d=p.R("09")
+    local h=p.R("09","af","AF")
+    local convert=(p.C(d^1)*":"*p.C(h^1))/function(a,b) return b,a end
+    local a,b=convert:match("12:Ab2")
+    assert(a=="Ab2" and b=="12")
+    assert(not pcall(p.R,"abc"))
+    local result=(h^1/function(s) return s.."!" end):match("Aa9")
+    assert(result=="Aa9!")
+    token.set_macro("test",result)
+    token.set_macro(0,"answer","42","global")
+    token.set_macro("empty","")
+}
+\message{[\test:\answer:\empty]}}
+\message{[\test:\answer]}\end"#);
+    let s = log(&e);
+    assert!(s.contains("[Aa9!:42:]") && s.contains("[old:42]"), "{s}");
+}
+
+#[test]
+fn numeric_token_creation_honors_explicit_char_given_commands() {
+    let e = run(r#"
+\count1=\directlua{
+  local t=token.create(37,82)
+  assert(t.cmdname=="char_given" and t.mode==37)
+  token.put_next(t)
+  local u=token.get_next()
+  assert(u==t)
+  token.put_next(u)
+}\relax
+\message{[number \the\count1]}\end"#);
+    assert!(log(&e).contains("[number 37]"));
+}

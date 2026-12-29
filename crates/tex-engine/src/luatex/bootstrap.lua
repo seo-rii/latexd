@@ -559,8 +559,15 @@ function token.new(n,cmd)
     if base then index=n>=base and n-base or nil end
     return setmetatable({command=cmd,cmdname=categories[cmd],mode=n,index=index},token_meta)
 end
-function token.create(name)
-    if type(name)=="number" then return token.new(name,tex.getcatcode(name)) end
+function token.create(name,...)
+    if type(name)=="number" then
+        local code=...
+        if code==nil then
+            code=tex.getcatcode(name)
+            if code==0 or code==9 or code==14 or code==15 then code=12 end
+        end
+        return token.new(name,code)
+    end
     assert(type(name)=="string","expected a control sequence name")
     local t=assert(_changes[name] or query(name),"cannot read token")
     t.csname=t.cmdname=="undefined_cs" and "" or name
@@ -583,6 +590,22 @@ local function define(name,n,cmd,kind,global)
     assert(type(name)=="string" and #name>0 and #name<=4096, "invalid command name")
     bind(name,cmd,n,global)
     _changes[name]={command=cmd,cmdname=kind,mode=n,index=n,csname=name}
+end
+function token.set_macro(...)
+    local table_id,name,text,flag=...
+    if type(table_id)=="string" then
+        flag=text
+        text=name
+        name=table_id
+        table_id=_cat_table
+    end
+    table_id=integer(table_id,0,32767)
+    assert(type(name)=="string" and #name>0 and #name<=4096,"invalid command name")
+    assert(type(text)=="string" and #text<=65536,"expected macro text")
+    assert(flag==nil or flag=="global","unsupported macro assignment")
+    assert(query(table_id,32),"unknown catcode table")
+    bind(name,147,table_id,flag=="global",text)
+    _changes[name]={command=147,cmdname="call",csname=name}
 end
 function token.set_char(name,n,flag)
     define(name,integer(n,0,1114111),82,"char_given",flag=="global")
@@ -626,7 +649,8 @@ function token.put_next(...)
             assert(type(t.csname)=="string" and #t.csname<=4096,"invalid control sequence")
             emit(10,t.csname)
         else
-            local cmd=integer(t.command,1,12)
+            local cmd=t.command
+            if cmd~=82 then cmd=integer(cmd,1,12) end
             assert(cmd~=5 and cmd~=9,"unsupported character token")
             put(6,cmd,integer(t.mode,0,1114111))
         end
