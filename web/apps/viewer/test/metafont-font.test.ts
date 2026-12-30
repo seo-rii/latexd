@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { buildMetafont } from "../src/lib/metafont-font.ts";
-import type { MfGlyph, MfShape } from "../src/lib/metafont.ts";
+import { executeMetafont, type MfGlyph, type MfShape } from "../src/lib/metafont.ts";
 
 function rect(a: number, b: number, c: number, d: number): MfShape {
   return { kind: "fill", points: [[a,b],[c,b],[c,d],[a,d]], closed: true, pen: 0 };
@@ -47,6 +47,24 @@ test("METAFONT resolves steep and shallow pixel-center crossings in either conto
       assert.deepEqual(words(pk, 40, 4), box);
       assert.deepEqual([...pk.slice(56, 58)], bits);
     }
+  }
+});
+
+test("METAFONT diagonal rounding keeps tight extrema next to corners stable", () => {
+  // Raster boxes and packed rows from mf in ljfour mode.
+  for (const [a, b, x, y, bits] of [
+    [1.5, 1, 4, 2, [0x7b, 0xf0]],
+    [1.5, 1.5, 4, 2, [0x7b, 0xf0]],
+    [2, 2, 4, 2, [0x7b, 0xf0]],
+    [2, 2, 6, 3, [0x1e, 0x1f, 0xef, 0xfc]]
+  ] as const) {
+    const font = executeMetafont(`
+      mode_setup; font_size 10pt#; beginchar(65,8pt#,7pt#,2pt#);
+        fill origin..tension ${a} and ${b}..(${x},${y})..tension ${b} and ${a}..(${2*x},0)--cycle;
+      endchar; end`, 600);
+    const { pk } = buildMetafont(font, 600);
+    assert.deepEqual(words(pk, 40, 4), [2*x-2, y, -1, y-1]);
+    assert.deepEqual([...pk.slice(56, 56 + bits.length)], bits);
   }
 });
 

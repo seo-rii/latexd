@@ -181,6 +181,19 @@ function roundContour(points: Point[], level: number): Point[] {
         }
       }
     }
+    if (diagonal) {
+      // A diagonal extremum can lie very close to a corner. Keep the
+      // interval fixed if the relative motion of its ends would exceed
+      // its length. Compare the original shifts before changing either
+      // end so that the start of a closed path does not affect the test.
+      const fixed = new Uint8Array(n);
+      for (let k = 0; k < anchors.length; k++) {
+        const a = anchors[k], b = anchors[(k + 1) % anchors.length];
+        const u = out[b][0] - out[a][0], v = out[b][1] - out[a][1];
+        if (2 * (shifts[b] - shifts[a]) ** 2 > u * u + v * v) fixed[a] = fixed[b] = 1;
+      }
+      for (const i of anchors) if (fixed[i]) shifts[i] = 0;
+    }
     for (let k = 0; k < anchors.length; k++) {
       const a = anchors[k], b = anchors[(k + 1) % anchors.length];
       const d = coords[b] - coords[a];
@@ -206,7 +219,7 @@ function packet(glyph: MfGlyph, width: number, ppp: number, budget: Budget): Uin
   const shapes = glyph.shapes.map(shape => {
     if (!shape.rounding || shape.rounding <= 0) return shape;
     if (shape.points.length > 65536) throw new Error("Invalid METAFONT point count");
-    charge(budget, shape.points.length * 8);
+    charge(budget, shape.points.length * (shape.rounding >= 2 ? 12 : 8));
     return { ...shape, points: roundContour(shape.points, shape.rounding) };
   });
   const pic = picture(shapes, budget);
