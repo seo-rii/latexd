@@ -132,6 +132,37 @@ test("METAFONT automatic open curves follow the measured cubic control points", 
   }
 });
 
+test("METAFONT fits open and cyclic paths with independent tensions", () => {
+  const points = (path: string) => executeMetafont(
+    "mode_setup; beginchar(65,8pt#,7pt#,2pt#); pickup pencircle scaled 2; draw "
+      + path + "; endchar; end", 600
+  ).glyphs[0].shapes[0].points;
+  assert.deepEqual(points("origin..tension 1..(4,4)..(8,0)"), points("origin..(4,4)..(8,0)"));
+  // Explicit controls printed by mf for the same paths. The floating
+  // point endpoint curl can differ slightly from its fixed point value.
+  // Compare the subdivided paths within 1/1024 of a device pixel.
+  for (const [path, manual] of [
+    ["origin..tension 1.5..(4,4)..tension 1.5..(8,0)",
+      "origin..controls (.00002,1.47276) and (2.52724,4)..(4,4)"
+        + "..controls (5.47276,4) and (7.99998,1.47276)..(8,0)"],
+    ["origin..tension 1.25 and 1.5..(5,9)..tension 2 and .8..(12,6)..(20,0)",
+      "origin..controls (-2.17242,2.90517) and (1.73857,8.9381)..(5,9)"
+        + "..controls (6.30386,9.02475) and (9.21562,7.66629)..(12,6)"
+        + "..controls (14.86806,4.28363) and (17.54922,2.27274)..(20,0)"],
+    ["origin..tension .9 and 1.7..(4,5)..tension 1.3..(9,2)..tension 1.5 and .8..cycle",
+      "origin..controls (-.36601,2.77043) and (2.5236,4.85571)..(4,5)"
+        + "..controls (5.63857,5.16014) and (8.32338,3.50981)..(9,2)"
+        + "..controls (10.85187,-2.13226) and (1.23775,-9.3687)..cycle"]
+  ]) {
+    const actual = points(path), expected = points(manual);
+    assert.equal(actual.length, expected.length);
+    for (const [i, [x,y]] of actual.entries()) {
+      assert.ok(Math.abs(x - expected[i][0]) <= 1/1024, [path,i,x,expected[i][0]].join(" "));
+      assert.ok(Math.abs(y - expected[i][1]) <= 1/1024, [path,i,y,expected[i][1]].join(" "));
+    }
+  }
+});
+
 test("METAFONT solves the tangent at the seam of an automatic cycle", () => {
   const shape = (path: string) => executeMetafont(
     "mode_setup; beginchar(65,8pt#,7pt#,2pt#); fill " + path + "; endchar; end", 600
@@ -173,7 +204,8 @@ test("METAFONT bounds cubic expansion and rejects unsupported and malformed join
   const run = (body: string) => executeMetafont(
     "beginchar(65,8pt#,7pt#,2pt#); pickup pencircle scaled 2; " + body + " endchar; end", 600);
   for (const path of [
-    "draw origin..;", "draw origin..tension 1..(8,0);",
+    "draw origin..;", "draw origin..tension .74..(8,0);",
+    "draw origin..tension 1 and .5..(8,0);", "draw origin..tension 1 and ..(8,0);",
     "draw origin..(4,4)--(8,0)..cycle;", "drawdot origin..(8,0);",
     "draw origin..(4,4)..controls (6,4)..(8,0);",
     "draw origin..controls (2,4)..(4,4)..(8,0);",

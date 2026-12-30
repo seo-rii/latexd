@@ -109,7 +109,9 @@ The interpreter uses physical design units for the TFM and device pixels
 for the picture. It handles arithmetic, assigned coordinates, bounded
 loops, `input` of project-relative font sources, straight segments, fills,
 erasing and circular pens. Cubic paths can specify `controls` or connect
-knots with `..` for automatic controls at unit tension. Use `..cycle` to
+knots with `..` for automatic controls. Set a segment's tension with
+`..tension 1.5..` or specify both ends with `..tension 1 and 2..`.
+Tension defaults to one and must be at least 0.75. Use `..cycle` to
 close a smooth loop or a straight edge to close an arch, as in
 `(0,0)..(4,4)..(8,0)--cycle`.
 Metrics are computed at 600 dpi. A PK request runs at its own resolution.
@@ -118,7 +120,7 @@ is 256 KiB including inputs. External processes and network lookups are
 unavailable to the interpreter.
 
 A smooth run cannot span a path break across the starting knot. Mixed
-control modes, explicit directions or tensions, general macros, simultaneous
+control modes, explicit directions, `tension atleast`, general macros, simultaneous
 equations and the full Computer Modern source tree are outside this subset.
 Polygon edges
 and wide or curved strokes may round differently from METAFONT. Supply
