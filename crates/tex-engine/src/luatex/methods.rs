@@ -27,7 +27,7 @@ end)(type, string)
 const ASSIGN: &[u8] = br#"
 local assign = (function(prepare)
     return function(t, k, ...)
-        prepare(t,k)[k] = (...)
+        prepare(t,k,(...))[k] = (...)
     end
 end)(_prepare)
 "#;

@@ -1,4 +1,10 @@
 -- Bindings installed once per job.
+do
+    local raw,prepare=rawset,_prepare
+    function rawset(t,k,v)
+        return raw(prepare(t,k,v),k,v)
+    end
+end
 local byte = _byte
 _byte = false
 function string.char(...)

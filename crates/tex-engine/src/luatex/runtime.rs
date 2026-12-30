@@ -159,9 +159,23 @@ impl Vm {
             let prepare = Callback::from_fn(&ctx, |ctx, _, mut stack| {
                 let value = stack.get(0);
                 if let Value::Table(t) = value
-                    && !matches!(stack.get(1), Value::Integer(_) | Value::Number(_))
+                    && !stack.get(2).is_nil()
                 {
-                    t.into_inner().borrow_mut(&ctx).raw_table.reserve_map(1);
+                    let mut state = t.into_inner().borrow_mut(&ctx);
+                    let table = &mut state.raw_table;
+                    // Dense lists need normal array growth for # and next.
+                    // Non-positive, fractional and sparse indices can go in
+                    // the hash part, just like strings and table keys.
+                    let sequential = match stack.get(1) {
+                        Value::Integer(i) => i > 0 && i <= table.length().saturating_add(1),
+                        Value::Number(n) => {
+                            n >= 1.0 && n.fract() == 0.0 && n <= table.length() as f64 + 1.0
+                        }
+                        _ => false,
+                    };
+                    if !sequential {
+                        table.reserve_map(1);
+                    }
                 }
                 stack.replace(ctx, value);
                 Ok(CallbackReturn::Return)
@@ -912,6 +926,50 @@ mod tests {
             tex.sprint(calls)
         "#;
         assert_eq!(output(&mut job, source, 0), "51");
+    }
+
+    #[test]
+    fn sparse_assignments_and_rawset_preserve_dense_lists() {
+        let mut job = Job::default();
+        let source = r#"
+            for _,key in ipairs({0,-1,101010,1.5,"z"}) do
+                for i=1,20 do
+                    local a={a=1,b=2,c=3,d=4,e=5,f=6,g=7}
+                    a.b=nil
+                    a[key]=42
+                    assert(a[key]==42 and a.b==nil and a.g==7)
+                    local b={a=1,b=2,c=3,d=4,e=5,f=6,g=7}
+                    b.b=nil
+                    assert(rawset(b,key,42)==b and b[key]==42)
+                    for k in pairs(b) do b[k]=nil end
+                    assert(next(b)==nil)
+                end
+            end
+            local t={}
+            for i=1,128 do t[#t+1]=i end
+            for i=128,1,-1 do
+                assert(#t==i and t[i]==i)
+                rawset(t,i,nil)
+            end
+            tex.sprint(#t)
+        "#;
+        assert_eq!(output(&mut job, source, 0), "0");
+    }
+
+    #[test]
+    fn grammar_construction_is_independent_of_hash_order() {
+        let mut job = Job::default();
+        let mut call = chunk(
+            r#"
+            for i=1,128 do
+                local rules={"r1"}
+                for j=1,48 do rules["r"..j]=lpeg.P("x") end
+                assert(lpeg.match(lpeg.P(rules),"x")==2)
+            end
+        "#,
+        );
+        call.large_modules = true;
+        job.call(call).unwrap();
     }
 
     #[test]

@@ -2,7 +2,7 @@
 -- byte offset. A failed branch discards any captures it produced.
 -- Lua code uses type() to distinguish a pattern from a rule table.
 -- Internally the pattern still uses a Lua table for its matcher.
-local type,metatable=type,getmetatable
+local type,metatable,rawset=type,getmetatable,rawset
 local mt={}
 function _G.type(v)
     local t=type(v)
@@ -34,13 +34,17 @@ local function P(v)
         return pattern(function(s,i) if v then return i end end)
     end
     if type(v)=="table" then
+        -- Install the array entry before hashing the named rules. A
+        -- grammar can enumerate those keys in any order.
         local rules={}
+        local first=v[1]
+        if type(first)=="string" or type(first)=="number" then
+            rules[1]=lpeg.V(first)
+        elseif first~=nil then
+            rules[1]=P(first)
+        end
         for key,rule in pairs(v) do
-            if key==1 and (type(rule)=="string" or type(rule)=="number") then
-                rules[1]=lpeg.V(rule)
-            else
-                rules[key]=P(rule)
-            end
+            if key~=1 then rawset(rules,key,P(rule)) end
         end
         assert(rules[1],"grammar needs a start rule")
         return pattern(function(s,i,c)
@@ -159,7 +163,7 @@ local function collect(v,mode)
             local index=0
             for k=n+1,#c do
                 local cell=c[k]
-                if cell.name~=nil then t[cell.name]=cell[3]
+                if cell.name~=nil then rawset(t,cell.name,cell[3])
                 else
                     index=index+1
                     t[index]=cell[3]
