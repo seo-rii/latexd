@@ -13,7 +13,7 @@ known differences of the finished parts.
 | [specials.md](specials.md) | `\special` as in xdvipdfmx, pictures | `pdf:`, `x:`, `color`, page size, XeTeX picture primitives. Gaps include tpic and PostScript |
 | [pdftex.md](pdftex.md) | Rare features of pdfTeX | Magnification, font logs, statistics, threads, snapping, spaces and a deterministic timer |
 | [index.md](index.md) | `crates/tex-index` | Daemon and browser integration. All 97 previous differences replayed successfully |
-| [luatex.md](luatex.md) | Optional native LuaTeX profile | INITEX, `luatex.ini` and `lualatex.ini` reload, external modules, token scanners, basic nodes, DVI and PDF |
+| [luatex.md](luatex.md) | Optional native LuaTeX profile | INITEX, `luatex.ini` and `lualatex.ini` reload, external modules, token scanners, list filters, explicit OpenType text, DVI and PDF |
 
 ## Order of work for the XeTeX profile
 
@@ -35,9 +35,16 @@ known differences of the finished parts.
 
 The native `luatex` feature supports the [documented subset](luatex.md).
 The installed `ltluatex` and `expl3` modules run over a restored plain format.
-The distribution's `lualatex.ini` boots in a fresh process. Both article
-checks use the kernel's OT1 fallback. `luaotfload` and general node filters
-still need work. Profile selection remains explicit.
+The distribution's `lualatex.ini` boots in a fresh process. Two article
+checks use the kernel's OT1 fallback. A third selects native OpenType faces
+with `luatex,opentype`. A separate INITEX check uses the installed
+`luaotfload` request grammar. With `--lua-large-modules` a restored
+LuaLaTeX format also initializes the installed loader, registers four
+font callbacks, selects a TFM through `define_font` and packs a line
+with `hpack_filter`. The installed loader also returns a Latin Modern
+OpenType table after the TFM paragraph test. Automatic font selection,
+installation of Lua-defined OpenType faces and general node editing
+remain open. Profile selection remains explicit.
 
 ## Rules
 
