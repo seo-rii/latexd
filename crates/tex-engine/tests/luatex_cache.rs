@@ -77,9 +77,12 @@ fn appends_seeks_truncation_and_atomic_rename_use_only_the_virtual_tree() {
     local a,b=dir.."/temp",dir.."/final"
     assert(lfs.mkdir(dir))
     local f=assert(io.open(a,"w+b"))
+    assert(f:write()==f and f:write("")==f)
     for i=1,1100 do assert(f:write("x")) end
     assert(f:seek()==1100 and f:seek("set",2)==2 and f:write("Z"))
     assert(f:seek("set",0)==0 and f:read(4)=="xxZx")
+    assert(f:write("a",23,"b")==f and f:seek("set",4)==4 and f:read(4)=="a23b")
+    assert(not pcall(f.write,f,"invalid",nil) and f:seek()==8)
     assert(f:seek("end",2)==1102 and f:write("a") and f:close())
     f=assert(io.open(a,"ab"))
     assert(f:seek("set",0)==0 and f:write("b") and f:close())

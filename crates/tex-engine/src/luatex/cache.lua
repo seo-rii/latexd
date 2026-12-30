@@ -195,13 +195,22 @@ function io.open(path,...)
     function f:write(...)
         check()
         if not write then return nil,"read-only cache file" end
-        local args,n={...},select("#",...)
+        -- Single string writes are common while building a font cache.
+        -- Keep their fragment directly, without an argument table or join.
+        local n=select("#",...)
+        local part=...
+        local args
         local length=0
-        for i=1,n do
-            local v=args[i]
-            if type(v)=="number" then v=tostring(v) args[i]=v end
-            assert(type(v)=="string","expected string or number")
-            length=length+#v
+        if n==1 and type(part)=="string" then
+            length=#part
+        else
+            args={...}
+            for i=1,n do
+                local v=args[i]
+                if type(v)=="number" then v=tostring(v) args[i]=v end
+                assert(type(v)=="string","expected string or number")
+                length=length+#v
+            end
         end
         if length==0 then return self end
         local start=op=="a" and e.size or pos
@@ -211,7 +220,8 @@ function io.open(path,...)
         end
         if start<e.size then
             local data=contents(e)
-            e.blocks={sub(data,1,start)..concat(args)..sub(data,start+length+1)}
+            if args then part=concat(args) end
+            e.blocks={sub(data,1,start)..part..sub(data,start+length+1)}
         else
             local gap=start-e.size
             while gap>0 do
@@ -219,10 +229,16 @@ function io.open(path,...)
                 append(e,rep("\0",fill))
                 gap=gap-fill
             end
-            for i=1,n do append(e,args[i]) end
+            if args then
+                for i=1,n do append(e,args[i]) end
+            else
+                append(e,part)
+            end
         end
         used=used+size-e.size
-        e.size,e.modified,pos=size,clock(),start+length
+        e.size=size
+        e.modified=clock()
+        pos=start+length
         return self
     end
     function f:read(...)
