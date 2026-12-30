@@ -131,6 +131,9 @@ function node.free(n)
     return release(n)
 end
 direct.free=node.free
+function node.flush_node(n) node.free(n) end
+direct.flush_node=node.flush_node
+direct.flush_list=node.flush_list
 function direct.is_direct(n)
     if type(n)=="table" and n.id~=nil then return n end
     return false
@@ -140,13 +143,36 @@ function direct.todirect(n)
     return n
 end
 direct.tonode=direct.todirect
-function direct.getnext(n) return n.next end
-function direct.getprev(n) return n.prev end
+function direct.getnext(n) return n and n.next end
+function direct.getprev(n) return n and n.prev end
 function direct.setnext(n,s) n.next=s end
 function direct.setprev(n,s) n.prev=s end
-function direct.getsubtype(n) return n.subtype end
-function direct.getchar(n) return n.char end
-function direct.getfont(n) return n.font end
+function direct.getboth(n) return n and n.prev,n and n.next end
+node.getboth=direct.getboth
+function direct.setboth(n,p,q)
+    n.prev=p
+    n.next=q
+end
+-- Set both sides of each adjacent link. A nil endpoint detaches
+-- the neighbor on that side only. Do not walk or free the old links.
+function direct.setlink(...)
+    local first,previous
+    for i=1,select("#",...) do
+        local n=select(i,...)
+        if not first then first=n end
+        if previous then previous.next=n end
+        if n and i>1 then n.prev=previous end
+        previous=n
+    end
+    return first
+end
+function direct.getsubtype(n)
+    if not n then return nil end
+    if n.id==41 then return 0 end
+    return n.subtype
+end
+function direct.getchar(n) return n and n.char end
+function direct.getfont(n) return n and n.font end
 function direct.setchar(n,v) n.char=v end
 function direct.setfont(n,v) n.font=v end
 function direct.tail(n)
@@ -190,12 +216,14 @@ node.traverse_char=direct.traverse_char
 node.tail=direct.tail
 
 function direct.is_char(n,...)
+    if not n then return nil,39 end
     if n.id~=29 then return nil,n.id end
     local font=...
     if n.subtype>=256 or (font~=nil and (font==0 or n.font~=font)) then return false end
     return n.char
 end
 function direct.is_glyph(n)
+    if not n then return false,39 end
     if n.id==29 then return n.char,n.font end
     return false,n.id
 end

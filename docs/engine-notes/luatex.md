@@ -126,7 +126,11 @@ results are described below.
   access and traversal by type or glyph. `is_char`, `is_glyph`,
   `has_glyph` and `uses_font` query these lists. `protect_glyphs` and
   `unprotect_glyphs` take an inclusive range. Only the four supported
-  kinds can be created and written.
+  kinds can be written to TeX. Lua can also create a temporary list head
+  (`temp`, type 41) and join or detach links with `node.direct.setlink`.
+  `getboth` and `setboth` read or replace a node's two links without
+  walking the chain. Freeing a temporary head returns its successor and
+  leaves that node's links alone, as observed with LuaHBTeX 1.17.
 - `callback.register`, `find` and `list` cover `start_page_number`,
   `finish_pdfpage(true)`, `stop_page_number`, `pre_dump` and `stop_run`. Page and job
   callbacks can log and change registers. They cannot insert text or nodes.

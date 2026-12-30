@@ -263,12 +263,15 @@ end
 
 -- Node tables are Lua-owned until written. Only validated fields cross into
 -- the engine. No Lua object can point at a freed TeX allocation.
-local names = {[12]="glue",[13]="kern",[14]="penalty",[29]="glyph"}
-local ids = {glue=12,kern=13,penalty=14,glyph=29}
+local names = {[12]="glue",[13]="kern",[14]="penalty",[29]="glyph",[41]="temp"}
+local ids = {glue=12,kern=13,penalty=14,glyph=29,temp=41}
 node = {}
 function node.new(kind,subtype)
     local id = ids[kind] or kind
     assert(names[id],"unsupported node type")
+    -- A temporary head can anchor a Lua-owned chain. It is never
+    -- serialized by node.write or accepted as a TeX list replacement.
+    if id==41 then return {id=id} end
     local n = {id=id,subtype=subtype or 0}
     if id==29 then n.font=0 n.char=0
     elseif id==13 then n.kern=0
@@ -344,7 +347,7 @@ end
 -- Direct operations use the same checked Lua-owned node representation.
 node.direct={
     new=node.new, copy=node.copy, free=node.free, write=node.write,
-    getid=function(n) return n.id end,
+    getid=function(n) return n and n.id end,
     getfield=function(n,k) return n[k] end,
     setfield=function(n,k,v)
         assert(k~="id" and (n[k]~=nil or k=="next" or k=="prev"),"invalid node field")

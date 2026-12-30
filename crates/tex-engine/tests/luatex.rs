@@ -1217,6 +1217,41 @@ fn define_font_installs_the_same_dotted_design_it_validates() {
 }
 
 #[test]
+fn temporary_node_heads_and_direct_links_stay_in_lua() {
+    let e = run(r#"
+\directlua{
+    local d=node.direct
+    local p,q=d.getboth(nil)
+    assert(p==nil and q==nil and d.getprev(nil)==nil and d.getnext(nil)==nil)
+    assert(d.getid(nil)==nil and d.getsubtype(nil)==nil)
+    assert(d.getchar(nil)==nil and d.getfont(nil)==nil)
+    local c,id=d.is_char(nil)
+    assert(c==nil and id==39)
+    local g,id=d.is_glyph(nil)
+    assert(g==false and id==39)
+    local t=d.new("temp")
+    assert(t.id==41 and d.getsubtype(t)==0 and d.tonode(t).subtype==nil)
+    assert(not pcall(node.write,t))
+    local a,b=d.new("glyph"),d.new("kern")
+    assert(d.setlink(t,a,b)==t)
+    local p,q=d.getboth(a)
+    assert(p==t and q==b and d.getnext(t)==a and d.getprev(b)==a)
+    d.setboth(a,nil,b)
+    local p,q=d.getboth(a)
+    assert(p==nil and q==b)
+    assert(d.setlink(nil,a,nil)==a)
+    local p,q=d.getboth(a)
+    assert(p==nil and q==nil and d.getnext(t)==a)
+    assert(d.setlink(t,a,nil)==t and d.free(t)==a and d.getprev(a)==t)
+    d.setprev(a,nil)
+    d.flush_node(a)
+    d.flush_node(b)
+}
+\end"#);
+    log(&e);
+}
+
+#[test]
 fn glyph_queries_and_protection_follow_inclusive_ranges() {
     let e = run(r#"
 \font\demo=cmr10 \demo\relax
