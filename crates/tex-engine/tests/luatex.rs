@@ -1215,3 +1215,68 @@ fn define_font_installs_the_same_dotted_design_it_validates() {
 \message{[width=\number\wd0]}\end"#);
     assert!(log(&e).contains("[width=1179650]"));
 }
+
+#[test]
+fn glyph_queries_and_protection_follow_inclusive_ranges() {
+    let e = run(r#"
+\font\demo=cmr10 \demo\relax
+\directlua{
+    local d=node.direct
+    local k=node.new("kern")
+    local x=node.new("glyph",1)
+    local y=node.new("glyph",2)
+    x.char=65 x.font=font.current() y.char=66
+    k.next=x x.next=y
+    local h,j,t=d.todirect(k),d.todirect(x),d.todirect(y)
+    local c,f=d.is_glyph(j)
+    assert(c==65 and f==1 and d.uses_font(j,1) and not d.uses_font(h,1))
+    assert(d.is_char(j)==65 and d.is_char(j,1)==65 and d.is_char(j,2)==false)
+    local none,id=d.is_char(h)
+    assert(none==nil and id==13 and d.has_glyph(h)==j)
+    d.protect_glyphs(h,j)
+    assert(x.subtype==256 and y.subtype==2 and d.is_char(j)==false)
+    assert(d.is_glyph(j)==65 and d.is_char(t)==66)
+    node.protect_glyphs(k)
+    assert(x.subtype==512 and y.subtype==258)
+    node.unprotect_glyphs(k)
+    assert(x.subtype==256 and y.subtype==2)
+    d.unprotect_glyph(j)
+    assert(x.subtype==256)
+    k.next=nil
+    assert(d.has_glyph(h)==nil)
+}
+\end"#);
+    log(&e);
+}
+
+#[test]
+fn filter_glyph_protection_is_local_and_does_not_allow_other_subtype_edits() {
+    let e = run(r#"\font\rm=cmr10 \rm
+\directlua{callback.register("hpack_filter",function(head)
+    assert(node.is_char(head)==65)
+    node.direct.protect_glyphs(node.direct.todirect(head))
+    assert(node.is_char(head)==false and node.is_glyph(head)==65)
+    head.next.kern=0
+    return head
+end)}
+\setbox0=\hbox{A\kern1pt B}
+\message{[width=\the\wd0]}\end"#);
+    assert!(log(&e).contains("[width=14.58337pt]"));
+    for change in [
+        "head.subtype=256",
+        "node.protect_glyph(head) head.subtype=5",
+        "head.subtype=4 node.protect_glyph(head)",
+    ] {
+        let e = run(&r#"\scrollmode\font\rm=cmr10 \rm
+\directlua{callback.register("hpack_filter",function(head)
+    CHANGE return head
+end)}
+\setbox0=\hbox{A}\end"#
+            .replace("CHANGE", change));
+        assert!(
+            e.history > 0
+                && String::from_utf8_lossy(&e.log_file).contains("unsupported change to subtype"),
+            "{change}"
+        );
+    }
+}

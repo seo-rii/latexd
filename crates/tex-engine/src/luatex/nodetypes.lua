@@ -188,3 +188,25 @@ node.traverse_id=direct.traverse_id
 node.traverse_glyph=direct.traverse_glyph
 node.traverse_char=direct.traverse_char
 node.tail=direct.tail
+
+function direct.is_char(n,...)
+    if n.id~=29 then return nil,n.id end
+    local font=...
+    if n.subtype>=256 or (font~=nil and (font==0 or n.font~=font)) then return false end
+    return n.char
+end
+function direct.is_glyph(n)
+    if n.id==29 then return n.char,n.font end
+    return false,n.id
+end
+function direct.has_glyph(n)
+    while n and n.id~=29 do n=n.next end
+    return n
+end
+function direct.uses_font(n,font)
+    return n.id==29 and n.font==font
+end
+node.is_char=direct.is_char
+node.is_glyph=direct.is_glyph
+node.has_glyph=direct.has_glyph
+node.uses_font=direct.uses_font

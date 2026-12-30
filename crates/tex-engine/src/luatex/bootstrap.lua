@@ -338,6 +338,40 @@ node.direct={
     end
 }
 
+-- LuaTeX 1.17 stores protection in the glyph subtype. A character
+-- subtype is cleared on protection. A range includes its last node.
+local protection
+local function set_protection(n,value)
+    if protection and protection[n] then
+        assert(n.subtype==protection[n],"unsupported change to subtype")
+        protection[n]=value
+    end
+    n.subtype=value
+end
+local function protect(n)
+    if n.id==29 and n.subtype<=256 then
+        set_protection(n,n.subtype==1 and 256 or n.subtype+256)
+    end
+end
+local function unprotect(n)
+    if n.id==29 and n.subtype>256 then set_protection(n,n.subtype-256) end
+end
+local function visit(f,n,last)
+    while n do
+        f(n)
+        if n==last then return end
+        n=n.next
+    end
+end
+function node.direct.protect_glyphs(n,last) visit(protect,n,last) end
+function node.direct.unprotect_glyphs(n,last) visit(unprotect,n,last) end
+node.direct.protect_glyph=protect
+node.direct.unprotect_glyph=unprotect
+node.protect_glyph=protect
+node.unprotect_glyph=unprotect
+node.protect_glyphs=node.direct.protect_glyphs
+node.unprotect_glyphs=node.direct.unprotect_glyphs
+
 -- Map the supported callbacks to bits kept with the job's replay state.
 local slots = {start_page_number=1, stop_page_number=2, stop_run=4, finish_pdfpage=8, pre_dump=16,
                process_jobname=32, input_level_string=64,
@@ -363,23 +397,29 @@ end
 -- to detect list surgery or field changes we cannot commit to TeX.
 function _list_filter(slot,description,group,size,packing,direction)
     local nodes={}
+    -- These glyphs are already shaped. Protection is a local mark
+    -- shared by processors within one callback, never a TeX node edit.
+    local marks={}
     for i=1,#description do
         local n={}
         for k,v in pairs(description[i]) do n[k]=v end
         nodes[i]=n
+        if n.id==29 then marks[n]=n.subtype end
         if i>1 then n.prev=nodes[i-1] n.prev.next=n end
     end
     local head=nodes[1]
     local result
+    protection=marks
     if slot==128 then result=hooks[slot](head,group)
     else result=hooks[slot](head,group,size,packing,direction,nil) end
+    protection=nil
     assert(result==true or result==head,"unsupported replacement node list")
     local changes={}
     for i=1,#nodes do
         local n,old=nodes[i],description[i]
         assert(n.prev==nodes[i-1] and n.next==nodes[i+1],"unsupported node relink")
         for k,v in pairs(old) do
-            if n[k]~=v then
+            if n[k]~=v and not (k=="subtype" and marks[n] and marks[n]==n[k]) then
                 local value
                 if k=="kern" and old.id==13 then value=dim(n[k])
                 elseif k=="penalty" and old.id==14 then value=integer(n[k],-2147483647,2147483647)
