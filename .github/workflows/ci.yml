@@ -216,7 +216,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: seo-rii/latexd-tests
-          ref: 8511f49d56a50763782612da2d313b705be1112c
+          ref: ede91a337175d0b08f7a4bbc1f5068127699e438
           path: luatex-suite
           persist-credentials: false
 
@@ -251,6 +251,8 @@ jobs:
           test -n "$(kpsewhich ltluatex.tex)"
           test -n "$(kpsewhich luaotfload-parsers.lua)"
           test -n "$(kpsewhich lualibs.lua)"
+          test -n "$(kpsewhich lua-uni-case.lua)"
+          test -n "$(kpsewhich lua-uni-normalize.lua)"
           test -n "$(kpsewhich expl3.lua)"
           test -n "$(kpsewhich language.dat.lua)"
           test -n "$(kpsewhich cmr10.tfm)"
@@ -366,7 +368,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: seo-rii/latexd-tests
-          ref: 8511f49d56a50763782612da2d313b705be1112c
+          ref: ede91a337175d0b08f7a4bbc1f5068127699e438
           path: browser-suite
           persist-credentials: false
 
@@ -404,10 +406,10 @@ jobs:
 
   component-diff:
     name: External component PDF diff
-    uses: seo-rii/latexd-tests/.github/workflows/_component-diff.yml@8511f49d56a50763782612da2d313b705be1112c
+    uses: seo-rii/latexd-tests/.github/workflows/_component-diff.yml@ede91a337175d0b08f7a4bbc1f5068127699e438
     with:
       latexd_ref: ${{ github.sha }}
-      suite_ref: 8511f49d56a50763782612da2d313b705be1112c
+      suite_ref: ede91a337175d0b08f7a4bbc1f5068127699e438
       tier: smoke
     permissions:
       contents: read
@@ -415,10 +417,10 @@ jobs:
   licensed-corpus:
     name: External licensed corpus
     if: github.event_name == 'push'
-    uses: seo-rii/latexd-tests/.github/workflows/_test-latexd.yml@8511f49d56a50763782612da2d313b705be1112c
+    uses: seo-rii/latexd-tests/.github/workflows/_test-latexd.yml@ede91a337175d0b08f7a4bbc1f5068127699e438
     with:
       latexd_ref: ${{ github.sha }}
-      suite_ref: 8511f49d56a50763782612da2d313b705be1112c
+      suite_ref: ede91a337175d0b08f7a4bbc1f5068127699e438
       tier: smoke
     permissions:
       contents: read
@@ -426,10 +428,10 @@ jobs:
   renderer-benchmark:
     name: External renderer benchmark
     if: github.event_name == 'push'
-    uses: seo-rii/latexd-tests/.github/workflows/_benchmark-latexd.yml@8511f49d56a50763782612da2d313b705be1112c
+    uses: seo-rii/latexd-tests/.github/workflows/_benchmark-latexd.yml@ede91a337175d0b08f7a4bbc1f5068127699e438
     with:
       latexd_ref: ${{ github.sha }}
-      suite_ref: 8511f49d56a50763782612da2d313b705be1112c
+      suite_ref: ede91a337175d0b08f7a4bbc1f5068127699e438
       iterations: 3
     permissions:
       contents: read
