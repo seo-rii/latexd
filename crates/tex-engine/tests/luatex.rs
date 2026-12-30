@@ -1155,3 +1155,45 @@ fn read_tfm_scales_detached_metrics_and_preserves_loaded_fonts() {
 \end"#);
     log(&e);
 }
+
+#[test]
+fn define_font_installs_requested_metrics_and_rejects_changed_tables() {
+    let e = run(r#"
+\directlua{
+    callback.register("define_font",function(name,size,id)
+        assert(font.max()+1==id)
+        return font.read_tfm(name,size)
+    end)
+}
+\font\demo=cmr10 at 12pt \demo\relax
+\directlua{
+    local f=font.getfont(font.current())
+    assert(font.max()==1 and f.size==786432 and f.characters[65].width==589825)
+}
+\setbox0=\hbox{A}\message{[width=\number\wd0]}
+\end"#);
+    assert!(log(&e).contains("[width=589825]"));
+    for mutation in [
+        "f.characters[65].width=0",
+        "f.characters[65]=nil",
+        "f.parameters.quad=1",
+        "f.characters[65].commands={}",
+        "f.characters[200]={}",
+        "f.name='other'",
+    ] {
+        let e = run(&r#"\scrollmode
+\directlua{callback.register("define_font",function(name,size,id)
+    local f=font.read_tfm(name,size)
+    MUTATE
+    return f
+end)}
+\font\bad=cmr10 at 10pt\relax
+\end"#
+            .replace("MUTATE", mutation));
+        assert_eq!(e.font_ptr, 0, "{mutation}");
+        assert!(
+            String::from_utf8_lossy(&e.log_file).contains("unsupported Lua font table"),
+            "{mutation}"
+        );
+    }
+}

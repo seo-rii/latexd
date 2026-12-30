@@ -394,10 +394,46 @@ function _list_filter(slot,description,group,size,packing,direction)
     end
     if #changes>0 then emit(11,table.concat(changes,";")) end
 end
+-- A callback can return the requested TFM with extra descriptive
+-- metadata. Validate all metrics before letting TeX install the original
+-- file. Do not silently discard a changed glyph or a new program.
+local function requested_tfm(f,name,size)
+    local path=name
+    if string.sub(path,-4)~=".tfm" then path=path..".tfm" end
+    local original=query(-13,path,size)
+    if not original then return false end
+    for k,v in pairs(original) do
+        if k~="characters" and k~="parameters" and f[k]~=v then return false end
+    end
+    for k,v in pairs(f) do
+        if original[k]==nil and k~="properties" and k~="resources" and k~="shared"
+            and k~="embedding" then return false end
+    end
+    if type(f.parameters)~="table" or type(f.characters)~="table" then return false end
+    for k,v in pairs(original.parameters) do
+        if f.parameters[k]~=v then return false end
+    end
+    for k,v in pairs(f.parameters) do
+        if original.parameters[k]==nil and k~="size" and k~="units" and k~="factor" then return false end
+    end
+    for c,glyph in pairs(original.characters) do
+        local other=f.characters[c]
+        if type(other)~="table" then return false end
+        for k,v in pairs(glyph) do if other[k]~=v then return false end end
+        for k,v in pairs(other) do if glyph[k]~=v then return false end end
+    end
+    for c in pairs(f.characters) do if not original.characters[c] then return false end end
+    return true
+end
 function _define_font(name,size,id)
     local f=hooks[1024](name,size,id)
     if f==nil or f==false then return end
-    assert(type(f)=="number","expected an existing font id")
+    if type(f)=="table" then
+        assert(requested_tfm(f,name,size),"unsupported Lua font table")
+        emit(11,"tfm")
+        return
+    end
+    assert(type(f)=="number","expected an existing font id or TFM")
     emit(11,tostring(integer(f,0,_fontmax)))
 end
 function _string_callback(slot,level)

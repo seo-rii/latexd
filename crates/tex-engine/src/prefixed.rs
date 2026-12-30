@@ -951,7 +951,7 @@ impl Engine {
     fn load_font_definition(&mut self, u: i32, s: Scaled) -> R<i32> {
         #[cfg(feature = "luatex")]
         if self.lua.callbacks & crate::luatex::DEFINE_FONT != 0 {
-            return self.lua_define_font(s);
+            return self.lua_define_font(u, s);
         }
         // TFM lookup ignores the extension, both in memory and on disk.
         // Explicit LuaTeX font requests must bypass both lookups.

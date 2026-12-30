@@ -416,7 +416,7 @@ impl Engine {
         self.run_named_lua(String::from_utf8_lossy(&source).into(), true, "latelua")
     }
 
-    pub(crate) fn lua_define_font(&mut self, size: i32) -> R<i32> {
+    pub(crate) fn lua_define_font(&mut self, u: i32, size: i32) -> R<i32> {
         use std::fmt::Write;
         self.pack_cur_name();
         // Encode each filename byte independently. A trailing digit or
@@ -428,13 +428,16 @@ impl Engine {
         write!(source, "\",{size},{})", self.font_ptr + 1).unwrap();
         let mut result = None;
         self.run_lua_call(source.into(), true, "define_font", None, &mut result)?;
+        if result.as_deref() == Some("tfm") {
+            return self.read_font_info(u, self.cur_name, self.cur_area, size);
+        }
         if let Some(id) = result.and_then(|s| s.parse::<i32>().ok())
             && (0..=self.font_ptr).contains(&id)
         {
             return Ok(id);
         }
         self.print_err("Font not returned by define_font");
-        self.help(&["Return an existing font number from the Lua font callback."]);
+        self.help(&["Return a font number or the requested TFM from the Lua font callback."]);
         self.error()?;
         Ok(NULL_FONT)
     }
