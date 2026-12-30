@@ -213,6 +213,31 @@ test("METAFONT solves endpoint directions, corner tangents and endpoint curls", 
   }
 });
 
+test("METAFONT fits automatic runs next to controls and across a closing edge", () => {
+  const points = (path: string) => executeMetafont(
+    "mode_setup; beginchar(65,8pt#,7pt#,2pt#); pickup pencircle scaled 2; draw "
+      + path + "; endchar; end", 600
+  ).glyphs[0].shapes[0].points;
+  // Each automatic span uses the adjacent explicit tangent, even when
+  // the span straddles the first point of a closed path.
+  for (const [path, manual] of [
+    ["origin..(4,4)..controls (6,4)..(8,0)",
+      "origin..controls (0,2.20914) and (1.79086,4)..(4,4)..controls (6,4)..(8,0)"],
+    ["origin..controls (2,4)..(4,4)..(8,0)",
+      "origin..controls (2,4)..(4,4)..controls (6.20914,4) and (8,2.20914)..(8,0)"],
+    ["origin..(4,4)--(8,0)..cycle",
+      "origin..controls (-.4578,2.37314) and (1.62686,4.4578)..(4,4)--(8,0)"
+        + "..controls (7.15065,-4.40282) and (.84935,-4.40282)..cycle"]
+  ]) {
+    const actual = points(path), expected = points(manual);
+    assert.equal(actual.length, expected.length, path);
+    for (const [i, [x,y]] of actual.entries()) {
+      assert.ok(Math.abs(x - expected[i][0]) <= 1/65536, path);
+      assert.ok(Math.abs(y - expected[i][1]) <= 1/65536, path);
+    }
+  }
+});
+
 test("METAFONT solves the tangent at the seam of an automatic cycle", () => {
   const shape = (path: string) => executeMetafont(
     "mode_setup; beginchar(65,8pt#,7pt#,2pt#); fill " + path + "; endchar; end", 600
@@ -271,9 +296,9 @@ test("METAFONT bounds cubic expansion and rejects unsupported and malformed join
   for (const path of [
     "draw origin..;", "draw origin..tension .74..(8,0);",
     "draw origin..tension 1 and .5..(8,0);", "draw origin..tension 1 and ..(8,0);",
-    "draw origin..(4,4)--(8,0)..cycle;", "drawdot origin..(8,0);",
-    "draw origin..(4,4)..controls (6,4)..(8,0);",
-    "draw origin..controls (2,4)..(4,4)..(8,0);",
+    "drawdot origin..(8,0);",
+    "draw origin..(4,4)..controls (6,4) and ..(8,0);",
+    "draw origin{up}..controls (2,4)..(4,4)..(8,0);",
     "draw origin..controls 3 and (8,8)..(8,0);",
     "draw origin..controls (0,8) and ..(8,0);",
     "draw origin..controls (0,8)--(8,0);",

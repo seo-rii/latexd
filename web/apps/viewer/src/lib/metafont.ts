@@ -40,7 +40,17 @@ const fixed = (n: number) => Math.round(n * 65536) / 65536;
 
 type Tension = { start: number; end: number };
 type Direction = Point | number; // tangent vector or endpoint curl
-type Join = Tension & { from?: Direction; to?: Direction };
+type Join = Tension & {
+  from?: Direction;
+  to?: Direction;
+  line?: boolean;
+  controls?: [Point, Point];
+};
+
+function tangent(a: Point, b: Point): Direction {
+  const x = b[0] - a[0], y = b[1] - a[1];
+  return x || y ? [x, y] : 1;
+}
 
 // The default curl of one equates the mock curvatures at both ends of
 // the outer segment. The ratio is one for equal tensions.
@@ -528,6 +538,11 @@ class Program {
     // piece across the seam intact, then emit cubics in the source order.
     const controls: ([Point, Point] | undefined)[] = new Array(n);
     const solve = (start: number, stop: number, closed: boolean) => {
+      const first = joins[start];
+      if (first.line || first.controls) {
+        controls[start] = first.controls;
+        return;
+      }
       const run = stop <= n ? knots.slice(start, stop + 1)
         : knots.slice(start).concat(knots.slice(1, stop - n + 1));
       const segments = stop <= n ? joins.slice(start, stop)
@@ -554,87 +569,62 @@ class Program {
     }
   }
 
-  // A straight join ends the run with default curl. A repeated knot
-  // also separates the two solves, with a zero-length segment between.
-  private smooth(points: Point[], startsWithLine: boolean, from?: Direction): boolean {
-    let knots = [points[points.length - 1]];
-    const tension: Join[] = [];
-    do {
-      if (this.peek() === "controls") this.error("mixed automatic and explicit curves are unsupported");
-      if (knots.length > this.points) this.error("too many path points");
-      // Charge the linear control calculation separately from subdivision.
-      this.budget -= 4;
-      if (this.budget < 0) this.error("execution limit exceeded");
-      let start = 1, end = 1;
-      if (this.take("tension")) {
-        start = this.scalar();
-        end = this.take("and") ? this.scalar() : start;
-        if (start < 0.75 || end < 0.75) this.error("tension must be at least 3/4");
-        this.expect("..");
-      }
-      const to = this.direction();
-      const closed = this.take("cycle");
-      const knot = closed ? points[0] : this.pair(this.expression());
-      const previous = knots[knots.length - 1];
-      if (knot[0] === previous[0] && knot[1] === previous[1]) {
-        this.smoothRun(points, knots, tension);
-        if (closed) {
-          if (points.length > 1) points.pop();
-          return true;
-        }
-        this.appendPoint(points, knot);
-        knots = [knot];
-        tension.length = 0;
-      } else {
-        knots.push(knot);
-        tension.push({ start, end, from, to });
-      }
-      if (closed) {
-        if (points.length > 1 && !startsWithLine) this.error("automatic curve spans a path break");
-        this.smoothRun(points, knots, tension, !startsWithLine);
-        points.pop(); // The rasterizer closes the final edge.
-        return true;
-      }
-      const specified = this.peek() === "{";
-      from = this.direction();
-      if (specified && this.peek() !== "..") this.error("expected '..' after direction");
-    } while (this.take(".."));
-    this.smoothRun(points, knots, tension);
-    return false;
-  }
-
   private draw(command: MfShape["kind"] | "drawdot") {
     const glyph = this.glyph ?? this.error("drawing outside beginchar");
-    const points: Point[] = [];
-    this.appendPoint(points, this.pair(this.expression()));
-    let closed = false;
-    const startsWithLine = this.peek() === "--";
-    let join: "automatic" | "explicit" | undefined;
+    const knots = [this.pair(this.expression())];
+    const joins: Join[] = [];
+    let closed = false, curved = false;
     while (!closed && (this.peek() === "--" || this.peek() === ".." || this.peek() === "{")) {
       if (command === "drawdot") this.error("drawdot requires one point");
+      if (joins.length >= this.points) this.error("too many path points");
+      const a = knots[knots.length - 1];
+      const join: Join = { start: 1, end: 1 };
       if (this.take("--")) {
-        closed = this.take("cycle");
-        if (!closed) this.appendPoint(points, this.pair(this.expression()));
+        join.line = true;
       } else {
-        const from = this.direction();
+        curved = true;
+        join.from = this.direction();
         this.expect("..");
-        const kind = this.take("controls") ? "explicit" : "automatic";
-        if (kind === "explicit" && from !== undefined) this.error("direction conflicts with controls");
-        if (join && join !== kind) this.error("mixed automatic and explicit curves are unsupported");
-        join = kind;
-        if (join === "automatic") {
-          closed = this.smooth(points, startsWithLine, from);
-          continue;
+        if (this.take("controls")) {
+          if (join.from !== undefined) this.error("direction conflicts with controls");
+          const b = this.pair(this.expression());
+          const c = this.take("and") ? this.pair(this.expression()) : b;
+          join.controls = [b, c];
+          this.expect("..");
+        } else {
+          // Charge the linear control calculation separately from subdivision.
+          this.budget -= 4;
+          if (this.budget < 0) this.error("execution limit exceeded");
+          if (this.take("tension")) {
+            join.start = this.scalar();
+            join.end = this.take("and") ? this.scalar() : join.start;
+            if (join.start < 0.75 || join.end < 0.75) this.error("tension must be at least 3/4");
+            this.expect("..");
+          }
+          join.to = this.direction();
         }
-        const b = this.pair(this.expression());
-        const c = this.take("and") ? this.pair(this.expression()) : b;
-        this.expect("..");
-        closed = this.take("cycle");
-        const end = closed ? points[0] : this.pair(this.expression());
-        this.cubic(points, points[points.length - 1], b, c, end);
-        if (closed) points.pop(); // The rasterizer closes the final edge.
       }
+      closed = this.take("cycle");
+      const d = closed ? knots[0] : this.pair(this.expression());
+      if (join.controls) {
+        // A specified handle supplies a tangent to an adjacent automatic
+        // segment. A zero-length handle leaves the default endpoint curl.
+        const [b, c] = join.controls;
+        join.from = tangent(a, b);
+        join.to = tangent(c, d);
+      } else if (join.line || (d[0] === a[0] && d[1] === a[1])) {
+        // Straight joins and repeated knots end both neighbouring solves.
+        join.line = true;
+        join.from ??= 1;
+        join.to ??= 1;
+      }
+      knots.push(d);
+      joins.push(join);
     }
+    const points: Point[] = [];
+    this.appendPoint(points, knots[0]);
+    this.smoothRun(points, knots, joins, closed);
+    if (closed) points.pop(); // The rasterizer closes the final edge.
     let pen = 0;
     if (command === "fill" || command === "unfill") {
       if (!closed || points.length < 3) this.error("fill requires a closed polygon");
@@ -643,7 +633,7 @@ class Program {
       if (!pen) this.error("draw requires a pen");
     }
     const shape: MfShape = { kind: command === "drawdot" ? "draw" : command, points, closed, pen };
-    if (join && !pen) shape.rounding = this.number(this.get("autorounding"));
+    if (curved && !pen) shape.rounding = this.number(this.get("autorounding"));
     glyph.shapes.push(shape);
   }
 

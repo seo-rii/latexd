@@ -118,6 +118,9 @@ Set a tangent before or after a knot with `{up}`, `{dir 60}` or `{3,4}`.
 For example, `origin{up}..{right}(4,4)` draws a quarter arc. A direction
 on one side applies to both sides of a smooth join. Use two directions
 to make a corner or `{curl 0}` to set the endpoint curvature to zero.
+A path can mix straight joins, explicit controls and smooth segments. An
+automatic segment takes its tangent from a neighbouring explicit handle,
+including across the start of a closed path.
 For filled curves the rasterizer approximates `autorounding` by fitting
 extrema to the pixel grid. Set it to 0 for unsnapped curves, 1 for axis
 rounding or 2 for diagonal and axis rounding (the default).
@@ -133,8 +136,7 @@ The worker keeps up to 32 results and 16 MiB in memory. The source limit
 is 256 KiB including inputs. External processes and network lookups are
 unavailable to the interpreter.
 
-A smooth run cannot span a path break across the starting knot. Mixed
-control modes, `tension atleast`, general macros, simultaneous
+`tension atleast`, general macros, simultaneous
 equations and the full Computer Modern source tree are outside this subset.
 Polygon edges
 and wide or curved strokes may round differently from METAFONT. Supply
