@@ -219,3 +219,24 @@ fn written_lua_glyphs_shape_like_native_input() {
         assert_eq!(glyphs, [2, 9]);
     }
 }
+
+#[test]
+fn kpse_search_uses_logical_names_for_metrics_and_fonts() {
+    let e = run(r#"
+\directlua{
+    assert(kpse.lookup("triangle",{format="tfm"})=="triangle.tfm")
+    assert(kpse.lookup("triangle.tfm")=="triangle.tfm")
+    assert(kpse.lookup("triangle.tfm",{format="tex"})==nil)
+    assert(kpse.find_file("triangle","truetype fonts")=="triangle.ttf")
+    assert(kpse.lookup("regular",{format="opentype fonts"})=="regular.otf")
+    assert(kpse.lookup("triangle.ttf")=="triangle.ttf")
+    assert(kpse.find_file("regular.otf")==nil)
+    assert(kpse.lookup("missing.otf")==nil)
+    assert(kpse.lookup("../regular.otf")==nil and kpse.lookup("/regular.otf")==nil)
+    assert(kpse.lookup("triangle.ttf",{format="opentype fonts"})==nil)
+    assert(kpse.show_path("opentype fonts")=="" and lfs.currentdir()==".")
+    assert(io.open("triangle.ttf","wb")==nil)
+}
+\end"#);
+    assert_eq!(e.history, 0, "{}", String::from_utf8_lossy(&e.log_file));
+}

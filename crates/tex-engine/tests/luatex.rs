@@ -1110,3 +1110,21 @@ end)}
         "{s}"
     );
 }
+
+#[test]
+fn tex_get_reads_primitive_parameters_with_local_scope() {
+    let e = run(r#"
+\hsize=12pt \language=3 \countdef\alias=0
+\directlua{
+    assert(tex.get("hsize")==786432 and tex.get("language")==3)
+    assert(tex.get("alias")=="alias" and tex.get("unknown")=="unknown")
+    assert(tex.get("font")==nil and tex.get("count")==nil)
+    assert(tex.get("textdirection")==0 and tex.get("pardir")=="TLT")
+    assert(tex.get("inputlineno")==tex.inputlineno and tex.get("catcodetable")==0)
+}
+{\hsize=-2sp \language=5 \let\hsize=\relax
+\directlua{assert(tex.get("hsize")==-2 and tex.get("language")==5)}}
+\directlua{assert(tex.get("hsize")==786432 and tex.get("language")==3)}
+\end"#);
+    log(&e);
+}

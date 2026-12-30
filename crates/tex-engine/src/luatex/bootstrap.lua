@@ -744,15 +744,56 @@ end
 function kpse.readable_file(path)
     if type(path)=="string" and lfs.isfile(path) then return path end
 end
-function kpse.find_file(path,...)
-    local kind=...
-    if kind~=nil and kind~="lua" and kind~="tex" then return nil end
-    if type(path)~="string" then return nil end
-    if not string.find(path,"[^/]+%.[^/]+$") then
-        path=path..(kind=="lua" and ".lua" or ".tex")
+-- Only return logical names. A directory on the host is neither a Lua
+-- working directory nor a search path that packages may enumerate.
+function lfs.currentdir() return "." end
+function kpse.show_path(kind)
+    assert(type(kind)=="string","expected search format")
+    return ""
+end
+local fontKinds={otf="opentype fonts",otc="opentype fonts",
+                 ttf="truetype fonts",ttc="truetype fonts"}
+local suffixes={lua=".lua",tex=".tex",tfm=".tfm",
+                ["opentype fonts"]=".otf",["truetype fonts"]=".ttf"}
+local function find_file(path,kind)
+    if type(path)~="string" or not suffixes[kind] then return nil end
+    local suffix=string.match(path,"%.([^/.]+)$")
+    if not suffix then
+        path=path..suffixes[kind]
+        suffix=string.sub(suffixes[kind],2)
     end
+    local family=fontKinds[string.lower(suffix)]
+    if family then
+        if family==kind and fontloader and fontloader.info(path) then return path end
+        return nil
+    end
+    if kind=="tfm" and suffix~="tfm" or kind~="tfm" and suffix=="tfm" then return nil end
+    if kind~="tex" and kind~="tfm" and kind~="lua" then return nil end
     local found=source(path,kind=="lua" and 2 or 5)
     return found
+end
+function kpse.find_file(path,...)
+    return find_file(path,(...) or "tex")
+end
+function kpse.lookup(path,...)
+    if type(path)~="string" then return nil end
+    local options=(...) or {}
+    local suffix=string.lower(string.match(path,"%.([^/.]+)$") or "")
+    local kind=options.format or fontKinds[suffix] or (suffix=="tfm" and "tfm") or
+               (suffix=="lua" and "lua") or "tex"
+    return find_file(path,kind)
+end
+
+-- This profile lays out horizontal text left to right.
+local directions={text=true,body=true,page=true,par=true,line=true,math=true}
+function tex.get(name)
+    assert(type(name)=="string" and #name<=4096,"expected parameter name")
+    if name=="inputlineno" then return _line end
+    if name=="catcodetable" then return _cat_table end
+    if directions[string.match(name,"^(%a+)direction$")] then return 0 end
+    if directions[string.match(name,"^(%a+)dir$")] then return "TLT" end
+    local value=query(-12,name)
+    return value
 end
 
 function tex.getbox(n)

@@ -6,7 +6,7 @@ use super::modules::Source;
 use super::modules::{Files, Loader, Reads, Response};
 use piccolo::{Callback, CallbackReturn, Executor, Fuel, Lua, Table, Value};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     rc::Rc,
     sync::{Arc, mpsc},
 };
@@ -51,7 +51,7 @@ pub(super) struct Call {
 }
 
 fn execute(lua: &mut Lua, name: &str, source: &str) -> Result<()> {
-    invoke(lua, name, source, None, Budget::Standard)
+    invoke(lua, name, source, None, Budget::Standard, None)
 }
 
 enum Budget {
@@ -70,6 +70,7 @@ fn invoke(
     source: &str,
     slot: Option<i32>,
     budget: Budget,
+    collect: Option<&Cell<bool>>,
 ) -> Result<()> {
     let exec = lua
         .try_enter(|ctx| {
@@ -102,8 +103,18 @@ fn invoke(
         // lookup tables from source in a single startup chunk.
         Budget::FormatModules => (524288, 128),
     };
+    let mut collections = 0;
     for _ in 0..steps {
         let done = lua.enter(|ctx| ctx.fetch(&exec).step(ctx, &mut Fuel::with(8192)));
+        // Lua cannot run a full arena collection while the callback
+        // holds a Context. Honor the request at the next VM boundary.
+        if collect.is_some_and(|flag| flag.replace(false)) {
+            collections += 1;
+            if collections > 32 {
+                return Err("Lua collection limit exceeded".into());
+            }
+            lua.gc_collect();
+        }
         if lua.total_memory() > memory * 1024 * 1024 {
             return Err("Lua memory limit exceeded".into());
         }
@@ -137,12 +148,38 @@ struct Vm {
     lua: Lua,
     loader: Loader,
     large_format: bool,
+    collect: Rc<Cell<bool>>,
     buffer: Rc<RefCell<Buffer>>,
 }
 
 impl Vm {
     fn new(saved: &Slots) -> Result<Self> {
         let mut lua = Lua::core();
+        let collect = Rc::new(Cell::new(false));
+        let requested = collect.clone();
+        lua.enter(|ctx| {
+            let gc = Callback::from_fn(&ctx, move |ctx, mut exec, mut stack| {
+                match stack.get(0) {
+                    Value::String(s) if s.as_bytes() == b"count" => {
+                        stack.replace(ctx, ctx.metrics().total_allocation() as f64 / 1024.0);
+                    }
+                    arg if arg.is_nil()
+                        || matches!(arg,Value::String(s) if s.as_bytes()==b"collect") =>
+                    {
+                        requested.set(true);
+                        exec.fuel().interrupt();
+                        stack.replace(ctx, 0i32);
+                    }
+                    _ => {
+                        return Err(piccolo::Error::from(Value::String(
+                            ctx.intern_static(b"unsupported garbage collector operation"),
+                        )));
+                    }
+                }
+                Ok(CallbackReturn::Return)
+            });
+            ctx.set_global("collectgarbage", gc).expect("static key");
+        });
         // Piccolo 0.3 may rehash dead keys when growing a full table.
         // Its explicit reservation path compacts them before growing.
         lua.enter(|ctx| {
@@ -520,9 +557,11 @@ impl Vm {
             include_str!("peg.lua"),
             None,
             Budget::PatternLibrary,
+            None,
         )?;
         Ok(Self {
             lua,
+            collect,
             large_format: saved.values().any(|s| s.len() >= 1024 * 1024),
             buffer,
             loader,
@@ -568,6 +607,7 @@ impl Vm {
             } else {
                 Budget::Standard
             },
+            Some(&self.collect),
         );
         self.loader.finish()?;
         executed?;
@@ -673,7 +713,9 @@ impl Dialog {
                     std::mem::size_of_val(text.as_ref())
                         + text.iter().map(|v| v.0.len()).sum::<usize>()
                 }
-                Query::File(s) | Query::Token(s) | Query::ScanKeyword(s) => s.len(),
+                Query::File(s) | Query::Token(s) | Query::Parameter(s) | Query::ScanKeyword(s) => {
+                    s.len()
+                }
                 _ => 0,
             }
             + bytes;
@@ -970,6 +1012,25 @@ mod tests {
         );
         call.large_modules = true;
         job.call(call).unwrap();
+    }
+
+    #[test]
+    fn explicit_collection_resumes_the_call_and_limits_repeat_requests() {
+        let mut job = Job::default();
+        let code = r#"
+            local keep={42}
+            assert(collectgarbage("count")>0)
+            assert(collectgarbage("collect")==0)
+            collectgarbage()
+            assert(not pcall(collectgarbage,"stop"))
+            tex.sprint(keep[1])
+        "#;
+        assert_eq!(output(&mut job, code, 0), "42");
+        let error = job
+            .call(chunk("for i=1,33 do collectgarbage() end"))
+            .err()
+            .unwrap();
+        assert!(error.contains("collection limit"), "{error}");
     }
 
     #[test]

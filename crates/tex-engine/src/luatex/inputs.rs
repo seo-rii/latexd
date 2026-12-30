@@ -25,6 +25,7 @@ pub(super) enum Query {
     Insert(Arc<[InputToken]>),
     File(String),
     Token(String),
+    Parameter(String),
     Names,
     CatCode(i32, i32),
     ScanString,
@@ -163,7 +164,31 @@ impl Engine {
                 })?;
                 Reply::Found(true)
             }
-            Query::File(name) => Reply::File(self.host_file(name, FileKind::Tex).map(|f| f.data)),
+            Query::File(name) => {
+                let kind = if name.ends_with(".tfm") {
+                    FileKind::Tfm
+                } else {
+                    FileKind::Tex
+                };
+                Reply::File(self.host_file(name, kind).map(|f| f.data))
+            }
+            Query::Parameter(name) => {
+                // LuaTeX consults primitive names, even after a local
+                // redefinition. Count and dimension aliases aren't parameters.
+                match crate::primitives::meanings(self.config.program)
+                    .get(name.as_bytes())
+                    .copied()
+                {
+                    Some((ASSIGN_INT, p)) if (INT_BASE..COUNT_BASE).contains(&p) => {
+                        Reply::Code(Some(self.equiv(p)))
+                    }
+                    Some((ASSIGN_DIMEN, p)) if (DIMEN_BASE..SCALED_BASE).contains(&p) => {
+                        Reply::Code(Some(self.equiv(p)))
+                    }
+                    Some(_) => Reply::Code(None),
+                    None => Reply::Text(name.as_bytes().into()),
+                }
+            }
             Query::Names => {
                 let mut names = Vec::new();
                 let mut size = 0;
@@ -344,6 +369,9 @@ impl super::modules::Loader {
                             return Ok(CallbackReturn::Return);
                         }
                         Some(Query::FontFile(name.to_str_lossy().into_owned()))
+                    }
+                    (Value::Integer(-12), Value::String(name)) if name.as_bytes().len() <= 4096 => {
+                        Some(Query::Parameter(name.to_str_lossy().into_owned()))
                     }
                     (Value::Integer(-6), Value::Integer(n @ 0..=32767)) => {
                         Some(Query::Box(n as i32))
