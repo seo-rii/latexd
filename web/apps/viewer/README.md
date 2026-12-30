@@ -129,7 +129,12 @@ Use a top-level `def` for statements or a top-level `vardef` for a single
 expression. Each `expr` argument is evaluated once and can be a number
 or a coordinate pair. Calls may nest up to 16 levels. For example,
 `vardef padded(expr a) = a + 1pt# enddef;` makes `2padded(2pt#)` equal
-to `6pt#`. Nested definitions and `suffix` or `text` parameters are unsupported.
+to `6pt#`. A statement macro can define another macro, which keeps
+the values of the outer call. Pass a variable or a subscript with `suffix`,
+as in `def place(suffix k)(expr p) = z.k=p enddef; place(1)(origin);`.
+A `text` parameter takes a whole parenthesized group of tokens, including
+commas. For example, `def stroke(text p) = draw p enddef;` accepts a path.
+Every occurrence is expanded separately and counts toward the execution limit.
 
 Metrics are computed at 600 dpi. A PK request runs at its own resolution.
 The worker keeps up to 32 results and 16 MiB in memory. The source limit

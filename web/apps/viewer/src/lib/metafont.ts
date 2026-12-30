@@ -170,8 +170,9 @@ export function pixelsPerPoint(dpi: number): number {
 }
 
 type Resolver = (name: string) => string | undefined;
-type Token = { text: string; line: number; file: string };
-type Macro = { groups: string[][]; body: Token[]; expression: boolean };
+type Token = { text: string; line: number; file: string; value?: Value; suffix?: boolean };
+type ParameterGroup = { kind: "expr" | "suffix" | "text"; names: string[] };
+type Macro = { groups: ParameterGroup[]; body: Token[]; expression: boolean };
 
 function location(line: number, file: string): string {
   return "METAFONT line " + line + (file ? " in " + file : "") + ": ";
@@ -188,7 +189,7 @@ function tokenize(source: string, resolve?: Resolver): Token[] {
   function read(content: string, file: string) {
     remaining -= content.length;
     if (remaining < 0) throw new Error("METAFONT source exceeds 256 KiB");
-    const word = /\s+|%[^\r\n]*|"[^"\r\n]*"|[A-Za-z_][A-Za-z_0-9]*#?|\d+(?:\.\d+)?|\.\d+|:=|--|\.\.|\+\+|[=,;:{}()[\]+*/.-]/y;
+    const word = /\s+|%[^\r\n]*|"[^"\r\n]*"|[A-Za-z_][A-Za-z_0-9]*#?|\d+(?:\.\d+)?|\.\d+|:=|--|\.\.|\+\+|[=,;:{}$()[\]+*/.-]/y;
     const filename = /[ \t]*(?:"([^"\r\n]+)"|([^\s%;"]+))/y;
     let line = 1;
     const error = (reason: string) => new Error(location(line, file) + reason);
@@ -240,7 +241,6 @@ const unary = new Map<string, (n: number) => number>([
 class Program {
   private tokens: Token[];
   private readonly macros = new Map<string, Macro>();
-  private args?: Map<string, Value>;
   private calls = 0;
   private readonly ppp: number;
   private readonly vars = new Map<string, Value>();
@@ -303,11 +303,14 @@ class Program {
   }
 
   private name(depth = 0): string {
+    if (this.tokens[this.at].value !== undefined) this.error("macro argument is a value");
     if (!/^[a-zA-Z_]/.test(this.peek())) this.error("expected variable name");
     let name = this.next();
-    if (this.take(".")) {
-      if (!/^[a-zA-Z_]/.test(this.peek())) this.error("expected suffix");
-      name += "." + this.next();
+    while (this.take(".") || (/^[xyz]$/.test(name) && this.tokens[this.at].suffix)) {
+      const suffix = this.tokens[this.at];
+      if (!suffix.suffix && !/^[a-zA-Z_]/.test(suffix.text)) this.error("expected suffix");
+      name += (/^-?\d/.test(suffix.text) ? "" : ".") + this.next();
+      if (name.length > 256) this.error("variable name too long");
     }
     if (this.take("[")) {
       const index = this.number(this.expression(0, depth + 1));
@@ -319,19 +322,19 @@ class Program {
   }
 
   private get(name: string): Value {
-    if (/^z(?:\d|\.)/.test(name)) {
+    if (/^z(?:-?\d|\.)/.test(name)) {
       return [this.number(this.get("x" + name.slice(1))), this.number(this.get("y" + name.slice(1)))];
     }
     return this.local.get(name) ?? this.vars.get(name) ?? this.error("unknown variable '" + name + "'");
   }
 
   private set(name: string, value: Value) {
-    if (/^z(?:\d|\.)/.test(name)) {
+    if (/^z(?:-?\d|\.)/.test(name)) {
       const [x, y] = this.pair(value);
       this.set("x" + name.slice(1), x);
       this.set("y" + name.slice(1), y);
     } else {
-      const scoped = this.glyph && (/^[xy](?:\d|\.)/.test(name) || this.local.has(name));
+      const scoped = this.glyph && (/^[xy](?:-?\d|\.)/.test(name) || this.local.has(name));
       (scoped ? this.local : this.vars).set(name, value);
     }
   }
@@ -382,12 +385,13 @@ class Program {
         n /= divisor;
       }
       const next = this.peek();
-      if (/^[a-zA-Z_(]/.test(next) && !["upto", "downto", "step", "until", "withpen", "and"].includes(next)) {
+      if (this.tokens[this.at].value !== undefined ||
+        (/^[a-zA-Z_(]/.test(next) && !["upto", "downto", "step", "until", "withpen", "and"].includes(next))) {
         return this.multiply(n, this.primary(depth + 1));
       }
       return this.checked(n);
     }
-    const arg = this.args?.get(this.peek());
+    const arg = this.tokens[this.at].value;
     if (arg !== undefined) {
       this.next();
       return arg;
@@ -640,7 +644,6 @@ class Program {
   private loop(depth: number) {
     if (depth >= 16) this.error("loop nesting limit exceeded");
     const name = this.name();
-    if (this.args?.has(name)) this.error("loop variable is a macro argument");
     if (!this.take("=")) this.expect(":=");
     const first = this.scalar();
     const list = [first];
@@ -689,59 +692,103 @@ class Program {
   private defineMacro(expression: boolean) {
     const name = this.name();
     const parameters = new Set<string>();
-    const groups: string[][] = [];
+    const groups: ParameterGroup[] = [];
     while (this.take("(")) {
-      this.expect("expr");
-      const group: string[] = [];
+      const kind = this.next();
+      if (kind !== "expr" && kind !== "suffix" && kind !== "text") this.error("expected parameter type");
+      const names: string[] = [];
       do {
-        if (!/^[a-zA-Z_]+$/.test(this.peek())) this.error("expected parameter name");
+        if (kind === "text" && names.length) this.error("text takes a whole argument group");
+        if (!/^(?:[a-zA-Z_]+|\$)$/.test(this.peek())) this.error("expected parameter name");
         const parameter = this.next();
         if (parameters.has(parameter)) this.error("duplicate macro parameter");
         parameters.add(parameter);
-        group.push(parameter);
+        names.push(parameter);
       } while (this.take(","));
       this.expect(")");
-      groups.push(group);
+      groups.push({ kind, names });
     }
     if (!this.take("=")) this.expect(":=");
     const start = this.at;
-    while (this.peek() !== "enddef") {
-      if (this.peek() === "def" || this.peek() === "vardef") this.error("nested macro definition");
-      this.next();
+    for (let nesting = 1; nesting;) {
+      const word = this.next();
+      if (word === "def" || word === "vardef") {
+        if (++nesting > 16) this.error("macro definition nesting limit exceeded");
+      } else if (word === "enddef") nesting--;
     }
-    const body = this.tokens.slice(start, this.at);
-    const end = this.tokens[this.at];
+    const end = this.tokens[this.at - 1];
+    const body = this.tokens.slice(start, this.at - 1);
     // A statement macro may use the semicolon at the call site to
     // terminate its last statement. Keep the caller's tokens separate.
     if (!expression && body.at(-1)?.text !== ";") body.push({ ...end, text: ";" });
     body.push({ ...end, text: "" });
-    this.next();
     this.macros.set(name, { groups, body, expression });
   }
 
-  // Evaluate expr arguments once in the caller. The replacement text
-  // sees its own parameters, including when calling another macro.
-  // Reuse body tokens and charge all reads to the same execution limit.
+  // Read argument tokens in the caller. Expressions are frozen values,
+  // suffixes are names with subscripts already evaluated, and text keeps
+  // all balanced tokens, including commas, for execution in the body.
+  private argument(kind: ParameterGroup["kind"], depth: number): Token[] {
+    const token = this.tokens[this.at];
+    if (kind === "expr") {
+      return [{ ...token, text: "#expr", value: this.expression(0, depth + 1) }];
+    }
+    if (kind === "text") {
+      const start = this.at;
+      let level = 0;
+      while (level || this.peek() !== ")") {
+        const word = this.next();
+        if (word === "(") level++;
+        else if (word === ")") level--;
+      }
+      return this.tokens.slice(start, this.at);
+    }
+    let text: string;
+    if (this.take("[")) {
+      const index = this.number(this.expression(0, depth + 1));
+      if (!Number.isInteger(index)) this.error("expected integer subscript");
+      text = String(index);
+      this.expect("]");
+    } else if (/^\d+$/.test(this.peek())) {
+      text = String(this.checked(Number(this.next())));
+    } else {
+      text = this.name(depth + 1);
+    }
+    return [{ ...token, text, suffix: true }];
+  }
+
   private expand<T>(macro: Macro, run: () => T, depth = 0): T {
     if (++this.calls > 16) this.error("macro nesting limit exceeded");
-    const args = new Map<string, Value>();
-    for (const group of macro.groups) {
+    const args = new Map<string, Token[]>();
+    for (const { kind, names } of macro.groups) {
       this.expect("(");
-      for (const [i, name] of group.entries()) {
+      for (const [i, name] of names.entries()) {
         if (i) this.expect(",");
-        args.set(name, this.expression(0, depth + 1));
+        args.set(name, this.argument(kind, depth));
       }
       this.expect(")");
     }
-    const tokens = this.tokens, at = this.at, previous = this.args;
-    this.tokens = macro.body;
+    const tokens = this.tokens, at = this.at;
+    let body = macro.body;
+    if (args.size) {
+      // Charge before copying. A repeated text parameter can otherwise
+      // exhaust memory before the first replacement statement runs.
+      body = [];
+      for (const token of macro.body) {
+        const replacement = args.get(token.text);
+        this.budget -= replacement?.length || 1;
+        if (this.budget < 0) this.error("execution limit exceeded");
+        if (replacement) {
+          for (const part of replacement) body.push(part);
+        } else body.push(token);
+      }
+    }
+    this.tokens = body;
     this.at = 0;
-    this.args = args;
     const result = run();
     if (this.peek()) this.error("unexpected tokens in macro body");
     this.tokens = tokens;
     this.at = at;
-    this.args = previous;
     this.calls--;
     return result;
   }
@@ -754,11 +801,10 @@ class Program {
       return;
     }
     const command = this.name();
-    if (this.args?.has(command)) this.error("macro argument is a value");
     switch (command) {
       case "def":
       case "vardef":
-        if (depth || this.glyph || this.calls) this.error("expected top-level macro definition");
+        if (!this.calls && (depth || this.glyph)) this.error("expected top-level macro definition");
         this.defineMacro(command === "vardef");
         break;
       case "mode_setup":
@@ -771,7 +817,6 @@ class Program {
       case "pair":
         do {
           const name = this.name();
-          if (this.args?.has(name)) this.error("macro argument is a value");
           if (this.glyph) this.local.delete(name);
           else this.vars.delete(name);
         } while (this.take(","));

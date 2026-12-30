@@ -385,12 +385,62 @@ test("METAFONT uses expression macros for dimensions and statement macros for cl
   assert.deepEqual(macro, direct);
 });
 
+test("METAFONT suffix arguments bind names and evaluate subscripts before the call", () => {
+  const glyph = executeMetafont(`
+    def put(suffix k)(expr ptvalue) = z.k=ptvalue enddef;
+    def putnext(suffix $)(expr delta) = z$=z1+delta enddef;
+    def copy(suffix arg) = put(arg)((6,4)) enddef;
+    def movepair(suffix a,b)(expr value) = a:=value; b:=a+1 enddef;
+    def incr(suffix var) = i:=i+1; var:=var+1 enddef;
+    beginchar(65,8pt#,7pt#,2pt#);
+    i:=1; put(1)((2,5)); putnext([i+1])((3,4)); copy(tip);
+    movepair(x4,y4)(6); incr(x[i+3]);
+    pickup pencircle scaled 2; draw z1--z2--z.tip--z4;
+    endchar; end`, 600).glyphs[0];
+  assert.deepEqual(glyph.shapes[0].points, [[2,5],[5,9],[6,4],[7,7]]);
+});
+
+test("METAFONT text parameters replay balanced token lists without capturing names", () => {
+  const glyph = executeMetafont(`
+    def twice(text actions) = actions; actions; enddef;
+    def stroke(text p) = draw p enddef;
+    def row(text list) = for k=list: drawdot (k,0); endfor enddef;
+    def place(expr value) = twice(n:=n+1; drawdot (value,n);) enddef;
+    beginchar(65,8pt#,7pt#,2pt#);
+    pickup pencircle scaled 1; n:=2;
+    place(n); stroke(origin--(n,(1+2))--(1,0)); row(3,6,8);
+    endchar; end`, 600).glyphs[0];
+  assert.deepEqual(glyph.shapes.map(s => s.points), [
+    [[2,3]], [[2,4]], [[0,0],[4,3],[1,0]], [[3,0]], [[6,0]], [[8,0]]
+  ]);
+});
+
+test("METAFONT nested definitions retain outer values when later redefined", () => {
+  const glyph = executeMetafont(`
+    def install(expr n) =
+      vardef add(expr v) = v+n enddef;
+      def mark(expr p) = drawdot (p,add(p)) enddef;
+    enddef;
+    n:=4; install(n); n:=10;
+    beginchar(65,8pt#,7pt#,2pt#); pickup pencircle scaled 1;
+    mark(2); install(5); mark(7); endchar; end`, 600).glyphs[0];
+  assert.deepEqual(glyph.shapes.map(s => s.points), [[[2,6]],[[7,12]]]);
+});
+
 test("METAFONT checks macro parameters, body boundaries and the shared execution limits", () => {
   const run = (body: string) => executeMetafont(body + " beginchar(65,1,1,0); endchar; end", 600);
   assert.throws(() => run("def f(expr a,a)= enddef;"), /duplicate macro parameter/);
   assert.throws(() => run("def f(expr a,b)= enddef; f(1);"), /expected ','/);
   assert.throws(() => run("def f(expr a)= a:=3 enddef; f(1);"), /macro argument is a value/);
-  assert.throws(() => run("def f= def g= enddef; enddef;"), /nested macro definition/);
+  assert.throws(() => run("def f= def g= enddef;"), /unexpected end/);
+  assert.throws(() => run("def f(text a,b)=enddef;"), /whole argument group/);
+  assert.throws(() => run("def f(suffix a)=enddef; f([2.5]);"), /integer subscript/);
+  assert.throws(() => run("def f(text a)=enddef; f((1,2);"), /unexpected end/);
+  assert.throws(() => run("def f=".repeat(17) + "enddef;".repeat(17)), /definition nesting limit/);
+  assert.throws(() => run("def f(text a)=" + " a".repeat(600)
+    + " enddef; f(" + ";".repeat(600) + ");"), /execution limit/);
+  assert.throws(() => run("def f(text a)=" + " a".repeat(600)
+    + " enddef; for i=1 upto 500: f(); endfor"), /execution limit/);
   assert.throws(() => run("vardef f(expr n)= n; n enddef; v:=f(1);"), /unexpected tokens in macro/);
   assert.throws(() => run("def f= g enddef; def g= f enddef; f;"), /macro nesting limit/);
   assert.throws(() => run("vardef f(expr n)= f(n) enddef; v:=f(1);"), /macro nesting limit/);
