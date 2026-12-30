@@ -113,6 +113,9 @@ pub(super) fn compile<'gc>(
         has_goto,
         guard_maps: matches!(ctx.get_global("_prepare"), piccolo::Value::Function(_)),
         prepare_used: false,
+        tail: Rc::from(&b"<vararg tail>"[..]),
+        tail_used: false,
+        named_args: 0,
         depth: 0,
         line: LineNumber(0),
     };
@@ -135,6 +138,7 @@ pub(super) fn compile<'gc>(
         chunk = factory;
     }
     for (used, source, name) in [
+        (methods.tail_used, &b"local tail = select"[..], methods.tail),
         (methods.used, RECEIVER, methods.helper),
         (methods.prepare_used, ASSIGN, methods.prepare),
         (methods.arithmetic_used, ARITHMETIC, methods.arithmetic),
@@ -169,6 +173,9 @@ struct Methods {
     has_goto: bool,
     guard_maps: bool,
     prepare_used: bool,
+    tail: Name,
+    tail_used: bool,
+    named_args: usize,
     depth: usize,
     line: LineNumber,
 }
@@ -290,8 +297,15 @@ impl Methods {
     fn function(&mut self, f: &mut FunctionDefinition<Name>) -> ResultOfVisit {
         // Piccolo can leave a temporary in a missing argument slot. Receive
         // the actual argument list and let Lua's multiple assignment pad
-        // it with nil. Keep the original ... binding in variadic functions.
-        if !f.has_varargs && !f.parameters.is_empty() {
+        // it with nil. In a variadic function, only the original uses of
+        // ... must skip the named parameters. Visit them before inserting
+        // the assignment and restore the enclosing function's binding.
+        let line = self.line;
+        let named = if f.has_varargs { f.parameters.len() } else { 0 };
+        let outer = std::mem::replace(&mut self.named_args, named);
+        self.block(&mut f.body)?;
+        self.named_args = outer;
+        if !f.parameters.is_empty() {
             let params = Statement::LocalStatement(LocalStatement {
                 names: std::mem::take(&mut f.parameters),
                 values: vec![simple(SimpleExpression::VarArgs)],
@@ -299,9 +313,9 @@ impl Methods {
             f.has_varargs = true;
             f.body
                 .statements
-                .insert(0, LineAnnotated::new(self.line, params));
+                .insert(0, LineAnnotated::new(line, params));
         }
-        self.block(&mut f.body)
+        Ok(())
     }
 
     fn list(&mut self, expressions: &mut [Expression<Name>]) -> ResultOfVisit {
@@ -340,6 +354,16 @@ impl Methods {
                         ]))],
                     }));
                 }
+            }
+            Simple(SimpleExpression::VarArgs) if self.named_args != 0 => {
+                self.tail_used = true;
+                *expr.head = Simple(Suffixed(SuffixedExpression {
+                    primary: PrimaryExpression::Name(self.tail.clone()),
+                    suffixes: vec![SuffixPart::Call(CallSuffix::Function(vec![
+                        simple(SimpleExpression::Integer((self.named_args + 1) as i64)),
+                        simple(SimpleExpression::VarArgs),
+                    ]))],
+                }));
             }
             Simple(Function(f)) => self.function(f)?,
             Simple(Suffixed(head)) => self.suffixed(head)?,
@@ -612,6 +636,33 @@ mod tests {
             local count = function(a,b,...) return a,b,select('#',...) end
             local a,b,n = count(1,2,3,4)
             assert(a==1 and b==2 and n==2)
+        "#);
+    }
+
+    #[test]
+    fn variadic_functions_pad_missing_parameters_and_preserve_the_tail() {
+        run(r#"
+            local function read(a,b,c,d,...)
+                return a,b,c,d,select('#',...),...
+            end
+            do local p,q,r,s,t,u = 100,200,300,400,500,600 end
+            local a,b,c,d,n = read(7)
+            assert(a==7 and b==nil and c==nil and d==nil and n==0)
+            local a,b,c,d,n,x,y,z = read(7,8,9,10,nil,12,nil)
+            assert(a==7 and b==8 and c==9 and d==10)
+            assert(n==3 and x==nil and y==12 and z==nil)
+            local count,select = select,false
+            local obj={}
+            function obj:method(key,value,...)
+                local function inner(a,...) return count('#',...),... end
+                local n,x,y = inner(key,3,4)
+                assert(self==obj and n==2 and x==3 and y==4)
+                return key,value,count('#',...),(...)
+            end
+            local k,v,n,x = obj:method(1)
+            assert(k==1 and v==nil and n==0 and x==nil)
+            local k,v,n,x = obj:method(2,3,4,nil)
+            assert(k==2 and v==3 and n==2 and x==4)
         "#);
     }
 
