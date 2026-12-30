@@ -1,5 +1,5 @@
 //! Metadata for project and installed fonts. Pass only parsed fields to
-//! Lua, never a host path or the font program.
+//! Lua through `fontloader.info`, never a host path or a font program.
 use crate::{Engine, FileKind};
 use piccolo::{Context, Error, Table};
 use std::{collections::BTreeMap, sync::Arc};
@@ -30,7 +30,7 @@ struct Metadata {
 
 // Keep this separate from Lua source and data lookup. Only relative logical
 // font names are valid, including on hosts that recognize Windows devices.
-fn logical_name(name: &str) -> Option<&str> {
+pub(super) fn logical_name(name: &str) -> Option<&str> {
     let path = name.strip_prefix("./").unwrap_or(name);
     let (_, ext) = path.rsplit_once('.')?;
     if name.len() > 240
@@ -77,6 +77,21 @@ pub(super) fn filename(id: i32, path: &Arc<str>) -> Arc<str> {
 }
 
 impl Engine {
+    /// The installed OpenType reader needs binary input. Only its opt-in
+    /// profile may read a validated SFNT through the tracked data channel.
+    /// Loaded face aliases remain restricted to metadata queries.
+    pub(super) fn lua_font_bytes(&mut self, path: &str) -> Option<Arc<[u8]>> {
+        if !self.config.lua_large_modules {
+            return None;
+        }
+        let file = self.host_file(logical_name(path)?, FileKind::TrueType)?;
+        if file.data.len() > 1024 * 1024 {
+            return None;
+        }
+        Face::parse(&file.data, 0).ok()?;
+        Some(file.data)
+    }
+
     pub(super) fn lua_fontloader_info(&mut self, name: &str) -> Arc<Report> {
         // The engine records each read even if the face is malformed.
         let mut bytes = name.len() + std::mem::size_of::<Report>();

@@ -176,7 +176,16 @@ impl Loader {
         let mut active = self.0.borrow_mut();
         let state = active.as_mut().ok_or("no active TeX host")?;
         if matches!(mode, 5 | 6) {
-            let path = data_path(request)?;
+            // Mode 6 is a read, never a search for source code. The
+            // engine checks the job option, file kind, size and format.
+            let path = match data_path(request) {
+                Ok(path) => path,
+                #[cfg(feature = "opentype")]
+                Err(e) if mode == 6 => super::fontloader::logical_name(request)
+                    .ok_or(e)?
+                    .to_owned(),
+                Err(e) => return Err(e),
+            };
             let data = match state.data.get(&path) {
                 Some(entry) => entry.clone(),
                 None => {

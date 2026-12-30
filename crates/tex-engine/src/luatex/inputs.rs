@@ -167,6 +167,10 @@ impl Engine {
                 })?;
                 Reply::Found(true)
             }
+            #[cfg(feature = "opentype")]
+            Query::File(name) if super::fontloader::logical_name(name).is_some() => {
+                Reply::File(self.lua_font_bytes(name))
+            }
             Query::File(name) => {
                 let kind = if name.ends_with(".tfm") {
                     FileKind::Tfm

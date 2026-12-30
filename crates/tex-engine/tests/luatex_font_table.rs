@@ -20,6 +20,12 @@ impl Host for Files {
             #[cfg(feature = "opentype")]
             (FileKind::TrueType, "triangle.ttf") => font::font_data(),
             #[cfg(feature = "opentype")]
+            (FileKind::TrueType, "oversized.otf") => {
+                let mut data = font::font_data().to_vec();
+                data.resize(1024 * 1024 + 1, 0);
+                data.into()
+            }
+            #[cfg(feature = "opentype")]
             (FileKind::TrueType, "broken.otf") => b"truncated".as_slice().into(),
             #[cfg(feature = "opentype")]
             (FileKind::TrueType, "faces/two faces.TTC") => {
@@ -48,7 +54,12 @@ impl Host for Files {
 }
 
 fn check(body: &str) -> Box<Engine> {
+    check_with_modules(body, false)
+}
+
+fn check_with_modules(body: &str, lua_large_modules: bool) -> Box<Engine> {
     let config = Config {
+        lua_large_modules,
         program: Program::LuaTex,
         ..Config::default()
     };
@@ -184,5 +195,48 @@ fn native_metadata_uses_the_loaded_face_and_real_unicode_glyphs() {
     assert(s.index==9 and s.unicode==65536 and s.tounicode=="D800DC00")
 }
 \end"#,
+    );
+}
+
+#[cfg(feature = "opentype")]
+#[test]
+fn large_modules_read_validated_font_data_once_without_loading_code() {
+    let e = check(
+        r#"\directlua{
+        assert(not io.open("triangle.ttf","rb"))
+        assert(not lfs.attributes("triangle.ttf"))
+    }\end"#,
+    );
+    assert!(!e.reads.iter().any(|r| r.kind == FileKind::TrueType));
+    let e=check_with_modules(r#"\directlua{
+        local name="triangle.ttf"
+        local f=assert(io.open("./"..name,"rb"))
+        local size=assert(lfs.attributes(name,"size"))
+        assert(lfs.isfile(name) and kpse.readable_file(name)==name)
+        assert(size==EXPECTED and f:seek("end")==size)
+        assert(f:seek("set",0)==0 and f:read(4)==string.char(0,1,0,0))
+        f:close()
+        local g=assert(io.open("faces/two faces.TTC","rb"))
+        assert(g:read(4)=="ttcf")
+        g:close()
+        assert(not io.open(name,"wb") and not loadfile(name))
+        for _,bad in ipairs({"../triangle.ttf","/triangle.ttf","NUL.ttf","@font/1/triangle.ttf","broken.otf","oversized.otf"}) do
+            assert(not io.open(bad,"rb") and not lfs.attributes(bad))
+        end
+    }\end"#.replace("EXPECTED",&font::font_data().len().to_string()).as_str(),true);
+    let files = e
+        .reads
+        .iter()
+        .filter(|r| r.kind == FileKind::TrueType)
+        .map(|r| r.name.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        files,
+        [
+            "triangle.ttf",
+            "faces/two faces.TTC",
+            "broken.otf",
+            "oversized.otf"
+        ]
     );
 }
