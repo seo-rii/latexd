@@ -216,7 +216,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: seo-rii/latexd-tests
-          ref: 09bf0a8f2072c1161764c78271be2200767b9640
+          ref: aec0d268b2aad815ed7b016e8fbe39306c06ca4d
           path: luatex-suite
           persist-credentials: false
 
@@ -368,7 +368,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: seo-rii/latexd-tests
-          ref: 09bf0a8f2072c1161764c78271be2200767b9640
+          ref: aec0d268b2aad815ed7b016e8fbe39306c06ca4d
           path: browser-suite
           persist-credentials: false
 
@@ -406,10 +406,10 @@ jobs:
 
   component-diff:
     name: External component PDF diff
-    uses: seo-rii/latexd-tests/.github/workflows/_component-diff.yml@09bf0a8f2072c1161764c78271be2200767b9640
+    uses: seo-rii/latexd-tests/.github/workflows/_component-diff.yml@aec0d268b2aad815ed7b016e8fbe39306c06ca4d
     with:
       latexd_ref: ${{ github.sha }}
-      suite_ref: 09bf0a8f2072c1161764c78271be2200767b9640
+      suite_ref: aec0d268b2aad815ed7b016e8fbe39306c06ca4d
       tier: smoke
     permissions:
       contents: read
@@ -417,10 +417,10 @@ jobs:
   licensed-corpus:
     name: External licensed corpus
     if: github.event_name == 'push'
-    uses: seo-rii/latexd-tests/.github/workflows/_test-latexd.yml@09bf0a8f2072c1161764c78271be2200767b9640
+    uses: seo-rii/latexd-tests/.github/workflows/_test-latexd.yml@aec0d268b2aad815ed7b016e8fbe39306c06ca4d
     with:
       latexd_ref: ${{ github.sha }}
-      suite_ref: 09bf0a8f2072c1161764c78271be2200767b9640
+      suite_ref: aec0d268b2aad815ed7b016e8fbe39306c06ca4d
       tier: smoke
     permissions:
       contents: read
@@ -428,10 +428,10 @@ jobs:
   renderer-benchmark:
     name: External renderer benchmark
     if: github.event_name == 'push'
-    uses: seo-rii/latexd-tests/.github/workflows/_benchmark-latexd.yml@09bf0a8f2072c1161764c78271be2200767b9640
+    uses: seo-rii/latexd-tests/.github/workflows/_benchmark-latexd.yml@aec0d268b2aad815ed7b016e8fbe39306c06ca4d
     with:
       latexd_ref: ${{ github.sha }}
-      suite_ref: 09bf0a8f2072c1161764c78271be2200767b9640
+      suite_ref: aec0d268b2aad815ed7b016e8fbe39306c06ca4d
       iterations: 3
     permissions:
       contents: read
