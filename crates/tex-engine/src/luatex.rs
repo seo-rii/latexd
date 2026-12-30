@@ -418,6 +418,7 @@ impl Engine {
 
     pub(crate) fn lua_define_font(&mut self, u: i32, size: i32) -> R<i32> {
         use std::fmt::Write;
+        let (name, area, ext) = (self.cur_name, self.cur_area, self.cur_ext);
         self.pack_cur_name();
         // Encode each filename byte independently. A trailing digit or
         // punctuation in a font specification cannot change the chunk.
@@ -429,7 +430,17 @@ impl Engine {
         let mut result = None;
         self.run_lua_call(source.into(), true, "define_font", None, &mut result)?;
         if result.as_deref() == Some("tfm") {
-            return self.read_font_info(u, self.cur_name, self.cur_area, size);
+            // Lua appends .tfm to the full request. TeX splits the
+            // filename at a dot, which can belong to the design name.
+            let design = match self.str_bytes(ext) {
+                b"" | b".tfm" => name,
+                suffix => {
+                    let bytes = [self.str_bytes(name), suffix].concat();
+                    let stem = bytes.strip_suffix(b".tfm").unwrap_or(&bytes);
+                    self.new_string(&String::from_utf8_lossy(stem))
+                }
+            };
+            return self.read_font_info(u, design, area, size);
         }
         if let Some(id) = result.and_then(|s| s.parse::<i32>().ok())
             && (0..=self.font_ptr).contains(&id)

@@ -11,7 +11,10 @@ impl Host for Files {
             FileKind::Tfm => std::fs::read(
                 Path::new(env!("CARGO_MANIFEST_DIR"))
                     .join("../tex-fonts/assets/classic/tfm")
-                    .join(name),
+                    .join(match name {
+                        "demo.v1.tfm" => "cmr10.tfm",
+                        other => other,
+                    }),
             )
             .ok()?,
             _ => self.0.as_bytes().to_vec(),
@@ -1196,4 +1199,19 @@ end)}
             "{mutation}"
         );
     }
+}
+
+#[test]
+fn define_font_installs_the_same_dotted_design_it_validates() {
+    let e = run(r#"
+\directlua{
+    callback.register("define_font",function(name,size)
+        return font.read_tfm(name,size)
+    end)
+}
+\font\first=demo.v1 at 12pt\relax
+\font\second=demo.v1.tfm at 12pt\relax
+\setbox0=\hbox{\first A\second A}
+\message{[width=\number\wd0]}\end"#);
+    assert!(log(&e).contains("[width=1179650]"));
 }
