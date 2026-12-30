@@ -138,8 +138,10 @@ impl<'a> PageDigests<'a> {
             match op {
                 #[cfg(feature = "opentype")]
                 PageOp::Native(run) => {
-                    out.data.push(b'g');
                     let font = &run.font;
+                    // Only LuaTeX rounds native run origins to the document precision.
+                    out.data
+                        .push(if font.uses_lua_metrics() { b'G' } else { b'g' });
                     let key = Arc::as_ptr(font) as usize;
                     let digest = self
                         .native_faces

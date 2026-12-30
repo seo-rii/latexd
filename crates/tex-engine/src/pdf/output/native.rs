@@ -94,6 +94,16 @@ impl Fonts {
         }
         let extend = number(f64::from(options.extend) / 65536.0, 6);
         let slant = number(f64::from(options.slant) / 65536.0, 6);
+        // LuaTeX prints the start of a text run at \pdfvariable decimaldigits
+        // precision. Move its glyphs together so rounding the origin does not
+        // change the advances or the placement of marks within the run.
+        let (dx, dy) = if font.uses_lua_metrics() {
+            let first = &word.glyphs[0];
+            let (x, y) = content.point(run.h.wrapping_add(first.x), run.v.wrapping_add(first.y));
+            (content.rounded(x) - x, content.rounded(y) - y)
+        } else {
+            (0.0, 0.0)
+        };
         let mut previous = None;
         for glyph in word.glyphs.iter() {
             let at = glyph.cluster as usize;
@@ -114,8 +124,8 @@ impl Fonts {
             let _ = writeln!(
                 content.out,
                 "{extend} 0 {slant} 1 {} {} Tm <{cid:04X}> Tj",
-                number(x, 5),
-                number(y, 5)
+                number(x + dx, 5),
+                number(y + dy, 5)
             );
         }
         content.out.push_str("ET\n");

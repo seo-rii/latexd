@@ -199,6 +199,11 @@ impl Instance {
         &self.face
     }
 
+    /// Whether this instance uses the LuaTeX scaling convention.
+    pub fn uses_lua_metrics(&self) -> bool {
+        self.scale.lua_size.is_some()
+    }
+
     /// Requested size in scaled points.
     pub fn size(&self) -> i32 {
         self.size
@@ -271,7 +276,7 @@ impl Instance {
         let glyph = GlyphId(id);
         bounds(&face, glyph).map_or(0, |ink| {
             let advance = face.glyph_hor_advance(glyph).unwrap_or_default();
-            if self.scale.lua_size.is_some() {
+            if self.uses_lua_metrics() {
                 return self
                     .scale
                     .x(i64::from(ink.x_max) - i64::from(advance), 0)

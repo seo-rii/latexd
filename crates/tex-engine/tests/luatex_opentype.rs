@@ -76,6 +76,36 @@ fn lua_names_preserve_features_and_shape_native_pdf_text() {
 }
 
 #[test]
+fn native_text_rounds_the_origin_without_rounding_glyph_advances() {
+    for (settings, expected) in [
+        (r"\pdfvariable horigin=1in", 72.0),
+        (
+            r"\pdfvariable horigin=12.345pt \pdfvariable decimaldigits=2",
+            12.3,
+        ),
+    ] {
+        let e = run(&format!(
+            r#"\outputmode=1 {settings}
+\font\F="file:triangle.ttf" at 10pt \F\shipout\hbox{{AA}}\end"#
+        ));
+        assert_eq!(e.history, 0, "{}", String::from_utf8_lossy(&e.log_file));
+        let doc = lopdf::Document::load_mem(&e.outputs["query.pdf"]).unwrap();
+        let stream = doc.get_page_content(doc.get_pages()[&1]);
+        let text = std::str::from_utf8(&stream).unwrap();
+        let x: Vec<f64> = text
+            .lines()
+            .filter_map(|line| line.split_once(" Tm "))
+            .map(|(matrix, _)| matrix.split_whitespace().nth(4).unwrap().parse().unwrap())
+            .collect();
+        assert_eq!(x.len(), 2, "{text}");
+        assert_eq!(x[0], expected, "{text}");
+        let font = e.fnt(1).native.as_ref().unwrap();
+        let advance = f64::from(font.glyph_advance(font.glyph_of('A'))) / (65536.0 * 72.27 / 72.0);
+        assert!((x[1] - x[0] - advance).abs() < 0.00001, "{text}");
+    }
+}
+
+#[test]
 fn lua_files_bypass_tfm_lookup_and_reuse_even_with_the_same_basename() {
     let e = run(r#"
 \font\A=triangle
