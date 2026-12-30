@@ -41,10 +41,11 @@ with `luatex,opentype`. A separate INITEX check uses the installed
 `luaotfload` request grammar. With `--lua-large-modules` a restored
 LuaLaTeX format also initializes the installed loader, registers four
 font callbacks, selects a TFM through `define_font` and packs a line
-with `hpack_filter`. The installed loader also returns a Latin Modern
-OpenType table after the TFM paragraph test. Automatic font selection,
-installation of Lua-defined OpenType faces and general node editing
-remain open. Profile selection remains explicit.
+with `hpack_filter`. In a fresh job the first `\font` request can load an
+explicit Latin Modern OpenType file through the installed callback. Its
+821 glyph indices and dimensions, box dimensions, PDF text and page ink
+match LuaHBTeX. Automatic family selection through the font database and
+general node editing remain open. Profile selection remains explicit.
 
 ## Rules
 

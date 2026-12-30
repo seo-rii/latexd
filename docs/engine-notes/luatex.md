@@ -45,9 +45,10 @@ requests. For example, a restored LuaLaTeX format can typeset
 \end{document}
 ```
 
-Requests can use a file name, `file:`, `name:` or brackets. The native
-shaper handles both `mode=node` and `mode=harf` with the supported script,
-language, mapping and feature switches. This path uses PDF output.
+Requests can use a file name, `file:`, `name:` or brackets. With the
+ordinary budget, the native shaper handles both `mode=node` and
+`mode=harf` with the supported script, language, mapping and feature
+switches. This path uses PDF output.
 It does not run Lua font processors or implement a separate HarfBuzz API.
 A DVI job cannot represent these glyph runs.
 
@@ -332,7 +333,7 @@ the 14 LuaTeX jobs above.
 The optional `--opentype` check adds a one-page article with an
 explicitly selected Latin Modern Roman face. It checks the active ID,
 size, character width, glyph index, quad, embedded font type and text.
-At both 50 and 96 dpi the page matched LuaHBTeX pixel for pixel.
+At 50, 96, 150 and 300 dpi the page matched LuaHBTeX pixel for pixel.
 
 The separate `--luaotfload` check uses `--lua-large-modules` for an
 INITEX job. It imports the installed `luaotfload`, `luaotfload-main`,
@@ -385,13 +386,29 @@ It matches LuaHBTeX on the PostScript name, format, size, 821 character
 entries and glyph indices and rounded dimensions of A, V, U+00E9 and
 U+FB03. The package reads the font through the job's binary data channel.
 
-This is a check of the returned table. A separate probe assigned the
-result of a direct call to a local variable as the first font request in
-a fresh job. That probe received `nil` in three runs. A probe using
-`pcall` received a table. The cause is still unknown.
-The validated native table path above is tested separately. Font database
-discovery and applying the installed OpenType processors to text remain
-open. In an earlier experiment, running the OpenType article with this
-option exceeded 110 seconds while retrying failed Lua calls.
-Keep the ordinary budget for the article checks. The kernel then uses
-OT1 for the default family and the native shaper for explicit requests.
+A second process restores the format and makes this file the first
+`\font` request. It does not prime the loader with a TFM or call
+`define_font` from the input. The installed callback returns a table
+which the engine validates and registers. `font.getfont` agrees with
+LuaHBTeX on all 794 ordinary and 27 private-use slots, including the
+glyph index, width, height and depth in scaled points. Earlier first
+requests could return `nil` when overwriting a table entry during
+iteration skipped other entries. The runtime now preserves traversal
+when the keys stay the same. A separate run calling `define_font`
+directly as the first request also returned a table with all 821 entries
+matching LuaHBTeX.
+
+The installed `hpack_filter` sees the protected glyphs of `AV ffi Café`.
+Both engines produce a box of width 3185050, height 469238 and depth
+14418 in scaled points. The job finishes with history zero. The test
+checks the embedded Latin Modern Roman design, extracted Unicode text,
+page dimensions and ink. LuaTeX rounds each native text run's origin to
+`\pdfvariable decimaldigits` precision while preserving relative glyph
+positions within the run. The first glyph's horizontal position rounds
+from 71.99999 bp to 72 bp. The PDF containing this box matched LuaHBTeX
+pixel for pixel at 50, 96, 150 and 300 dpi.
+
+Automatic family selection through the installed font database and
+general OpenType node processing remain open. The ordinary article
+checks retain their default budget. The kernel uses OT1 for the default
+family and the native shaper for explicit requests.
