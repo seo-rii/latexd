@@ -101,11 +101,17 @@ impl Instance {
     /// Text after the optional punctuation mapping, for display and
     /// the Unicode text field of XDV glyph runs.
     pub fn mapped_text<'a>(&self, text: &'a str) -> std::borrow::Cow<'a, str> {
-        if self.options.mapping.as_deref() != Some("tex-text") {
+        let punctuation = self.options.mapping.as_deref() == Some("tex-text");
+        if !punctuation && self.private.is_none() {
             return text.into();
         }
+        let extract = |ch| self.private_glyph(ch).map_or(ch, |(_, value)| value);
         let mut mapped = String::new();
-        tex_text(text, |ch, _| mapped.push(ch));
+        if punctuation {
+            tex_text(text, |ch, _| mapped.push(extract(ch)));
+        } else {
+            mapped.extend(text.chars().map(extract));
+        }
         mapped.into()
     }
 
@@ -170,18 +176,36 @@ impl Instance {
         let mut extra = 0i32;
         let spacing = self.letter_space();
         for (info, pos) in shaped.glyph_infos().iter().zip(shaped.glyph_positions()) {
+            // An explicit private slot selects an already chosen glyph.
+            // Replace only missing cmap entries. Preserve the shaper's
+            // cluster offsets and accumulate advances in font units.
+            let mut id = info.glyph_id as u16;
+            let mut advance = pos.x_advance;
+            if id == 0
+                && self.private.is_some()
+                && let Some(ch) = text
+                    .get(info.cluster as usize..)
+                    .and_then(|s| s.chars().next())
+                && let Some((index, _)) = self.private_glyph(ch)
+            {
+                id = index;
+                advance = face
+                    .glyph_hor_advance(hb::ttf_parser::GlyphId(id))
+                    .unwrap_or_default()
+                    .into();
+            }
             let (advance, dx, dy) = if vertical {
                 // XDV expresses even vertical runs along the local baseline.
                 let advance = if pos.y_advance == 0 {
                     0
                 } else {
-                    face.glyph_ver_advance(hb::ttf_parser::GlyphId(info.glyph_id as u16))
+                    face.glyph_ver_advance(hb::ttf_parser::GlyphId(id))
                         .map_or(i64::from(face.units_per_em()), i64::from)
                 };
                 (advance, 0, 0)
             } else {
                 (
-                    i64::from(pos.x_advance),
+                    i64::from(advance),
                     i64::from(pos.x_offset),
                     i64::from(pos.y_offset),
                 )
@@ -190,7 +214,7 @@ impl Instance {
                 extra = extra.saturating_add(spacing);
             }
             glyphs.push(Glyph {
-                id: info.glyph_id as u16,
+                id,
                 x: self.scale.x(x + dx, y + dy).saturating_add(extra),
                 y: self.scale.y(-y - dy),
                 cluster: info.cluster,

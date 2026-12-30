@@ -84,6 +84,8 @@ pub struct GlyphMetrics {
     pub italic_correction: i32,
 }
 
+type PrivateMap = std::collections::BTreeMap<char, (u16, char)>;
+
 /// A face at a particular size and with a fixed set of shaping options.
 #[derive(Clone)]
 pub struct Instance {
@@ -93,13 +95,17 @@ pub struct Instance {
     pub(crate) shaper: Arc<Shaper>,
     pub(crate) scale: Scale,
     metrics: FontMetrics,
+    pub(crate) private: Option<Arc<PrivateMap>>,
 }
 
-// The shaping plan is a cache. The file, face number, size and options
-// completely determine an instance when comparing two engine snapshots.
+// The shaping plan is a cache. Extra glyph mappings, like the file,
+// face number, size and options, must agree between engine snapshots.
 impl PartialEq for Instance {
     fn eq(&self, other: &Self) -> bool {
-        self.size == other.size && self.options == other.options && self.face == other.face
+        self.size == other.size
+            && self.options == other.options
+            && self.face == other.face
+            && self.private == other.private
     }
 }
 
@@ -126,9 +132,51 @@ impl Instance {
             size,
             options,
             metrics,
+            private: None,
             shaper,
             scale,
         }
+    }
+
+    /// Assign additional private-use code points to unencoded glyphs. The
+    /// second member of each value gives the character to use for extraction.
+    /// This requires a horizontal face with a Unicode cmap. Existing
+    /// Unicode mappings always belong to the face.
+    pub fn with_private_glyphs(
+        mut self,
+        entries: std::collections::BTreeMap<char, (u16, char)>,
+    ) -> Option<Self> {
+        let face = self.face.parsed();
+        if !entries.is_empty()
+            && (self.options.vertical
+                || !face
+                    .tables()
+                    .cmap
+                    .is_some_and(|c| c.subtables.into_iter().any(|s| s.is_unicode())))
+        {
+            return None;
+        }
+        for (&code, &(index, _)) in &entries {
+            if !matches!(code, '\u{e000}'..='\u{f8ff}' | '\u{f0000}'..='\u{ffffd}' | '\u{100000}'..='\u{10fffd}')
+                || face.glyph_index(code).is_some()
+                || index >= face.number_of_glyphs()
+            {
+                return None;
+            }
+        }
+        self.private = (!entries.is_empty()).then(|| Arc::new(entries));
+        Some(self)
+    }
+
+    /// A glyph supplied independently of the font's Unicode cmap, together
+    /// with the character it represents in extracted text.
+    pub fn private_glyph(&self, code: char) -> Option<(u16, char)> {
+        self.private.as_ref()?.get(&code).copied()
+    }
+
+    /// Additional private-use slots, in character code order.
+    pub fn private_codes(&self) -> impl Iterator<Item = char> + '_ {
+        self.private.iter().flat_map(|map| map.keys().copied())
     }
 
     /// Underlying font data.
@@ -163,7 +211,10 @@ impl Instance {
 
     /// Glyph for a character, or the missing glyph if no mapping exists.
     pub fn glyph_of(&self, c: char) -> u16 {
-        self.face.parsed().glyph_index(c).map_or(0, |id| id.0)
+        self.private_glyph(c).map_or_else(
+            || self.face.parsed().glyph_index(c).map_or(0, |id| id.0),
+            |g| g.0,
+        )
     }
 
     /// Measure a glyph in isolation. An out-of-range index gives zero dimensions.
@@ -250,7 +301,9 @@ impl Instance {
     /// height and baseline.
     pub fn character(&self, c: char) -> GlyphMetrics {
         let face = self.face.parsed();
-        let id = face.glyph_index(c).map_or(0, |id| id.0);
+        let id = self
+            .private_glyph(c)
+            .map_or_else(|| face.glyph_index(c).map_or(0, |id| id.0), |g| g.0);
         let mut metrics = self.measure(&face, id);
         let [_, _, _, _, x, _, _, cap] = self.metrics.dimensions;
         let tolerance = self.size.unsigned_abs() / 25;

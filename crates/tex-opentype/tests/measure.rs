@@ -189,3 +189,37 @@ fn spacing_and_width_transform_use_different_units() {
     assert_eq!(vertical.shape("Af", Direction::Auto).width, 1310720);
     assert_eq!(vertical.character('f').width, 196608);
 }
+
+#[test]
+fn private_slots_preserve_cluster_offsets_and_supply_their_own_text() {
+    let plain = instance("Triangle:mapping=tex-text");
+    let slot = '\u{f0001}';
+    let font = plain
+        .clone()
+        .with_private_glyphs([(slot, (2, 'À'))].into())
+        .unwrap();
+    assert_ne!(font, plain);
+    assert_eq!(font, font.clone());
+    assert_eq!(font.private_codes().collect::<Vec<_>>(), [slot]);
+    assert_eq!(font.glyph_of(slot), 2);
+    assert_eq!(font.character(slot), plain.character('A'));
+    assert_eq!(plain.glyph_of(slot), 0);
+    assert_eq!(font.mapped_text("x\u{f0001}---"), "xÀ—");
+    for direction in [Direction::LeftToRight, Direction::RightToLeft] {
+        let mut expected = plain.shape("xAf", direction);
+        for glyph in &mut expected.glyphs {
+            if glyph.cluster == 2 {
+                glyph.cluster = 5;
+            }
+        }
+        assert_eq!(font.shape("x\u{f0001}f", direction), expected);
+    }
+    for (code, id) in [('A', 3), ('z', 2), (slot, 10), ('\u{fffff}', 2)] {
+        assert!(
+            plain
+                .clone()
+                .with_private_glyphs([(code, (id, 'x'))].into())
+                .is_none()
+        );
+    }
+}
