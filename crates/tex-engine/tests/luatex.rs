@@ -1221,6 +1221,11 @@ fn temporary_node_heads_and_direct_links_stay_in_lua() {
     let e = run(r#"
 \directlua{
     local d=node.direct
+    assert(d.free(nil)==nil and d.copy(nil)==nil and d.tail(nil)==nil)
+    d.flush_node(nil)
+    d.flush_list(nil)
+    d.setproperty(nil,nil)
+    assert(d.getproperty(nil)==nil)
     local p,q=d.getboth(nil)
     assert(p==nil and q==nil and d.getprev(nil)==nil and d.getnext(nil)==nil)
     assert(d.getid(nil)==nil and d.getsubtype(nil)==nil)

@@ -122,11 +122,14 @@ local direct=node.direct
 local properties={}
 function direct.get_properties_table() return properties end
 function direct.getproperty(n) return properties[n] end
-function direct.setproperty(n,value) properties[n]=value end
+function direct.setproperty(n,value)
+    if n then properties[n]=value end
+end
 node.getproperty=direct.getproperty
 node.setproperty=direct.setproperty
 local release=node.free
 function node.free(n)
+    if not n then return nil end
     properties[n]=nil
     return release(n)
 end

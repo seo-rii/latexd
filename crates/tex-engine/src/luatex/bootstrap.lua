@@ -280,6 +280,7 @@ function node.new(kind,subtype)
     return n
 end
 function node.copy(n)
+    if not n then return nil end
     local copy = node.new(n.id,n.subtype)
     for k,v in pairs(n) do
         if k~="next" and k~="prev" then copy[k]=v end
