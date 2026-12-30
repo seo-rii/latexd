@@ -372,6 +372,8 @@ fn native_callback_private_slots_select_glyphs_and_supply_unicode() {
     for code,glyph in pairs(f.characters) do chars[code]=glyph end
     f.characters=chars
     chars[983041]={index=2,width=chars[65].width,height=chars[65].height,tounicode="D800DC00"}
+    local metric=chars[65536]
+    chars[983042]={index=0,width=metric.width,height=metric.height,unicode=65533}
     f.parameters[8]=412345.25
     return f
 end)}
@@ -380,12 +382,17 @@ end)}
     local f=font.getfont(font.current())
     local count=0
     for c,g in pairs(f.characters) do count=count+1 end
-    assert(count==10 and f.parameters[8]==412345)
+    assert(count==11 and f.parameters[8]==412345)
+    assert(f.characters[983042].index==0)
     local g=f.characters[983041]
     assert(g.index==2 and g.unicode==65536 and g.tounicode=="D800DC00")
     assert(not font.getfont(font.id("base")).characters[983041])
 }
 \iffontchar\demo 983041\relax\else\errmessage{missing private glyph}\fi
+\iffontchar\demo 983042\relax\else\errmessage{missing private glyph zero}\fi
+\iffontchar\demo 983043\relax\errmessage{unassigned private slot}\fi
+\tracinglostchars=3
+\setbox2=\hbox{\char983042}
 \setbox0=\hbox{\char983041 x}
 \setbox1=\hbox{\base Ax}
 \ifdim\wd0=\wd1\else\errmessage{private advance}\fi
