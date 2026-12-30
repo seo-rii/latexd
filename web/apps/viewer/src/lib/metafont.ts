@@ -39,19 +39,28 @@ export type MfFont = { designSize: number; glyphs: MfGlyph[] };
 const fixed = (n: number) => Math.round(n * 65536) / 65536;
 
 type Tension = { start: number; end: number };
+type Direction = Point | number; // tangent vector or endpoint curl
+type Join = Tension & { from?: Direction; to?: Direction };
 
 // The default curl of one equates the mock curvatures at both ends of
 // the outer segment. The ratio is one for equal tensions.
-function curlRatio({ start, end }: Tension): number {
+function curlRatio(start: number, end: number, curl: number): number {
   const a = 1 / start, b = 1 / end;
-  return (b ** 3 + a * a * (3 - a)) / (a ** 3 + b * b * (3 - b));
+  return (b ** 3 + curl * a * a * (3 - a)) / (curl * a ** 3 + b * b * (3 - b));
+}
+
+// The two endpoints use the same orientation along the path. Only the
+// outgoing chord is used at the start and only the incoming one at the end.
+function angle(a: Point, b: Point, direction: Point): number {
+  const x = b[0] - a[0], y = b[1] - a[1];
+  return Math.atan2((x * direction[1] - y * direction[0]) || 0, x * direction[0] + y * direction[1]);
 }
 
 // Each interior row of Hobby's tangent equations matches the approximate
 // curvature at the end of the incoming cubic to that of the outgoing one.
 // theta[i] is the departure angle relative to the chord out of knot i.
 // For a cycle the first knot is repeated at the end, with theta[n] = theta[0].
-function smoothAngles(knots: Point[], tension: Tension[], cyclic: boolean) {
+function smoothAngles(knots: Point[], tension: Join[], cyclic: boolean) {
   const n = knots.length - 1;
   const turn = new Float64Array(n + 1);
   const length = new Float64Array(n);
@@ -87,8 +96,13 @@ function smoothAngles(knots: Point[], tension: Tension[], cyclic: boolean) {
     turn[n] = turn[0];
     weight[0] = weight[n] = 1;
   } else {
-    upper[0] = curlRatio(tension[0]);
-    theta[0] = -upper[0] * turn[1];
+    const { start, end, from = 1 } = tension[0];
+    if (typeof from === "number") {
+      upper[0] = curlRatio(start, end, from);
+      theta[0] = -upper[0] * turn[1];
+    } else {
+      theta[0] = angle(knots[0], knots[1], from);
+    }
   }
   for (let i = 1; i < n; i++) {
     const { left, center, right, rhs } = row(i);
@@ -97,7 +111,15 @@ function smoothAngles(knots: Point[], tension: Tension[], cyclic: boolean) {
     theta[i] = (rhs - left * theta[i - 1]) / diagonal;
     if (weight) weight[i] = -left * weight[i - 1] / diagonal;
   }
-  if (!weight) theta[n] = -theta[n - 1] / (curlRatio(tension[n - 1]) - upper[n - 1]);
+  if (!weight) {
+    const { start, end, to = 1 } = tension[n - 1];
+    if (typeof to === "number") {
+      const ratio = curlRatio(end, start, to);
+      theta[n] = -ratio * theta[n - 1] / (1 - ratio * upper[n - 1]);
+    } else {
+      theta[n] = angle(knots[n - 1], knots[n], to);
+    }
+  }
   for (let i = n - 1; i >= 0; i--) {
     theta[i] -= upper[i] * theta[i + 1];
     if (weight) weight[i] -= upper[i] * weight[i + 1];
@@ -156,7 +178,7 @@ function tokenize(source: string, resolve?: Resolver): Token[] {
   function read(content: string, file: string) {
     remaining -= content.length;
     if (remaining < 0) throw new Error("METAFONT source exceeds 256 KiB");
-    const word = /\s+|%[^\r\n]*|"[^"\r\n]*"|[A-Za-z_][A-Za-z_0-9]*#?|\d+(?:\.\d+)?|\.\d+|:=|--|\.\.|\+\+|[=,;:()[\]+*/.-]/y;
+    const word = /\s+|%[^\r\n]*|"[^"\r\n]*"|[A-Za-z_][A-Za-z_0-9]*#?|\d+(?:\.\d+)?|\.\d+|:=|--|\.\.|\+\+|[=,;:{}()[\]+*/.-]/y;
     const filename = /[ \t]*(?:"([^"\r\n]+)"|([^\s%;"]+))/y;
     let line = 1;
     const error = (reason: string) => new Error(location(line, file) + reason);
@@ -366,6 +388,10 @@ class Program {
       if (!macro.expression) this.error("expected an expression macro");
       return this.expand(macro, () => this.expression(0, depth + 1), depth);
     }
+    if (name === "dir") {
+      const radians = this.number(this.primary(depth + 1)) * Math.PI / 180;
+      return [this.checked(Math.cos(radians)), this.checked(Math.sin(radians))];
+    }
     const fn = unary.get(name);
     if (fn) return this.checked(fn(this.number(this.primary(depth + 1))));
     if (name === "xpart" || name === "ypart") return this.pair(this.primary(depth + 1))[name === "xpart" ? 0 : 1];
@@ -469,27 +495,70 @@ class Program {
     this.cubic(points, middle, bcd, cd, d, depth + 1);
   }
 
-  private smoothRun(points: Point[], knots: Point[], tension: Tension[], cyclic = false) {
-    if (knots.length < 2) return;
-    if (knots.length === 2) {
-      this.appendPoint(points, knots[1]);
-      return;
+  private direction(): Direction | undefined {
+    if (!this.take("{")) return undefined;
+    if (this.take("curl")) {
+      const curl = this.scalar();
+      if (curl < 0) this.error("negative curl");
+      this.expect("}");
+      return curl;
     }
-    const { theta, turn } = smoothAngles(knots, tension, cyclic);
-    for (let i = 0; i + 1 < knots.length; i++) {
-      const a = knots[i], d = knots[i + 1];
-      const phi = -turn[i + 1] - theta[i + 1];
-      const b = smoothControl(a, d, theta[i], phi, tension[i].start);
-      const c = smoothControl(d, a, -phi, -theta[i], tension[i].end);
-      this.cubic(points, a, b, c, d);
+    const a = this.expression();
+    const point: Point = this.take(",") ? [this.number(a), this.scalar()] : this.pair(a);
+    this.expect("}");
+    return point[0] || point[1] ? point : undefined;
+  }
+
+  private smoothRun(points: Point[], knots: Point[], joins: Join[], cyclic = false) {
+    const n = joins.length;
+    if (!n) return;
+    // A direction specified on only one side of an interior knot also
+    // constrains the other side. Separate the two systems at every such
+    // knot so distinct incoming and outgoing directions produce a corner.
+    const breaks: number[] = cyclic ? [] : [0];
+    for (let i = cyclic ? 0 : 1; i < n; i++) {
+      const before = joins[i ? i - 1 : n - 1], after = joins[i];
+      if (before.to === undefined && after.from === undefined) continue;
+      before.to ??= after.from;
+      after.from ??= before.to;
+      breaks.push(i);
+    }
+
+    // On a cycle the first constrained knot can be anywhere. Solve the
+    // piece across the seam intact, then emit cubics in the source order.
+    const controls: ([Point, Point] | undefined)[] = new Array(n);
+    const solve = (start: number, stop: number, closed: boolean) => {
+      const run = stop <= n ? knots.slice(start, stop + 1)
+        : knots.slice(start).concat(knots.slice(1, stop - n + 1));
+      const segments = stop <= n ? joins.slice(start, stop)
+        : joins.slice(start).concat(joins.slice(0, stop - n));
+      if (segments.length === 1 && !Array.isArray(segments[0].from) && !Array.isArray(segments[0].to)) return;
+      const { theta, turn } = smoothAngles(run, segments, closed);
+      for (let i = 0; i < segments.length; i++) {
+        const a = run[i], d = run[i + 1];
+        const phi = -turn[i + 1] - theta[i + 1];
+        const b = smoothControl(a, d, theta[i], phi, segments[i].start);
+        const c = smoothControl(d, a, -phi, -theta[i], segments[i].end);
+        controls[(start + i) % n] = [b, c];
+      }
+    };
+    if (!breaks.length) solve(0, n, true);
+    else {
+      breaks.push(n + breaks[0]);
+      for (let i = 1; i < breaks.length; i++) solve(breaks[i - 1], breaks[i], false);
+    }
+    for (let i = 0; i < n; i++) {
+      const pair = controls[i];
+      if (pair) this.cubic(points, knots[i], pair[0], pair[1], knots[i + 1]);
+      else this.appendPoint(points, knots[i + 1]);
     }
   }
 
   // A straight join ends the run with default curl. A repeated knot
   // also separates the two solves, with a zero-length segment between.
-  private smooth(points: Point[], startsWithLine: boolean): boolean {
+  private smooth(points: Point[], startsWithLine: boolean, from?: Direction): boolean {
     let knots = [points[points.length - 1]];
-    const tension: Tension[] = [];
+    const tension: Join[] = [];
     do {
       if (this.peek() === "controls") this.error("mixed automatic and explicit curves are unsupported");
       if (knots.length > this.points) this.error("too many path points");
@@ -503,6 +572,7 @@ class Program {
         if (start < 0.75 || end < 0.75) this.error("tension must be at least 3/4");
         this.expect("..");
       }
+      const to = this.direction();
       const closed = this.take("cycle");
       const knot = closed ? points[0] : this.pair(this.expression());
       const previous = knots[knots.length - 1];
@@ -517,7 +587,7 @@ class Program {
         tension.length = 0;
       } else {
         knots.push(knot);
-        tension.push({ start, end });
+        tension.push({ start, end, from, to });
       }
       if (closed) {
         if (points.length > 1 && !startsWithLine) this.error("automatic curve spans a path break");
@@ -525,6 +595,9 @@ class Program {
         points.pop(); // The rasterizer closes the final edge.
         return true;
       }
+      const specified = this.peek() === "{";
+      from = this.direction();
+      if (specified && this.peek() !== "..") this.error("expected '..' after direction");
     } while (this.take(".."));
     this.smoothRun(points, knots, tension);
     return false;
@@ -537,18 +610,20 @@ class Program {
     let closed = false;
     const startsWithLine = this.peek() === "--";
     let join: "automatic" | "explicit" | undefined;
-    while (!closed && (this.peek() === "--" || this.peek() === "..")) {
+    while (!closed && (this.peek() === "--" || this.peek() === ".." || this.peek() === "{")) {
       if (command === "drawdot") this.error("drawdot requires one point");
       if (this.take("--")) {
         closed = this.take("cycle");
         if (!closed) this.appendPoint(points, this.pair(this.expression()));
       } else {
+        const from = this.direction();
         this.expect("..");
         const kind = this.take("controls") ? "explicit" : "automatic";
+        if (kind === "explicit" && from !== undefined) this.error("direction conflicts with controls");
         if (join && join !== kind) this.error("mixed automatic and explicit curves are unsupported");
         join = kind;
         if (join === "automatic") {
-          closed = this.smooth(points, startsWithLine);
+          closed = this.smooth(points, startsWithLine, from);
           continue;
         }
         const b = this.pair(this.expression());

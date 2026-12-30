@@ -114,6 +114,10 @@ knots with `..` for automatic controls. Set a segment's tension with
 Tension defaults to one and must be at least 0.75. Use `..cycle` to
 close a smooth loop or a straight edge to close an arch, as in
 `(0,0)..(4,4)..(8,0)--cycle`.
+Set a tangent before or after a knot with `{up}`, `{dir 60}` or `{3,4}`.
+For example, `origin{up}..{right}(4,4)` draws a quarter arc. A direction
+on one side applies to both sides of a smooth join. Use two directions
+to make a corner or `{curl 0}` to set the endpoint curvature to zero.
 For filled curves the rasterizer approximates `autorounding` by fitting
 extrema to the pixel grid. Set it to 0 for unsnapped curves, 1 for axis
 rounding or 2 for diagonal and axis rounding (the default).
@@ -130,7 +134,7 @@ is 256 KiB including inputs. External processes and network lookups are
 unavailable to the interpreter.
 
 A smooth run cannot span a path break across the starting knot. Mixed
-control modes, explicit directions, `tension atleast`, general macros, simultaneous
+control modes, `tension atleast`, general macros, simultaneous
 equations and the full Computer Modern source tree are outside this subset.
 Polygon edges
 and wide or curved strokes may round differently from METAFONT. Supply

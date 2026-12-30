@@ -163,6 +163,56 @@ test("METAFONT fits open and cyclic paths with independent tensions", () => {
   }
 });
 
+test("METAFONT solves endpoint directions, corner tangents and endpoint curls", () => {
+  const points = (path: string) => executeMetafont(
+    "mode_setup; beginchar(65,8pt#,7pt#,2pt#); pickup pencircle scaled 2; draw "
+      + path + "; endchar; end", 600
+  ).glyphs[0].shapes[0].points;
+  // Controls printed by mf for the directed paths, in device pixels.
+  const cases = [
+    ["origin{up}..{right}(4,4)", "origin..controls (0,2.20914) and (1.79086,4)..(4,4)"],
+    ["origin{dir 60}..(6,0)", "origin..controls (1.33333,2.3094) and (4.66667,2.3094)..(6,0)"],
+    ["origin{dir 60}..{dir -60}(8,0)", "origin..controls (1.77777,3.07921) and (6.22223,3.07921)..(8,0)"],
+    ["origin{3,4}..tension 1.25 and 1.5..(5,9)..{dir -20}(12,6)..(20,0)",
+      "origin..controls (1.68045,2.2406) and (2.97902,7.7128)..(5,9)"
+        + "..controls (7.54358,10.62006) and (9.4676,6.92174)..(12,6)"
+        + "..controls (15.20119,4.83485) and (17.98514,2.74689)..(20,0)"],
+    ["origin..{up}(4,4){down}..(8,0)", "origin..controls (2.20914,0) and (4,1.79086)..(4,4)"
+      + "..controls (4,1.79086) and (5.79086,0)..(8,0)"],
+    ["origin{curl 0}..(4,4)..{curl 2}(8,0)",
+      "origin..controls (0.98575,1.70737) and (2.10187,3.4914)..(4,4)"
+        + "..controls (6.91153,4.78014) and (9.22092,2.1147)..(8,0)"],
+    ["origin{curl .5}..tension 1.25 and 1.5..(5,9)..tension 2 and .8..{curl 2}(12,6)",
+      "origin..controls (.65608,2.73656) and (3.22478,7.4671)..(5,9)"
+        + "..controls (6.62413,10.40242) and (12.90288,10.17131)..(12,6)"],
+    ["origin..(4,5){right}..(9,2)..cycle",
+      "origin..controls (-.71133,2.52765) and (1.302,5)..(4,5)"
+        + "..controls (6.23973,5) and (8.50348,4.07095)..(9,2)"
+        + "..controls (10.35391,-3.64708) and (1.69226,-6.01332)..cycle"],
+    ["origin{right}..(4,4)..{right}cycle",
+      "origin..controls (2.6942,0) and (4.83238,1.99045)..(4,4)"
+        + "..controls (0.69171,11.98694) and (-7.86217,0)..cycle"]
+  ];
+  for (const [path, manual] of cases) {
+    const actual = points(path), expected = points(manual);
+    assert.equal(actual.length, expected.length, path);
+    for (const [i, [x,y]] of actual.entries()) {
+      assert.ok(Math.abs(x - expected[i][0]) <= 1/1024, path);
+      assert.ok(Math.abs(y - expected[i][1]) <= 1/1024, path);
+    }
+  }
+  const arch = points("origin..(4,4)..(8,0)");
+  for (const path of ["origin{up}..(4,4)..(8,0)", "origin..{dir 0}(4,4)..(8,0)",
+    "origin..(4,4){right}..(8,0)", "origin{0,0}..(4,4)..(8,0)"]) {
+    assert.deepEqual(points(path), arch);
+  }
+  assert.deepEqual(points("origin..(4,4){curl 0}..(8,0)"), [[0,0],[4,4],[8,0]]);
+  for (const path of ["origin{curl -1}..(4,4)", "origin{up..(4,4)", "origin..{1}(4,4)",
+    "origin{up}--(4,4)", "origin..(4,4){down}", "origin..{1,}(4,4)"]) {
+    assert.throws(() => points(path), /METAFONT line/);
+  }
+});
+
 test("METAFONT solves the tangent at the seam of an automatic cycle", () => {
   const shape = (path: string) => executeMetafont(
     "mode_setup; beginchar(65,8pt#,7pt#,2pt#); fill " + path + "; endchar; end", 600
