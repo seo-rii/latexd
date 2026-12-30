@@ -117,6 +117,13 @@ close a smooth loop or a straight edge to close an arch, as in
 For filled curves the rasterizer approximates `autorounding` by fitting
 extrema to the pixel grid. Set it to 0 for unsnapped curves, 1 for axis
 rounding or 2 for diagonal and axis rounding (the default).
+
+Use a top-level `def` for statements or a top-level `vardef` for a single
+expression. Each `expr` argument is evaluated once and can be a number
+or a coordinate pair. Calls may nest up to 16 levels. For example,
+`vardef padded(expr a) = a + 1pt# enddef;` makes `2padded(2pt#)` equal
+to `6pt#`. Nested definitions and `suffix` or `text` parameters are unsupported.
+
 Metrics are computed at 600 dpi. A PK request runs at its own resolution.
 The worker keeps up to 32 results and 16 MiB in memory. The source limit
 is 256 KiB including inputs. External processes and network lookups are

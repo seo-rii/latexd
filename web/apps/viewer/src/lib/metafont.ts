@@ -139,6 +139,7 @@ export function pixelsPerPoint(dpi: number): number {
 
 type Resolver = (name: string) => string | undefined;
 type Token = { text: string; line: number; file: string };
+type Macro = { groups: string[][]; body: Token[]; expression: boolean };
 
 function location(line: number, file: string): string {
   return "METAFONT line " + line + (file ? " in " + file : "") + ": ";
@@ -205,7 +206,10 @@ const unary = new Map<string, (n: number) => number>([
 ]);
 
 class Program {
-  private readonly tokens: Token[];
+  private tokens: Token[];
+  private readonly macros = new Map<string, Macro>();
+  private args?: Map<string, Value>;
+  private calls = 0;
   private readonly ppp: number;
   private readonly vars = new Map<string, Value>();
   private readonly local = new Map<string, Value>();
@@ -351,7 +355,17 @@ class Program {
       }
       return this.checked(n);
     }
+    const arg = this.args?.get(this.peek());
+    if (arg !== undefined) {
+      this.next();
+      return arg;
+    }
     const name = this.name(depth);
+    const macro = this.macros.get(name);
+    if (macro) {
+      if (!macro.expression) this.error("expected an expression macro");
+      return this.expand(macro, () => this.expression(0, depth + 1), depth);
+    }
     const fn = unary.get(name);
     if (fn) return this.checked(fn(this.number(this.primary(depth + 1))));
     if (name === "xpart" || name === "ypart") return this.pair(this.primary(depth + 1))[name === "xpart" ? 0 : 1];
@@ -561,6 +575,7 @@ class Program {
   private loop(depth: number) {
     if (depth >= 16) this.error("loop nesting limit exceeded");
     const name = this.name();
+    if (this.args?.has(name)) this.error("loop variable is a macro argument");
     if (!this.take("=")) this.expect(":=");
     const first = this.scalar();
     const list = [first];
@@ -606,6 +621,66 @@ class Program {
     this.at = end + 1;
   }
 
+  private defineMacro(expression: boolean) {
+    const name = this.name();
+    const parameters = new Set<string>();
+    const groups: string[][] = [];
+    while (this.take("(")) {
+      this.expect("expr");
+      const group: string[] = [];
+      do {
+        if (!/^[a-zA-Z_]+$/.test(this.peek())) this.error("expected parameter name");
+        const parameter = this.next();
+        if (parameters.has(parameter)) this.error("duplicate macro parameter");
+        parameters.add(parameter);
+        group.push(parameter);
+      } while (this.take(","));
+      this.expect(")");
+      groups.push(group);
+    }
+    if (!this.take("=")) this.expect(":=");
+    const start = this.at;
+    while (this.peek() !== "enddef") {
+      if (this.peek() === "def" || this.peek() === "vardef") this.error("nested macro definition");
+      this.next();
+    }
+    const body = this.tokens.slice(start, this.at);
+    const end = this.tokens[this.at];
+    // A statement macro may use the semicolon at the call site to
+    // terminate its last statement. Keep the caller's tokens separate.
+    if (!expression && body.at(-1)?.text !== ";") body.push({ ...end, text: ";" });
+    body.push({ ...end, text: "" });
+    this.next();
+    this.macros.set(name, { groups, body, expression });
+  }
+
+  // Evaluate expr arguments once in the caller. The replacement text
+  // sees its own parameters, including when calling another macro.
+  // Reuse body tokens and charge all reads to the same execution limit.
+  private expand<T>(macro: Macro, run: () => T, depth = 0): T {
+    if (++this.calls > 16) this.error("macro nesting limit exceeded");
+    const args = new Map<string, Value>();
+    for (const group of macro.groups) {
+      this.expect("(");
+      for (const [i, name] of group.entries()) {
+        if (i) this.expect(",");
+        args.set(name, this.expression(0, depth + 1));
+      }
+      this.expect(")");
+    }
+    const tokens = this.tokens, at = this.at, previous = this.args;
+    this.tokens = macro.body;
+    this.at = 0;
+    this.args = args;
+    const result = run();
+    if (this.peek()) this.error("unexpected tokens in macro body");
+    this.tokens = tokens;
+    this.at = at;
+    this.args = previous;
+    this.calls--;
+    return result;
+  }
+
   private statement(depth: number) {
     if (this.take(";")) return;
     if (this.peek().startsWith('"')) {
@@ -614,7 +689,13 @@ class Program {
       return;
     }
     const command = this.name();
+    if (this.args?.has(command)) this.error("macro argument is a value");
     switch (command) {
+      case "def":
+      case "vardef":
+        if (depth || this.glyph || this.calls) this.error("expected top-level macro definition");
+        this.defineMacro(command === "vardef");
+        break;
       case "mode_setup":
         // The caller has already selected the target resolution.
         break;
@@ -625,6 +706,7 @@ class Program {
       case "pair":
         do {
           const name = this.name();
+          if (this.args?.has(name)) this.error("macro argument is a value");
           if (this.glyph) this.local.delete(name);
           else this.vars.delete(name);
         } while (this.take(","));
@@ -662,9 +744,18 @@ class Program {
       case "for":
         this.loop(depth);
         return;
-      default:
+      default: {
+        const macro = this.macros.get(command);
+        if (macro) {
+          if (macro.expression) this.error("expected a statement macro");
+          this.expand(macro, () => {
+            while (this.peek()) this.statement(depth);
+          });
+          break;
+        }
         if (!this.take(":=") && !this.take("=")) this.error("unsupported statement '" + command + "'");
         this.set(command, this.expression());
+      }
     }
     this.expect(";");
   }

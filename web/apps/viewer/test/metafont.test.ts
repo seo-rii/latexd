@@ -272,6 +272,59 @@ test("METAFONT loops build glyphs with subscripted coordinates and local counter
   assert.equal(font.glyphs[0].shapes[0].pen, 2);
 });
 
+test("METAFONT evaluates expr arguments once and scopes them to their own macro", () => {
+  const helpers = `
+    vardef shiftpoint(expr p)(expr amount) = p + (amount,0) enddef;
+    def mark(expr p) = drawdot shiftpoint(p)(delta) enddef;
+    def marks(expr p, delta) =
+      n:=n+1;
+      for k=1 upto 2: mark(p + (0,k)); endfor
+      drawdot (delta,0)
+    enddef;`;
+  const font = executeMetafont(`
+    mode_setup; font_size 10pt#; input helpers;
+    delta:=5; n:=2;
+    for c=65 upto 66:
+      beginchar(c,8pt#,5pt#,0);
+      pickup pencircle scaled 2;
+      marks((1,1) + (1,2), n);
+      endchar;
+    endfor
+    end`, 600, name => name === "helpers.mf" ? helpers : undefined);
+  assert.deepEqual(font.glyphs.map(glyph => glyph.shapes.map(shape => shape.points[0])), [
+    [[7,4],[7,5],[2,0]], [[7,4],[7,5],[3,0]]
+  ]);
+});
+
+test("METAFONT uses expression macros for dimensions and statement macros for closed fills", () => {
+  const macro = executeMetafont(`
+    mode_setup; font_size 10pt#;
+    vardef padded(expr a) = a + 1pt# enddef;
+    def quadfill(expr a,b,c,e) = fill a--b--c--e--cycle; enddef;
+    def frame = quadfill(origin,(w,0),(w,h),(0,h)); enddef;
+    beginchar(65,2padded(2pt#),padded(3pt#),0);
+    frame; endchar; end`, 600);
+  const direct = executeMetafont(`
+    mode_setup; font_size 10pt#; beginchar(65,6pt#,4pt#,0);
+    fill origin--(w,0)--(w,h)--(0,h)--cycle; endchar; end`, 600);
+  assert.deepEqual(macro, direct);
+});
+
+test("METAFONT checks macro parameters, body boundaries and the shared execution limits", () => {
+  const run = (body: string) => executeMetafont(body + " beginchar(65,1,1,0); endchar; end", 600);
+  assert.throws(() => run("def f(expr a,a)= enddef;"), /duplicate macro parameter/);
+  assert.throws(() => run("def f(expr a,b)= enddef; f(1);"), /expected ','/);
+  assert.throws(() => run("def f(expr a)= a:=3 enddef; f(1);"), /macro argument is a value/);
+  assert.throws(() => run("def f= def g= enddef; enddef;"), /nested macro definition/);
+  assert.throws(() => run("vardef f(expr n)= n; n enddef; v:=f(1);"), /unexpected tokens in macro/);
+  assert.throws(() => run("def f= g enddef; def g= f enddef; f;"), /macro nesting limit/);
+  assert.throws(() => run("vardef f(expr n)= f(n) enddef; v:=f(1);"), /macro nesting limit/);
+  assert.throws(() => run("def f= " + ";".repeat(100) + " enddef; for i=1 upto 3000: f; endfor"),
+    /execution limit/);
+  assert.throws(() => executeMetafont("input helpers; f; end", 600,
+    () => "def f=\n v:=missing;\n enddef;"), /line 2 in helpers\.mf/);
+});
+
 test("METAFONT leaves no partial font when a statement or a glyph is invalid", () => {
   for (const source of [
     "input plain; end",
