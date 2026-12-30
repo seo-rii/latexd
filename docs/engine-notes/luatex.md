@@ -209,6 +209,13 @@ A snapshot replays those reads from the original bytes. Each call permits
 Only `.lua` files can be loaded as code. Loaded sources
 count toward the job transcript budget.
 
+Lua initializers see earlier lexical bindings. For example, when `x` holds
+a table, `local x,y=42,x` binds `y` to the table. A parallel assignment
+saves indexed destinations and all results before storing right to left.
+The LuaHBTeX 1.17 probes include a swap, `i,t[i]=2,3` and `x,x=11,22`.
+Omitted parameters are nil in fixed and variadic functions. A function
+with named parameters still sees only the remaining arguments in `...`.
+
 Modules can use byte-oriented string patterns and captures, string method
 calls, arithmetic metamethods, `xpcall`, a subset of LPeg parsing expressions
 including byte ranges and function captures, UTF-8

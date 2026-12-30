@@ -96,7 +96,7 @@ pub(super) fn compile<'gc>(
 ) -> Result<Closure<'gc>, PrototypeError> {
     let has_goto = bytes.windows(4).any(|word| word == b"goto");
     if !environment
-        && !bytes.iter().any(|c| b":+-*/%^.[".contains(c))
+        && !bytes.iter().any(|c| b":+-*/%^.[,".contains(c))
         && !bytes.windows(8).any(|word| word == b"function")
         && !has_goto
     {
@@ -115,6 +115,8 @@ pub(super) fn compile<'gc>(
         prepare_used: false,
         tail: Rc::from(&b"<vararg tail>"[..]),
         tail_used: false,
+        values: Rc::from(&b"<initializer values>"[..]),
+        values_used: false,
         named_args: 0,
         depth: 0,
         line: LineNumber(0),
@@ -139,6 +141,11 @@ pub(super) fn compile<'gc>(
     }
     for (used, source, name) in [
         (methods.tail_used, &b"local tail = select"[..], methods.tail),
+        (
+            methods.values_used,
+            &b"local values = function(...) return ... end"[..],
+            methods.values,
+        ),
         (methods.used, RECEIVER, methods.helper),
         (methods.prepare_used, ASSIGN, methods.prepare),
         (methods.arithmetic_used, ARITHMETIC, methods.arithmetic),
@@ -175,6 +182,8 @@ struct Methods {
     prepare_used: bool,
     tail: Name,
     tail_used: bool,
+    values: Name,
+    values_used: bool,
     named_args: usize,
     depth: usize,
     line: LineNumber,
@@ -229,10 +238,29 @@ impl Methods {
                 }
                 Statement::Function(s) => self.function(&mut s.definition)?,
                 Statement::LocalFunction(s) => self.function(&mut s.definition)?,
-                Statement::LocalStatement(s) => self.list(&mut s.values)?,
+                Statement::LocalStatement(s) => {
+                    self.list(&mut s.values)?;
+                    // Piccolo introduces each name before evaluating the
+                    // following initializer. Pass the list as a single call
+                    // so every initializer sees the previous lexical scope.
+                    if s.values.len() > 1 {
+                        self.values_used = true;
+                        let args = std::mem::take(&mut s.values);
+                        s.values
+                            .push(simple(SimpleExpression::Suffixed(SuffixedExpression {
+                                primary: PrimaryExpression::Name(self.values.clone()),
+                                suffixes: vec![SuffixPart::Call(CallSuffix::Function(args))],
+                            })));
+                    }
+                }
                 Statement::FunctionCall(s) => {
                     self.suffixed(&mut s.head)?;
                     self.call(&mut s.head, &mut s.call)?;
+                }
+                Statement::Assignment(s) if s.targets.len() > 1 || s.values.len() > 1 => {
+                    let mut scope = parallel_assignment(s, self.line);
+                    self.block(&mut scope)?;
+                    statement.inner = Statement::Do(scope);
                 }
                 Statement::Assignment(s) => {
                     for target in &mut s.targets {
@@ -477,6 +505,69 @@ impl Methods {
     }
 }
 
+// Freeze table references and keys before evaluating the right hand side.
+// All results are known before the first store. LuaTeX's Lua writes the
+// targets right to left, which also determines repeated-target behavior.
+fn parallel_assignment(s: &mut AssignmentStatement<Name>, line: LineNumber) -> Block<Name> {
+    fn temporary(n: usize) -> Name {
+        Rc::from(format!("<assignment {n}>").into_bytes())
+    }
+    fn variable(name: Name) -> SuffixedExpression<Name> {
+        SuffixedExpression {
+            primary: PrimaryExpression::Name(name),
+            suffixes: Vec::new(),
+        }
+    }
+    fn binding(
+        line: LineNumber,
+        names: Vec<Name>,
+        values: Vec<Expression<Name>>,
+    ) -> LineAnnotated<Statement<Name>> {
+        LineAnnotated::new(
+            line,
+            Statement::LocalStatement(LocalStatement { names, values }),
+        )
+    }
+    let mut statements = Vec::new();
+    for target in &mut s.targets {
+        if let AssignmentTarget::Field(head, field) = target {
+            let name = temporary(statements.len());
+            let table = std::mem::replace(head, variable(name.clone()));
+            statements.push(binding(
+                line,
+                vec![name],
+                vec![simple(SimpleExpression::Suffixed(table))],
+            ));
+            if let FieldSuffix::Indexed(key) = field {
+                let name = temporary(statements.len());
+                let index = std::mem::replace(
+                    key,
+                    simple(SimpleExpression::Suffixed(variable(name.clone()))),
+                );
+                statements.push(binding(line, vec![name], vec![index]));
+            }
+        }
+    }
+    let names: Vec<_> = (0..s.targets.len())
+        .map(|n| temporary(n + statements.len()))
+        .collect();
+    statements.push(binding(line, names.clone(), std::mem::take(&mut s.values)));
+    for (target, name) in s.targets.drain(..).zip(names).rev() {
+        statements.push(LineAnnotated::new(
+            line,
+            Statement::Assignment(AssignmentStatement {
+                targets: vec![target],
+                values: vec![simple(SimpleExpression::Suffixed(variable(name)))],
+            }),
+        ));
+    }
+    Block {
+        statements,
+        return_statement: None,
+        closed_on: line,
+    }
+}
+
 fn simple(value: SimpleExpression<Name>) -> Expression<Name> {
     Expression {
         head: Box::new(HeadExpression::Simple(value)),
@@ -663,6 +754,35 @@ mod tests {
             assert(k==1 and v==nil and n==0 and x==nil)
             local k,v,n,x = obj:method(2,3,4,nil)
             assert(k==2 and v==3 and n==2 and x==4)
+        "#);
+    }
+
+    #[test]
+    fn initializers_and_parallel_assignments_observe_the_old_bindings() {
+        run(r#"
+            local x={z=10}
+            do
+                local x,y,f=69502,x,function() return x.z end
+                assert(x==69502 and type(y)=="table" and f()==10)
+            end
+            local a,b=1,x
+            a,b=b,a
+            assert(a==x and b==1)
+            local function more() return 2,nil,4 end
+            local a,b,c,d,e=1,more()
+            assert(a==1 and b==2 and c==nil and d==4 and e==nil)
+            a,b,c,d,e=more()
+            assert(a==2 and b==nil and c==4 and d==nil and e==nil)
+            a,a=11,22
+            assert(a==11)
+            local t,i={},1
+            local original=t
+            local trace=""
+            local function step(v) trace=trace..v return v end
+            t,i,t[step(i)],t.key={},3,step(7),step(8)
+            assert(i==3 and original[1]==7 and original.key==8 and t[1]==nil and trace=="178")
+            a=step(9),step(0)
+            assert(a==9 and trace=="17890")
         "#);
     }
 
