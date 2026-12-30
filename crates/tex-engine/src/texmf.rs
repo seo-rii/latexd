@@ -548,8 +548,20 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("acl2023.sty"), "x").unwrap();
         let mut host = NativeHost::new(dir.path(), Arc::new(Texmf::default()));
+        let requested = dir.path().join("ACL2023.sty");
+        // A case-insensitive filesystem satisfies the exact lookup before
+        // the directory search. Exercise the fallback on both kinds of volume.
+        assert_eq!(
+            same_name_in_other_case(&requested),
+            Some(dir.path().join("acl2023.sty"))
+        );
+        let expected = if requested.is_file() {
+            "ACL2023.sty"
+        } else {
+            "acl2023.sty"
+        };
         let file = host.read("ACL2023.sty", FileKind::Tex).unwrap();
-        assert_eq!((&*file.path, &*file.data), ("acl2023.sty", &b"x"[..]));
+        assert_eq!((&*file.path, &*file.data), (expected, &b"x"[..]));
         assert!(host.read("ACL2024.sty", FileKind::Tex).is_none());
         assert!(host.read("/dev/null", FileKind::Tex).is_some());
     }
@@ -557,19 +569,18 @@ mod tests {
     #[test]
     fn the_first_tree_wins_and_then_the_more_specific_directory() {
         let texmf = sample();
-        let find = |name| {
-            texmf
-                .find(name, FileKind::Tex)
-                .map(|p| p.display().to_string())
-        };
-        assert_eq!(find("x.sty").as_deref(), Some("/a/tex/plain/base/x.sty"));
+        let find = |name| texmf.find(name, FileKind::Tex);
+        assert_eq!(
+            find("x.sty").as_deref(),
+            Some(Path::new("/a/tex/plain/base/x.sty"))
+        );
         assert_eq!(
             find("article.cls").as_deref(),
-            Some("/b/tex/latex/base/article.cls")
+            Some(Path::new("/b/tex/latex/base/article.cls"))
         );
         assert_eq!(
             find("base/article.cls").as_deref(),
-            Some("/b/tex/latex/base/article.cls")
+            Some(Path::new("/b/tex/latex/base/article.cls"))
         );
         assert_eq!(find("other/article.cls"), None);
         assert_eq!(find("cmr10.tfm"), None);
