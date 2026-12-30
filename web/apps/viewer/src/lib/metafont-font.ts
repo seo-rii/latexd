@@ -30,7 +30,6 @@ interface Picture {
 
 function picture(shapes: MfShape[], budget: Budget): Picture {
   let left = Infinity, bottom = Infinity, right = -Infinity, top = -Infinity;
-  if (shapes.length > 4096) throw new Error("Too many METAFONT contours");
   for (const shape of shapes) {
     const { kind, points, pen } = shape;
     const stroke = kind === "draw" || kind === "undraw";
@@ -152,10 +151,67 @@ function stroke(pic: Picture, shape: MfShape, seen: Uint16Array, id: number, bud
   }
 }
 
+type Point = MfShape["points"][number];
+
+// Round extrema before scan conversion. Between two consecutive extrema
+// keep the relative position of each sample in the monotone interval.
+function roundContour(points: Point[], level: number): Point[] {
+  const n = points.length;
+  const out: Point[] = points.map(([x, y]) => [x, y]);
+  function adjust(dx: number, dy: number) {
+    const diagonal = dx !== 0 && dy !== 0;
+    const coords = out.map(([x, y]) => dx * x + dy * y);
+    const anchors: number[] = [];
+    const shifts = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = out[(i + n - 1) % n], b = out[i], c = out[(i + 1) % n];
+      const u = coords[i] - coords[(i + n - 1) % n], v = coords[(i + 1) % n] - coords[i];
+      const ax = b[0] - a[0], ay = b[1] - a[1], bx = c[0] - b[0], by = c[1] - b[1];
+      const corner = ax * bx + ay * by < 0.8 * Math.hypot(ax, ay) * Math.hypot(bx, by);
+      const axis = diagonal && (ax * bx <= 0 || ay * by <= 0);
+      if (axis || corner || u * v <= 0) {
+        anchors.push(i);
+        if (!corner && !axis) {
+          const x = coords[i];
+          // Pixel centers lie on integer diagonals. Aim between them,
+          // splitting the shift across both coordinates. A partial shift
+          // avoids overcorrecting near the rounded axis extrema. The 3/4
+          // weight was fitted to 84 arches rendered by mf in ljfour mode.
+          shifts[i] = diagonal ? (Math.floor(x) + 0.5 - x) * 0.75 / 2 : Math.round(x) - x;
+        }
+      }
+    }
+    for (let k = 0; k < anchors.length; k++) {
+      const a = anchors[k], b = anchors[(k + 1) % anchors.length];
+      const d = coords[b] - coords[a];
+      for (let i = a; i !== b; i = (i + 1) % n) {
+        const t = d ? (coords[i] - coords[a]) / d : 0;
+        const shift = (1 - t) * shifts[a] + t * shifts[b];
+        out[i][0] += shift * dx;
+        out[i][1] += shift * dy;
+      }
+    }
+  }
+  adjust(1, 0);
+  adjust(0, 1);
+  if (level >= 2) {
+    adjust(1, 1);
+    adjust(1, -1);
+  }
+  return out;
+}
+
 function packet(glyph: MfGlyph, width: number, ppp: number, budget: Budget): Uint8Array {
-  const pic = picture(glyph.shapes, budget);
+  if (glyph.shapes.length > 4096) throw new Error("Too many METAFONT contours");
+  const shapes = glyph.shapes.map(shape => {
+    if (!shape.rounding || shape.rounding <= 0) return shape;
+    if (shape.points.length > 65536) throw new Error("Invalid METAFONT point count");
+    charge(budget, shape.points.length * 8);
+    return { ...shape, points: roundContour(shape.points, shape.rounding) };
+  });
+  const pic = picture(shapes, budget);
   let seen: Uint16Array | undefined;
-  glyph.shapes.forEach((shape, i) => {
+  shapes.forEach((shape, i) => {
     if (shape.kind === "fill" || shape.kind === "unfill") polygon(pic, shape, budget);
     else stroke(pic, shape, seen ??= new Uint16Array(pic.ink.length), i + 1, budget);
   });

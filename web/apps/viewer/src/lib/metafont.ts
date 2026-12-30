@@ -22,6 +22,7 @@ export type MfShape = {
   points: Point[];
   closed: boolean;
   pen: number;
+  rounding?: number;
 };
 
 export type MfGlyph = {
@@ -229,6 +230,7 @@ class Program {
     };
     for (const [name, pt] of Object.entries(units)) this.vars.set(name + "#", fixed(pt));
     for (const [name, px] of Object.entries(pixels)) this.vars.set(name, px);
+    this.vars.set("autorounding", 2);
     this.vars.set("hppp", this.ppp);
     this.vars.set("vppp", this.ppp);
     this.vars.set("designsize", 0);
@@ -551,7 +553,9 @@ class Program {
       pen = this.take("withpen") ? this.readPen() : this.pen;
       if (!pen) this.error("draw requires a pen");
     }
-    glyph.shapes.push({ kind: command === "drawdot" ? "draw" : command, points, closed, pen });
+    const shape: MfShape = { kind: command === "drawdot" ? "draw" : command, points, closed, pen };
+    if (join && !pen) shape.rounding = this.number(this.get("autorounding"));
+    glyph.shapes.push(shape);
   }
 
   private loop(depth: number) {

@@ -200,6 +200,21 @@ test("METAFONT automatic joins respect closing edges and a circular pen", () => 
   }
 });
 
+test("METAFONT rounds curved fills on the selected device grid before rasterization", () => {
+  // Rows measured with the ljfour mode, varying only autorounding.
+  for (const [level, rows] of [
+    [0, [0x18,0x7e,0x7e,0xff]], [1, [0x18,0x7e,0x7e,0xff]], [2, [0x3c,0x7e,0xff,0xff]]
+  ] as const) {
+    const source = "mode_setup; font_size 10pt#; autorounding:=" + level + "; "
+      + "beginchar(65,8pt#,7pt#,2pt#); fill origin..tension 1.5..(4,4)..tension 1.5..(8,0)--cycle; endchar; end";
+    const font = executeMetafont(source, 600);
+    const original = structuredClone(font);
+    const { pk } = buildMetafont(font, 600);
+    assert.deepEqual([...pk.slice(56,60)], rows);
+    assert.deepEqual(font, original);
+  }
+});
+
 test("METAFONT bounds cubic expansion and rejects unsupported and malformed joins", () => {
   const run = (body: string) => executeMetafont(
     "beginchar(65,8pt#,7pt#,2pt#); pickup pencircle scaled 2; " + body + " endchar; end", 600);

@@ -114,6 +114,9 @@ knots with `..` for automatic controls. Set a segment's tension with
 Tension defaults to one and must be at least 0.75. Use `..cycle` to
 close a smooth loop or a straight edge to close an arch, as in
 `(0,0)..(4,4)..(8,0)--cycle`.
+For filled curves the rasterizer approximates `autorounding` by fitting
+extrema to the pixel grid. Set it to 0 for unsnapped curves, 1 for axis
+rounding or 2 for diagonal and axis rounding (the default).
 Metrics are computed at 600 dpi. A PK request runs at its own resolution.
 The worker keeps up to 32 results and 16 MiB in memory. The source limit
 is 256 KiB including inputs. External processes and network lookups are
