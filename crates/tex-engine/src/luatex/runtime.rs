@@ -696,7 +696,7 @@ impl Dialog {
         if self.inputs.len() >= 16384 {
             return Err("too many TeX queries".into());
         }
-        if matches!(name, Query::File(_)) {
+        if matches!(name, Query::File(_) | Query::ReadTfm(..)) {
             self.file_count += 1;
             if self.file_count > 256 {
                 return Err("too many Lua file requests".into());
@@ -713,9 +713,11 @@ impl Dialog {
                     std::mem::size_of_val(text.as_ref())
                         + text.iter().map(|v| v.0.len()).sum::<usize>()
                 }
-                Query::File(s) | Query::Token(s) | Query::Parameter(s) | Query::ScanKeyword(s) => {
-                    s.len()
-                }
+                Query::File(s)
+                | Query::ReadTfm(s, _)
+                | Query::Token(s)
+                | Query::Parameter(s)
+                | Query::ScanKeyword(s) => s.len(),
                 _ => 0,
             }
             + bytes;

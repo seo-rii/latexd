@@ -71,7 +71,7 @@ fn relative_path(name: &str) -> Option<&str> {
     .then_some(path)
 }
 
-fn data_path(name: &str) -> Result<String> {
+pub(super) fn data_path(name: &str) -> Result<String> {
     // Text and metric inputs are data only. Do not extend the Lua compiler's
     // list of allowed suffixes when a new data format is added.
     let allowed = relative_path(name).filter(|path| {

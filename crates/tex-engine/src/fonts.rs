@@ -266,6 +266,40 @@ impl Engine {
 
     // 562: reads and checks the font data. The tables of the engine know the
     // font only after the last check; words above `fmem_ptr` do not matter.
+    /// Parse a metric file for a read-only Lua query. Use the same TFM
+    /// reader, including its validation and integer scaling, with private
+    /// storage so a rejected file cannot change even the unused font words.
+    #[cfg(feature = "luatex")]
+    pub(crate) fn inspect_tfm<T>(
+        &mut self,
+        bytes: &[u8],
+        size: Scaled,
+        inspect: impl FnOnce(&Self, i32) -> T,
+    ) -> Option<T> {
+        let null = self.fnt(NULL_FONT).clone();
+        let fonts = std::mem::replace(&mut self.fonts, Arc::new(vec![null]));
+        let words = std::mem::take(&mut self.font_info);
+        let (font, start) = (self.font_ptr, self.fmem_ptr);
+        let (error, remainder) = (self.arith_error, self.remainder);
+        self.font_ptr = NULL_FONT;
+        self.fmem_ptr = 0;
+        let mut reader = TfmReader {
+            data: bytes,
+            pos: 0,
+        };
+        let result = self
+            .load_tfm(&mut reader, EMPTY_STRING, EMPTY_STRING, size)
+            .ok()
+            .map(|id| inspect(self, id));
+        self.fonts = fonts;
+        self.font_info = words;
+        self.font_ptr = font;
+        self.fmem_ptr = start;
+        self.arith_error = error;
+        self.remainder = remainder;
+        result
+    }
+
     fn load_tfm(
         &mut self,
         tfm: &mut TfmReader,

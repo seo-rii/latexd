@@ -26,6 +26,7 @@ pub(super) enum Query {
     File(String),
     Token(String),
     Parameter(String),
+    ReadTfm(String, i32),
     Names,
     CatCode(i32, i32),
     ScanString,
@@ -48,6 +49,7 @@ pub(super) enum Reply {
     Token(Token),
     Box(Option<super::boxes::BoxInfo>),
     Font(Option<Arc<super::font::FontInfo>>),
+    Metrics(Option<Arc<super::font::Metrics>>),
     Glyph(Option<super::font::Glyph>),
     CharacterCodes(Arc<[i32]>),
     #[cfg(feature = "opentype")]
@@ -66,6 +68,7 @@ impl Reply {
             Self::File(data) => data.as_ref().map_or(0, |bytes| bytes.len()),
             Self::Text(text) => text.len(),
             Self::Font(Some(font)) => font.size(),
+            Self::Metrics(Some(tfm)) => tfm.size(),
             Self::Glyph(Some(glyph)) => glyph.size(),
             Self::CharacterCodes(codes) => std::mem::size_of_val(&**codes),
             #[cfg(feature = "opentype")]
@@ -172,6 +175,7 @@ impl Engine {
                 };
                 Reply::File(self.host_file(name, kind).map(|f| f.data))
             }
+            Query::ReadTfm(path, size) => Reply::Metrics(self.lua_tfm(path, *size)),
             Query::Parameter(name) => {
                 // LuaTeX consults primitive names, even after a local
                 // redefinition. Count and dimension aliases aren't parameters.
@@ -370,6 +374,14 @@ impl super::modules::Loader {
                         }
                         Some(Query::FontFile(name.to_str_lossy().into_owned()))
                     }
+                    (Value::Integer(-13), Value::String(path)) if path.as_bytes().len() <= 240 => {
+                        match stack.get(2) {
+                            Value::Integer(n) => i32::try_from(n)
+                                .ok()
+                                .map(|size| Query::ReadTfm(path.to_str_lossy().into_owned(), size)),
+                            _ => None,
+                        }
+                    }
                     (Value::Integer(-12), Value::String(name)) if name.as_bytes().len() <= 4096 => {
                         Some(Query::Parameter(name.to_str_lossy().into_owned()))
                     }
@@ -430,6 +442,10 @@ impl super::modules::Loader {
                                     stack.push_back(Value::String(ctx.intern(error.as_bytes())));
                                 }
                             }
+                        }
+                        Ok(Reply::Metrics(Some(metrics))) => {
+                            exec.fuel().consume(metrics.size() as i32);
+                            stack.push_back(Value::Table(metrics.table(ctx)?));
                         }
                         Ok(Reply::Font(Some(font))) => {
                             exec.fuel().consume(font.size() as i32);

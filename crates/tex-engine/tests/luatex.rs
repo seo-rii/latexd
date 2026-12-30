@@ -1128,3 +1128,30 @@ fn tex_get_reads_primitive_parameters_with_local_scope() {
 \end"#);
     log(&e);
 }
+
+#[test]
+fn read_tfm_scales_detached_metrics_and_preserves_loaded_fonts() {
+    let e = run(r#"
+\font\demo=cmr10 at 10pt
+\demo\relax
+\directlua{
+    local id=font.current()
+    assert(id==1 and font.max()==id)
+    local f=font.read_tfm("cmr10.tfm",786432)
+    assert(f.name=="cmr10" and f.size==786432 and f.designsize==655360)
+    assert(f.type=="unknown" and f.checksum==1274110073 and f.parameters.quad==786434)
+    assert(f.characters[65].width==589825 and f.characters[65].height==537394)
+    f.characters[65].width=0
+    local g=font.read_tfm("cmr10",-1000)
+    assert(g.size==655360 and g.characters[65].width==491521 and g.parameters.quad==655361)
+    assert(font.read_tfm("cmr10",0).size==0)
+    assert(not pcall(font.read_tfm,"cmr10"))
+    assert(not pcall(font.read_tfm,"../cmr10",655360))
+    assert(not pcall(font.read_tfm,"missing",655360))
+    assert(font.current()==id and font.max()==id and font.getfont(id).characters[65].width==491521)
+}
+\font\other=cmr10 at 12pt
+\directlua{assert(font.max()==2 and font.getfont(2).size==786432)}
+\end"#);
+    log(&e);
+}

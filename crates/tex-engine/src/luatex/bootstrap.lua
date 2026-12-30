@@ -189,6 +189,14 @@ tex.dimen,tex.getdimen,tex.setdimen = registers(32768,32767,1073741823,"assign_d
 tex.attribute,tex.getattribute,tex.setattribute = registers(65536,65535,2147483647,"assign_attr")
 font = {current=function() return _font end}
 function font.max() return _fontmax end
+function font.read_tfm(name,size)
+    assert(type(name)=="string","expected a font name")
+    assert(type(size)=="number" and size==math.floor(size),"expected an integer size as second argument")
+    if string.sub(name,-4)~=".tfm" then name=name..".tfm" end
+    local data=query(-13,name,math.floor(size))
+    assert(data,"font loading failed")
+    return data
+end
 function font.id(name)
     assert(type(name)=="string","expected font csname string")
     local t=_changes[name] or query(name)

@@ -287,3 +287,53 @@ impl Glyph {
         Ok(t)
     }
 }
+
+/// A detached table, independent of the engine's current font numbers.
+pub(super) struct Metrics {
+    font: FontInfo,
+    glyphs: Vec<(i32, Glyph)>,
+}
+
+impl Metrics {
+    pub(super) fn size(&self) -> usize {
+        self.font.size() + std::mem::size_of_val(self.glyphs.as_slice())
+    }
+    pub(super) fn table<'gc>(
+        &self,
+        ctx: Context<'gc>,
+    ) -> std::result::Result<Table<'gc>, Error<'gc>> {
+        let table = self.font.table(ctx)?;
+        table.set(ctx, "type", "unknown")?;
+        let chars = Table::new(&ctx);
+        for (code, glyph) in &self.glyphs {
+            chars.set(ctx, *code, glyph.table(ctx)?)?;
+        }
+        table.set(ctx, "characters", chars)?;
+        Ok(table)
+    }
+}
+
+impl Engine {
+    pub(super) fn lua_tfm(&mut self, path: &str, size: i32) -> Option<Arc<Metrics>> {
+        // This is a data lookup, never a request for a native font or a
+        // source module. Apply the same name checks as io.open.
+        let path = super::modules::data_path(path).ok()?;
+        let stem = path.strip_suffix(".tfm")?;
+        if !(-32768..=crate::constants::MAX_DIMEN).contains(&size) {
+            return None;
+        }
+        let file = self.host_file(&path, crate::FileKind::Tfm)?;
+        if file.data.len() > 1024 * 1024 {
+            return None;
+        }
+        self.inspect_tfm(&file.data, size, |engine, id| {
+            let mut font = engine.lua_font(id).ok()??;
+            font.name = stem.to_owned();
+            let f = engine.fnt(id);
+            let glyphs = (f.bc..=f.ec)
+                .filter_map(|c| Some((c, engine.lua_glyph(id, c)?)))
+                .collect();
+            Some(Arc::new(Metrics { font, glyphs }))
+        })?
+    }
+}
