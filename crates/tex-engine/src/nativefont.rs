@@ -99,7 +99,7 @@ pub(crate) fn explicit_lua_font(text: &str) -> bool {
 /// Translate the lookup convention and TeX punctuation option, keeping
 /// script, language and layout features in the shared OpenType parser.
 #[cfg(feature = "luatex")]
-fn lua_font_request(text: &str) -> Option<FontRequest> {
+pub(crate) fn lua_font_request(text: &str) -> Option<FontRequest> {
     let mut request = if let Some(name) = text.strip_prefix("name:") {
         FontRequest::parse(name)?
     } else if let Some((path, suffix)) = lua_font_file(text) {
@@ -224,9 +224,30 @@ impl Engine {
         }
         let dsize = face.design_size();
         let size = self.native_size(dsize, s);
-        let instance = Instance::new(face, size, request.options);
+        let instance = match self.config.program {
+            #[cfg(feature = "luatex")]
+            Program::LuaTex => Instance::new_lua(face, size, request.options),
+            _ => Instance::new(face, size, request.options),
+        };
         let dimensions = instance.metrics().dimensions;
-        let math = instance
+        let font = NativeFont {
+            path: Self::shown_path(&file.path).into(),
+            instance,
+        };
+        self.install_native_font(&name, font, dsize, dimensions)
+            .map(Some)
+    }
+
+    /// Commit a resolved face only after lookup and validation are complete.
+    pub(crate) fn install_native_font(
+        &mut self,
+        name: &str,
+        native: NativeFont,
+        dsize: i32,
+        dimensions: [i32; 8],
+    ) -> R<i32> {
+        let size = native.size();
+        let math = native
             .math()
             .and_then(|table| table.constants())
             .map(|constants| constants.dimensions());
@@ -247,7 +268,7 @@ impl Engine {
         // An empty TFM character range keeps native characters out of the
         // ligature/kern machine. Only the parameters live in font_info.
         let font = Font {
-            name: self.new_string(&name),
+            name: self.new_string(name),
             area: EMPTY_STRING,
             size,
             dsize,
@@ -262,17 +283,14 @@ impl Engine {
             bchar_label: NON_ADDRESS,
             bchar: NON_CHAR,
             false_bchar: NON_CHAR,
-            native: Some(Arc::new(NativeFont {
-                path: Self::shown_path(&file.path).into(),
-                instance,
-            })),
+            native: Some(Arc::new(native)),
             ..Font::default()
         };
         self.font_ptr += 1;
         let fonts = Arc::make_mut(&mut self.fonts);
         fonts.truncate(self.font_ptr as usize);
         fonts.push(font);
-        Ok(Some(self.font_ptr))
+        Ok(self.font_ptr)
     }
 
     fn native_size(&mut self, design: i32, s: i32) -> i32 {

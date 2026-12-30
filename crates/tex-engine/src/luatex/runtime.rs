@@ -22,7 +22,7 @@ pub(super) enum Effect {
     Macro(String, String, i32, bool),
     CatCode(i32, i32, i32, bool),
     Callback(u16, bool),
-    StringResult(String),
+    Return(CallbackValue),
     Bytecode(i32, Option<Arc<str>>, bool),
     Glyph(i32, i32),
     Kern(i32),
@@ -30,6 +30,23 @@ pub(super) enum Effect {
     Glue(i32, i32, i32),
     Log(String, bool, i32),
     Register { key: i32, value: i32, global: bool },
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub(super) enum CallbackValue {
+    Text(String),
+    #[cfg(feature = "opentype")]
+    Native(Arc<super::native::Definition>),
+}
+
+impl CallbackValue {
+    pub(super) fn text(self) -> Option<String> {
+        match self {
+            Self::Text(s) => Some(s),
+            #[cfg(feature = "opentype")]
+            Self::Native(_) => None,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -471,8 +488,20 @@ impl Vm {
                 Ok(CallbackReturn::Return)
             });
             ctx.set_global("_byte", byte).expect("static key");
-            let emit = Callback::from_fn(&ctx, move |_, _, mut stack| {
+            let emit = Callback::from_fn(&ctx, move |_ctx, _exec, mut stack| {
                 let mut dst = out.borrow_mut();
+                #[cfg(feature = "opentype")]
+                if let (Value::Integer(11), Value::Table(table)) = (stack.get(0), stack.get(1)) {
+                    let mut exec = _exec;
+                    let font = super::native::Definition::read(_ctx, exec.fuel(), table)?;
+                    dst.bytes += font.bytes();
+                    if dst.bytes > 1024 * 1024 || dst.events.len() + dst.flushed >= 16384 {
+                        dst.exceeded = true;
+                    } else {
+                        dst.events
+                            .push(Effect::Return(CallbackValue::Native(Arc::new(font))));
+                    }
+                }
                 if let (Value::Integer(kind), Value::String(bytes)) = (stack.get(0), stack.get(1)) {
                     dst.bytes += bytes.as_bytes().len();
                     if dst.bytes > 1024 * 1024 || dst.events.len() + dst.flushed >= 16384 {
@@ -482,7 +511,7 @@ impl Vm {
                         dst.events.push(match kind {
                             0 | 3 | 6 | 9 => Effect::Text(text, kind % 2 != 0, kind >= 6),
                             10 => Effect::Insert(InputToken::Control(text)),
-                            11 => Effect::StringResult(text),
+                            11 => Effect::Return(CallbackValue::Text(text)),
                             _ => Effect::Log(
                                 text,
                                 kind % 2 == 0,
@@ -618,7 +647,7 @@ impl Vm {
                     e,
                     Effect::Register { .. }
                         | Effect::Log(..)
-                        | Effect::StringResult(..)
+                        | Effect::Return(..)
                         | Effect::Callback(..)
                         | Effect::Bytecode(..)
                 )
@@ -861,8 +890,10 @@ impl Job {
                     Effect::Insert(t) => t.size(),
                     Effect::Bytecode(_, Some(t), _) => t.len(),
                     Effect::Macro(name, body, ..) => name.len() + body.len(),
+                    #[cfg(feature = "opentype")]
+                    Effect::Return(CallbackValue::Native(f)) => f.bytes(),
                     Effect::Text(t, ..)
-                    | Effect::StringResult(t)
+                    | Effect::Return(CallbackValue::Text(t))
                     | Effect::Log(t, ..)
                     | Effect::Primitive(t, ..)
                     | Effect::Binding(t, ..) => t.len(),

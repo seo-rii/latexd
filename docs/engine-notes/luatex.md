@@ -62,8 +62,8 @@ metrics. It uses the TeX metric reader and scaled-point arithmetic in
 temporary storage. The name may include the `.tfm` extension. Reading
 a font does not register it or change `font.current()`. The snapshot
 includes character dimensions and font parameters. Ligature and kerning
-tables, virtual font packets and registration of new Lua font tables
-remain open.
+tables and virtual font packets remain open. The supported `define_font`
+results are described below.
 
 ## What is implemented
 
@@ -145,7 +145,22 @@ remain open.
 - `define_font` can return a loaded font number or the requested TFM
   snapshot with descriptive metadata. The engine checks the character
   set, glyph metrics and parameters against the file before installing
-  it. Changed metrics and arbitrary new Lua fonts are unsupported.
+  it. Changed TFM metrics and arbitrary new Lua fonts are unsupported.
+- With `opentype`, `define_font` can also return a real horizontal
+  OpenType or TrueType face. The callback chooses the logical filename,
+  one-based subfont, size, design size and first eight font dimensions.
+  The request still controls script, language and layout features.
+  The worker copies and sorts at most 32,768 character records, charging
+  the output and replay limits. The engine checks the face format, units,
+  PostScript name when present, cmap and glyph metrics before committing
+  a font number. The Lua path scales in double precision before rounding
+  to scaled points. For example, 918 units of a 1000-unit em at 10 pt
+  give 601620 sp. XeTeX retains its existing rounding.
+  A new private-use slot must select an existing glyph and give a single
+  Unicode scalar for extraction. A synthetic face
+  checks advances, non-BMP extraction, layout features and PDF embedding.
+  Virtual commands, extra ligature or kerning programs and changed glyph
+  dimensions are rejected.
   The interpreter can register and retrieve a
   `glyph_stream_provider`. No supported font requests custom streams.
   `pdfe.new` registers basic metadata for small, stream-free UTF-8 PDFs
@@ -356,8 +371,8 @@ This is a check of the returned table. A separate probe assigned the
 result of a direct call to a local variable as the first font request in
 a fresh job. That probe received `nil` in three runs. A probe using
 `pcall` received a table. The cause is still unknown.
-Font database discovery, installing arbitrary OpenType tables
-in TeX and applying the installed OpenType processors to text remain
+The validated native table path above is tested separately. Font database
+discovery and applying the installed OpenType processors to text remain
 open. In an earlier experiment, running the OpenType article with this
 option exceeded 110 seconds while retrying failed Lua calls.
 Keep the ordinary budget for the article checks. The kernel then uses

@@ -600,7 +600,8 @@ impl Engine {
     pub(crate) fn test_font_char(&self, f: i32, c: i32) -> bool {
         #[cfg(feature = "opentype")]
         if let Some(instance) = &self.fnt(f).native {
-            return char::from_u32(c as u32).is_some_and(|c| instance.glyph_of(c) != 0);
+            return char::from_u32(c as u32)
+                .is_some_and(|c| instance.glyph_of(c) != 0 || instance.private_glyph(c).is_some());
         }
         self.font_has_char(f, c)
     }

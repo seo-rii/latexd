@@ -243,7 +243,9 @@ impl Engine {
                     && offset >= prefix
                     && let Some(c) = text.get(offset..).and_then(|s| s.chars().next())
                 {
-                    self.missing_native_character(f, c)?;
+                    if font.private_glyph(c).is_none() {
+                        self.missing_native_character(f, c)?;
+                    }
                 }
             }
         }

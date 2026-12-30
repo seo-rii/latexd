@@ -183,7 +183,7 @@ fn native_metadata_uses_the_loaded_face_and_real_unicode_glyphs() {
     assert(f.parameters.quad==655360 and font.getparameters(1)[8]==f.parameters[8])
     local a=f.characters[65]
     assert(a.width==458752 and a.index==2 and a.name=="A" and a.tounicode=="0041")
-    assert(f.characters[102].italic==33422)
+    assert(f.characters[102].italic==math.floor((351-300)*f.size/1000+0.5))
     assert(not f.characters[90] and not f.characters[55296] and not f.characters[1114112])
     local count=0
     for code,glyph in pairs(f.characters) do

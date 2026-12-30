@@ -112,17 +112,22 @@ impl Engine {
         #[cfg(feature = "opentype")]
         if let Some(font) = &self.fnt(id).native {
             let ch = char::from_u32(code as u32)?;
-            let index = font.glyph_of(ch);
-            if index == 0 {
-                return None;
-            }
+            let (index, unicode) = if let Some(slot) = font.private_glyph(ch) {
+                slot
+            } else {
+                let index = font.glyph_of(ch);
+                if index == 0 {
+                    return None;
+                }
+                (index, ch)
+            };
             let metrics = font.lua_glyph_metrics(index);
             return Some(Glyph {
                 width: metrics.width,
                 height: metrics.height,
                 depth: metrics.depth,
                 italic: metrics.italic_correction,
-                native: Some((ch, index, font.face().glyph_name(index))),
+                native: Some((unicode, index, font.face().glyph_name(index))),
             });
         }
         if !self.font_has_char(id, code) {
@@ -150,23 +155,10 @@ impl Engine {
             let face = native.face();
             let parsed = ttf_parser::Face::parse(face.data(), face.index())
                 .map_err(|_| "unreadable native font")?;
-            let mut codes = std::collections::BTreeSet::new();
-            if let Some(cmap) = parsed.tables().cmap {
-                for subtable in cmap.subtables {
-                    if subtable.is_unicode() {
-                        subtable.codepoints(|code| {
-                            if codes.len() <= MAX_ENTRIES
-                                && let Some(c) = char::from_u32(code)
-                                && parsed.glyph_index(c).is_some_and(|g| g.0 != 0)
-                            {
-                                codes.insert(code as i32);
-                            }
-                        });
-                        if codes.len() > MAX_ENTRIES {
-                            return Err("Lua font character limit exceeded".into());
-                        }
-                    }
-                }
+            let mut codes = unicode_codes(&parsed)?;
+            codes.extend(native.private_codes().map(|code| code as i32));
+            if codes.len() > MAX_ENTRIES {
+                return Err("Lua font character limit exceeded".into());
             }
             return Ok(codes.into_iter().collect());
         }
@@ -174,6 +166,31 @@ impl Engine {
             .filter(|&c| self.font_has_char(id, c))
             .collect())
     }
+}
+
+#[cfg(feature = "opentype")]
+pub(super) fn unicode_codes(
+    parsed: &ttf_parser::Face<'_>,
+) -> Result<std::collections::BTreeSet<i32>> {
+    let mut codes = std::collections::BTreeSet::new();
+    if let Some(cmap) = parsed.tables().cmap {
+        for subtable in cmap.subtables {
+            if subtable.is_unicode() {
+                subtable.codepoints(|code| {
+                    if codes.len() <= MAX_ENTRIES
+                        && let Some(c) = char::from_u32(code)
+                        && parsed.glyph_index(c).is_some_and(|g| g.0 != 0)
+                    {
+                        codes.insert(code as i32);
+                    }
+                });
+                if codes.len() > MAX_ENTRIES {
+                    return Err("Lua font character limit exceeded".into());
+                }
+            }
+        }
+    }
+    Ok(codes)
 }
 
 impl FontInfo {

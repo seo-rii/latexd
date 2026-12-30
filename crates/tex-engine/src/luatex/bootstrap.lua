@@ -136,7 +136,8 @@ end})
 -- Each invocation sees the registers and font at its point in the input.
 local query = _texquery
 _texquery=false
-if _fontloader_enabled then
+local native_fonts=_fontloader_enabled
+if native_fonts then
     fontloader={}
     function fontloader.info(name)
         if type(name)=="number" then name=tostring(name) end
@@ -469,6 +470,10 @@ function _define_font(name,size,id)
     local f=hooks[1024](name,size,id)
     if f==nil or f==false then return end
     if type(f)=="table" then
+        if native_fonts and (f.format=="opentype" or f.format=="truetype") then
+            emit(11,f)
+            return
+        end
         assert(requested_tfm(f,name,size),"unsupported Lua font table")
         emit(11,"tfm")
         return

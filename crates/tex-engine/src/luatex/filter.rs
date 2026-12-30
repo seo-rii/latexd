@@ -94,7 +94,10 @@ impl Engine {
         let mut reply = None;
         let text = std::mem::take(&mut snapshot.text);
         self.run_lua_call(text.into(), true, "callback", None, &mut reply)?;
-        let Some(reply) = reply.filter(|s| !s.is_empty()) else {
+        let Some(reply) = reply
+            .and_then(super::CallbackValue::text)
+            .filter(|s| !s.is_empty())
+        else {
             return Ok(());
         };
         let Some(changes) = snapshot.changes(&reply) else {

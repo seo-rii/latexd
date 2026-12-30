@@ -239,4 +239,11 @@ fn lua_scales_design_units_before_rounding_to_sp() {
     assert_eq!(xe.glyph(1).width, 216618);
     assert_eq!(lua.glyph(1).width, 216617);
     assert_eq!(lua.shape(" ", Direction::Auto).width, 216617);
+
+    // f extends 51 design units beyond its advance. Lua rounds the
+    // overhang without passing through XeTeX's signed bearing conversion.
+    let lua = Instance::new_lua(lua.face().clone(), 655360, Options::default());
+    assert_eq!(lua.glyph(3).right, -33423);
+    assert_eq!(lua.glyph(3).italic_correction, 33423);
+    assert_eq!(lua.glyph_italic_correction(3), 33423);
 }

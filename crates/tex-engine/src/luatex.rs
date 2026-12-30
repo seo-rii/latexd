@@ -12,11 +12,13 @@ mod inputs;
 mod library;
 mod methods;
 mod modules;
+#[cfg(feature = "opentype")]
+mod native;
 mod pdfe;
 mod runtime;
 use inputs::InputToken;
 pub(crate) use runtime::Job;
-use runtime::{Call, Effect};
+use runtime::{Call, CallbackValue, Effect};
 
 use crate::constants::*;
 use crate::extcodes::{EXT_PRIMITIVES, Primitive, SCANNED_TEXT_NAME};
@@ -428,7 +430,14 @@ impl Engine {
         }
         write!(source, "\",{size},{})", self.font_ptr + 1).unwrap();
         let mut result = None;
+        #[cfg(feature = "opentype")]
+        let request = self.name_of_file.clone();
         self.run_lua_call(source.into(), true, "define_font", None, &mut result)?;
+        #[cfg(feature = "opentype")]
+        if let Some(CallbackValue::Native(font)) = &result {
+            return self.lua_install_font(&request, font);
+        }
+        let result = result.and_then(CallbackValue::text);
         if result.as_deref() == Some("tfm") {
             // Lua appends .tfm to the full request. TeX splits the
             // filename at a dot, which can belong to the design name.
@@ -448,7 +457,7 @@ impl Engine {
             return Ok(id);
         }
         self.print_err("Font not returned by define_font");
-        self.help(&["Return a font number or the requested TFM from the Lua font callback."]);
+        self.help(&["Return a font number or a supported font table from the Lua font callback."]);
         self.error()?;
         Ok(NULL_FONT)
     }
@@ -484,7 +493,7 @@ impl Engine {
         let mut result = None;
         let source = format!("_string_callback({slot},{level})");
         self.run_lua_call(source.into(), true, "callback", None, &mut result)?;
-        Ok(result)
+        Ok(result.and_then(CallbackValue::text))
     }
 
     fn lua_nested_slot(&mut self, slot: i32) -> R {
@@ -532,7 +541,7 @@ impl Engine {
         callback: bool,
         name: &str,
         slot: Option<i32>,
-        result_text: &mut Option<String>,
+        returned: &mut Option<CallbackValue>,
     ) -> R {
         if self.lua.dialog.is_some() {
             if let Some(slot) = slot {
@@ -581,10 +590,10 @@ impl Engine {
                 return self.error();
             }
         };
-        self.lua_apply_effects(&events, result_text)
+        self.lua_apply_effects(&events, returned)
     }
 
-    fn lua_apply_effects(&mut self, events: &[Effect], result_text: &mut Option<String>) -> R {
+    fn lua_apply_effects(&mut self, events: &[Effect], returned: &mut Option<CallbackValue>) -> R {
         // Adjacent sprint fragments share a line. A print ends the line
         // only when followed by another fragment in the same invocation.
         let mut fragments: Vec<(bool, String)> = Vec::new();
@@ -592,7 +601,7 @@ impl Engine {
         for event in events.iter() {
             match event {
                 Effect::Callback(..) | Effect::Bytecode(..) => {}
-                Effect::StringResult(text) => *result_text = Some(text.clone()),
+                Effect::Return(value) => *returned = Some(value.clone()),
                 Effect::Insert(_) => {}
                 Effect::Primitive(name, cmd, code) => {
                     let cs = self.lua_control_sequence(name.as_bytes());

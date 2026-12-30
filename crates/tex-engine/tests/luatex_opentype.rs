@@ -240,3 +240,138 @@ fn kpse_search_uses_logical_names_for_metrics_and_fonts() {
 \end"#);
     assert_eq!(e.history, 0, "{}", String::from_utf8_lossy(&e.log_file));
 }
+
+fn callback_font(change: &str) -> Box<Engine> {
+    run(&r#"
+\outputmode=1
+\font\base=triangle.ttf at 10pt
+\directlua{callback.register("define_font",function(name,size,id)
+    assert(font.max()+1==id)
+    local f=font.getfont(font.id("base"))
+    f.name=name
+    f.filename="triangle.ttf"
+    local characters={}
+    for c,g in pairs(f.characters) do characters[c]=g end
+    f.characters=characters
+    f.parameters.space=12345.75 MUTATE
+    return f
+end)}
+\font\demo="file:alias.ttf:mode=node;script=latn;+tlig" at 10pt\relax
+\ifnum\directlua{tex.sprint(font.max())}=2
+    \demo
+    \directlua{
+        local f=font.getfont(font.current())
+        assert(f.size==655360 and f.psname=="Triangle-Regular")
+        assert(f.characters[65].index==2 and f.parameters.space==12346)
+    }
+    \shipout\hbox{A---𐀀}
+\fi
+\end"#
+        .replace("MUTATE", change))
+}
+
+#[test]
+fn define_font_can_install_a_real_face_with_its_parameters_and_features() {
+    let e = callback_font("");
+    assert_eq!(e.history, 0, "{}", String::from_utf8_lossy(&e.log_file));
+    assert_eq!(e.font_ptr, 2);
+    let font = e.fnt(2).native.as_ref().unwrap();
+    assert_eq!(font.options().script, Some(Tag(*b"latn")));
+    assert_eq!(font.mapped_text("---"), "—");
+    let glyphs = e
+        .pdf
+        .pages
+        .get(0)
+        .unwrap()
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            PageOp::Native(run) => Some(&run.word),
+            _ => None,
+        })
+        .flat_map(|word| word.glyphs.iter().map(|g| g.id))
+        .collect::<Vec<_>>();
+    assert_eq!(glyphs, [2, 8, 9]);
+    let doc = lopdf::Document::load_mem(&e.outputs["query.pdf"]).unwrap();
+    assert_eq!(doc.get_page_fonts(doc.get_pages()[&1]).unwrap().len(), 1);
+}
+
+#[test]
+fn invalid_native_font_callbacks_cannot_commit_a_partial_font() {
+    for change in [
+        "f.type='virtual'",
+        "f.filename='../triangle.ttf'",
+        "f.filename='missing.ttf'",
+        "f.format='opentype'",
+        "f.psname='Unrelated'",
+        "f.subfont=2",
+        "f.units_per_em=1024",
+        "f.size=0",
+        "f.parameters.quad=1e40",
+        "f.characters[65].index=1",
+        "f.characters[65].width=100",
+        "f.characters[65].commands={}",
+        "f.characters[65].kerns={}",
+        "f.characters[65]=nil",
+        "f.characters[65536].height=0",
+        "f.characters[55296]=f.characters[65]",
+        "f.characters[66]=f.characters[65]",
+        "f.characters[983041]=f.characters[65] f.characters[983041].tounicode='DC00'",
+        "f.characters[983041]=f.characters[65] f.characters[983041].tounicode='00410042'",
+    ] {
+        let e = callback_font(change);
+        let log = String::from_utf8_lossy(&e.log_file);
+        assert!(
+            log.contains("unsupported Lua font table"),
+            "{change}: {log}"
+        );
+        assert_eq!(e.font_ptr, 1, "{change}");
+        assert_eq!(e.fnt(1).native.as_ref().unwrap().glyph_of('A'), 2);
+    }
+}
+
+#[test]
+fn native_callback_private_slots_select_glyphs_and_supply_unicode() {
+    let e = run(r#"
+\outputmode=1
+\font\base=triangle.ttf at 10pt
+\directlua{callback.register("define_font",function(name,size,id)
+    local f=font.getfont(font.id("base"))
+    f.name=name f.filename="triangle.ttf"
+    local chars={}
+    for code,glyph in pairs(f.characters) do chars[code]=glyph end
+    f.characters=chars
+    chars[983041]={index=2,width=chars[65].width,height=chars[65].height,tounicode="D800DC00"}
+    f.parameters[8]=412345.25
+    return f
+end)}
+\font\demo=private at 10pt\relax \demo
+\directlua{
+    local f=font.getfont(font.current())
+    local count=0
+    for c,g in pairs(f.characters) do count=count+1 end
+    assert(count==10 and f.parameters[8]==412345)
+    local g=f.characters[983041]
+    assert(g.index==2 and g.unicode==65536 and g.tounicode=="D800DC00")
+    assert(not font.getfont(font.id("base")).characters[983041])
+}
+\iffontchar\demo 983041\relax\else\errmessage{missing private glyph}\fi
+\setbox0=\hbox{\char983041 x}
+\setbox1=\hbox{\base Ax}
+\ifdim\wd0=\wd1\else\errmessage{private advance}\fi
+\shipout\box0\end"#);
+    assert_eq!(e.history, 0, "{}", String::from_utf8_lossy(&e.log_file));
+    let font = e.fnt(2).native.as_ref().unwrap();
+    assert_eq!(font.mapped_text("\u{f0001}x"), "𐀀x");
+    let page = e.pdf.pages.get(0).unwrap();
+    let glyphs: Vec<_> = page
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            PageOp::Native(run) => Some(&run.word),
+            _ => None,
+        })
+        .flat_map(|word| word.glyphs.iter().map(|g| g.id))
+        .collect();
+    assert_eq!(glyphs, [2, 4]);
+}
