@@ -223,3 +223,20 @@ fn private_slots_preserve_cluster_offsets_and_supply_their_own_text() {
         );
     }
 }
+
+#[test]
+fn lua_scales_design_units_before_rounding_to_sp() {
+    let face = Face::new(font_data(), 0).unwrap();
+    let xe = Instance::new(face.clone(), 650052, Options::default());
+    let lua = Instance::new_lua(face.clone(), 650052, Options::default());
+    assert_ne!(xe, lua);
+    assert_eq!(xe.glyph(2).height, 468688);
+    assert_eq!(lua.glyph(2).height, 468687);
+    let run = lua.shape("A", Direction::Auto);
+    assert_eq!(lua.word_extents(&run.glyphs), (468687, 0));
+    let xe = Instance::new(face.clone(), 650503, Options::default());
+    let lua = Instance::new_lua(face, 650503, Options::default());
+    assert_eq!(xe.glyph(1).width, 216618);
+    assert_eq!(lua.glyph(1).width, 216617);
+    assert_eq!(lua.shape(" ", Direction::Auto).width, 216617);
+}

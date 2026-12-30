@@ -106,6 +106,7 @@ impl PartialEq for Instance {
             && self.options == other.options
             && self.face == other.face
             && self.private == other.private
+            && self.scale.lua_size == other.scale.lua_size
     }
 }
 
@@ -123,8 +124,22 @@ impl Instance {
     /// The font size is in scaled points, including any magnification
     /// requested with TeX's `scaled` keyword.
     pub fn new(face: Face, size: i32, options: Options) -> Self {
+        Self::build(face, size, options, false)
+    }
+
+    /// Scale LuaTeX metrics directly to scaled points. In particular,
+    /// 918 units of a 1000-unit em at 10 pt give 601620.48 sp. Rounding
+    /// through single precision first would change the height by one sp.
+    pub fn new_lua(face: Face, size: i32, options: Options) -> Self {
+        Self::build(face, size, options, true)
+    }
+
+    fn build(face: Face, size: i32, options: Options, lua: bool) -> Self {
         let parsed = face.parsed();
-        let scale = Scale::new(&parsed, size, &options);
+        let mut scale = Scale::new(&parsed, size, &options);
+        if lua {
+            scale.lua_size = Some(size);
+        }
         let metrics = font_metrics(&parsed, size, &options, &scale);
         let shaper = Arc::new(Shaper::new(&options));
         Self {
@@ -256,6 +271,12 @@ impl Instance {
         let glyph = GlyphId(id);
         bounds(&face, glyph).map_or(0, |ink| {
             let advance = face.glyph_hor_advance(glyph).unwrap_or_default();
+            if self.scale.lua_size.is_some() {
+                return self
+                    .scale
+                    .x(i64::from(ink.x_max) - i64::from(advance), 0)
+                    .max(0);
+            }
             let right = self.scale.points(ink.x_max.into()) - self.scale.points(advance.into());
             fixed(f64::from(right * self.scale.extend)).max(0)
         })
@@ -283,9 +304,13 @@ impl Instance {
             };
         };
         let left = scale.x(bbox.x_min.into(), 0);
-        let right = fixed(f64::from(
-            (scale.points(advance.into()) - scale.points(bbox.x_max.into())) * scale.extend,
-        ));
+        let right = if scale.lua_size.is_some() {
+            scale.x(i64::from(advance) - i64::from(bbox.x_max), 0)
+        } else {
+            fixed(f64::from(
+                (scale.points(advance.into()) - scale.points(bbox.x_max.into())) * scale.extend,
+            ))
+        };
         GlyphMetrics {
             width,
             height: scale.y(bbox.y_max.into()),
@@ -462,9 +487,11 @@ fn font_metrics(face: &ttf::Face<'_>, size: i32, options: &Options, scale: &Scal
 }
 
 /// XeTeX scales a position once, after summing the advances in font units.
-/// Both the product and the quotient are single precision.
+/// Both the product and the quotient are single precision. Lua uses
+/// the original scaled-point size and double precision instead.
 #[derive(Clone, Copy)]
 pub(crate) struct Scale {
+    lua_size: Option<i32>,
     points: f32,
     upem: f32,
     extend: f32,
@@ -474,6 +501,7 @@ pub(crate) struct Scale {
 impl Scale {
     pub fn new(face: &ttf::Face<'_>, size: i32, options: &Options) -> Self {
         Self {
+            lua_size: None,
             points: size as f32 / 65536.0,
             upem: f32::from(face.units_per_em()),
             extend: options.factor("extend=", options.extend),
@@ -486,12 +514,19 @@ impl Scale {
     }
 
     pub fn x(&self, x: i64, y: i64) -> i32 {
+        if let Some(size) = self.lua_size {
+            let units = x as f64 * f64::from(self.extend) + y as f64 * f64::from(self.slant);
+            return (units * f64::from(size) / f64::from(self.upem)).round() as i32;
+        }
         fixed(f64::from(
             self.points(x) * self.extend + self.points(y) * self.slant,
         ))
     }
 
     pub fn y(&self, units: i64) -> i32 {
+        if let Some(size) = self.lua_size {
+            return (units as f64 * f64::from(size) / f64::from(self.upem)).round() as i32;
+        }
         fixed(f64::from(self.points(units)))
     }
 
