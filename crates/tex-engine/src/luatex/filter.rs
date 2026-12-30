@@ -61,6 +61,23 @@ impl Snapshot {
     }
 }
 
+#[cfg(feature = "opentype")]
+fn glyph_codes(font: &NativeFont) -> Option<std::collections::BTreeMap<u16, char>> {
+    let face = font.face();
+    let parsed = ttf_parser::Face::parse(face.data(), face.index()).ok()?;
+    let mut codes = std::collections::BTreeMap::new();
+    for code in super::font::unicode_codes(&parsed).ok()? {
+        let ch = char::from_u32(code as u32)?;
+        if let Some(id) = parsed.glyph_index(ch) {
+            codes.entry(id.0).or_insert(ch);
+        }
+    }
+    for ch in font.private_codes() {
+        codes.entry(font.glyph_of(ch)).or_insert(ch);
+    }
+    Some(codes)
+}
+
 impl Engine {
     /// Only explicit horizontal boxes have a packing specification. A
     /// paragraph has already acquired its final penalty and parfill glue.
@@ -125,26 +142,47 @@ impl Engine {
             list.observe(format_args!("id=9"))?;
         }
         let mut font_spaces = None;
+        // Most runs need no reverse lookup. Cache only for substituted
+        // glyphs, and bound the number of cached entries per snapshot.
+        #[cfg(feature = "opentype")]
+        let mut substitutions = std::collections::BTreeMap::new();
+        #[cfg(feature = "opentype")]
+        let mut remaining_codes: usize = 262144;
         let mut remaining = MAX_NODES;
         while p != NULL {
             remaining = remaining.checked_sub(1)?;
             #[cfg(feature = "opentype")]
             if let Some(word) = self.native_word(p) {
                 let font = self.fnt(word.font).native.as_ref()?;
-                // A run is in visual order. Report the first source scalar
-                // of each shaped cluster. Baseline distances account for
-                // positioning and sum to the packed width of the whole run.
+                // Native words have already gone through the shaper. Report
+                // protected glyphs, in visual order, so a second processor
+                // does not reshape them. Keep the source scalar if it still
+                // maps to the output, including aliases for the same glyph.
                 let mut left = 0;
                 for (i, glyph) in word.glyphs.iter().enumerate() {
-                    let code = word
+                    let source = word
                         .text
                         .get(glyph.cluster as usize..)
                         .and_then(|s| s.chars().next())
-                        .map_or(0, |c| c as i32);
+                        .unwrap_or_default();
+                    let code = if glyph.id == 0 || font.glyph_of(source) == glyph.id {
+                        source
+                    } else {
+                        use std::collections::btree_map::Entry;
+                        let codes = match substitutions.entry(word.font) {
+                            Entry::Occupied(e) => e.into_mut(),
+                            Entry::Vacant(e) => {
+                                let codes = glyph_codes(font)?;
+                                remaining_codes = remaining_codes.checked_sub(codes.len())?;
+                                e.insert(codes)
+                            }
+                        };
+                        codes.get(&glyph.id).copied().unwrap_or(source)
+                    } as i32;
                     let right = word.glyphs.get(i + 1).map_or(self.width(p), |g| g.x);
                     let metrics = font.lua_glyph_metrics(glyph.id);
                     list.observe(format_args!(
-                        "id=29,subtype=0,char={code},font={},width={},height={},depth={}",
+                        "id=29,subtype=256,char={code},font={},width={},height={},depth={}",
                         word.font,
                         right.wrapping_sub(left),
                         metrics.height,

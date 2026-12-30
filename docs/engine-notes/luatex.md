@@ -137,8 +137,15 @@ results are described below.
   paragraphs and explicit horizontal boxes. They can adjust kern widths
   and penalties. The engine validates changes against the original list.
   It rejects relinking, replacement lists and changes to read-only fields.
-  A snapshot is limited to 4,096 nodes and 256 KiB. For a shaped glyph it
-  reports the first source character of its cluster in visual order.
+  A snapshot is limited to 4,096 nodes and 256 KiB. Native words arrive
+  in visual order after shaping. These glyphs have subtype 256, so
+  `traverse_glyph` sees them and `traverse_char` skips them. A glyph keeps
+  the first source character of its cluster when the character maps to
+  that glyph. After substitution the filter uses the lowest matching cmap
+  entry, then a private slot, then the source character if neither exists.
+  The reverse maps for a snapshot may hold up to 262,144 entries.
+  In a LuaHBTeX 1.17 packing callback, Latin Modern `AV ffi Café` produced
+  seven protected glyphs, with U+FB03 for the ligature.
   A filter may mark already shaped glyphs as protected for the rest
   of that call. The mark is local to the linked snapshot. A direct
   assignment to the glyph subtype is still rejected.

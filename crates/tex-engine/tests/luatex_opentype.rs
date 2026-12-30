@@ -375,3 +375,26 @@ end)}
         .collect();
     assert_eq!(glyphs, [2, 4]);
 }
+
+#[test]
+fn native_filters_see_protected_output_slots_after_substitution() {
+    let e = run(r#"
+\font\F="file:triangle.ttf:+tlig" at 10pt
+\directlua{
+    seen=0
+    callback.register("hpack_filter",function(head)
+        local expected={65,8212,65536}
+        for g,c,f in node.traverse_glyph(head) do
+            seen=seen+1
+            assert(f==font.id("F") and c==expected[seen])
+            assert(g.subtype==256 and node.is_char(g)==false)
+        end
+        for g in node.traverse_char(head) do error("unexpected character") end
+        return head
+    end)
+}
+\setbox0=\hbox{\F A---𐀀}
+\directlua{assert(seen==3)}
+\end"#);
+    assert_eq!(e.history, 0, "{}", String::from_utf8_lossy(&e.log_file));
+}
