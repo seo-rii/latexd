@@ -213,10 +213,13 @@ impl Vm {
             let prepare = Callback::from_fn(&ctx, |ctx, _, mut stack| {
                 let value = stack.get(0);
                 if let Value::Table(t) = value
-                    && !stack.get(2).is_nil()
+                    && (stack.len() == 1 || !stack.get(2).is_nil())
                 {
                     let mut state = t.into_inner().borrow_mut(&ctx);
                     let table = &mut state.raw_table;
+                    // With just the table, prepare for the first next().
+                    // A full Piccolo map grows even on replacement of an
+                    // existing value. Reserve before any iterator sees a key.
                     // Dense lists need normal array growth for # and next.
                     // Non-positive, fractional and sparse indices can go in
                     // the hash part, just like strings and table keys.
@@ -1001,6 +1004,39 @@ mod tests {
             tex.sprint(calls)
         "#;
         assert_eq!(output(&mut job, source, 0), "51");
+    }
+
+    #[test]
+    fn replacing_entries_during_traversal_visits_every_key_once() {
+        let mut job = Job::default();
+        let source = r#"
+            local function check(t,walk,n)
+                local count=0
+                for k,v in walk(t) do
+                    assert(type(v)=="number")
+                    if v%2==0 then rawset(t,k,{v}) else t[k]={v} end
+                    count=count+1
+                end
+                assert(count==n)
+                for _,v in pairs(t) do assert(type(v)=="table") end
+            end
+            local function by_next(t) return next,t,nil end
+            for _,walk in ipairs({pairs,by_next}) do
+                for _,n in ipairs({3,7,14,28,56}) do
+                    local a,b={},{}
+                    for i=1,n do a["tag"..i]=i b[69000+11*i]=i end
+                    check(a,walk,n)
+                    check(b,walk,n)
+                end
+            end
+            local t={a=1}
+            local f,s,k=pairs(t)
+            assert(f==next and s==t and k==nil)
+            local proxied=setmetatable({},{__pairs=function() return next,t,nil end})
+            for k,v in pairs(proxied) do assert(k=="a" and v==1) end
+            tex.sprint("ok")
+        "#;
+        assert_eq!(output(&mut job, source, 0), "ok");
     }
 
     #[test]

@@ -4,6 +4,19 @@ do
     function rawset(t,k,v)
         return raw(prepare(t,k,v),k,v)
     end
+    -- Reserve before choosing the first key. Then replacing a value
+    -- cannot move the next entry to an already visited bucket.
+    local rawnext,rawpairs=next,pairs
+    local function stable_next(t,k)
+        if k==nil then prepare(t) end
+        return rawnext(t,k)
+    end
+    next=stable_next
+    function pairs(t)
+        local iter,state,k=rawpairs(t)
+        if iter==rawnext then iter=stable_next end
+        return iter,state,k
+    end
 end
 local byte = _byte
 _byte = false
